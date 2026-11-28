@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 
@@ -242,6 +243,29 @@ func (s *Server) targetableNodes() ([]string, error) {
 		}
 		seen[node] = true
 		out = append(out, node)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// targetableAmong is targetableNodes for the ids a target names: those of
+// them that are accepted, or reached through a relay, in node ID order.
+// It does not list the estate to find them.
+func (s *Server) targetableAmong(named []string) ([]string, error) {
+	named = slices.Clone(named)
+	slices.Sort(named)
+	named = slices.Compact(named)
+	out, err := s.Authority.Store.AcceptedAmong(s.now(), named)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range named {
+		if _, accepted := slices.BinarySearch(out, id); accepted {
+			continue
+		}
+		if _, relayed := s.fleet().RelayFor(id); relayed {
+			out = append(out, id)
+		}
 	}
 	sort.Strings(out)
 	return out, nil
