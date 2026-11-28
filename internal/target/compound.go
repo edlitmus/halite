@@ -3,6 +3,8 @@ package target
 import (
 	"fmt"
 	"strings"
+
+	"github.com/edlitmus/halite/internal/fnmatch"
 )
 
 // The compound grammar of SPEC section 8.2, written out rather than left
@@ -38,6 +40,33 @@ type parser struct {
 	// budget is shared with any nodegroup the expression expands, which
 	// is part of the same target. See maxPatternBytes.
 	budget *budget
+	// list is the IDs the last term names, and isList says that term
+	// named nodes at all: an `L@` list, or a glob with no wildcard. A
+	// nodegroup's expansion sets them only when it was itself nothing
+	// but one such term. See named.
+	list   []string
+	isList bool
+}
+
+// named is the node IDs the expression can match, when it is nothing but
+// one list term, or one glob with no wildcard in it: possibly in
+// parentheses, possibly reached through a nodegroup, and never beside
+// another term or under `not`. Whether it
+// is one term at all is read from the tokens, not from the tree: `not` is
+// a function node like a leaf, so the tree cannot tell `L@a` from
+// `not L@a`, and answering for the second would name the one node the
+// job must not reach.
+func (p *parser) named() ([]string, bool) {
+	terms := 0
+	for _, t := range p.toks {
+		if t.text != "(" && t.text != ")" {
+			terms++
+		}
+	}
+	if terms != 1 || len(p.terms) != 1 || !p.isList {
+		return nil, false
+	}
+	return p.list, true
 }
 
 // maxCompoundDepth bounds how deeply an expression may nest, counting
@@ -308,6 +337,7 @@ func (p *parser) compileTerm(t compoundToken) (node, error) {
 			return nil, withCol(err, t.col)
 		}
 		p.terms = append(p.terms, Term{Kind: Glob})
+		p.list, p.isList = []string{t.text}, fnmatch.IsLiteral(t.text)
 		return leaf, nil
 	}
 
@@ -323,6 +353,7 @@ func (p *parser) compileTerm(t compoundToken) (node, error) {
 			return nil, withCol(err, t.col)
 		}
 		p.terms = append(p.terms, Term{Kind: Glob})
+		p.list, p.isList = []string{t.text}, fnmatch.IsLiteral(t.text)
 		return leaf, nil
 	}
 	if rest == "" {
@@ -343,6 +374,7 @@ func (p *parser) compileTerm(t compoundToken) (node, error) {
 		// this line a nodegroup is a hole in anything that judges a
 		// target by what it consults, which is what it was: see Term.
 		p.terms = append(p.terms, sub.terms...)
+		p.list, p.isList = sub.named()
 		return n, nil
 	}
 
@@ -351,6 +383,10 @@ func (p *parser) compileTerm(t compoundToken) (node, error) {
 		return nil, withCol(err, t.col)
 	}
 	p.terms = append(p.terms, Term{Kind: kind, Key: leafKey(kind, rest)})
+	p.list, p.isList = nil, kind == List
+	if kind == List {
+		p.list = ListIDs(rest)
+	}
 	return leaf, nil
 }
 

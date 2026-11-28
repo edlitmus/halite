@@ -75,15 +75,18 @@ func settle() { time.Sleep(nodeMemoMargin + 200*time.Millisecond) }
 
 // While nothing changes, a second dispatch reads no node files: before
 // DIVERGENCE 5.670 every dispatch read and decoded every node's file,
-// even for a target that names one node by its ID.
+// even for a target that names one node by its ID. The target here is a
+// glob that reaches every node, because a target that names one no
+// longer looks at the rest at all (5.760), and this is about what is
+// kept of the nodes that are looked at.
 func TestADispatchDoesNotReadTheNodeCacheAgainWhileNothingChanges(t *testing.T) {
 	s, cache := memoHub(t, 20)
 	settle()
-	if got := resolveOn(t, s, target.Glob, "n03.example"); len(got) != 1 {
-		t.Fatalf("matched %v; want n03.example", got)
+	if got := resolveOn(t, s, target.Glob, "n*.example"); len(got) != 20 {
+		t.Fatalf("matched %d; want all 20", len(got))
 	}
 	first := cache.reads.Load()
-	resolveOn(t, s, target.Glob, "n03.example")
+	resolveOn(t, s, target.Glob, "n*.example")
 	if got := resolveOn(t, s, target.Grain, "role:web"); len(got) != 20 {
 		t.Fatalf("role:web matched %d; want 20", len(got))
 	}
