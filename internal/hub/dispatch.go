@@ -106,13 +106,7 @@ func (s *Server) Dispatch(sub Submission) (*job.Job, error) {
 		}
 	}
 
-	connected := s.fleet().Connected()
-	var absent []string
-	for _, id := range matched {
-		if _, up := connected[id]; !up {
-			absent = append(absent, id)
-		}
-	}
+	absent := s.fleet().Absent(matched)
 	if sub.Offline == job.Require && len(absent) > 0 {
 		return nil, fmt.Errorf("%d of %d matched nodes are not connected (%v) and the offline policy is %q",
 			len(absent), len(matched), absent, job.Require)
