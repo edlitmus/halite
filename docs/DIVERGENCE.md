@@ -53862,6 +53862,60 @@ stands: a node that is still running when its wave's wait ends counts against
 failed one. Salt's own batch asks each node whether it is still running the
 job; halite does not.
 
+### 5.759 A revoked node could complete a handshake by resuming a session it held (2026-11-28)
+
+Issue 718's write-up under 5.279 left one question open: the hub checks its
+denylist in `VerifyPeerCertificate`, which Go's documentation says is "not
+invoked on resumed connections". It was a real gap. In the transport package's
+fixture, a client that kept the session ticket from a first connection resumed
+on a second after its certificate was revoked, and was answered
+(`TestARevokedNodeCannotResumeASessionItHeld`; it failed with `resumed=true`).
+SPEC 7.4's "revocation is immediate" was true of a new session and not of a
+resumed one.
+
+**What kept it from being a hole in the hub.** Every route that carries an
+identity is wrapped in `authenticated` or `operator` (`internal/hub/server.go`),
+and each of those checks the denylist again, as the lab's
+reused-connection finding made it (5.11). With the guard in `authenticated` inverted
+and the handshake as it was, the same resumed connection reached the handler,
+and with it in place it was answered `403` and logged "a revoked node is still
+connected". So no request of a revoked node was served. What it could do was
+complete the handshake and hold the connection open, and reach the two routes
+that take no identity (`/v1/health` and `/v1/enroll`). That was a one-off run,
+not kept as a test: in the hub's test lab the handshake denylist and the
+per-request revoker are one object, so a test of the second check against a
+resumed connection would pass on the first. The second line has
+`TestARevokedNodeCannotKeepUsingAnEstablishedConnection`.
+
+**Not reachable from a halite node today.** `transport.ClientConfig` sets no
+session cache, so a node never offers a ticket, and the hub's own clients do
+not either. A different client holding a ticket could. Nothing here changes
+what a node does.
+
+**The change.** `verifyNotRevoked` is a `VerifyConnection` now, which Go calls
+on every connection including a resumed one, over `ConnectionState.VerifiedChains`
+(which a resumed session carries). A failure there is the same `bad certificate`
+alert as before, so `transport.CertificateRefused` reads it as it always did and
+5.730's table still holds. The comment in `unreachable.go` that said the hub
+sets no `VerifyConnection` now says what it checks, and why the connection cap
+stays out of it (5.639).
+
+**Checked.** The new test fails on the old code and passes on the new.
+`internal/transport` and `internal/hub` pass. On real binaries, between two
+FreeBSD 15.1 hosts over 10 Gbit: a hub on one, and on the other a scratch client
+(not committed) that holds the node's certificate and a session cache, connects
+twice, is revoked with `halite-hub keys revoke`, and connects again.
+
+| | Hub before this change | Hub after |
+|---|---|---|
+| Second connection, nothing revoked | `resumed true` | `resumed true` |
+| After the revocation | handshake completes, `resumed true`, then `403` from the per-request check; the hub logs "a revoked node is still connected" | `remote error: tls: bad certificate`; the hub logs the handshake error with the revocation reason |
+
+**Not covered.** FreeBSD only, one node, one run of each. A ticket's
+lifetime, and what a hub restart does to tickets (a restart should end them,
+since the hub sets no ticket keys), were not measured. The `halite-api`
+listener does not use `ServerConfig`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

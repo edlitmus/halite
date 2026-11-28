@@ -34,13 +34,14 @@ func Rejected(err error) bool {
 // agent exits, and so whether its supervisor stops restarting it (issue 839).
 //
 // It is read from the TLS alert, because that is all a hub that refused the
-// certificate sends: Go's server answers a failed VerifyPeerCertificate -- the
+// certificate sends: Go's server answers a failed VerifyConnection -- the
 // hub's denylist -- with `bad certificate` and no reason, and there is no
 // later answer to read. What else a Go server sends `bad certificate` for is
 // also a property of the certificate rather than of the moment: a chain that
-// verifies but not for client authentication, one the FIPS module refuses, a
-// failed VerifyConnection (which the hub does not set; connlimit.go says why).
-// None of them is fixed by asking again. `revoked certificate` is the explicit
+// verifies but not for client authentication, one the FIPS module refuses. The
+// hub's VerifyConnection checks the denylist and nothing else, so that this
+// stays true; the connection cap is kept out of it for that reason (connlimit.go
+// says why). None of them is fixed by asking again. `revoked certificate` is the explicit
 // alert, which Go never sends but another TLS stack in front of a hub may.
 //
 // Two alerts are deliberately not here, because each can be put right on the
