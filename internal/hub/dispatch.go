@@ -324,7 +324,7 @@ func (s *Server) Dispatch(sub Submission) (*job.Job, error) {
 // them and kept one answer, for every job, and a reaction that dispatches
 // to the node that fired the event does that per event. Profiled on
 // FreeBSD and Linux, with the 5.670 memo working, that was 43 to 45% of
-// the hub's CPU under a ping reaction. DIVERGENCE 5.759 has what removing
+// the hub's CPU under a ping reaction. DIVERGENCE 5.760 has what removing
 // it did and did not change.
 //
 // A named node that is not targetable is left out, as it was left out

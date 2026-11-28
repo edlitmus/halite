@@ -53916,7 +53916,7 @@ lifetime, and what a hub restart does to tickets (a restart should end them,
 since the hub sets no ticket keys), were not measured. The `halite-api`
 listener does not use `ServerConfig`.
 
-### 5.759 A dispatch to one named node still walked the whole fleet (2026-11-28)
+### 5.760 A dispatch to one named node still walked the whole fleet (2026-11-28)
 
 Found profiling the `ping` reaction on FreeBSD (issue 718), with the hub
 on beastie (12 CPUs) and the posters on a second host over 10 Gbit. The

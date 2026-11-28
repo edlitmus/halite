@@ -77,7 +77,7 @@ func settle() { time.Sleep(nodeMemoMargin + 200*time.Millisecond) }
 // DIVERGENCE 5.670 every dispatch read and decoded every node's file,
 // even for a target that names one node by its ID. The target here is a
 // glob that reaches every node, because a target that names one no
-// longer looks at the rest at all (5.759), and this is about what is
+// longer looks at the rest at all (5.760), and this is about what is
 // kept of the nodes that are looked at.
 func TestADispatchDoesNotReadTheNodeCacheAgainWhileNothingChanges(t *testing.T) {
 	s, cache := memoHub(t, 20)
