@@ -320,6 +320,11 @@ func (f *Fleet) Relayed() map[string]string {
 // A relayed node is connected in the sense that matters — a job for it
 // will be delivered — and reporting it otherwise would make
 // `manage.up` on a relayed estate answer with the relays alone.
+//
+// It copies the whole fleet under the fleet's one lock, which is what a
+// caller that wants the map needs and what a caller that wants one answer
+// should not pay for: ConnectedCount and Absent say what a dispatch and a
+// presence event ask, and DIVERGENCE 5.759 has what the copy cost.
 func (f *Fleet) Connected() map[string]time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -336,4 +341,48 @@ func (f *Fleet) Connected() map[string]time.Time {
 		}
 	}
 	return out
+}
+
+// ConnectedCount is len(Connected()), counted without building the map.
+//
+// A presence event is emitted for every node that joins and leaves, and
+// each took the whole fleet's entries under the fleet's lock to read one
+// number, so connecting n nodes copied n*n entries.
+func (f *Fleet) ConnectedCount() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	n := len(f.streams)
+	for node, via := range f.via {
+		if _, direct := f.streams[node]; direct {
+			continue
+		}
+		if _, up := f.streams[via]; up {
+			n++
+		}
+	}
+	return n
+}
+
+// Absent is the ids a job could not be delivered to now: the ones
+// Connected does not list. Nil when every one is reachable.
+//
+// A dispatch asked Connected for the whole fleet to look up the handful it
+// matched, and held the fleet's lock while it copied, so every reactor
+// worker queued behind every other.
+func (f *Fleet) Absent(ids []string) []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var absent []string
+	for _, id := range ids {
+		if _, direct := f.streams[id]; direct {
+			continue
+		}
+		if via, relayed := f.via[id]; relayed {
+			if _, up := f.streams[via]; up {
+				continue
+			}
+		}
+		absent = append(absent, id)
+	}
+	return absent
 }

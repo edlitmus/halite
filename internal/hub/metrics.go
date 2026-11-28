@@ -246,7 +246,7 @@ func (s *Server) setupMetrics() {
 
 	r.GaugeFunc("halite_hub_nodes_connected",
 		"Nodes with a live subscribe stream.", func() float64 {
-			return float64(len(s.fleet().Connected()))
+			return float64(s.fleet().ConnectedCount())
 		})
 	r.GaugeFunc("halite_hub_keys_accepted",
 		"Nodes holding an issued certificate.", func() float64 {

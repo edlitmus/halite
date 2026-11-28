@@ -109,7 +109,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 	s.info("node connected", "node_id", nodeID, "version", req.Version, "grains_bytes", len(req.Grains))
 	s.emit(tagNodeStart(nodeID), nodeID, map[string]any{"version": req.Version})
 	s.emit("halite/presence/change", nodeID, map[string]any{
-		"connected": len(s.fleet().Connected()), "joined": nodeID,
+		"connected": s.fleet().ConnectedCount(), "joined": nodeID,
 	})
 	defer func() {
 		// Detached first, so that the count below is the fleet without
@@ -137,7 +137,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 		s.info("node disconnected", "node_id", nodeID)
 		s.emit(tagNodeStop(nodeID), nodeID, nil)
 		s.emit("halite/presence/change", nodeID, map[string]any{
-			"connected": len(s.fleet().Connected()), "left": nodeID,
+			"connected": s.fleet().ConnectedCount(), "left": nodeID,
 		})
 	}()
 
