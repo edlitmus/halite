@@ -109,13 +109,13 @@ func ServerConfig(cert tls.Certificate, ca *x509.Certificate, denied *Denylist) 
 	pool := x509.NewCertPool()
 	pool.AddCert(ca)
 	cfg := &tls.Config{
-		MinVersion:            tls.VersionTLS13,
-		MaxVersion:            tls.VersionTLS13,
-		NextProtos:            []string{Negotiated},
-		Certificates:          []tls.Certificate{cert},
-		ClientAuth:            tls.VerifyClientCertIfGiven,
-		ClientCAs:             pool,
-		VerifyPeerCertificate: verifyNotRevoked(denied),
+		MinVersion:       tls.VersionTLS13,
+		MaxVersion:       tls.VersionTLS13,
+		NextProtos:       []string{Negotiated},
+		Certificates:     []tls.Certificate{cert},
+		ClientAuth:       tls.VerifyClientCertIfGiven,
+		ClientCAs:        pool,
+		VerifyConnection: verifyNotRevoked(denied),
 	}
 	cfg.GetConfigForClient = requireProtocol
 	return approvedCurves(cfg)
@@ -198,12 +198,20 @@ func EnrollConfig(ca *x509.Certificate, serverName string) *tls.Config {
 
 // verifyNotRevoked rejects a peer whose serial is on the denylist, at
 // the handshake, before any handler sees the connection.
-func verifyNotRevoked(denied *Denylist) func([][]byte, [][]*x509.Certificate) error {
-	return func(_ [][]byte, chains [][]*x509.Certificate) error {
+//
+// It is a VerifyConnection and not a VerifyPeerCertificate because Go
+// does not call the second on a resumed connection: a node holding a
+// session ticket from before its revocation completed the handshake on
+// it, and only the hub's per-request check stopped it (issue 718, the
+// transport package's TestARevokedNodeCannotResumeASessionItHeld).
+// VerifyConnection runs on every connection, and a failure there is the
+// same `bad certificate` alert, so a node reads it as it always has.
+func verifyNotRevoked(denied *Denylist) func(tls.ConnectionState) error {
+	return func(state tls.ConnectionState) error {
 		if denied == nil {
 			return nil
 		}
-		for _, chain := range chains {
+		for _, chain := range state.VerifiedChains {
 			if len(chain) == 0 {
 				continue
 			}
