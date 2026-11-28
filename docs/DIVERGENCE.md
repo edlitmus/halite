@@ -53916,6 +53916,80 @@ lifetime, and what a hub restart does to tickets (a restart should end them,
 since the hub sets no ticket keys), were not measured. The `halite-api`
 listener does not use `ServerConfig`.
 
+### 5.759 A dispatch to one named node still walked the whole fleet (2026-11-28)
+
+Found profiling the `ping` reaction on FreeBSD (issue 718), with the hub
+on beastie (12 CPUs) and the posters on a second host over 10 Gbit. The
+row's `noop` reaction is met at 5,000 and 10,000 events a second
+(5.668.1 has it on AWS). The `ping` reaction, which dispatches
+`test.ping` to the node that posted the event, is not: at 5,000 a
+second with 8,000 nodes connected the hub reacted to 11,382 of 300,000
+events in a minute, dropped 283,558 from the full queue, and had not
+drained it a minute later. Twenty minutes of hub CPU went to it.
+
+A CPU profile taken thirty seconds into the run put 51% of the hub in
+the reactor's workers and 44% of it in `NodeView.Matchable` under
+`Server.resolve`. `resolve` evaluates a target against every targetable
+node, and builds a `target.Node` for each, for a target that can only
+ever match one. The 5.670 memo had already removed the file reads (the
+profile shows the stat gone once every node had a file); what was left
+was the walk: 37 s joining and validating paths, 30 s on the memo's
+mutex across the reactor's workers, 18 s allocating a map for each node
+and keeping one answer. The reaction is `local.test.ping` with
+`tgt: {{ data['id'] }}` and no `tgt_type`, so its target is a glob, and
+a glob with no `*?[` in it matches only itself.
+
+**Fixed.** `target.Matcher.Named` says which node IDs a target can match
+when it is nothing but a list (`-L a,b`, `L@a,b`) or a single name with
+no wildcard (`web1`), alone, in parentheses, or through a nodegroup, and
+`resolve` evaluates only those nodes that are targetable. Anything else
+(`not L@a`, `L@a or L@b`, `L@a and G@x:y`, `web*`, `web?`, `web[12]`)
+is evaluated against every node as before. The answer comes from the
+tokens, not the tree: `not` compiles to the same kind of node as a leaf,
+so the tree cannot tell `L@a` from `not L@a`.
+
+**Measured**, same hub, same 8,000 nodes, same 5,000 a second for a
+minute, a scratch build with the pprof endpoint:
+
+| Build | Reacted of 300,000 | Dropped | Queue drained | Hub CPU | `Matchable` |
+|---|---|---|---|---|---|
+| `main` | 11,382 | 283,558 | not in 60 s | 20 min 20 s | 129 s of 295 s |
+| lists only | 10,544 | 284,264 | not in 60 s | 20 min 35 s | 129 s of 295 s |
+| lists and exact names | 35,736 | 264,264 | 39 s | 13 min 11 s | 0.28 s of 246 s |
+
+The middle row is the first version of the fix, which did nothing for
+this reaction: it handled `L@` and not a bare name. The profile said so,
+which is how the glob case was found. With 5,000 of the 8,000 identities
+connected, `main` reacted to 8,022.
+
+**Shown.** `internal/hub/resolve_named_test.go` counts cache-file reads
+on a cold cache of twenty nodes: a list naming two reads two, `L@x`
+reads one, an exact name reads one. Each failed with the narrowing
+turned off (twenty reads). `not L@x` still matches the other nineteen;
+that test and the table of which targets are only a list (`not`,
+`or`, `and`, a nodegroup that expands to `not`, `*`, `?`, `[`) each
+failed when the token count was left out and when a glob was treated as
+a name. A named node whose cached data will not decode is still
+reported.
+
+**Not solved.** The row is not met. With the fix the `ping` reaction
+reacts to about 36,000 of 300,000 and the queue overflows. The profile
+after it puts the reactor's dispatch at 25% of the hub; `Fleet.Connected`
+is 10% of the hub, another walk of every node, and writing the job's
+files is 11%. They are separate changes. At the host's default
+`kern.maxfiles` of 25,000, the faster dispatch ran out of file
+descriptors system-wide in one run (63,327 reacted, 40,516 failed with
+`too many open files in system`); each was logged as a reaction that did
+not dispatch and counted in `reactions failed`, not lost silently. The
+measurements above are with it raised to 200,000, put back afterwards.
+
+Not run: Linux, where `NodeView.Matchable`'s stat cost differs, and a
+target that names a node behind a relay. Back-to-back runs on this
+harness stall connecting the nodes while the previous run's sockets
+drain (11,905 still on port 4730 two minutes later), and a run begun
+then reads as a hub fault; wait for them to clear. Related: 5.670,
+5.279.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

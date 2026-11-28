@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -315,6 +316,37 @@ func (s *Server) Dispatch(sub Submission) (*job.Job, error) {
 	return j, nil
 }
 
+// namedCandidates narrows the nodes a target is evaluated against to the
+// ones it names, when it is nothing but a list of IDs. targetable is
+// sorted, as targetableNodes returns it.
+//
+// Evaluating `L@web1` against all 8,000 nodes built a record for each of
+// them and kept one answer, for every job, and a reaction that dispatches
+// to the node that fired the event does that per event. Profiled on
+// FreeBSD and Linux, with the 5.670 memo working, that was 43 to 45% of
+// the hub's CPU under a ping reaction. DIVERGENCE 5.759 has what removing
+// it did and did not change.
+//
+// A named node that is not targetable is left out, as it was left out
+// before: it was never in the set the list was matched against. What is
+// reported about a node whose cached data will not read is unchanged for
+// every node the list names, and the others were never going to match.
+func namedCandidates(matcher *target.Matcher, targetable []string) []string {
+	named, ok := matcher.Named()
+	if !ok {
+		return targetable
+	}
+	slices.Sort(named)
+	named = slices.Compact(named)
+	out := make([]string, 0, len(named))
+	for _, id := range named {
+		if _, found := slices.BinarySearch(targetable, id); found {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
 // resolve turns a compiled target into the node set.
 //
 // Only accepted nodes are considered: a pending or rejected request is
@@ -330,6 +362,7 @@ func (s *Server) resolve(matcher *target.Matcher, env string) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
+	ids = namedCandidates(matcher, ids)
 	loader, err := s.targetPillar(matcher, env)
 	if err != nil {
 		return nil, err

@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/edlitmus/halite/internal/fnmatch"
@@ -211,6 +212,10 @@ type Matcher struct {
 	// terms is every leaf the expression compiled to, nodegroups
 	// expanded. See Term.
 	terms []Term
+	// named is the IDs of an expression that is only a list, and isNamed
+	// says whether it is. See Named.
+	named   []string
+	isNamed bool
 }
 
 // MaxExprLen bounds a target expression, of any kind.
@@ -251,6 +256,7 @@ func Compile(kind Kind, expr string, groups Nodegroups) (*Matcher, error) {
 			return nil, err
 		}
 		m.ast, m.terms = ast, p.terms
+		m.named, m.isNamed = p.named()
 		return m, nil
 
 	case Nodegroup:
@@ -264,6 +270,7 @@ func Compile(kind Kind, expr string, groups Nodegroups) (*Matcher, error) {
 			return nil, err
 		}
 		m.ast, m.terms = ast, p.terms
+		m.named, m.isNamed = p.named()
 		return m, nil
 
 	default:
@@ -272,6 +279,12 @@ func Compile(kind Kind, expr string, groups Nodegroups) (*Matcher, error) {
 			return nil, err
 		}
 		m.ast, m.terms = leaf, []Term{{Kind: kind, Key: leafKey(kind, expr)}}
+		switch {
+		case kind == List:
+			m.named, m.isNamed = ListIDs(expr), true
+		case kind == Glob && fnmatch.IsLiteral(expr):
+			m.named, m.isNamed = []string{expr}, true
+		}
 		return m, nil
 	}
 }
@@ -323,6 +336,28 @@ func (m *Matcher) Match(n Node) bool {
 		return false
 	}
 	return m.ast.match(n)
+}
+
+// Named is the node IDs this target can match, when it is nothing but a
+// list of them, or one name with no wildcard in it: `-L a,b`, `L@a,b`,
+// `web1`, or a nodegroup that expands to one of those. A glob without
+// `*?[` matches only itself (fnmatch.IsLiteral).
+//
+// The second result is false for every other target, and then the IDs
+// are not an answer, because a glob, a grain or a `not` can reach nodes
+// the expression never names.
+//
+// It exists so that a caller deciding which nodes to look at does not
+// have to look at all of them to find the one a list names. The
+// dispatcher evaluated a one-node target against every node in the
+// estate, for every job, which is what held a reaction to a few hundred
+// jobs a second on a hub with 8,000 nodes. The caller must still ask
+// Match about each: this says where to look, not what matches.
+func (m *Matcher) Named() ([]string, bool) {
+	if !m.isNamed {
+		return nil, false
+	}
+	return slices.Clone(m.named), true
 }
 
 // Expr returns the source expression, for a diagnostic.
