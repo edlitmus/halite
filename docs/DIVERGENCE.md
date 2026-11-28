@@ -54019,6 +54019,76 @@ drain (11,905 still on port 4730 two minutes later), and a run begun
 then reads as a hub fault; wait for them to clear. Related: 5.670,
 5.279.
 
+### 5.761 A dispatch and a presence event each copied the whole fleet under its lock (2026-11-28)
+
+5.760 took the walk of every node out of a dispatch to one node, and
+left the `ping` reaction at 36,000 of 300,000 on FreeBSD and, on Linux,
+anywhere from 7,360 to 56,969. Its goroutine dump of the Linux hub found
+the 32 reactor workers mostly waiting, on `Fleet.Relayed`,
+`Fleet.Connected` and `eventbus.Bus.Append`, and the FreeBSD profile had
+`Fleet.Connected` at 10% of the hub.
+
+`Fleet.Connected` builds a map of every connected node while holding the
+fleet's one mutex. Two callers wanted far less than that:
+
+- `Dispatch` called it to see which of the nodes it matched were not
+  connected, so a job for one node copied all 8,000 entries, and every
+  other worker that wanted the fleet (`Relayed`, a stream attach) queued
+  behind the copy.
+- Each node joining and leaving called it for `len()`, to put the
+  connected count in a presence event, so connecting n nodes copied
+  n*n entries. The `halite_hub_nodes_connected` gauge did the same at
+  each scrape.
+
+**Fixed.** `Fleet.Absent(ids)` answers for the ids a dispatch matched,
+and `Fleet.ConnectedCount()` counts, each in one pass under the lock
+over what it is asked about, and the three callers use them.
+`Connected` stays for the callers that want the map (`manage.up`, the
+relay).
+
+**Measured**, the `ping` reaction at 5,000 a second for a minute, 8,000
+nodes connected, a scratch build with the pprof endpoint of `main` at
+5.760 plus this change:
+
+| Platform | Build | Reacted of 300,000 | Queue drained | Hub CPU |
+|---|---|---|---|---|
+| FreeBSD | before 5.760 | 11,382 | not in 60 s | 20 min |
+| FreeBSD | 5.760 | 35,736 | 39 s | 13 min |
+| FreeBSD | with this | 86,525, 89,768 | not in 60 s | 18 min, 19 min |
+| Linux | `main` before 5.760, control | 20,789 | 53 s | 19 min |
+| Linux | with 5.760 and this | 88,006, 94,017, 91,255 | 47 s, 51 s, 47 s | 13 min, 13.5 min, 13 min |
+
+The Linux lab is the Vultr one of 5.760 (two 16-vCPU hosts, region
+`sea`). The count is about four times `main`'s on both platforms, and
+steady: five runs of the combined build are within 7% of each other on
+one platform, where 5.760 alone on Linux gave 7,360, 11,954 and 56,969.
+That is what a lock the workers were queueing on would do, and it is
+not proof of it: nothing here separates the fleet's lock from the
+disk, which was busy in the same runs.
+
+After it, on FreeBSD the hub is CPU-bound, nine of its twelve cores, on
+work that is the job: the reactor's dispatch 27%, a job's return 26%,
+writing job records 23%, and `targetableNodes` 11%, the last walk of
+every node a dispatch does (it lists and sorts every accepted node to
+find the one named).
+
+**Tests** (`internal/hub/fleet_connected_test.go`) hold `Absent` and
+`ConnectedCount` to `Connected` over a fleet with every case it has a
+rule for: direct nodes, a relay's subordinates, a node that connected
+directly after a relay claimed it (it is one node, not two), and a relay
+whose stream has gone with its routes kept (5.533). Each failed with its
+relay rule left out; the fixture's first version could not show the
+double count, because `route` refuses a claim on a node already direct,
+and the case only arises in the other order.
+
+**Not solved, not covered.** The row is not met on either platform: the
+queue overflows, 210,000 events dropped on Linux. At the host's default
+`kern.maxfiles` of 25,000 the faster dispatch ran a FreeBSD hub out of
+descriptors system-wide in 5.760's runs; these were run with it at
+200,000 and nothing here shows what 25,000 does now. Not run: a fleet
+with relays, where `Absent` and `ConnectedCount` take the relay branch.
+Related: 5.760, 5.533, 5.279.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

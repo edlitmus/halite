@@ -324,7 +324,7 @@ func (f *Fleet) Relayed() map[string]string {
 // It copies the whole fleet under the fleet's one lock, which is what a
 // caller that wants the map needs and what a caller that wants one answer
 // should not pay for: ConnectedCount and Absent say what a dispatch and a
-// presence event ask, and DIVERGENCE 5.759 has what the copy cost.
+// presence event ask, and DIVERGENCE 5.761 has what the copy cost.
 func (f *Fleet) Connected() map[string]time.Time {
 	f.mu.Lock()
 	defer f.mu.Unlock()
