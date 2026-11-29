@@ -138,3 +138,41 @@ func BenchmarkAccepted(b *testing.B) {
 		}
 	}
 }
+
+// AcceptedAmong answers for the ids it is asked about, and only those, in
+// the order asked: the ones Accepted would list, a record whose
+// certificate has expired not among them, and an id the store has never
+// held not among them either.
+func TestAcceptedAmongIsAcceptedRestrictedToTheIDsAsked(t *testing.T) {
+	s, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	for _, r := range []*Record{
+		{NodeID: "a.example", State: Accepted, NotAfter: now.Add(time.Hour)},
+		{NodeID: "b.example", State: Accepted},
+		{NodeID: "c.example", State: Accepted, NotAfter: now.Add(time.Hour)},
+		{NodeID: "expired.example", State: Accepted, NotAfter: now.Add(-time.Minute)},
+		{NodeID: "pending.example", State: Pending},
+		{NodeID: "revoked.example", State: Revoked, NotAfter: now.Add(time.Hour)},
+	} {
+		r.Fingerprint = "aa"
+		if err := s.Put(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ask := []string{"c.example", "expired.example", "nobody.example", "a.example", "pending.example", "revoked.example", "zzz.example"}
+
+	got, err := s.AcceptedAmong(now, ask)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if want := []string{"c.example", "a.example"}; !slices.Equal(got, want) {
+		t.Fatalf("AcceptedAmong = %q; want %q", got, want)
+	}
+	if got, _ := s.AcceptedAmong(now, nil); got != nil {
+		t.Fatalf("AcceptedAmong with nothing asked = %q; want nil", got)
+	}
+}

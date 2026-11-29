@@ -54089,6 +54089,65 @@ descriptors system-wide in 5.760's runs; these were run with it at
 with relays, where `Absent` and `ConnectedCount` take the relay branch.
 Related: 5.760, 5.533, 5.279.
 
+### 5.762 A named target still listed and sorted every accepted node (2026-11-28)
+
+After 5.760 and 5.761 the profile of the FreeBSD hub under the `ping`
+reaction (5,000 a second, 8,000 nodes) had `Server.resolve` at 11.6% of
+its CPU, nearly all of it `targetableNodes`: `Store.Accepted` listing
+every accepted node, a map built of them, and the whole list sorted, so
+that `resolve` could then pick the one node a target names out of it.
+
+**Fixed.** A target that is only a list of IDs or one plain name
+(5.760's `Matcher.Named`) is now answered by `Store.AcceptedAmong`, a
+binary search in the key store's snapshot, which is kept in node ID
+order, for each name, plus `Fleet.RelayFor` for a node reached through a
+relay. Every other target still lists the estate. `resolve` chooses
+between them in `candidates`, which replaces 5.760's `namedCandidates`.
+
+**Measured**, same hub and nodes and the same two-host layout as 5.761,
+the combined build with and without this change, `kern.maxfiles` at
+200,000:
+
+| Build | Reacted of 300,000 | Hub CPU | `resolve` |
+|---|---|---|---|
+| before this | 86,525, 89,768 | 18.0, 18.6 min | 11.6% of the hub |
+| with this | 121,190, 117,515 | 17.8, 17.5 min | 0.75% |
+
+About a third more reactions in the same CPU on FreeBSD. On Linux
+(the Vultr lab of 5.760, two 16-vCPU hosts) it did not do that:
+
+| Build | Reacted of 300,000 | Queue drained | Hub CPU |
+|---|---|---|---|
+| before this, control | 90,623 | 42 s | 12.8 min |
+| with this | 97,151, 89,871, 95,008 | 39 s, 31 s, 41 s | 10.0, 10.0, 9.9 min |
+
+The count is the same within the spread of the runs, and the hub used
+about 22% less CPU to reach it. So on Linux this change removes work
+that was not what limited the reaction, and the limit is elsewhere. Not
+found: the earlier goroutine dumps (5.760) put the workers on the
+fleet's lock and the event bus, and the disk was busy in the same runs
+(`job.Cache.Put` is 32% of the FreeBSD hub). The row is not met on
+either platform: the queue still overflows, 112,000 events dropped on
+FreeBSD and about 205,000 on Linux. What is left on FreeBSD is the work
+of the job, not a walk: a job's return 39% of the hub, writing job
+records 32% (`job.Cache.Put`, a temporary file, an fsync and a rename
+for each), the reactor's dispatch 25%. Reducing those trades durability
+or the record's design for throughput, and is a decision for the
+operator, not a fix.
+
+**Tests.** `TestAcceptedAmongIsAcceptedRestrictedToTheIDsAsked` holds the
+key store's answer to `Accepted`'s over an accepted record, one with no
+expiry, an expired one, a pending, a revoked and an unknown id, in the
+order asked; it failed with the status check left out.
+`TestTargetableAmongIsTargetableNodesRestrictedToTheNames` holds the hub's
+to `targetableNodes` restricted to the names, with a relayed node and a
+repeated one; it failed with the relay branch left out. The cost itself
+is shown by the profile above, not by a test.
+
+**Not covered.** Two FreeBSD runs of each build, and one Linux control.
+The default `kern.maxfiles`. A fleet with relays beyond the unit test. Related:
+5.760, 5.761.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -4,8 +4,10 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/edlitmus/halite/internal/target"
 )
@@ -177,5 +179,38 @@ func TestWhichTargetsAreOnlyAListOfNodes(t *testing.T) {
 		if ok != tc.ok || !reflect.DeepEqual(got, tc.want) {
 			t.Errorf("%v %q: Named() = %v, %v; want %v, %v", tc.kind, tc.expr, got, ok, tc.want, tc.ok)
 		}
+	}
+}
+
+// A named target is answered without listing the estate, and the answer
+// is the one the listing gave: accepted nodes, and nodes reached through
+// a relay, which have no key here and never will (SPEC 5.3).
+func TestTargetableAmongIsTargetableNodesRestrictedToTheNames(t *testing.T) {
+	s, _ := memoHub(t, 5)
+	// The relay must be connected for its routes to be applied.
+	s.fleet().attach("relay.example", time.Now())
+	s.fleet().Relay("relay.example", []string{"behind.example"})
+	names := []string{"n03.example", "behind.example", "nobody.example", "n01.example", "n03.example"}
+
+	got, err := s.targetableAmong(names)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	all, err := s.targetableNodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, id := range all {
+		if slices.Contains(names, id) {
+			want = append(want, id)
+		}
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("targetableAmong = %v; targetableNodes restricted to the names is %v", got, want)
+	}
+	if !slices.Contains(got, "behind.example") || len(got) != 3 {
+		t.Fatalf("targetableAmong = %v; want n01, n03 and the relayed node", got)
 	}
 }

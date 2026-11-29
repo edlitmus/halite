@@ -15,7 +15,9 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -596,3 +598,28 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 // and the hub's own account must read: the policy that
 // `keys operator create --admin` writes is the one there is.
 func InheritOwner(path, dir string) error { return inheritOwner(path, dir) }
+
+// AcceptedAmong is Accepted for the ids asked about: those of them whose
+// records are accepted at now, in the order asked.
+//
+// A dispatch to one named node listed and sorted every accepted node to
+// find it. The snapshot is in node ID order, so each id is a binary
+// search (DIVERGENCE 5.762).
+func (s *Store) AcceptedAmong(now time.Time, ids []string) ([]string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	records, err := s.snapshot()
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, id := range ids {
+		i, found := slices.BinarySearchFunc(records, id, func(r *Record, id string) int {
+			return strings.Compare(r.NodeID, id)
+		})
+		if found && records[i].Status(now) == Accepted {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
