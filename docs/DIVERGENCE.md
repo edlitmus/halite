@@ -54148,6 +54148,83 @@ is shown by the profile above, not by a test.
 The default `kern.maxfiles`. A fleet with relays beyond the unit test. Related:
 5.760, 5.761.
 
+#### 5.762.1 The FreeBSD counts in 5.762 were not out of 300,000 (2026-11-29)
+
+5.762's table gave the FreeBSD runs as "reacted of 300,000". The two
+runs of the build with the change had 254,242 and 271,052 events
+accepted, not 300,000: those runs got about 3,950 to 4,640 events a
+second accepted, not the row's 5,000, and the driver said so in its own
+output ("events not offered at the row's own rate"), which
+was not read before the table was written. The two runs it was compared
+with had all 300,000 accepted, so the counts are not for the same load
+and "about a third more reactions" is not shown as written.
+
+As a fraction of the events accepted, the same four runs are:
+
+| Build | Reacted | Accepted | Reacted / accepted |
+|---|---|---|---|
+| before 5.762 | 86,525, 89,768 | 300,000, 300,000 | 29%, 30% |
+| with 5.762 | 121,190, 117,515 | 254,242, 271,052 | 48%, 43% |
+
+That still favours the change, by more than the spread between runs on
+either side, but it is a ratio of two counts that moved together and
+the run that measured the CPU (resolve from 11.6% of the hub to 0.75%)
+is the better evidence. The 5.761 and 5.760 rows and every Linux row
+had all 300,000 accepted. That the runs did not get the row's rate
+accepted is a limit of its own, and whether it is the hub's or the
+driver's was not looked into here.
+
+**What the job cache's fsyncs cost.** Asked whether `Cache.Put`'s two
+syncs (the file, then its directory) are more than a modern filesystem
+needs, the reaction was run with them on and off, 5,000 a second for a
+minute, 8,000 nodes, the build of `main` at 5.762.
+
+*Linux*, ext4, the Vultr lab of 5.760, all 300,000 accepted. Every
+`fsync` in the hub's atomic-write path and the job cache was made a
+no-op by a scratch patch, so this bounds the cost of all of them, not
+the record's alone:
+
+| fsync | Reacted of 300,000 | Hub CPU |
+|---|---|---|
+| on | 92,230, 89,318 | 10.2, 9.7 min |
+| off | 217,664, 192,494, 218,282 | 11.6, 10.8, 12.2 min |
+
+Two to two and a half times the reactions. This is the Linux plateau of
+5.760 to 5.762, the one that was not explained: the syncs. The row is
+still not met with them off.
+
+*FreeBSD*, ZFS, the job cache on a dataset of its own, recreated for
+each run, `sync=standard` and `sync=disabled`:
+
+| `sync` | Reacted | Accepted | Reacted / accepted |
+|---|---|---|---|
+| standard | 118,081 | 237,279 | 50% |
+| disabled | 144,825, 145,294 | 263,301, 278,329 | 55%, 52% |
+
+A gain of 5 to 10% per accepted event against one valid control run,
+which is not separable from the spread of the runs. A second `standard`
+run reacted to 21,992 and its hub had used three minutes of CPU before
+the run began; it is excluded, and the cause is not known.
+
+So on ZFS the fsyncs are not what limits the reaction, and nothing
+here argues for changing the default or for documenting
+`sync=disabled`. On ext4 they are. Whether to change that is a
+durability decision (a record lost to a power loss leaves a delivered
+job with no account, and a return for it is answered 404), and the
+untested middle course is dropping only the directory's sync.
+
+**How the runs went wrong, because it nearly went unnoticed.** A run
+that failed to connect its nodes killed the hub and left its driver
+running on the other host, with about 10,000 sockets, and the next run
+started under it. Two runs of this change's matrix failed that way and
+a third was spoiled by it; all three were rerun. The matrix script now
+waits for the driver host's sockets as well as the hub's; a failed
+run still does not kill its driver.
+
+**Not covered.** One valid FreeBSD control run. Dropping only the
+directory sync on Linux. The default `kern.maxfiles`. Related: 5.762,
+5.760, 5.761.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
