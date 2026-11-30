@@ -20,14 +20,17 @@
 //     `true` and any other function with an empty, successful result, at
 //     once. The rows measured here are the hub's, not a node's.
 //
-// A real node posts its returns on one client of its own, kept from one
-// return to the next and separate from its stream, so that the hub holds
-// two connections per node at most (`returnClient` in halite-node). The
-// simulated nodes do the same by default. -reuse-client files returns on
-// the stream's own connection instead, to measure what the second one
-// costs; -client-per-return opens a new connection for every return and
-// never closes it, which is what a node built before DIVERGENCE 5.641
-// does, to measure a fleet that has not been upgraded.
+// A real node posts its returns on its stream's own connection, and on a
+// separate client of its own once a post there has failed without the hub
+// answering (nodelink.StreamFirst; DIVERGENCE 5.768), so that the hub holds
+// one connection per node while its streams are healthy. The simulated
+// nodes do the same by default, through the same code. -reuse-client files
+// returns on the stream's connection with no fallback; -separate-returns
+// files them on the separate client alone, which is what a node built
+// between DIVERGENCE 5.641 and 5.768 does; -client-per-return opens a new
+// connection for every return and never closes it, which is what a node
+// built before 5.641 does. The last two measure a fleet that has not been
+// upgraded.
 //
 // A simulated node reconnects at the node's pace and retries a return as
 // the node does, through the same code (internal/nodelink), so that a
@@ -330,6 +333,7 @@ type fleet struct {
 	hubURL, serverName string
 	ca                 *x509.Certificate
 	reuse              bool
+	separate           bool
 	perReturn          bool
 	sims               []*sim
 	connected          atomic.Int64
@@ -351,6 +355,7 @@ func runCmd(args []string) error {
 	apply := fs.Bool("apply", false, "time a state.apply dispatch to every simulated node")
 	reuse := fs.Bool("reuse-client", false, "file returns on the stream's own connection, rather than on a second one per node as a real node does")
 	perReturn := fs.Bool("client-per-return", false, "file each return on a new connection, never closed, as a node before DIVERGENCE 5.641 does")
+	separate := fs.Bool("separate-returns", false, "file returns on one separate client per node, never the stream's, as a node between DIVERGENCE 5.641 and 5.768 does")
 	hold := fs.Duration("hold", 0, "stay connected this long after measuring; with -no-submit, how long to run (0: until interrupted)")
 	jsonOut := fs.String("json", "", "also append each measurement, as one JSON line, to this file")
 	noSubmit := fs.Bool("no-submit", false, "submit nothing: answer whatever jobs arrive, and write what each node saw to -out for `simfleet merge`")
@@ -361,8 +366,8 @@ func runCmd(args []string) error {
 	if *root == "" {
 		return errors.New("-root is required")
 	}
-	if *reuse && *perReturn {
-		return errors.New("-reuse-client and -client-per-return are two different ways to file returns; give one")
+	if n := countTrue(*reuse, *separate, *perReturn); n > 1 {
+		return errors.New("-reuse-client, -separate-returns and -client-per-return are different ways to file returns; give one")
 	}
 	if *noSubmit && (*ping || *apply) {
 		return errors.New("-no-submit submits nothing, so it cannot also -ping or -apply; run `simfleet submit` instead")
@@ -388,7 +393,7 @@ func runCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	f := &fleet{hubURL: "https://" + *hub, serverName: *serverName, ca: ca, reuse: *reuse, perReturn: *perReturn, jobs: newJobs(*n)}
+	f := &fleet{hubURL: "https://" + *hub, serverName: *serverName, ca: ca, reuse: *reuse, separate: *separate, perReturn: *perReturn, jobs: newJobs(*n)}
 	for i := *first; i < *first+*n; i++ {
 		id := nodeID(*prefix, i)
 		base := filepath.Join(*root, "fleet", id)
@@ -493,14 +498,28 @@ func (f *fleet) client(s *sim) *transport.Client {
 		Timeout: 60 * time.Second}
 }
 
+// countTrue is how many of bs are true.
+func countTrue(bs ...bool) int {
+	n := 0
+	for _, b := range bs {
+		if b {
+			n++
+		}
+	}
+	return n
+}
+
 // connect holds one node's stream open, reconnecting as a node does.
 func (f *fleet) connect(ctx context.Context, s *sim) {
 	stream := f.client(s)
-	// The returns client, as halite-node's postReturns keeps it: one,
-	// built once, not the stream's. Across a reconnect it is kept too,
-	// because what a node compares (the hub, the CA, its certificate) is
-	// the same for a simulated node for the whole run.
-	returns := f.client(s)
+	// The separate returns client, as halite-node's postReturns keeps
+	// it: one, built once. Across a reconnect it is kept too, because what
+	// a node compares (the hub, the CA, its certificate) is the same for a
+	// simulated node for the whole run. By default it is only the
+	// fallback: each stream gets a StreamFirst of its own when it opens,
+	// as a node's does (DIVERGENCE 5.768).
+	separate := f.client(s)
+	var returns nodelink.Poster = separate
 	if f.reuse {
 		returns = stream
 	}
@@ -514,7 +533,14 @@ func (f *fleet) connect(ctx context.Context, s *sim) {
 		opened := false
 		pace.Attempting()
 		err := stream.SubscribeOpened(ctx, transport.SubscribeRequest{NodeID: s.id, Grains: grains, Version: "simfleet"},
-			func() { opened = true; pace.Opened(); f.connected.Add(1) },
+			func() {
+				opened = true
+				pace.Opened()
+				f.connected.Add(1)
+				if !f.reuse && !f.separate && !f.perReturn {
+					returns = &nodelink.StreamFirst{Stream: stream, Fallback: separate}
+				}
+			},
 			func(msg transport.Message) error {
 				if msg.T == transport.MsgJob {
 					if f.perReturn {

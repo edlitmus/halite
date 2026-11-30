@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -531,6 +532,7 @@ func runConnect(args *cli.Args) int {
 			"client_certificate_required", n.metrics.requiresClientCert())
 	})
 	go exec.Run(ctx.Done())
+	n.streams = &streamReturns{}
 	go n.postReturns(ctx, args, returns)
 	go n.refreshGrains(ctx, args)
 	go n.keepRenewed(ctx, args)
@@ -563,10 +565,14 @@ func runConnect(args *cli.Args) int {
 			// The hub has accepted the stream: the failures before it are
 			// over, for `hub_tries` and for the backoff.
 			pace.Opened()
+			// Returns go on this stream's connection from now until it
+			// ends (streamReturns).
+			n.streams.opened(n, client)
 			n.requestAnchor()
 		}, func(msg transport.Message) error {
 			return n.handle(msg)
 		})
+		n.streams.ended()
 		n.metrics.countDisconnect()
 		if ctx.Err() != nil {
 			break
@@ -1117,9 +1123,10 @@ func (n *node) refuse(j *job.Job, err error) {
 func (n *node) postReturns(ctx context.Context, args *cli.Args, returns <-chan *job.Return) {
 	var via returnClient
 	defer via.close()
-	client := func() *transport.Client {
+	client := func() returnPoster {
 		fresh, _ := n.hubClient(args)
-		return via.use(fresh)
+		kept := via.use(fresh)
+		return n.streams.poster(fresh, kept)
 	}
 	for {
 		select {
@@ -1159,11 +1166,9 @@ func (n *node) postReturns(ctx context.Context, args *cli.Args, returns <-chan *
 // kept: it is two small files a return, and it is what a renewal's
 // interrupted install is finished by (renewal.Recover, in hubClient).
 //
-// Not the subscribe stream's client, which would put the returns on the
-// stream's own connection and need no second one at all: a stream that
-// has stopped answering without closing would take the returns with it
-// until the stream's reconnect, and a return the node could have filed
-// on a fresh connection is a job that looks unanswered.
+// It is the fallback, not the first choice: while the subscribe stream is
+// open its own client is tried first (streamReturns), and this one is used
+// when that has failed or does not match what hubClient read.
 //
 // Only postReturns's goroutine uses one, so it has no lock.
 type returnClient struct {
@@ -1185,6 +1190,85 @@ func (r *returnClient) close() {
 	if r.cur != nil {
 		r.cur.CloseIdleConnections()
 	}
+}
+
+// streamReturns lets postReturns file returns on the subscribe stream's
+// own connection, and fall back to returnClient's.
+//
+// 5.641 gave returns a connection of their own, kept between returns, and
+// chose not to use the stream's: a stream that has stopped answering
+// without closing would hold the returns until it reconnected. At 20,000
+// nodes that second connection was most of what a job cost the hub -- a
+// TLS handshake per node on the first job, about 1.9 s of the job and half
+// its CPU, and about 1.9 GB of memory kept afterwards (DIVERGENCE 5.279,
+// 2026-11-30). nodelink.StreamFirst keeps 5.641's safety: a post on the
+// stream that fails without the hub answering moves that return, and the
+// rest of the stream's, to the separate client, so a stream that dies
+// silently costs one request's timeout, not every return until a reconnect.
+//
+// The stream's client is used only while it matches what hubClient reads
+// for each return -- the same hub, CA and certificate -- so after a renewal
+// returns go out with the new certificate on returnClient's new
+// connection, as they did, until the stream reconnects with it.
+//
+// A pointer on the node, because a job runs on a shallow copy of it.
+type streamReturns struct {
+	live atomic.Pointer[liveStream]
+	// kept is the returnClient's current client, which the live stream's
+	// fallback posts with.
+	kept atomic.Pointer[transport.Client]
+}
+
+// liveStream is one open stream's client and its StreamFirst, which
+// remembers for the stream's life whether its client has been given up.
+type liveStream struct {
+	client *transport.Client
+	first  *nodelink.StreamFirst
+}
+
+// opened records the stream that has just been accepted.
+func (s *streamReturns) opened(n *node, client *transport.Client) {
+	if s == nil {
+		return
+	}
+	s.live.Store(&liveStream{client: client, first: &nodelink.StreamFirst{
+		Stream: client,
+		Fallback: nodelink.PosterFunc(func(ctx context.Context, ret any) error {
+			kept := s.kept.Load()
+			if kept == nil {
+				return errors.New("there is no separate client to post the return with")
+			}
+			return kept.Return(ctx, ret)
+		}),
+		Failed: func(err error) {
+			n.log.Warn("returns are posted on a separate connection until the stream reconnects: "+
+				"a post on the stream's own connection failed without the hub answering", "error", err.Error())
+		},
+	}})
+}
+
+// ended forgets the stream, which has closed.
+func (s *streamReturns) ended() {
+	if s != nil {
+		s.live.Store(nil)
+	}
+}
+
+// poster is what to post the next return with: the live stream's
+// StreamFirst when the stream is open and its client is the one fresh
+// describes, and kept otherwise.
+//
+// A node with no streamReturns -- a test that drives postReturns alone --
+// posts on kept, as before.
+func (s *streamReturns) poster(fresh, kept *transport.Client) returnPoster {
+	if s == nil {
+		return kept
+	}
+	s.kept.Store(kept)
+	if ls := s.live.Load(); ls != nil && fresh != nil && sameHubClient(ls.client, fresh) {
+		return ls.first
+	}
+	return kept
 }
 
 // sameHubClient is whether a and b would open the same connection: the

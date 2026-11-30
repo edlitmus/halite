@@ -183,6 +183,9 @@ func main() {
 
 // node holds everything one local invocation needs.
 type node struct {
+	// streams is how returns reach the subscribe stream's own connection
+	// (streamReturns). Set when the agent starts; nil in a one-shot run.
+	streams *streamReturns
 	// identityMu is held while the node's key and certificate are read
 	// as a pair, and for the whole of a renewal: the hub call, the new
 	// key and the new certificate. A renewal writes the key first and
