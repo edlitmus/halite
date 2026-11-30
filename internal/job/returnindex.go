@@ -241,8 +241,11 @@ func returnShard(nodeID string) string {
 		h ^= uint32(nodeID[i])
 		h *= 16777619
 	}
-	return fmt.Sprintf("%02x", h%returnShards)
+	return shardName(int(h % returnShards))
 }
+
+// shardName is the directory name of shard i, two lower-case hex digits.
+func shardName(i int) string { return fmt.Sprintf("%02x", i) }
 
 // isShard says whether name is one of returnShard's directory names.
 func isShard(name string) bool {
@@ -258,9 +261,25 @@ func isShard(name string) bool {
 	return true
 }
 
-// ensureShard makes the shard directory a return is about to be written
-// into, once per job index, and syncs returns/ so that the shard's name
-// survives a power loss before any return in it is acknowledged.
+// ensureShard makes sure the shard a return is about to be written into
+// exists, and that its name is durable, before the return is
+// acknowledged.
+//
+// The first return of a sharded job makes every shard at once, and syncs
+// returns/ once. It used to make only the shard it needed and sync
+// returns/ for each, holding shardMu across the sync: up to 256 directory
+// syncs a job, one at a time, under the one lock every return of the job
+// takes. With 20,000 nodes answering together that lock was where the
+// returns waited -- 40 to 49 percent of the time they spent blocked on an
+// Ubuntu hub, and 32 percent on a FreeBSD hub with ZFS, ahead of the
+// write slots and the disk -- because on ext4 a directory sync is a
+// journal commit that waits for every other writer's metadata
+// (DIVERGENCE 5.766). Making 256 directories is metadata the one sync
+// then covers; the job is above flatReturnLimit, so it has more nodes than
+// shards and will use most of them anyway.
+//
+// The lock is still taken by every return, for the lookup alone once the
+// shards exist.
 func (c *Cache) ensureShard(id ID, e *returnIndex, shard string) error {
 	e.shardMu.Lock()
 	defer e.shardMu.Unlock()
@@ -280,20 +299,28 @@ func (c *Cache) ensureShard(id ID, e *returnIndex, shard string) error {
 		}
 		e.marked = true
 	}
-	if err := fileperm.MkdirAll(filepath.Join(returns, shard), 0o700); err != nil {
-		return fmt.Errorf("creating a returns shard for %s: %w", id, err)
+	made := make(map[string]bool, returnShards)
+	for i := 0; i < returnShards; i++ {
+		name := shardName(i)
+		if err := fileperm.MkdirAll(filepath.Join(returns, name), 0o700); err != nil {
+			return fmt.Errorf("creating a returns shard for %s: %w", id, err)
+		}
+		made[name] = true
 	}
-	// Best effort, as atomicfile's own directory sync is: a directory
-	// cannot be opened for reading on Windows.
+	syncReturnsDir(returns)
+	e.shards = made
+	return nil
+}
+
+// syncReturnsDir syncs a job's returns/ directory, so that the names of
+// the shards made in it survive a power loss. Best effort, as
+// atomicfile's own directory sync is: a directory cannot be opened for
+// reading on Windows. A variable so that a test can count the syncs.
+var syncReturnsDir = func(returns string) {
 	if d, err := os.Open(returns); err == nil {
 		_ = d.Sync()
 		d.Close()
 	}
-	if e.shards == nil {
-		e.shards = map[string]bool{}
-	}
-	e.shards[shard] = true
-	return nil
 }
 
 // shardMarker is a file written into returns/ when a job's returns

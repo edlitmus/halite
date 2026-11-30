@@ -7,8 +7,9 @@ rows at 20,000 and survived a clean restart, but the hub peaked at
 Step 3F, a FreeBSD hub, ran 2026-11-12 on UFS and ZFS and led to two
 fixes (§11.5). Since 5.661 a hub is under 4 GiB at 20,000, on Linux and
 on FreeBSD with ZFS and UFS (§11.6). The reactor row is met on Linux
-(§11.7). Steps 4 and 5 have not run, and each needs
-approval (§10). Issue 718 tracks the rows.
+(§11.7). A profiled run at 20,000 on 2026-11-30 found the return path,
+not the CPU, to be the limit, and led to two fixes (§11.8). Steps 4 and 5
+have not run, and each needs approval (§10). Issue 718 tracks the rows.
 
 The region (us-east-1), the use of two existing test hosts (host B and
 host C, §2), and a `DryRun` launch were approved on 2026-11-08. No AWS
@@ -669,3 +670,17 @@ fixes found by these runs (DIVERGENCE 5.669, 5.670) took it to about
 280, where the durable write of each job's record is the limit. Three
 AWS runs, each torn down and checked, cost about $0.80 in all.
 DIVERGENCE 5.668.1 has the tables and what was not covered.
+
+### 11.8 Profiled at 20,000, on Linux and FreeBSD (2026-11-30)
+
+The first run profiled through the hub's `debug_socket` (DIVERGENCE 5.765),
+in us-west-2 with this module's layout and a FreeBSD 15.1-p7 hub launched
+beside it. Every job reached all 20,000 nodes and met its row. On Ubuntu
+with ext4 a warm `test.ping` took 7.83 s at p95 while the hub used a third
+of one core: returns waited on a per-job shard lock and on 64 write slots,
+and then on the volume's IOPS. One sync for a job's shards (5.766) and 256
+write slots (5.767) brought it to 1.81 s on a 16,000-IOPS volume, but only
+to 6.26 s on a default 3,000-IOPS one. FreeBSD with ZFS, stock, took 1.50 s
+on a default volume. FIPS cost nothing measurable; handshakes add about
+1.9 s to a first job; the event bus is the next lock. Torn down and
+checked; about $3. DIVERGENCE 5.279 has the tables and what was not covered.

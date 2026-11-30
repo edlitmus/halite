@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/transport"
 )
@@ -28,15 +29,16 @@ const threadStormEnv = "HALITE_HUB_THREAD_STORM_CHILD"
 // that goes past it with `fatal error: thread exhaustion`, which no
 // recover catches; that is why the storm runs in a child.
 //
-// Two hundred is the production limit, 10,000, scaled to what a unit test
-// can drive: well above what the hub needs to run -- a thread per P, sysmon,
-// the collector, atomicfile.MaxConcurrentWrites writers in the kernel -- and
-// well below the 2 × stormNodes requests the storm makes at once.
-const stormThreadLimit = 200
+// It is the production limit, 10,000, scaled to what a unit test can drive:
+// well above what the hub needs to run -- a thread per P, sysmon, the
+// collector, atomicfile.MaxConcurrentWrites writers in the kernel -- and
+// well below the 2 × stormNodes requests the storm makes at once. It was
+// 200 when the bound was 64; it keeps the same 136 threads over the bound.
+const stormThreadLimit = atomicfile.MaxConcurrentWrites + 136
 
 // stormNodes is how many nodes connect, and how many returns are filed, all
 // at the same moment.
-const stormNodes = 300
+const stormNodes = stormThreadLimit + 8
 
 // The hub's thread count does not grow with the number of requests that
 // arrive together.

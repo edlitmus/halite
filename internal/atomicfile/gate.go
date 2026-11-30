@@ -18,15 +18,28 @@ package atomicfile
 // simulated nodes: once 1.2 s after a `test.ping` reached them all, once 18
 // s into a clean restart. DIVERGENCE 5.279, and 5.657 for this.
 //
-// Why 64. The writes are bound by the device, not the CPU, so GOMAXPROCS
+// Why 256. The writes are bound by the device, not the CPU, so GOMAXPROCS
 // is the wrong thing to scale by: a 2-core hub on a fast disk can usefully
-// have as many in flight as a 16-core one. Sixty-four keeps an NVMe or EBS
-// queue busy and lets a journalling filesystem fold concurrent fsyncs into
-// one commit, which is most of the throughput there is; it is under 1% of
-// Go's limit, so the threads it can hold are not what a hub runs out of.
-// One -- every write in turn -- would be safe and slow, because it gives up
-// that folding: the 20,000 reconnects of a restart would wait for 20,000
-// commits one after another, each node's stream with them.
+// have as many in flight as a 16-core one. More writes in flight let a
+// journalling filesystem fold more fsyncs into one commit, which is most of
+// the throughput there is, and that is measured rather than assumed: on
+// 2026-11-30, with 20,000 nodes answering a `test.ping` to a c7g.4xlarge hub
+// on ext4 (a 16,000-IOPS EBS volume, and 5.766's one sync a job), 64 slots
+// gave a warm job's returns a p95 of 5.22 s with every slot full and the
+// volume averaging about 4 I/Os in flight; 256 gave 1.81 s, each return
+// costing 1.1 writes to the volume against about 2.0 for the stock build,
+// and 1,024 gave 1.57 s (DIVERGENCE 5.767).
+// On FreeBSD with ZFS, which batches syncs itself, 256 brought a first job
+// from 3.96 s to 2.84 s and left a warm one where it was. It is 2.6% of
+// Go's limit: the hub that ran it peaked at 280 threads. One -- every write
+// in turn -- would be safe and slow, because it gives up the folding: the
+// 20,000 reconnects of a restart would wait for 20,000 commits one after
+// another, each node's stream with them.
+//
+// What it does not buy: on a volume at its IOPS limit, more slots only queue
+// at the device. On a default gp3 volume (3,000 IOPS) the same job went
+// from 7.47 s to 6.26 s, because 20,000 returns still cost about 20,000
+// synced writes; fewer syncs a return is the change that would help there.
 //
 // Why here and not in the hub's handlers. Three reasons, in order of how
 // much each costs to get wrong.
@@ -63,7 +76,7 @@ package atomicfile
 // from a reader that may be a download, and a slot held across a slow
 // network read would stall every other write in the process behind it.
 // The return index's ReadDir and a job record's read are reads too.
-const MaxConcurrentWrites = 64
+const MaxConcurrentWrites = 256
 
 var writeSlots = make(chan struct{}, MaxConcurrentWrites)
 
@@ -72,8 +85,8 @@ var writeSlots = make(chan struct{}, MaxConcurrentWrites)
 // nothing else bounding how many of them run at once.
 //
 // fn must not call Write, WritePrepared or Bounded: it would wait for a
-// second slot while holding one, and sixty-four callers doing that at once
-// wait for ever. It must not wait on anything but the disk, for the same
+// second slot while holding one, and MaxConcurrentWrites callers doing that
+// at once wait for ever. It must not wait on anything but the disk, for the same
 // reason.
 func Bounded(fn func() error) error {
 	writeSlots <- struct{}{}

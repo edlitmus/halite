@@ -24317,6 +24317,110 @@ FIPS-mode hub) are unchanged, and the AWS runs were not repeated. The
 unmounted, `kern.maxfiles` back to 25,000 here and the port range back
 to 32,768 on r720.
 
+#### Profiled at 20,000 on AWS, Ubuntu and FreeBSD (2026-11-30): the return path is the limit, not the CPU or the handshakes
+
+The first scale run profiled through `debug_socket` (5.765), so the
+binary profiled was `main`'s, not a patched one. us-west-2, one private
+subnet and a cluster placement group; a c7g.4xlarge hub and five
+c7g.xlarge drivers raised with `contrib/tofu/aws-simfleet` (the fifth the
+observer), each driver running 5,000 simulated nodes with `run
+-no-submit`; Ubuntu 24.04 arm64 (kernel `7.0.0-1018-aws`) with the hub's
+state on its ext4 root, then a FreeBSD 15.1-RELEASE-p7 arm64 hub on ZFS
+launched beside them. Binaries from `main` at `8c003f9b`, Go 1.27.4,
+vendored, checked against their sha256 on every host. Each phase took a
+40 s CPU profile and an 8 s execution trace on the hub, and `simfleet
+merge` timed each job across the drivers. Every job reached all 20,000
+nodes with 0 return errors, and every SPEC 30 row was met.
+
+**Ubuntu, stock build, default 50 GB gp3 root (3,000 IOPS):**
+
+| Phase | Result |
+|---|---|
+| Connect storm | 20,000 in about 9 s; 33.7 s of hub CPU, 55% of it TLS server handshakes (P-384 signing 20%) |
+| Idle at 20,000 | 1.9 GB resident, 60,045 goroutines (three a stream), 88 threads; 5% of one core, a third of it GC |
+| First `test.ping` | received p95 617 ms; returned p95 **8.74 s**, last 9.44 s |
+| Second `test.ping` | received p95 184 ms; returned p95 **7.83 s**, last 8.52 s |
+| `state.apply` | dispatch: last received 183 ms; returned p95 7.71 s |
+| After three jobs | 3.81 GB resident: heap 2.18 GB in use, goroutine stacks 1.22 GB (100,044 goroutines, five a node with its return connection kept) |
+| Clean restart | 20,000 back in 4 s, 32.6 s of CPU |
+| First ping after it | returned p95 9.22 s; its submit took 524 ms against 129 ms warm, 0.43 s of it in target resolution's first use |
+
+**The return path is the limit.** During the warm ping the hub used 12.4 s
+of CPU in 40 s, a third of one core, while 20,000 returns took 8.5 s, and
+the root volume did 26,400 writes in that minute, at about its 3,000 IOPS.
+Raising the volume to 16,000 IOPS while it ran changed the p95 only to
+7.24 s, and in both cases the volume averaged only about 3 to 4 I/Os in
+flight while busy: something before the disk serialized the writes. The trace's synchronization profile named it: the
+job's shard lock, 49% of the time returns spent blocked, ahead of the
+write slots, 15% (5.766). Inside the slots, 79% of the system-call time was
+`fsync`.
+
+**Measured changes,** each a separate experiment build, one run each, p95
+of the time to return (5.766 and 5.767 have the full tables):
+
+| `test.ping` to 20,000 | Stock | All shards, one sync | + 256 write slots |
+|---|---|---|---|
+| ext4, 16,000 IOPS, warm | 6.21 s | 5.22 s | **1.81 s** |
+| ext4, 3,000 IOPS, warm | 7.47 s | -- | 6.26 s |
+| ZFS on FreeBSD, 3,000 IOPS, warm | **1.50 s** | -- | 1.72 s |
+
+**FreeBSD with ZFS was the fastest stock hub**, on a default volume: 3.96 s
+first and 1.50 s warm. Its volume had 10,669 writes in the minute that
+held both pings, where ext4 had 26,000 to 40,000 for one job; ZFS flushes
+on its own schedule, so that is an indication, not a count a job. Its largest wait was the same shard lock
+(32%). So on Linux the filesystem's commit cost per return is the
+bottleneck the code meets, and on a default ext4 volume the two changes
+buy only 16%.
+
+**What limits it next, with both changes** (ext4 at 16,000 IOPS, mutex and
+block profiles on): `eventbus.(*Bus).Append`, 69% of the remaining mutex
+contention, from one event published under one lock for every return; the
+shard lock's lookup, 18%. A first job is about 1.9 s slower than a warm one
+because of the handshakes, about 0.85 ms of CPU each.
+
+**FIPS costs nothing here.** The `GOFIPS140=v1.0.0` build (`fips mode on,
+module v1.0.0, self-tests passed`) gave 7.39 s first and 6.11 s warm against
+the stock build's 7.39 s and 6.21 s on the same volume, and its first job's
+handshakes took 15.8 s of CPU against 17.2 s: the stock build already runs
+the same `crypto/internal/fips140` code.
+
+**Memory after a job** is per connection: in the heap, the HTTP/2 server
+connection (410 MB), its 4 KiB write buffers (168 MB), parsed client
+certificates (105 MB) and AES-GCM state (71 MB), plus the stacks. A node's
+second connection, for its returns, roughly doubles each and costs about
+1.9 GB at 20,000.
+
+**Not built, and what each would change:**
+- one sync acknowledging several returns (group commit): the only change
+  that would help a default ext4 volume, where 20,000 returns cost about
+  20,000 synced writes;
+- returns filed on the stream's own connection: about 1.9 GB and the second
+  handshake (5.279's `-reuse-client` runs showed the time);
+- the event bus's append lock, the next serialization point;
+- target resolution's 0.4 s on a hub's first job.
+
+**Lab notes.** The public parameter
+`/aws/service/freebsd/arm64/base/zfs/15.1/RELEASE` named the unpatched June
+image, so the p7 image was named directly. The base image's first boot
+installs the AWS CLI and no SSM agent, so the user data installed one.
+Three FreeBSD launches never ran their user data, because I base64-encoded
+it on top of the SDK's own encoding, and were terminated. A hub given
+another hub's `pki/` reuses that hub's serving certificate, named for the
+other address, and the drivers refused it until it was removed. The
+16,000-IOPS change cannot be reversed for six hours, so the 3,000-IOPS
+rows ran on a second, fresh gp3 volume mounted with the root's options
+(`discard,commit=30`).
+
+**Not covered.** One run per row. No Linux filesystem but ext4, no UFS, no
+connect-storm profile on FreeBSD, and FIPS on Linux only (the FIPS builds
+are Linux-only, SPEC 27.4). The fixed builds were experiment builds with
+the same logic as 5.766 and 5.767, not those commits.
+
+**Teardown,** checked with read-only calls: all ten instances (six from
+the module, four FreeBSD) `terminated`, no volume with the project tag,
+the placement group and the artifacts bucket gone. About 1 h 40 min of
+lab time, about $3.
+
 ### 5.280 The Handbook, built from the code and shipped in every release
 
 Until now the documentation was a dozen hand-written guides and four
@@ -54541,6 +54645,116 @@ three tests there. Not built on Windows, where a socket's mode does not
 decide who may open it, so the key is refused there rather than served
 open. The cost of `debug_block_rate` on a loaded hub has not been
 measured. A node and the API have no endpoint.
+
+### 5.766 A sharded job synced returns/ once a shard, under the lock every return takes (2026-11-30)
+
+Found by the 2026-11-30 profiling run on AWS (5.279's last subsection):
+20,000 simulated nodes against a c7g.4xlarge hub, profiled through
+`debug_socket` (5.765). A node answers a `test.ping` at once, yet the stock
+hub took 6 to 8 s to accept the 20,000 returns, using about a third of one
+core of sixteen. The execution trace of a warm job said where the returns
+waited: **`sync.(*Mutex).Lock` in `job.(*Cache).ensureShard`**, 40 to 49
+percent of the time they spent blocked on an Ubuntu 24.04 hub (ext4) and
+32 percent on a FreeBSD 15.1 hub (ZFS), ahead of the write slots (15 to 19
+percent) and the disk.
+
+`ensureShard` made the one shard a return needed and synced returns/ for
+it, holding the job's `shardMu` across the sync, so a 20,000-node job made
+up to 256 directory syncs one at a time under the lock every one of its
+returns takes. On ext4 a directory sync is a journal commit that waits for
+the other writers' metadata, so each one held the lock for as long as the
+disk was busy with everyone else.
+
+**Fix.** The first return of a sharded job makes all 256 shards and syncs
+returns/ once; after that the lock is held for a map lookup. Making 256
+directories is metadata the one sync covers, and the job is above
+`flatReturnLimit` (5.763), so it has more nodes than shards and uses most
+of them. A job at or below the limit is still filed flat and makes none.
+
+**Measured on AWS** (us-west-2, c7g.4xlarge hub, four c7g.xlarge drivers
+of 5,000 nodes each, one placement group, `main` at `8c003f9b`), with an
+experiment build that made the same change, against the stock build, on
+the hub's root volume raised to 16,000 IOPS so that the disk was not the
+limit; one run of each, p95 of the time to return:
+
+| `test.ping` to 20,000 | Stock | All shards, one sync |
+|---|---|---|
+| First job (new connections) | 7.39 s | 6.77 s |
+| Warm job | 6.21 s | 5.22 s |
+
+With the lock gone, the trace's wait moved to the write slots
+(`atomicfile.Bounded`, half of it), which is 5.767.
+
+**Shown here.** `TestAShardedJobSyncsItsReturnsDirectoryOnce` files 2,000
+returns at once over all 256 shards and counts the syncs of returns/:
+one. `TestAReturnIsFiledInItsShard` now expects every shard. With the old
+behaviour put back, the first fails with *"returns/ was synced 256 times
+for one job's 2000 returns over 256 shards, want once"* and the second
+with one shard. `internal/job` and `internal/hub` pass.
+
+**Not covered.** The build profiled on AWS was the experiment's, not this
+commit's; the logic is the same, the code is not identical. Not measured
+on its own on FreeBSD, where the same lock was the largest wait; nor on a
+default 3,000-IOPS volume on Linux, where the disk is the limit (5.279).
+
+### 5.767 Sixty-four write slots held a 20,000-node job's returns to the disk's slowest pace (2026-11-30)
+
+The second thing the 2026-11-30 profiling run found (5.279's last
+subsection), once 5.766 had taken the shard lock out of the way: the
+returns' wait moved to `atomicfile.Bounded`, half of all their blocked
+time, waiting for one of `MaxConcurrentWrites` slots. With 64 slots the
+16,000-IOPS volume averaged about 4 I/Os in flight while it was busy, far
+under what it could take, so the bound, not the device, set the pace.
+
+5.657 chose 64 as enough to keep an EBS queue busy and let ext4 fold
+concurrent fsyncs into one commit. It was not measured against a fleet,
+and at 20,000 returns it was not enough: more writes in flight meant more
+returns a commit, and fewer writes to the volume for each.
+
+**Measured on AWS** (as 5.766: c7g.4xlarge hub, 20,000 simulated nodes,
+one run each, experiment builds with 5.766's change and the number set as
+shown), p95 of the time to return:
+
+| Hub volume | Slots | First job | Warm job | Writes to the volume, warm job | Peak threads |
+|---|---|---|---|---|---|
+| ext4, 16,000 IOPS | 64 | 6.77 s | 5.22 s | -- | 88 |
+| ext4, 16,000 IOPS | **256** | **3.68 s** | **1.81 s** | 22,815 (1.1 a return) | 280 |
+| ext4, 16,000 IOPS | 1,024 | 3.53 s | 1.57 s | -- | 1,048 |
+| ext4, 3,000 IOPS (default gp3) | 64, stock | 9.08 s | 7.47 s | -- | 91 |
+| ext4, 3,000 IOPS (default gp3) | 256 | 7.96 s | 6.26 s | -- | -- |
+| ZFS on FreeBSD 15.1, 3,000 IOPS | 64, stock | 3.96 s | 1.50 s | under 10,669 (see below) | -- |
+| ZFS on FreeBSD 15.1, 3,000 IOPS | 256 | 2.84 s | 1.72 s | -- | -- |
+
+The stock build with 64 slots on ext4 at 16,000 IOPS wrote 40,617 times
+for the same job, about 2.0 a return. On ZFS both pings fell in one
+minute, which had 10,669 writes, so the warm job alone had fewer; ZFS also
+flushes on its own schedule, so a minute's count is not one job's. With mutex and block profiling on
+(`debug_mutex_fraction: 100`, `debug_block_rate: 10000`), the 256 build gave
+3.65 s and 1.80 s, the same, which is also the first measurement of what
+5.765's sampling costs.
+
+**Fix.** `MaxConcurrentWrites` is 256. It is 2.6 percent of Go's
+10,000-thread limit, which is what the bound exists for, and the hub that
+ran it peaked at 280 threads. 1,024 bought 0.24 s more for four times the
+threads, so it was not taken. The three tests that hold the bound
+(`TestWritesHoldingThreadsAreBounded`, `TestAnchorReportsHoldingThreadsAreBounded`
+and `TestHubThreadsAreBoundedUnderAStorm`) set their thread limit to the
+bound plus the headroom they had over 64, and drive twice that many
+writers, so that they still fail without the bound: with the slots made
+effectively unlimited, all three died of `fatal error: thread exhaustion`.
+
+**What it does not do.** On a volume at its IOPS limit the extra slots
+queue at the device instead: on a default gp3 volume (3,000 IOPS) the warm
+job went from 7.47 s to 6.26 s, because 20,000 returns still cost about
+20,000 synced writes there. On ZFS, which batches syncs itself, the first
+job improved and the warm job did not (one run each). The change that
+would help on a default volume is fewer synced writes a return, such as
+one sync acknowledging several returns; that is not built.
+
+**Not covered.** One run of each; a Linux filesystem other than ext4; UFS;
+this commit's own build at scale (the experiment builds had the same
+number). Windows, where the bound is the same code but the threads are not
+measured.
 
 ## 6. Everything else not started
 
