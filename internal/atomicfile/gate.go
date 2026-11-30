@@ -26,8 +26,9 @@ package atomicfile
 // 2026-11-30, with 20,000 nodes answering a `test.ping` to a c7g.4xlarge hub
 // on ext4 (a 16,000-IOPS EBS volume, and 5.766's one sync a job), 64 slots
 // gave a warm job's returns a p95 of 5.22 s with every slot full and the
-// volume a third busy; 256 gave 1.81 s, with each return costing 1.1 writes
-// to the volume against 2.0, and 1,024 only 1.57 s more (DIVERGENCE 5.767).
+// volume averaging about 4 I/Os in flight; 256 gave 1.81 s, each return
+// costing 1.1 writes to the volume against about 2.0 for the stock build,
+// and 1,024 gave 1.57 s (DIVERGENCE 5.767).
 // On FreeBSD with ZFS, which batches syncs itself, 256 brought a first job
 // from 3.96 s to 2.84 s and left a warm one where it was. It is 2.6% of
 // Go's limit: the hub that ran it peaked at 280 threads. One -- every write
