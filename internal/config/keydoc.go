@@ -824,6 +824,18 @@ var KeyDocs = map[string]KeyDoc{
 		Group:  "Logging and diagnostics",
 		Detail: "The certificate the metrics listener presents. Required whenever `metrics_listen` is set, because there is no plaintext mode: a node's exposition says which functions ran, which extensions, and when a deployment went out, which is the same argument that put the hub's behind a certificate. The node's own `node.crt` will not do — it is issued for client authentication and carries no name a scraper could verify — so this is a certificate you supply, exactly as `halite-api` takes `tls_cert`. `x509.certificate_managed` can keep it renewed from the tree.",
 	},
+	"debug_socket": {
+		Group:  "Logging and diagnostics",
+		Detail: "Turns on the hub's profiling endpoint: Go's `net/http/pprof` handlers (CPU, heap, goroutines, mutex and block contention, execution traces) served on a Unix socket at this path, mode 600, so that only the hub's account and root can open it. Read a profile with `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. Off by default, and a socket rather than a port because a goroutine dump carries the requests in flight, which is more than the metrics exposition says and that is served only behind a certificate. The directory must be writable by the hub's account; under the systemd unit, a path in `state_dir` is. A stale socket a killed hub left is replaced; any other file at the path stops the hub. Not built on Windows.",
+	},
+	"debug_mutex_fraction": {
+		Group:  "Logging and diagnostics",
+		Detail: "Turns on the mutex profile: on average one in this many contention events on a `sync.Mutex` is recorded (Go's `runtime.SetMutexProfileFraction`). 0, the default, records none, and the profile is empty. Set only with `debug_socket`; on its own it is refused, because it costs time and nothing could read it. 5 to 100 is the usual range for an investigation.",
+	},
+	"debug_block_rate": {
+		Group:  "Logging and diagnostics",
+		Detail: "Turns on the block profile: on average one blocking event is recorded per this many nanoseconds spent blocked on channels, selects and locks (Go's `runtime.SetBlockProfileRate`). 0, the default, records none; 1 records every one and is expensive on a busy hub. Set only with `debug_socket`, for the same reason as `debug_mutex_fraction`.",
+	},
 	"metrics_tls_key": {
 		Group:  "Logging and diagnostics",
 		Detail: "The key for `metrics_tls_cert`, mode 600 and readable by the account the agent runs as.",

@@ -497,6 +497,23 @@ func runServe(args *cli.Args) int {
 		"keys", h.store.Dir(),
 		"events", bus.Dir())
 
+	// The opt-in profiling socket (SPEC 26.5). Opened here, before any of
+	// the loops below has started writing, so that a path that cannot be
+	// used stops the hub as a fault in its configuration -- and stops it
+	// before there is anything running to leave half done.
+	var debug *debugSocket
+	if path := strings.TrimSpace(h.cfg.String("debug_socket", "")); path != "" {
+		mutex, block := h.cfg.Int("debug_mutex_fraction", 0), h.cfg.Int("debug_block_rate", 0)
+		if debug, err = openDebugSocket(path, mutex, block); err != nil {
+			cli.Fatalf("%v", err)
+		}
+		h.log.Info("serving runtime profiles on a socket only this account can open",
+			"socket", path, "mutex_fraction", mutex, "block_rate_ns", block)
+	} else if h.cfg.Int("debug_mutex_fraction", 0) != 0 || h.cfg.Int("debug_block_rate", 0) != 0 {
+		cli.Fatalf("debug_mutex_fraction and debug_block_rate need debug_socket: " +
+			"without it nothing can read the profiles they turn on, and they cost the hub time")
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	// A batch in flight belongs to the hub, so stopping the hub stops
@@ -587,6 +604,14 @@ func runServe(args *cli.Args) int {
 		h.log.Warn("closed runner calls that were in flight when the hub last stopped", "calls", n)
 	}
 	loops.Go(func() { maintain(ctx, h, server, jobs, bus) })
+
+	if debug != nil {
+		loops.Go(func() {
+			if err := debug.serve(ctx); err != nil {
+				h.log.Warn("the profiling socket stopped", "socket", debug.path, "error", err.Error())
+			}
+		})
+	}
 
 	// From here a failure is the running hub's, and a restart is the
 	// right answer to it.

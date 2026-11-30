@@ -17,7 +17,7 @@ import "sort"
 // already carries one, and two of them would drift.
 var InertKeys = map[string]string{
 	"legacy_acl":      "the preserved Salt ACL is kept for you to read and is never consulted; convert it into `policy`",
-	"socket_dir":      "this build opens no unix sockets",
+	"socket_dir":      "nothing is kept in it; the hub's one socket, `debug_socket`, names its own path",
 	"startup_states":  "a node applies nothing of its own at startup",
 	"job_cache":       "the job cache backend is not selectable; the hub keeps returns on disk",
 	"node_data_cache": "the node data cache backend is not selectable; the hub keeps it on disk",

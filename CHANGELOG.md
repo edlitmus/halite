@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The hub can serve its runtime profiles for an investigation.** Set `debug_socket` to a path and the hub serves Go's pprof profiles (CPU, heap, goroutines, mutex, block, traces) on a Unix socket of mode 600, readable only by its own account and root: `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz`, then `go tool pprof`. `debug_mutex_fraction` and `debug_block_rate` turn on the mutex and block profiles; either without `debug_socket` stops the hub at startup. Off by default. Hub only, and not on Windows. DIVERGENCE 5.765.
 - **A job to 256 nodes or fewer no longer pays for the layout built for thousands of returns.** Its returns are filed directly in the job's `returns/` directory, as they were before 5.660, instead of being sharded first, which cost a one-node job five of its eleven synced writes. A job to more nodes is sharded as before, so the 20,000-node case is unchanged. On a Linux hub with 8,000 nodes the reaction that pings the node that fired the event reacted to about 40% more events in a minute; on FreeBSD it reacted to 60 to 62% of the events accepted, from 45 to 47%. A job that was never sharded also stays readable and updatable by an older build. DIVERGENCE 5.763.
 - **A job sent to one named node no longer lists and sorts every accepted node to find it.** The key store answers for the names alone. On a FreeBSD hub with 8,000 nodes that was 11.6% of its CPU under a reaction that pings the node that fired the event, and the reaction now reacts to 43 to 48% of the events it is offered in a minute, from 29 to 30% (at 5,000 a second; those runs were offered fewer events than the ones they are compared with, DIVERGENCE 5.762.1). On a Linux hub the same change used about 22% less CPU and completed the same number of events. Other targets are resolved as before. DIVERGENCE 5.762.
 - **A job to one node, and a node joining or leaving, no longer copy every connected node under the fleet's lock.** The hub built a map of the whole fleet to find which of a job's nodes were offline, and again to count the connected nodes for each presence event, so a reaction that pings the node that fired the event queued on the lock. With this and the change above, that reaction reacts to about 90,000 of 300,000 events a minute at 5,000 a second on a 16-vCPU Linux hub and a 12-core FreeBSD one, from about 21,000 and 11,000, and the queue still overflows. Presence events and the `halite_hub_nodes_connected` gauge report the same numbers. DIVERGENCE 5.761.
@@ -405,7 +406,7 @@ Each item is an entry below, with what to change.
 
 - **Six settings the programs read are now declared, so they are no longer reported as ignored.** `hub_timeout`, `beacon_tick`, `output`, `gitfs_timeout` and `s3_timeout` were honoured and warned about; they are in the reference now. `halite-node doctor` read a setting that does not exist (`require_signed_extensions`) for whether extensions must be signed and so reported, on a default node, that unsigned ones would load; it reads `extension_require_signature`, which defaults to true. Its remedies named settings that are not settings. DIVERGENCE 5.545.
 
-The configuration reference explains each of the 245 settings in the
+The configuration reference explains each of the 248 settings in the
 
 - **The D-Bus client no longer panics, loops or over-allocates on a malformed message.** An empty or bare-bracket signature, an array of empty structs, deeply nested variants and an oversized length were each a panic, a hang, or an allocation as large as the peer said. They are now errors. `x` and `d` decode to `int64` and `float64`. DIVERGENCE 5.544.
 
@@ -7582,7 +7583,7 @@ command and what to type instead — plus a module reference and a
 configuration reference generated from the code and checked against it
 by a test.
 
-The configuration reference explains each of the 245 settings in the
+The configuration reference explains each of the 248 settings in the
 topic it belongs to, saying which of the three programs reads it, when
 to change it, and what it interacts with. A test requires every setting
 to carry that explanation, so one cannot be added without it.
