@@ -213,8 +213,19 @@ cover:
 # three, the other loses about one run in eight -- so a single green run
 # says less than it looks like it does. CI runs this on every change for
 # that reason.
+#
+# RACE_TIMEOUT replaces go test's default of ten minutes per package
+# binary (DIVERGENCE 5.764). cmd/halite-node outgrew it on macOS under
+# the detector: 519 s on 2026-11-27, past 600 s from 2026-11-28, at about
+# 12% CPU -- the time is hubs and nodes being waited for, not the
+# detector working, so nothing was hung and nothing was found. The limit
+# is still a hang detector, only one sized to the slowest package. The
+# CI race legs and the racecheck image pass the same value, and
+# internal/buildpolicy fails when any of them does not.
+RACE_TIMEOUT = 20m
+
 race:
-	@env CGO_ENABLED=1 go test -count=1 -race ./...
+	@env CGO_ENABLED=1 go test -count=1 -race -timeout $(RACE_TIMEOUT) ./...
 
 # Run the test suite as Linux binaries.
 #
