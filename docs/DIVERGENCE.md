@@ -54388,9 +54388,14 @@ the detector is on (a `race` build tag) would save roughly that much
 with very little lost; running `t.Parallel` on the ones that only wait
 would save more, at the cost of loopback ports chosen by listen-and-close.
 
-**Not verified.** That the 20m limit holds on `macos-15` is the PR's own
-CI run and nothing else; FreeBSD and the `racecheck` image were not run
-with it. The per-test times are from one Mac, not from a runner, and
+**Run on the PR** (run 46457864223, head `652649cb`), the first run with
+the limit: `cmd/halite-node` passed in 610.5 s on `macos-15` -- past the
+old 600 s, so this run would have failed without the change -- 531.7 s on
+`ubuntu-24.04` and 222.8 s on `windows-2022`. The macOS figure leaves
+the 20m limit about 590 s of room, and it is one run.
+
+**Not verified.** FreeBSD and the `racecheck` image were not run with
+the limit. The per-test times are from one Mac, not from a runner, and
 the share of the CI time each test takes is inferred from them. The
 macOS unit leg, at 438 s without the detector, still has go test's
 default and about 160 s of room. Related: 5.715.
