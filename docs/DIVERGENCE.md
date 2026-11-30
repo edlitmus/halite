@@ -54334,7 +54334,11 @@ process's umask. With the chmod taken out, the test read the socket as
 `Srwxr-xr-x`: connectable by anyone until a chmod after it. So the socket
 is bound inside a private directory of mode 700 beside the final path,
 made 600 there, and renamed into place; nobody else can reach a name
-inside that directory.
+inside that directory. That pairing of a temporary name with a rename is
+what `internal/atomicfile`'s audit looks for, as a hand-made copy of
+`atomicfile.Write`; it is not one, since nothing is written, and it is
+listed among that audit's exemptions with the reason. The rename itself
+goes through `atomicfile.Rename`, as every rename in the tree does.
 
 **Two other things it must not do.** A file at the path is replaced only
 if it is a socket, which is what a killed hub leaves; any other file stops

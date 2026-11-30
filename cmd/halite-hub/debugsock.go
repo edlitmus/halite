@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
 // debugSocket is the hub's opt-in profiling endpoint (SPEC 26.5): Go's
@@ -95,7 +97,7 @@ func openDebugSocket(path string, mutexFraction, blockRate int64) (*debugSocket,
 		ln.Close()
 		return nil, fmt.Errorf("debug_socket: %w", err)
 	}
-	if err := os.Rename(staged, path); err != nil {
+	if err := atomicfile.Rename(staged, path); err != nil {
 		ln.Close()
 		return nil, fmt.Errorf("debug_socket: moving the socket to %s: %w", path, err)
 	}

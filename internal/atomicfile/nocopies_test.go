@@ -69,6 +69,9 @@ func exemptions() map[string]string {
 		"internal/builtin/archive_remote.go:fetchRemoteArchive": "streams a remote archive to " +
 			"disk and installs it under its final name; Write takes the whole body as a []byte " +
 			"and the estate's own case is a JDK tarball",
+		"cmd/halite-hub/debugsock.go:openDebugSocket": "binds a Unix socket in a private " +
+			"directory, makes it mode 600 and renames it into place, so that no other account can " +
+			"connect before the mode is set; there is no content for Write to write (DIVERGENCE 5.765)",
 	}
 }
 
