@@ -54542,6 +54542,57 @@ decide who may open it, so the key is refused there rather than served
 open. The cost of `debug_block_rate` on a loaded hub has not been
 measured. A node and the API have no endpoint.
 
+### 5.766 A sharded job synced returns/ once a shard, under the lock every return takes (2026-11-30)
+
+Found by the 2026-11-30 profiling run on AWS (5.279's last subsection):
+20,000 simulated nodes against a c7g.4xlarge hub, profiled through
+`debug_socket` (5.765). A node answers a `test.ping` at once, yet the stock
+hub took 6 to 8 s to accept the 20,000 returns, using about a third of one
+core of sixteen. The execution trace of a warm job said where the returns
+waited: **`sync.(*Mutex).Lock` in `job.(*Cache).ensureShard`**, 40 to 49
+percent of the time they spent blocked on an Ubuntu 24.04 hub (ext4) and
+32 percent on a FreeBSD 15.1 hub (ZFS), ahead of the write slots (15 to 19
+percent) and the disk.
+
+`ensureShard` made the one shard a return needed and synced returns/ for
+it, holding the job's `shardMu` across the sync, so a 20,000-node job made
+up to 256 directory syncs one at a time under the lock every one of its
+returns takes. On ext4 a directory sync is a journal commit that waits for
+the other writers' metadata, so each one held the lock for as long as the
+disk was busy with everyone else.
+
+**Fix.** The first return of a sharded job makes all 256 shards and syncs
+returns/ once; after that the lock is held for a map lookup. Making 256
+directories is metadata the one sync covers, and the job is above
+`flatReturnLimit` (5.763), so it has more nodes than shards and uses most
+of them. A job at or below the limit is still filed flat and makes none.
+
+**Measured on AWS** (us-west-2, c7g.4xlarge hub, four c7g.xlarge drivers
+of 5,000 nodes each, one placement group, `main` at `8c003f9b`), with an
+experiment build that made the same change, against the stock build, on
+the hub's root volume raised to 16,000 IOPS so that the disk was not the
+limit; one run of each, p95 of the time to return:
+
+| `test.ping` to 20,000 | Stock | All shards, one sync |
+|---|---|---|
+| First job (new connections) | 7.39 s | 6.77 s |
+| Warm job | 6.21 s | 5.22 s |
+
+With the lock gone, the trace's wait moved to the write slots
+(`atomicfile.Bounded`, half of it), which is 5.767.
+
+**Shown here.** `TestAShardedJobSyncsItsReturnsDirectoryOnce` files 2,000
+returns at once over all 256 shards and counts the syncs of returns/:
+one. `TestAReturnIsFiledInItsShard` now expects every shard. With the old
+behaviour put back, the first fails with *"returns/ was synced 256 times
+for one job's 2000 returns over 256 shards, want once"* and the second
+with one shard. `internal/job` and `internal/hub` pass.
+
+**Not covered.** The build profiled on AWS was the experiment's, not this
+commit's; the logic is the same, the code is not identical. Not measured
+on its own on FreeBSD, where the same lock was the largest wait; nor on a
+default 3,000-IOPS volume on Linux, where the disk is the limit (5.279).
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

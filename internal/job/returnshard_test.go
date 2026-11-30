@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -28,8 +30,11 @@ func TestReturnShardIsPinned(t *testing.T) {
 	}
 }
 
-// A return is filed in its shard, read back by Returns, and a job to one
-// node makes one shard directory, not returnShards of them.
+// A return is filed in its shard and read back by Returns. The job's first
+// return makes every shard, so returns/ holds all returnShards of them and
+// the marker (DIVERGENCE 5.766: one sync of returns/ a job, not one a
+// shard). Every job here is above flatReturnLimit, so it has more nodes
+// than shards; a job at or below it is filed flat and makes none.
 func TestAReturnIsFiledInItsShard(t *testing.T) {
 	c := newCache(t)
 	j := dispatched(t, c, time.Now(), aboveTheFlatLimit("web1.example")...)
@@ -48,12 +53,19 @@ func TestAReturnIsFiledInItsShard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var names []string
+	shards, marker := 0, false
 	for _, e := range entries {
-		names = append(names, e.Name())
+		switch {
+		case e.Name() == shardMarker:
+			marker = true
+		case e.IsDir() && isShard(e.Name()):
+			shards++
+		default:
+			t.Errorf("returns/ holds %s, which is neither a shard nor the marker", e.Name())
+		}
 	}
-	if len(names) != 2 || names[0] != "a4" || names[1] != shardMarker {
-		t.Errorf("returns/ holds %v, want the one shard a4 and the marker", names)
+	if shards != returnShards || !marker {
+		t.Errorf("returns/ holds %d shards and marker=%v, want all %d and the marker", shards, marker, returnShards)
 	}
 	back, err := c.Get(j.JID)
 	if err != nil {
@@ -311,5 +323,48 @@ func TestAJobThatGrowsPastTheLimitReadsItsFlatReturnsToo(t *testing.T) {
 	got, err := c.Returns(j.JID)
 	if err != nil || len(got) != 2 {
 		t.Fatalf("Returns = %d returns, %v; want the flat one and the sharded one", len(got), err)
+	}
+}
+
+// A sharded job syncs returns/ once, however many of its nodes answer and
+// however many shards they land in, and however many answer at once.
+//
+// It synced returns/ once a shard, under the one lock every return of the
+// job takes: at 20,000 nodes that lock was where the returns queued, ahead
+// of the disk (DIVERGENCE 5.766).
+func TestAShardedJobSyncsItsReturnsDirectoryOnce(t *testing.T) {
+	var syncs atomic.Int64
+	defer func(old func(string)) { syncReturnsDir = old }(syncReturnsDir)
+	syncReturnsDir = func(string) { syncs.Add(1) }
+
+	c := newCache(t)
+	var nodes []string
+	for i := 0; i < 2000; i++ {
+		nodes = append(nodes, fmt.Sprintf("node%04d.example", i))
+	}
+	j := dispatched(t, c, time.Now(), nodes...)
+	used := map[string]bool{}
+	var wg sync.WaitGroup
+	for _, n := range nodes {
+		used[returnShard(n)] = true
+		wg.Add(1)
+		go func(n string) {
+			defer wg.Done()
+			r := &Return{JID: j.JID, NodeID: n, Success: true, Schema: ReturnSchema}
+			if _, err := c.AddReturn(r); err != nil {
+				t.Error(err)
+			}
+		}(n)
+	}
+	wg.Wait()
+	if len(used) < 200 {
+		t.Fatalf("the nodes landed in %d shards; the test needs most of them", len(used))
+	}
+	if got := syncs.Load(); got != 1 {
+		t.Errorf("returns/ was synced %d times for one job's %d returns over %d shards, want once", got, len(nodes), len(used))
+	}
+	got, err := c.Returns(j.JID)
+	if err != nil || len(got) != len(nodes) {
+		t.Fatalf("Returns = %d, %v; want %d", len(got), err, len(nodes))
 	}
 }
