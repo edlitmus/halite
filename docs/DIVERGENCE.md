@@ -53899,6 +53899,46 @@ failed one. Salt's own batch asks each node whether it is still running the
 job; halite does not.
 
 
+#### 5.758.1 On real binaries: the second wave now waits for the first node's answer (2026-11-30)
+
+5.758's "not covered": nothing had run against real binaries. This was run
+on macOS (arm64), two labs started together, one built from `main` at
+`865234ab` and one from the commit before 5.758 (`29c3e6cd`), each a real
+`halite-hub` and two `halite-node`s on its own loopback port, with the
+binary lab of `cmd/halite-node/expiry_binary_test.go` (copied into the older tree, which predates it). One step:
+`salt.function`, `cmd.run` to `exp*`, `batch: 1`, `timeout: 600`, and a
+script that sleeps 360 s on whichever node is sent the job first and
+returns at once on the other. From each hub's log, times from the first
+`batch delivered`:
+
+| Tree | `exp1` sent | `exp2` sent | `exp1` answered | Run |
+|---|---|---|---|---|
+| before 5.758 | +0:00 | **+5:00**, after *"a batch slice timed out with returns outstanding"* | +6:00 | complete, 6m1s |
+| `main` | +0:00 | **+6:00**, 0.1 s after `exp1` answered | +6:00 | complete, 6m1s |
+
+Both runs succeed and take the same time, which is the point: nothing an
+operator reads at the end tells the two apart. Only the hub's log shows
+that, before 5.758, `exp2` ran while `exp1` was still running, which is
+what `batch: 1` was written to prevent.
+
+The `timeout` case is the one run. `batch_timeout` and `batch_wait` were
+not run on real binaries, and neither was a signed step.
+
+**Not kept as a test.** The run took six minutes, set by
+`DefaultBatchTimeout`, which a test cannot shorten from outside, so it is
+recorded here for 5.735.1's reason. The demonstration code was a throwaway
+test on that lab; its first draft ran `orch run` through the lab's
+operator helper, which kills a command after thirty seconds, and so
+measured nothing.
+
+**A comment corrected on the way.** `job.Batch.Timeout` said zero meant
+*"the job's own expiry"*. It has meant `DefaultBatchTimeout`, five minutes,
+since issue 540 (5.496), and 5.758, which sets the field from a step, left
+the comment as it was. It now says what the hub does. Nothing else changed.
+
+**Not covered.** macOS only. A node still running when its wave's wait
+ends was not run on real binaries either (5.758's third question).
+
 ### 5.759 A revoked node could complete a handshake by resuming a session it held (2026-11-28)
 
 Issue 718's write-up under 5.279 left one question open: the hub checks its
