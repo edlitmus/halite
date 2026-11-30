@@ -54225,6 +54225,86 @@ run still does not kill its driver.
 directory sync on Linux. The default `kern.maxfiles`. Related: 5.762,
 5.760, 5.761.
 
+### 5.763 A job to one node paid for the shard layout built for twenty thousand (2026-11-29)
+
+5.762.1 found the Linux reaction limited by the volume of synced writes:
+the disk at 75% utilisation and 227 MB/s with the fsync latency itself
+under a millisecond, 44% of CPU time in iowait, and the hub's 64 write
+slots (5.657) full, up to 2,494 handlers queued behind them. The
+goroutine dumps put most of the queue in `markSharded`.
+
+`markSharded` is the first step of filing a return into a shard (5.660):
+it rewrites the job's record, stamped `halite.job/3`, and writes the
+marker file, each a temporary file, a sync, a rename and a directory
+sync; `ensureShard` then makes the shard and syncs `returns/` a fifth
+time. That was built so that a job with thousands of returns did not
+queue on one directory's lock, and a job to one node paid all of it
+before its single return was acknowledged. Counted from the code, a
+reaction's one-node job made eleven synced writes: the dispatch's two,
+`markSharded`'s four, the return's two and the shard directory's one,
+and the completion's two. Five of those were the shard.
+
+**Fixed.** A job to no more nodes than there are shards (`returnShards`,
+256, now also `flatReturnLimit`) files its returns directly in
+`returns/`, as before the shards, and is not marked. A job above the
+limit is sharded as before, at its first return. The limit is a bound
+from the layout, not a measurement: below it a job cannot put more files
+in the directory than it would have put in shards of one each, which is
+not the 20,000 that queued. A one-node job now makes six synced writes.
+
+**Compatible both ways.** A job that is never sharded keeps
+`halite.job/1` or `/2`, which every older build can read and update, so
+this is gentler on a rollback than the layout it declines to use, not
+harsher. `Returns` and the index rebuild read both layouts (5.660), so a
+job whose node set grew past the limit after some returns were filed
+flat is sharded from its next return and counts the flat ones.
+
+**Measured**, the `ping` reaction at 5,000 a second for a minute, 8,000
+nodes connected, `main` at 5.762.1 with and without this change, built
+the same way, alternating on the same hosts.
+
+Linux, ext4, the Vultr lab of 5.760:
+
+| Build | Reacted of 300,000 | Accepted | Hub CPU |
+|---|---|---|---|
+| without | 82,227, 87,332 | 300,000, 300,000 | 9.1, 9.3 min |
+| with | 122,512, 126,653, 111,112 | 300,000, 300,000, 291,306 | 9.3, 9.5, 9.9 min |
+
+About 40% more reactions in the same CPU, every run with the
+change above both without it.
+
+FreeBSD, ZFS, the reacted count against the events accepted, since the
+runs were not all offered the same:
+
+| Build | Reacted | Accepted | Reacted / accepted |
+|---|---|---|---|
+| without | 120,345, 128,725, 120,622 | 267,740, 272,443, 259,931 | 45%, 47%, 46% |
+| with | 179,486, 169,414 | 289,075, 283,046 | 62%, 60% |
+
+In absolute reactions 40 to 49% more, and not out of 300,000, because
+none of these runs were offered 300,000: that is the 5.762.1 limit, which
+this does not touch.
+
+The row is not met on either platform. Linux still dropped about
+175,000 of 300,000 events, FreeBSD about 80,000 to 100,000.
+
+**Tests** (`internal/job/returnshard_test.go`): a job to three nodes
+files three returns in `returns/` with no shard and no marker, keeps
+`halite.job/1`, reads all three back and has nothing missing; a job that
+grows past the limit after a flat return reads both; the three tests of
+5.660 that assumed one node was sharded now use a job above the limit.
+Always sharding fails the first and the growth test; never sharding
+fails the three sharded-layout tests and the growth test.
+
+**Not verified.** The 20,000-node row, which is a job above the limit
+and takes the path it took, by construction and not by a run. A job of
+100 to 256 nodes on FreeBSD, where 5.660's lock contention lived: the
+limit is not measured there. The released binaries reading a flat job,
+which 5.660 did on darwin and this did not. One FreeBSD run of this
+change failed to connect its nodes and is excluded, as are the runs
+before it that a driver left running had spoiled. Related: 5.660, 5.657,
+5.762.1.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

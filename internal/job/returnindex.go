@@ -152,11 +152,17 @@ func (c *Cache) File(r *Return) (Filing, error) {
 	}
 	done := make(chan struct{})
 	e.pending[r.NodeID] = done
+	shard := ""
+	if len(e.targets) > flatReturnLimit {
+		shard = returnShard(r.NodeID)
+	}
 	e.mu.Unlock()
 
-	err = c.ensureShard(r.JID, e, returnShard(r.NodeID))
+	if shard != "" {
+		err = c.ensureShard(r.JID, e, shard)
+	}
 	if err == nil {
-		err = c.writeReturn(r, name)
+		err = c.writeReturn(r, name, shard)
 	}
 
 	e.mu.Lock()
@@ -176,7 +182,9 @@ func (c *Cache) File(r *Return) (Filing, error) {
 	return f, nil
 }
 
-func (c *Cache) writeReturn(r *Return, name string) error {
+// writeReturn files a return in returns/<shard>/, or in returns/ itself
+// when shard is empty.
+func (c *Cache) writeReturn(r *Return, name, shard string) error {
 	dir, err := c.jobDir(r.JID)
 	if err != nil {
 		return err
@@ -185,7 +193,7 @@ func (c *Cache) writeReturn(r *Return, name string) error {
 	if err != nil {
 		return fmt.Errorf("encoding the return from %s: %w", r.NodeID, err)
 	}
-	return writeAtomic(filepath.Join(dir, "returns", returnShard(r.NodeID), name), append(raw, '\n'), 0o600)
+	return writeAtomic(filepath.Join(dir, "returns", shard, name), append(raw, '\n'), 0o600)
 }
 
 // returnShards is how many subdirectories a job's returns are spread
@@ -200,6 +208,28 @@ func (c *Cache) writeReturn(r *Return, name string) error {
 // 20,000 returns to about 80 a directory and a job to a handful of nodes
 // still makes only a handful.
 const returnShards = 256
+
+// flatReturnLimit is how many nodes a job can target and still have its
+// returns filed directly in returns/, as they were before the shards.
+//
+// Sharding a job costs it four synced writes before its first return is
+// acknowledged: markSharded rewrites the record (a temporary file, a
+// sync, a rename, a directory sync) and writes the marker the same way,
+// and the shard's creation syncs returns/ a fifth time. That was bought
+// for a job with thousands of returns queueing on one directory's lock
+// (5.660) and a job to one node paid it in full: of the eleven synced
+// writes a reaction's one-node job made, five were this (5.763). A job
+// to no more nodes than there are shards cannot put more files in a
+// directory than it would have put in shards of one each, which is not
+// the 20,000 that queued; the limit is returnShards for that reason, not
+// because a run found it. A job above it is sharded as before, at its
+// first return, and a job below it keeps `halite.job/1` or `/2`, which
+// every older build can read and update.
+//
+// Mixed layouts read correctly: Returns and the index rebuild read both
+// (5.660), so a job whose node set grew past the limit after some of its
+// returns were filed flat still counts them.
+const flatReturnLimit = returnShards
 
 // returnShard is the subdirectory of returns/ that a node's return goes
 // in: two hex digits of FNV-1a of the node's identity. Stable across

@@ -32,7 +32,7 @@ func TestReturnShardIsPinned(t *testing.T) {
 // node makes one shard directory, not returnShards of them.
 func TestAReturnIsFiledInItsShard(t *testing.T) {
 	c := newCache(t)
-	j := dispatched(t, c, time.Now(), "web1.example")
+	j := dispatched(t, c, time.Now(), aboveTheFlatLimit("web1.example")...)
 	r := &Return{JID: j.JID, NodeID: "web1.example", Success: true, Schema: ReturnSchema}
 	if fresh, err := c.AddReturn(r); err != nil || !fresh {
 		t.Fatalf("AddReturn = %v, %v", fresh, err)
@@ -157,7 +157,7 @@ func TestAnUpgradedJobIsMarkedAtItsFirstShardedReturn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	j := dispatched(t, c, time.Now(), "web1.example", "web2.example")
+	j := dispatched(t, c, time.Now(), aboveTheFlatLimit("web1.example", "web2.example")...)
 	dir, err := c.jobDir(j.JID)
 	if err != nil {
 		t.Fatal(err)
@@ -193,7 +193,7 @@ func TestAnUpgradedJobIsMarkedAtItsFirstShardedReturn(t *testing.T) {
 // without them.
 func TestAnOlderReaderFailsOnAShardedJob(t *testing.T) {
 	c := newCache(t)
-	j := dispatched(t, c, time.Now(), "web1.example")
+	j := dispatched(t, c, time.Now(), aboveTheFlatLimit("web1.example")...)
 	if _, err := c.AddReturn(&Return{JID: j.JID, NodeID: "web1.example", Success: true, Schema: ReturnSchema}); err != nil {
 		t.Fatal(err)
 	}
@@ -225,5 +225,91 @@ func TestAnOlderReaderFailsOnAShardedJob(t *testing.T) {
 	}
 	if !strings.Contains(failed.Error(), shardMarker) {
 		t.Errorf("the failure does not name the marker: %v", failed)
+	}
+}
+
+// aboveTheFlatLimit is the nodes given, padded with others until a job to
+// them is sharded.
+func aboveTheFlatLimit(first ...string) []string {
+	nodes := append([]string(nil), first...)
+	for i := 0; len(nodes) <= flatReturnLimit; i++ {
+		nodes = append(nodes, fmt.Sprintf("filler%04d.example", i))
+	}
+	return nodes
+}
+
+// A job to a few nodes is not sharded: its returns are filed in returns/
+// itself, as before the shards, and the record is never rewritten to say
+// otherwise. That is the whole of what 5.763 saves a one-node job -- four
+// synced writes and a directory sync -- and it must not cost it a read:
+// Returns and Missing see every return, and the job completes.
+func TestAJobToFewNodesFilesItsReturnsFlat(t *testing.T) {
+	c := newCache(t)
+	j := dispatched(t, c, time.Now(), "web1.example", "web2.example", "web3.example")
+	for _, node := range j.Nodes {
+		if fresh, err := c.AddReturn(&Return{JID: j.JID, NodeID: node, Success: true, Schema: ReturnSchema}); err != nil || !fresh {
+			t.Fatalf("AddReturn(%s) = %v, %v", node, fresh, err)
+		}
+	}
+
+	dir, err := c.jobDir(j.JID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "returns"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	if want := "web1.example.json web2.example.json web3.example.json"; strings.Join(names, " ") != want {
+		t.Errorf("returns/ holds %v, want the three returns and no shard or marker", names)
+	}
+	back, err := c.Get(j.JID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if back.ReturnsSharded || back.Schema != JobSchema {
+		t.Errorf("the record says sharded=%v schema=%q, want false and %q", back.ReturnsSharded, back.Schema, JobSchema)
+	}
+	got, err := c.Returns(j.JID)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("Returns = %d returns, %v; want 3", len(got), err)
+	}
+	if missing, err := c.Missing(j.JID); err != nil || len(missing) != 0 {
+		t.Fatalf("Missing = %v, %v; want none", missing, err)
+	}
+}
+
+// A job that grew past the limit after some of its returns were filed
+// flat is sharded from its next return, and reads both: the flat ones
+// still count, and the shard is marked as any sharded job is.
+func TestAJobThatGrowsPastTheLimitReadsItsFlatReturnsToo(t *testing.T) {
+	c := newCache(t)
+	j := dispatched(t, c, time.Now(), "web1.example", "web2.example")
+	if _, err := c.AddReturn(&Return{JID: j.JID, NodeID: "web1.example", Success: true, Schema: ReturnSchema}); err != nil {
+		t.Fatal(err)
+	}
+	j.Nodes = aboveTheFlatLimit(j.Nodes...)
+	if err := c.Put(j); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := c.AddReturn(&Return{JID: j.JID, NodeID: "web2.example", Success: true, Schema: ReturnSchema}); err != nil {
+		t.Fatal(err)
+	}
+
+	back, err := c.Get(j.JID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !back.ReturnsSharded || back.Schema != ShardedJobSchema {
+		t.Errorf("the record says sharded=%v schema=%q after a return past the limit", back.ReturnsSharded, back.Schema)
+	}
+	got, err := c.Returns(j.JID)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("Returns = %d returns, %v; want the flat one and the sharded one", len(got), err)
 	}
 }
