@@ -403,18 +403,23 @@ jobs:
         shell: powershell
         env:
           CGO_ENABLED: 1
-        run: .github/run-as-standard-user.ps1 test -count=1 -race ./...
+        run: .github/run-as-standard-user.ps1 test -count=1 -race -timeout 20m ./...
 
       # Asserted the same way the Windows leg's compiler is, for the
       # same reason: cgo silently off would run this whole job without
       # the detector and report a pass that checked nothing.
+      #
+      # -timeout is the Makefile's RACE_TIMEOUT, which the Linux leg gets
+      # through `make race`; internal/buildpolicy holds every race
+      # invocation to it. This is the leg that outgrew go test's default
+      # ten minutes, in cmd/halite-node (DIVERGENCE 5.764).
       - name: race (macos)
         if: runner.os == 'macOS'
         env:
           CGO_ENABLED: 1
         run: |
           cc --version >/dev/null
-          go test -count=1 -race ./...
+          go test -count=1 -race -timeout 20m ./...
 
   # FreeBSD, which is the development platform and had no automation at
   # all.

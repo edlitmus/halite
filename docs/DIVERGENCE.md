@@ -54305,6 +54305,96 @@ change failed to connect its nodes and is excluded, as are the runs
 before it that a driver left running had spoiled. Related: 5.660, 5.657,
 5.762.1.
 
+### 5.764 cmd/halite-node outgrew go test's ten minutes under the race detector on macOS (2026-11-30)
+
+`race (macos-15)` failed on `main` at `f58e0029`, `6d11fb99` and
+`c0ef52b5` with `panic: test timed out after 10m0s` and `FAIL
+github.com/edlitmus/halite/cmd/halite-node 600.0xx s`, and on PR 921,
+which changes documentation and one comment. Nothing was hung: the test the
+panic named, `TestATracedExtensionSyncReachesTheHubsTree`, had been
+running for 3 s. The package had used up go test's default limit, which
+applies to each package binary and which no race run here overrode.
+
+**The package's race time on CI**, from the job logs (no leg runs
+`-v`, so these are package totals, not per test):
+
+| Commit | macOS race | Linux race | Windows race |
+|---|---|---|---|
+| `848faffa` (11-27) | 519 s | 420 s | 212 s |
+| `3344c8c0` (11-28, PR 912) | 562 s | 504 s | 211 s |
+| `b277fbdf` | 596 s | 504 s | 202 s |
+| `7e6c4fc6` | 588 s | 500 s | 221 s |
+| `f58e0029`, `6d11fb99`, `c0ef52b5` | 600 s, killed | 515, 513, 518 s | 213, 202, 222 s |
+
+The step is PR 912 (`expiry_binary_test.go`, issue 810), which added
+about 84 s on Linux; the macOS leg had been within 81 s of the limit
+before it and was left within 4 to 38 s, where runner variance decides.
+The commits between that passed did not change the package. The green
+runs at `865234ab` and `6283e2a4` are not evidence either way: the race
+job did not run in them.
+Windows is low because every real-binary test skips there. The macOS
+unit leg, without the detector, took 438 s at `c0ef52b5`.
+
+**Per test**, from one local run, `GOMAXPROCS=2 go test -p 2 -count=1
+-race -json ./cmd/halite-node` on an Apple M4 Pro at `c0ef52b5`: 846 s
+for 225 tests, run one after another (none calls `t.Parallel`), using
+58 s of user and 50 s of system CPU -- about 12% of one core. The time is
+waiting for hubs, nodes, settle ticks and retries, not the detector
+working. The slowest:
+
+| Test | s |
+|---|---|
+| `TestAJobThatOutlivesItsExpiryStaysPartialWhenItsReturnArrives` | 90.0 |
+| `TestCommandMatrixIsTrue` | 75.9 |
+| `TestRequisitesBehaveAsSaltsCaptured` | 68.7 |
+| `TestAPillarQuiesceHoldsThroughAHubOutageAndLiftsOnlyItsOwn` | 45.0 |
+| `TestAHighstateAfterARenewalUsesTheNewCertificate` | 41.4 |
+| `TestASignedTreeIsAppliedAndATamperedOrOlderOneIsNot` | 23.1 |
+| `TestTheDocumentedMetricsCertificateStateConverges` | 22.0 |
+
+The 14 tests in the 11 files that build `halite-hub` and `halite-node`
+and run them took 355.6 s of the 846 s.
+
+**Three fixes were weighed.**
+
+- *Sharing the binaries the tests build.* Each real-binary test runs `go
+  build` for both commands. With the build cache warm, both took 1.0 s
+  here (1.7 s the first time, three tries), so sharing them across the
+  14 tests saves about 14 s of 846: not the cause, and not a fix.
+- *`-short` on the race legs.* It would skip the real-binary tests, but
+  `testing.Short()` is read 42 times in 27 test files across the tree,
+  and the in-process ones among them are exactly what the detector is
+  for. Gating only the slow tests is better, and is recorded below rather
+  than done here.
+- *An explicit `-timeout`.* **Done.** The limit is a hang detector, and
+  this package is not hung; it is slow by construction, mostly sleeping.
+  `RACE_TIMEOUT = 20m` in the Makefile, passed by `make race` (the Linux
+  leg and `make check`), the Windows and macOS legs in `ci.yml`, and the
+  `racecheck` image's command. A hang is still caught, at twice the
+  current worst case rather than at its edge.
+
+**Held mechanically.** `TestEveryRaceRunPassesTheSameTimeout`
+(`internal/buildpolicy/racetimeout_test.go`) finds every line in those
+three files that runs `test ... -race` and fails if one has no
+`-timeout` or a value other than `RACE_TIMEOUT`. Removing it from the
+macOS leg, from the Makefile and from the image, and setting the
+Windows leg to 30m, each failed the test; restored, it passes.
+
+**Worth knowing for a later change.** The real-binary tests build their
+binaries without `-race`, so under the race legs the detector watches
+only the test's own harness while 355 s go by. The unit legs run the
+same tests on every platform without `-short`. Skipping them only when
+the detector is on (a `race` build tag) would save roughly that much
+with very little lost; running `t.Parallel` on the ones that only wait
+would save more, at the cost of loopback ports chosen by listen-and-close.
+
+**Not verified.** That the 20m limit holds on `macos-15` is the PR's own
+CI run and nothing else; FreeBSD and the `racecheck` image were not run
+with it. The per-test times are from one Mac, not from a runner, and
+the share of the CI time each test takes is inferred from them. The
+macOS unit leg, at 438 s without the detector, still has go test's
+default and about 160 s of room. Related: 5.715.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

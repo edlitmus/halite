@@ -55,4 +55,4 @@ ENV CGO_ENABLED=1
 COPY run.sh /usr/local/bin/run.sh
 RUN chmod +x /usr/local/bin/run.sh
 ENTRYPOINT ["/usr/local/bin/run.sh"]
-CMD ["go", "test", "-count=1", "-race", "./..."]
+CMD ["go", "test", "-count=1", "-race", "-timeout", "20m", "./..."]
