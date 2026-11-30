@@ -2804,6 +2804,19 @@ had a `doctor` nothing checked any of them, because they are named in its config
 the hub's. Most operational tickets on a Salt estate are one of these
 checks, and making them a single command is worth more than it appears.
 
+### 26.5 Profiling
+
+The hub serves Go's runtime profiles — CPU, heap, goroutines, mutex and block contention, and
+execution traces, through the standard library's `net/http/pprof` handlers — when `debug_socket`
+names a path. It is off by default. The endpoint is a Unix socket of mode 600, not a port, so that
+only the hub's account and root can open it: a goroutine dump carries the requests in flight, which
+is more than the metrics exposition says, and that is served only behind a certificate. The socket is
+bound in a private directory and made 600 before it is renamed into place, so it is never
+connectable by another account. `debug_mutex_fraction` and `debug_block_rate` turn on the mutex and
+block profiles, which are empty without them; either one without `debug_socket` is refused at
+startup. It is not built on Windows, where the socket's mode is not what decides who may open it.
+A node and the API have no profiling endpoint.
+
 ## 27. Packaging and platforms
 
 ### 27.1 Support tiers

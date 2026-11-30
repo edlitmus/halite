@@ -54477,6 +54477,71 @@ the share of the CI time each test takes is inferred from them. The
 macOS unit leg, at 438 s without the detector, still has go test's
 default and about 160 s of room. Related: 5.715.
 
+### 5.765 A hub could not be profiled without patching it, and its profiles came from builds that do not ship (2026-11-30)
+
+Every scale investigation of issue 718 needed a profile and got it from a
+build patched for the occasion: the one on 2026-11-27 that found the first
+job to 20,000 nodes was TLS handshakes was `main` plus an experiment-only
+pprof build, not committed. So the binary profiled was not the binary that
+ships, and the next investigation had to patch it again. The owner asked
+for better profiling with the 20,000-node simfleet and chose, on
+2026-11-30, an opt-in endpoint merged first over another throwaway build.
+
+**What it is.** `debug_socket` names a path, and the hub serves Go's
+`net/http/pprof` handlers there on a Unix socket of mode 600 (SPEC 26.5).
+`debug_mutex_fraction` and `debug_block_rate` set the mutex and block
+sampling, which are off without them; either one without `debug_socket`
+stops the hub at startup with a configuration fault (exit 78), because it
+costs time and nothing could read it. Off by default; hub only.
+
+**Why a socket.** The hub's metrics are behind a certificate, and a node's
+have no plaintext mode (`metrics_tls_cert`). A goroutine dump says more
+than either: every request in flight and the values on its stack. A
+loopback port is open to every account on the machine; a socket of mode
+600 is open to the hub's account and root, which could read its memory
+anyway, and needs no certificate provisioned in the middle of an incident.
+
+**The window it closes.** A socket bound at its final name gets the
+process's umask. With the chmod taken out, the test read the socket as
+`Srwxr-xr-x`: connectable by anyone until a chmod after it. So the socket
+is bound inside a private directory of mode 700 beside the final path,
+made 600 there, and renamed into place; nobody else can reach a name
+inside that directory. That pairing of a temporary name with a rename is
+what `internal/atomicfile`'s audit looks for, as a hand-made copy of
+`atomicfile.Write`; it is not one, since nothing is written, and it is
+listed among that audit's exemptions with the reason. The rename itself
+goes through `atomicfile.Rename`, as every rename in the tree does.
+
+**Two other things it must not do.** A file at the path is replaced only
+if it is a socket, which is what a killed hub leaves; any other file stops
+the hub and is left as it is. And a hub removes the socket at shutdown
+only if it is still the one it made, so a hub stopping late does not
+remove the socket of one started after it.
+
+**Shown.** `TestTheDebugSocketServesProfilesToItsOwnerOnly`,
+`TestTheDebugSocketReplacesAStaleSocketAndRemovesOnlyItsOwn` and
+`TestTheDebugSocketRefusesWhatItWasNotMeantToTouch`
+(`cmd/halite-hub/debugsock_test.go`). Broken on purpose, one at a time:
+without the chmod the first fails at mode `Srwxr-xr-x`; removing the
+socket at shutdown without asking whose it is fails the second (*"the
+first hub's shutdown removed the second hub's socket"*); without the
+is-it-a-socket check the third fails and the regular file is emptied. A
+real `halite-hub serve` built from this change on macOS (arm64), with the
+three keys set: the socket was `srw-------` with nothing left beside it,
+a goroutine profile and a two-second CPU profile read through `curl
+--unix-socket` and `go tool pprof`, and SIGTERM removed it. The same hub
+with `debug_mutex_fraction: 5` and no socket exited 78 with the message.
+
+**Also corrected.** The inert-key warning for `socket_dir` said *"this
+build opens no unix sockets"*, which this makes false; it now says nothing
+is kept there and names `debug_socket`.
+
+**Not covered.** Linux and FreeBSD were not run by hand; CI runs the
+three tests there. Not built on Windows, where a socket's mode does not
+decide who may open it, so the key is refused there rather than served
+open. The cost of `debug_block_rate` on a loaded hub has not been
+measured. A node and the API have no endpoint.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
