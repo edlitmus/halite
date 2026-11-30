@@ -52393,6 +52393,42 @@ longer than its `timeout`, and a signed step, were not run. The test's margin
 between the settle tick and the late return is about ten seconds, on a machine
 this host's size; a much slower one could narrow it.
 
+
+#### 5.735.2 The batched row on real binaries: the fifth wave went out at minute fifteen (2026-11-25)
+
+5.735's table had a second row, a step batched one node at a time whose
+later waves are sent after minute fifteen, and 5.735.1 ran only the first.
+This one was run on macOS (arm64), with `halite-hub` and `halite-node` built
+from `main` at `f7d37ef3` (after 5.735, before 5.758), five nodes on one
+hub, each in its own directories on a loopback port: one `salt.function`
+step of `cmd.run 'sleep 230; echo done'` to `exp*`, `batch: 1`,
+`timeout: 1500`. Each node answers inside a wave's five-minute wait, so
+each wave is handed on by its node's answer, and the fifth goes out after
+minute fifteen. The wave times are the hub's own `batch delivered` lines.
+Two labs started together, about twenty minutes each:
+
+| Tree | Waves sent | Run | Job | `halite_jobs_expired_total` |
+|---|---|---|---|---|
+| `main` | +0, 3m50s, 7m40s, 11m31s, **15m21s** | complete | `complete`, 5/5 delivered | 0 |
+| the TTL line in `dispatchAndWait` disabled | +0, 3m50s, 7m40s, 11m31s; **no fifth** | **failed**, `missing: exp5` | **`aborted`**, 4/5 delivered | **1** |
+
+The second row is 5.735's second row with real binaries: the batch stopped
+at the job's fifteen-minute expiry, logging `batch stopped` and `job
+settled`, and `exp5` was never sent the job. The step then stopped waiting
+for it (5.734) and the run failed at about sixteen minutes, rather than at
+its twenty-five.
+
+A first attempt gave one of two nodes sixteen minutes, and passed on both
+trees: the second wave went out at minute five, because a wave did not
+wait longer than that whatever the step's `timeout`. That is issue 872,
+filed from this run and fixed in 5.758.
+
+**Not covered.** One run of each, on macOS only. The test that made these
+runs is not kept: at twenty minutes it is 5.735.1's reason for keeping
+none of its orchestration runs. 5.758 was not yet on `main`; it changes
+how long a wave waits, not the job's lifetime, and here every wave was
+answered inside the default, so it would not change either row.
+
 ### 5.736 SigV4's canonical query was sorted before encoding, and AWS refused it (2026-11-24)
 
 Issue 613, item 3, from the issue 321 audit, where it was run only against a
@@ -53861,6 +53897,7 @@ stands: a node that is still running when its wave's wait ends counts against
 `batch_timeout` shorter than its function takes will count a slow node as a
 failed one. Salt's own batch asks each node whether it is still running the
 job; halite does not.
+
 
 ### 5.759 A revoked node could complete a handshake by resuming a session it held (2026-11-28)
 
