@@ -93,14 +93,16 @@ Package nodelink is how a node holds its link to the hub: the pace of its reconn
 
 It is shared by halite-node and simfleet, which simulates thousands of nodes against one hub to measure SPEC 30's rows. The two used to have their own copies: simfleet reconnected every second where a node backs off to a minute with jitter, and gave up on a return at its first failure where a node tries five times. So a reconnect storm from simfleet was harsher and more synchronised than a fleet's, and near saturation a fleet adds load that simfleet took away (DIVERGENCE 5.643, limits L3 and L4 of docs/simfleet-aws-plan.md). One copy means a change to the node's behaviour is a change to what simfleet measures.
 
-**Files:** `reconnect.go`, `returns.go`; with tests.
+**Files:** `reconnect.go`, `returns.go`, `streamfirst.go`; with tests.
 
 **Exports.**
 
 - `NewReconnect` (func): NewReconnect is a pacer that gives up after tries failures in a row; zero is never.
 - `PostReturn` (func): PostReturn posts one return, retrying a failure that may succeed on a retry: a return lost because the connection blinked is a job that looks unanswered for ever.
 - `Poster` (type): Poster is the one method of transport.Client that PostReturn uses, so that a test can put anything behind it.
+- `PosterFunc` (type): PosterFunc is a function used as a Poster.
 - `Reconnect` (type): Reconnect is the pace of an agent's attempts to hold its stream to the hub, and the point at which `hub_tries` says to stop.
+- `StreamFirst` (type): StreamFirst posts returns on a node's subscribe stream's own client, and on a separate one once a post there has failed for a reason the hub did not give.
 
 ## `internal/hub`
 

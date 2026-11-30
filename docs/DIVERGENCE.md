@@ -54756,6 +54756,98 @@ this commit's own build at scale (the experiment builds had the same
 number). Windows, where the bound is the same code but the threads are not
 measured.
 
+### 5.768 A node posted its returns on a second connection, which cost the hub a handshake and a connection per node (2026-11-30)
+
+The profiled run of 2026-11-30 (5.279's last subsection) found that at
+20,000 nodes a node's second connection, the one 5.641 gave its returns,
+was most of what a job cost the hub besides the disk: a TLS handshake per
+node on the first job after a start, about 1.9 s of a 20,000-node job and
+half its CPU, and, kept open afterwards, about 1.9 GB of memory in HTTP/2
+and TLS state and goroutine stacks. The handbook already said the
+opposite (*"A node opens one connection and multiplexes everything over
+it"*, chapter 12), which was not true of returns.
+
+5.641 chose not to post returns on the subscribe stream's client, for a
+reason that still holds: a stream that has stopped answering without
+closing would take the returns with it until it reconnects, and nothing on
+the node notices a silent connection sooner than a request timing out.
+
+**Fix.** `nodelink.StreamFirst`, used by halite-node and by simfleet. While
+the stream is open, and its client is the one `hubClient` reads now (the
+same hub, CA and certificate), a return is posted on the stream's own
+client: one more HTTP/2 stream on a connection that already exists. The
+first post there that fails without the hub answering -- a timeout, a
+broken connection -- is posted again at once on the separate client
+(5.641's `returnClient`), and so is every later return of that stream, so a
+stream that dies silently costs at most one request's timeout, 30 s, not
+every return until it reconnects. An answer from the hub (a refusal, an
+overload, a server error) says the connection works and keeps the stream.
+After a renewal the stream's client no longer matches, so returns go out
+with the new certificate on a new connection, as before, until the stream
+reconnects with it. simfleet does the same by default; `-separate-returns`
+is what a node between 5.641 and this does.
+
+**Measured** with real binaries on macOS (arm64), one hub on loopback and
+1,000 simulated nodes through simfleet, five seconds after one
+`test.ping`'s returns, with the nodes still connected (one run each):
+
+| | Stream first | Separate client (before) |
+|---|---|---|
+| Hub's open descriptors | 1,010 | 2,010 |
+| Goroutines | 3,041 | 5,041 |
+| Heap in use | 73.9 MB | 100.5 MB |
+| Resident memory | 146 MB | 199 MB |
+| `test.ping` returns, p95 | 6.66 s | 6.60 s |
+
+One connection, two goroutines and about 55 KB resident a node: about
+1.1 GB at 20,000 by arithmetic. The times are the same because this
+machine's fsync sets them for both.
+
+**At 20,000, on AWS** (2026-11-30, us-west-2: a c7g.4xlarge hub on Ubuntu
+24.04 with its ext4 root at 16,000 IOPS, four c7g.xlarge drivers of 5,000
+simulated nodes each, one placement group; the hub built from `main` at
+`78142b82` and simfleet from this change, checked by sha256 on every host).
+Each mode on a freshly started hub: connect, a first `test.ping`, a warm
+one; each mode run twice:
+
+| | Separate client (`-separate-returns`) | Stream first |
+|---|---|---|
+| First ping, returned p95 | 3.59 s, 3.67 s | **2.17 s, 2.24 s** |
+| First ping, last return | 4.02 s, 4.12 s | **2.59 s, 2.65 s** |
+| Hub CPU for the first ping | 34.0 s, 34.2 s | **13.7 s, 12.1 s** |
+| Warm ping, returned p95 | 1.78 s, 1.75 s | 1.75 s, 1.74 s |
+| Connections to the hub after a job | 40,000 | **20,000** |
+| Goroutines after a job | 100,045 | **60,048** |
+| Resident after the first ping | 3,352, 3,391 MiB | **2,084, 2,132 MiB** |
+| Resident after the warm ping | 3,604, 3,537 MiB | **2,326, 2,442 MiB** |
+
+The first job's CPU profile says where its time went: with a separate
+client, 17.65 s of 32.94 s was `crypto/tls.(*Conn).serverHandshake`; with
+the stream first there was no server handshake in the profile at all, of
+12.81 s, and the work of filing the returns was the same (5.2 s and 5.5 s
+in `hub.(*Server).returned`). The warm job does not change, because the
+separate client's connection is already open by then; what this removes
+is the first job after every hub start, and about 1,270 MiB held for as long
+as the nodes keep their returns connections.
+
+**Shown.** `TestReturnsGoOnTheStreamsOwnConnection` opens a real stream to
+a real hub server and counts the connections it accepts: the stream and 20
+returns are one, and after a renewal two. With `streamReturns.poster`
+always answering the separate client it fails at *"the stream and 20
+returns opened 2 connections to the hub, want 1"*. The unit tests in
+`internal/nodelink` hold the three rules; with the hub's answer treated as
+a dead connection, or a given-up stream forgotten between returns, they
+fail. `TestReturnsShareOneConnectionUntilTheCertificateChanges` (5.641)
+passes unchanged: with no stream open, returns use the separate client.
+
+**Not covered.** A silently dead stream was not produced against real
+binaries; the fallback is shown by the unit tests only. Not run on
+FreeBSD, nor with a real halite-node at scale: the 20,000 were simfleet's,
+through the same nodelink.StreamFirst. Two runs of each mode, one
+platform. A node that uses the stream's client for returns also
+shares that client's short-request slots (`ShortRequestLimit`) with its
+file and pillar fetches; nothing here measured whether that ever queues.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
