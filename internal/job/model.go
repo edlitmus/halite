@@ -275,7 +275,9 @@ type Batch struct {
 	// failed. Zero does not abort.
 	SafeLimit int `json:"safe_limit,omitempty"`
 	// Timeout is how long one batch waits for its returns before
-	// moving on. Zero uses the job's own expiry.
+	// moving on, never past the job's expiry. Zero is the hub's
+	// DefaultBatchTimeout, five minutes: it was the job's whole expiry
+	// until issue 540 (5.496), and this comment said so until 5.758.1.
 	Timeout time.Duration `json:"timeout,omitempty"`
 }
 
