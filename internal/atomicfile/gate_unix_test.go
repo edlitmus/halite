@@ -58,7 +58,11 @@ func TestWritesHoldingThreadsAreBounded(t *testing.T) {
 }
 
 func writesHoldingThreads(t *testing.T) {
-	const limit, writers = 150, 400
+	// The headroom over the bound is what the process needs besides the
+	// writers; the writers are twice the limit, so without the bound they
+	// pass it by far.
+	limit := MaxConcurrentWrites + 86
+	writers := 2 * limit
 	debug.SetMaxThreads(limit)
 
 	var p [2]int

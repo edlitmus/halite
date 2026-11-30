@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
 const anchorThreadsEnv = "HALITE_HUB_ANCHOR_THREADS_CHILD"
@@ -53,7 +55,10 @@ func TestAnchorReportsHoldingThreadsAreBounded(t *testing.T) {
 }
 
 func anchorReportsHoldingThreads(t *testing.T) {
-	const limit, reports = 150, 400
+	// As in atomicfile's writesHoldingThreads: the bound plus what the
+	// process needs besides, and twice that many reports.
+	limit := atomicfile.MaxConcurrentWrites + 86
+	reports := 2 * limit
 	debug.SetMaxThreads(limit)
 
 	var p [2]int

@@ -54593,6 +54593,63 @@ commit's; the logic is the same, the code is not identical. Not measured
 on its own on FreeBSD, where the same lock was the largest wait; nor on a
 default 3,000-IOPS volume on Linux, where the disk is the limit (5.279).
 
+### 5.767 Sixty-four write slots held a 20,000-node job's returns to the disk's slowest pace (2026-11-30)
+
+The second thing the 2026-11-30 profiling run found (5.279's last
+subsection), once 5.766 had taken the shard lock out of the way: the
+returns' wait moved to `atomicfile.Bounded`, half of all their blocked
+time, waiting for one of `MaxConcurrentWrites` slots. With 64 slots the
+hub's volume was busy about a third of the job and saw about 3 I/Os in
+flight on average, so the bound, not the device, set the pace.
+
+5.657 chose 64 as enough to keep an EBS queue busy and let ext4 fold
+concurrent fsyncs into one commit. It was not measured against a fleet,
+and at 20,000 returns it was not enough: more writes in flight meant more
+returns a commit, and fewer writes to the volume for each.
+
+**Measured on AWS** (as 5.766: c7g.4xlarge hub, 20,000 simulated nodes,
+one run each, experiment builds with 5.766's change and the number set as
+shown), p95 of the time to return:
+
+| Hub volume | Slots | First job | Warm job | Writes to the volume, warm job | Peak threads |
+|---|---|---|---|---|---|
+| ext4, 16,000 IOPS | 64 | 6.77 s | 5.22 s | -- | 88 |
+| ext4, 16,000 IOPS | **256** | **3.68 s** | **1.81 s** | 22,815 (1.1 a return) | 280 |
+| ext4, 16,000 IOPS | 1,024 | 3.53 s | 1.57 s | -- | 1,048 |
+| ext4, 3,000 IOPS (default gp3) | 64, stock | 9.08 s | 7.47 s | -- | 91 |
+| ext4, 3,000 IOPS (default gp3) | 256 | 7.96 s | 6.26 s | -- | -- |
+| ZFS on FreeBSD 15.1, 3,000 IOPS | 64, stock | 3.96 s | 1.50 s | 10,669 | -- |
+| ZFS on FreeBSD 15.1, 3,000 IOPS | 256 | 2.84 s | 1.72 s | -- | -- |
+
+The stock build with 64 slots on ext4 at 16,000 IOPS wrote 40,617 times
+for the same job, about 2.0 a return. With mutex and block profiling on
+(`debug_mutex_fraction: 100`, `debug_block_rate: 10000`), the 256 build gave
+3.65 s and 1.80 s, the same, which is also the first measurement of what
+5.765's sampling costs.
+
+**Fix.** `MaxConcurrentWrites` is 256. It is 2.6 percent of Go's
+10,000-thread limit, which is what the bound exists for, and the hub that
+ran it peaked at 280 threads. 1,024 bought 0.24 s more for four times the
+threads, so it was not taken. The three tests that hold the bound
+(`TestWritesHoldingThreadsAreBounded`, `TestAnchorReportsHoldingThreadsAreBounded`
+and `TestHubThreadsAreBoundedUnderAStorm`) set their thread limit to the
+bound plus the headroom they had over 64, and drive twice that many
+writers, so that they still fail without the bound: with the slots made
+effectively unlimited, all three died of `fatal error: thread exhaustion`.
+
+**What it does not do.** On a volume at its IOPS limit the extra slots
+queue at the device instead: on a default gp3 volume (3,000 IOPS) the warm
+job went from 7.47 s to 6.26 s, because 20,000 returns still cost about
+20,000 synced writes there. On ZFS, which batches syncs itself, the first
+job improved and the warm job did not (one run each). The change that
+would help on a default volume is fewer synced writes a return, such as
+one sync acknowledging several returns; that is not built.
+
+**Not covered.** One run of each; a Linux filesystem other than ext4; UFS;
+this commit's own build at scale (the experiment builds had the same
+number). Windows, where the bound is the same code but the threads are not
+measured.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
