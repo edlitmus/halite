@@ -68,8 +68,8 @@ import (
 //     the operator's file, and its read and its write are the same expression
 //     only when both are spelled from the same accessor call.
 //   - **Two spellings of one file.** `filepath.Join(dir, "returns", name)` and
-//     `filepath.Join(dir, "returns", returnShard(id), name)` are the old and
-//     new layouts of one directory and do not match each other.
+//     `filepath.Join(dir, "returns", shard, name)` are two layouts of one
+//     directory and do not match each other.
 //   - **Types that only go/types would know.** A receiver reached through a
 //     map, an interface, or a function's result is `<?>`, which errs towards
 //     a false match rather than a missed one.

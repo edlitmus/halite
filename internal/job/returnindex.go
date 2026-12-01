@@ -1,7 +1,6 @@
 package job
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -10,8 +9,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-
-	"github.com/edlitmus/halite/internal/fileperm"
 )
 
 // Filing is what filing one return learned about the job it belongs to.
@@ -77,16 +74,9 @@ type returnIndex struct {
 	// node waits for the first to finish rather than writing too. See
 	// File.
 	pending map[string]chan struct{}
-	// shards is which of the job's return shards this index has made
-	// sure exist. Guarded by shardMu, which is held across the mkdir and
-	// the sync of the returns directory, so that a return filed into a
-	// shard is never acknowledged before the shard's own name is durable.
-	shards  map[string]bool
-	shardMu sync.Mutex
-	// marked is whether the job's record says its returns are sharded
-	// (Job.ReturnsSharded). Taken from the record when the index is
-	// built; guarded by shardMu after that.
-	marked      bool
+	// log is the job's return log, opened when the index is built. Set
+	// once, under mu, before anybody files through the index.
+	log         *returnLog
 	remaining   int
 	fun         string
 	correlation string
@@ -152,17 +142,12 @@ func (c *Cache) File(r *Return) (Filing, error) {
 	}
 	done := make(chan struct{})
 	e.pending[r.NodeID] = done
-	shard := ""
-	if len(e.targets) > flatReturnLimit {
-		shard = returnShard(r.NodeID)
-	}
+	log := e.log
 	e.mu.Unlock()
 
-	if shard != "" {
-		err = c.ensureShard(r.JID, e, shard)
-	}
+	rec, err := encodeReturnRecord(r)
 	if err == nil {
-		err = c.writeReturn(r, name, shard)
+		err = log.append(rec)
 	}
 
 	e.mu.Lock()
@@ -182,72 +167,13 @@ func (c *Cache) File(r *Return) (Filing, error) {
 	return f, nil
 }
 
-// writeReturn files a return in returns/<shard>/, or in returns/ itself
-// when shard is empty.
-func (c *Cache) writeReturn(r *Return, name, shard string) error {
-	dir, err := c.jobDir(r.JID)
-	if err != nil {
-		return err
-	}
-	raw, err := json.MarshalIndent(r, "", "  ")
-	if err != nil {
-		return fmt.Errorf("encoding the return from %s: %w", r.NodeID, err)
-	}
-	return writeAtomic(filepath.Join(dir, "returns", shard, name), append(raw, '\n'), 0o600)
-}
-
-// returnShards is how many subdirectories a job's returns are spread
-// over.
-//
-// They used to share one directory, and every return is a create, a
-// rename and two directory lookups there, each behind that directory's
-// lock. On FreeBSD a lookup takes the vnode lock shared and a create or
-// rename takes it exclusive, so 20,000 returns queued on one lock: a ZFS
-// hub at 20,000 nodes had its 64 write slots all waiting in
-// lockmgr_slock_hard with the disk idle (DIVERGENCE 5.659). 256 spreads
-// 20,000 returns to about 80 a directory and a job to a handful of nodes
-// still makes only a handful.
+// returnShards is how many subdirectories a job's returns were spread
+// over by the hubs from DIVERGENCE 5.660 to 5.768, before the log. Their
+// jobs are still read: see returnFiles. The directories are named by two
+// lower-case hex digits (isShard).
 const returnShards = 256
 
-// flatReturnLimit is how many nodes a job can target and still have its
-// returns filed directly in returns/, as they were before the shards.
-//
-// Sharding a job costs it four synced writes before its first return is
-// acknowledged: markSharded rewrites the record (a temporary file, a
-// sync, a rename, a directory sync) and writes the marker the same way,
-// and the shard's creation syncs returns/ a fifth time. That was bought
-// for a job with thousands of returns queueing on one directory's lock
-// (5.660) and a job to one node paid it in full: of the eleven synced
-// writes a reaction's one-node job made, five were this (5.763). A job
-// to no more nodes than there are shards cannot put more files in a
-// directory than it would have put in shards of one each, which is not
-// the 20,000 that queued; the limit is returnShards for that reason, not
-// because a run found it. A job above it is sharded as before, at its
-// first return, and a job below it keeps `halite.job/1` or `/2`, which
-// every older build can read and update.
-//
-// Mixed layouts read correctly: Returns and the index rebuild read both
-// (5.660), so a job whose node set grew past the limit after some of its
-// returns were filed flat still counts them.
-const flatReturnLimit = returnShards
-
-// returnShard is the subdirectory of returns/ that a node's return goes
-// in: two hex digits of FNV-1a of the node's identity. Stable across
-// builds and platforms, because a hub reads back what an earlier run of
-// it filed.
-func returnShard(nodeID string) string {
-	h := uint32(2166136261)
-	for i := 0; i < len(nodeID); i++ {
-		h ^= uint32(nodeID[i])
-		h *= 16777619
-	}
-	return shardName(int(h % returnShards))
-}
-
-// shardName is the directory name of shard i, two lower-case hex digits.
-func shardName(i int) string { return fmt.Sprintf("%02x", i) }
-
-// isShard says whether name is one of returnShard's directory names.
+// isShard says whether name is one of the shard directories' names.
 func isShard(name string) bool {
 	if len(name) != 2 {
 		return false
@@ -261,106 +187,19 @@ func isShard(name string) bool {
 	return true
 }
 
-// ensureShard makes sure the shard a return is about to be written into
-// exists, and that its name is durable, before the return is
-// acknowledged.
-//
-// The first return of a sharded job makes every shard at once, and syncs
-// returns/ once. It used to make only the shard it needed and sync
-// returns/ for each, holding shardMu across the sync: up to 256 directory
-// syncs a job, one at a time, under the one lock every return of the job
-// takes. With 20,000 nodes answering together that lock was where the
-// returns waited -- 40 to 49 percent of the time they spent blocked on an
-// Ubuntu hub, and 32 percent on a FreeBSD hub with ZFS, ahead of the
-// write slots and the disk -- because on ext4 a directory sync is a
-// journal commit that waits for every other writer's metadata
-// (DIVERGENCE 5.766). Making 256 directories is metadata the one sync
-// then covers; the job is above flatReturnLimit, so it has more nodes than
-// shards and will use most of them anyway.
-//
-// The lock is still taken by every return, for the lookup alone once the
-// shards exist.
-func (c *Cache) ensureShard(id ID, e *returnIndex, shard string) error {
-	e.shardMu.Lock()
-	defer e.shardMu.Unlock()
-	if e.shards[shard] {
-		return nil
-	}
-	dir, err := c.jobDir(id)
-	if err != nil {
-		return err
-	}
-	returns := filepath.Join(dir, "returns")
-	// The job is marked before its first shard exists, so a sharded
-	// return never exists for a record that does not say so.
-	if !e.marked {
-		if err := c.markSharded(id, returns); err != nil {
-			return err
-		}
-		e.marked = true
-	}
-	made := make(map[string]bool, returnShards)
-	for i := 0; i < returnShards; i++ {
-		name := shardName(i)
-		if err := fileperm.MkdirAll(filepath.Join(returns, name), 0o700); err != nil {
-			return fmt.Errorf("creating a returns shard for %s: %w", id, err)
-		}
-		made[name] = true
-	}
-	syncReturnsDir(returns)
-	e.shards = made
-	return nil
-}
-
-// syncReturnsDir syncs a job's returns/ directory, so that the names of
-// the shards made in it survive a power loss. Best effort, as
-// atomicfile's own directory sync is: a directory cannot be opened for
-// reading on Windows. A variable so that a test can count the syncs.
-var syncReturnsDir = func(returns string) {
-	if d, err := os.Open(returns); err == nil {
-		_ = d.Sync()
-		d.Close()
-	}
-}
-
-// shardMarker is a file written into returns/ when a job's returns
-// start going into shards. It is there for a hub older than the shards,
-// after a rollback: such a hub reads every *.json directly in returns/
-// as a return and fails, naming the file, on one it cannot decode. So
-// the marker's content is a JSON string, which no build decodes as a
-// return, and its name says why. Without it a rolled-back hub reported
-// the job as having no returns and every node as missing, and nothing
-// said the returns were there.
-//
-// A build that knows the shards skips it (returnFiles).
+// shardMarker is a file the hubs from DIVERGENCE 5.660 to 5.768 wrote
+// into returns/ when a job's returns went into shards, so that a hub older
+// than the shards failed on it, naming it, rather than reading the job as
+// having no returns. Its content is a JSON string, which is not a return;
+// returnFiles skips it.
 const shardMarker = "returns-are-in-shards-read-by-a-newer-halite.json"
 
-// shardMarkerBody is the marker's content, for whoever opens it.
-const shardMarkerBody = `"This job's returns are in the two-character subdirectories ` +
-	`of this directory, where a halite hub from DIVERGENCE 5.660 on files them. ` +
-	`An older hub cannot read them: run a newer one."` + "\n"
-
-// markSharded records, durably and before any shard exists, that a
-// job's returns are sharded: ReturnsSharded in the record, which stamps
-// it ShardedJobSchema so that an older build refuses to write it, and
-// the marker an older build fails to read.
-func (c *Cache) markSharded(id ID, returns string) error {
-	if _, err := c.Update(id, func(j *Job) error {
-		j.ReturnsSharded = true
-		return nil
-	}); err != nil {
-		return fmt.Errorf("marking the returns of %s as sharded: %w", id, err)
-	}
-	if err := writeAtomic(filepath.Join(returns, shardMarker), []byte(shardMarkerBody), 0o600); err != nil {
-		return fmt.Errorf("marking the returns of %s as sharded: %w", id, err)
-	}
-	return nil
-}
-
-// returnFiles lists a job's return files as paths relative to returns/,
-// from both layouts: shard subdirectories, and files directly in
-// returns/, which is where a hub before DIVERGENCE 5.660 put them and
-// where a job it filed still has them.
+// returnFiles lists the return files of a job an earlier build filed, as
+// paths relative to returns/, from both of the layouts before the log:
+// shard subdirectories (DIVERGENCE 5.660 to 5.768), and files directly in
+// returns/, where a hub before 5.660, or one filing a job to few nodes
+// (5.763), put them. This build writes neither, and reads both, so that
+// a job in flight across the upgrade still counts what it had.
 func returnFiles(returns string) ([]string, error) {
 	entries, err := os.ReadDir(returns)
 	if err != nil {
@@ -454,10 +293,19 @@ func (c *Cache) build(id ID, e *returnIndex) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return fmt.Errorf("reading the returns for %s: %w", id, err)
 	}
-	e.answered = make(map[string]struct{}, len(files))
+	log, logged, err := openReturnLog(dir)
+	if err != nil {
+		return err
+	}
+	e.answered = make(map[string]struct{}, len(files)+len(logged))
 	e.pending = map[string]chan struct{}{}
 	e.setRecord(j)
-	e.marked = j.ReturnsSharded
+	e.log = log
+	for _, r := range logged {
+		if _, ok := e.targets[r.NodeID]; ok {
+			e.answered[r.NodeID] = struct{}{}
+		}
+	}
 	for _, f := range files {
 		node, ok := strings.CutSuffix(filepath.Base(f), ".json")
 		if !ok {

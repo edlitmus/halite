@@ -270,9 +270,14 @@ across when no format changed, and what to expect:
   `jobs missing` fail with `the return at
   returns-are-in-shards-read-by-a-newer-halite.json is not readable`
   rather than report no returns, and it refuses to update the job
-  (schema `halite.job/3`). `jobs list` still lists it. Jobs created
-  after the rollback are unaffected, and the cache expires with
-  `job_cache_retention`.
+  (schema `halite.job/3`). **A hub from ledger 5.769 on is worse to roll
+  back across:** it appends a job's returns to `returns.jsonl` beside
+  `job.json`, which an older hub does not read, so for those jobs the older
+  hub's `jobs show` reports no returns and `jobs missing` reports every node
+  as missing, and nothing says why. The returns are still there; read them
+  with `jq . <state_dir>/jobs/<day>/<jid>/returns.jsonl`. `jobs list` still
+  lists every job. Jobs created after the rollback are unaffected, and the
+  cache expires with `job_cache_retention`.
 - **Configuration** that the newer release accepted and the older does not
   read is reported as an unrecognised key at start. Restore the previous
   `hub.yaml` if you changed it for the new release.

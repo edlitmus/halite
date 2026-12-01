@@ -54783,9 +54783,10 @@ limit; one run of each, p95 of the time to return:
 With the lock gone, the trace's wait moved to the write slots
 (`atomicfile.Bounded`, half of it), which is 5.767.
 
-**Shown here.** `TestAShardedJobSyncsItsReturnsDirectoryOnce` files 2,000
+**Shown here.** `job.TestAShardedJobSyncsItsReturnsDirectoryOnce` files 2,000
 returns at once over all 256 shards and counts the syncs of returns/:
-one. `TestAReturnIsFiledInItsShard` now expects every shard. With the old
+one. `job.TestAReturnIsFiledInItsShard` now expects every shard. (Both were
+removed with the shard write path in 5.769, where returns go to a log.) With the old
 behaviour put back, the first fails with *"returns/ was synced 256 times
 for one job's 2000 returns over 256 shards, want once"* and the second
 with one shard. `internal/job` and `internal/hub` pass.
@@ -54974,6 +54975,170 @@ node. Nothing was measured for this; it is the record catching up.
 
 **Not covered.** The rows still name the two results not re-run since the
 fixes, the 25,000 cap's first job and a FreeBSD hub on UFS, as waiting.
+
+### 5.769 Every return was a file of its own, created, synced, renamed and synced again, where SPEC said "append-only store" (2026-12-01)
+
+SPEC 9.4 calls the default job cache "a local append-only store". It was
+built as a directory of files: `returns/<node>.json`, each written by
+`atomicfile.Write`, which creates a temporary file, writes it, syncs it,
+renames it into place and syncs the directory. So every return cost a
+create, a rename and two syncs before the hub acknowledged it, and a job to
+20,000 nodes cost 20,000 creates, 20,000 renames and 40,000 syncs.
+
+The 2026-11-30 and 2026-12-01 runs (5.279) showed what that costs once
+the locks in front of it were gone (5.766, 5.767):
+
+- **ext4 is bound by the volume's IOPS.** A warm `test.ping` to 20,000
+  took p95 1.75 s on a 16,000-IOPS volume and 6.26 s on a default
+  3,000-IOPS gp3 volume. The volume did 26,000 to 40,000 writes a job.
+- **On UFS the creates and renames are the cost, not the syncs.** A warm
+  ping took 33.5 to 40.3 s. In its trace, 92% of system-call time was
+  `rename` and 5% `fsync`, so 5.766 and 5.767, which cut the cost of
+  syncing, did not reach it.
+
+**What changed.** A job's returns are appended to one file beside its
+record, `returns.jsonl`: one return a line, each line a compact JSON
+object of the shape SPEC 9.4 freezes. A batch of returns is one write and
+one sync, and no file is created or renamed after the log's first write
+(`internal/job/returnlog.go`).
+
+- **Group commit, without a timer.** The first return with nothing in
+  flight writes and syncs alone, so an idle hub pays one sync a return, as
+  before. Every return that arrives meanwhile queues. When the sync
+  finishes, the batch is answered and the first return queued writes the
+  whole queue with one write and one sync.
+- **The contract is unchanged: a return is acknowledged only after it is
+  durable.** A node holds a return in memory only and forgets it once the
+  hub has it (`nodelink.PostReturn`), so after the acknowledgement the
+  hub's disk is the only copy. Acknowledging after the write and syncing
+  on an interval, as the event bus's `fsync: interval` class does, was
+  considered and refused: a crash would lose returns every node had been
+  told were filed, and nothing would say so.
+- **Only the tail can be torn.** Records are only appended, and a batch is
+  acknowledged only after its sync, so a crash leaves at most part of the
+  last batch, with no newline after it. Readers leave out bytes after the
+  last newline. When a hub builds a job's index it cuts that tail away, so
+  the next write starts at a record boundary.
+- **A whole line that does not decode is an error**, naming the log and
+  the offset. It is not a crash's leftovers, and taking it for the tail
+  would cut away every acknowledged return after it.
+- **A failed write or sync fails its whole batch**, and the file is cut
+  back to where the batch began, so a return the hub refused is never read
+  back later as one it filed. The nodes post again.
+- **The log is beside `job.json`, not in `returns/`**, because no name in
+  `returns/` is safe from being read as a node's return: a node identity
+  may begin with an underscore (`pki.ValidateNodeID`).
+- **A new job no longer gets a `returns/` directory.** It would be one more
+  name to create, on a filesystem where creating names is the cost.
+
+**Jobs an earlier build filed are still read.** Their returns are flat in
+`returns/` (before 5.660, and for jobs to few nodes from 5.763) or in its
+shards (5.660 to 5.768). A job in flight across the upgrade counts them,
+files a retry of one as a retry, and puts its remaining returns in the
+log. This build writes neither of the old layouts. The shard write path
+(5.660, 5.763, 5.766) is removed: the shards existed to spread renames
+over directories, and there are no renames left to spread.
+
+**Rollback.** A hub from before this change does not read
+`returns.jsonl`. It reports a job this build filed as having no returns
+and every node as missing, and it says nothing about why. That is the
+silent failure the shard marker of 5.660 existed to prevent. No rollback
+compatibility is owed before 1.0, and a marker in `returns/` would cost a
+one-node job a directory and two more synced writes, which 5.763 had just
+removed. So the break is recorded here, in the CHANGELOG and in handbook
+chapter 36, rather than guarded against.
+
+**Tested** (`internal/job/returnlog_test.go`), each broken on purpose and
+seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| 500 returns queued behind a held sync share the next one sync | one entry a batch | 500 syncs, want 2 |
+| no return is acknowledged while its batch's sync is held | answer the batch before writing it | b acknowledged during the second sync |
+| a failed sync leaves nothing in the log | no truncate on failure | Returns read the refused return |
+| a torn tail is cut when the index is built | no truncate | the log ends at 456 of 2,275 bytes |
+| a corrupt whole line is reported, not cut | treat it as the tail | Returns answered, the log cut from 313 to 304 bytes |
+
+The first test of acknowledgement held only the first sync, and passed
+with the break in place: that batch's only return belongs to the leader,
+which is the goroutine waiting in the sync, so it cannot return early
+whatever the code does. The test now holds the second sync too, where a
+return queued behind the first is answered by another goroutine. The
+torn-tail test also passed with its break at first, because its torn
+record was shorter than the next one, which overwrote it completely. Its
+torn record is now longer.
+
+**Measured at 20,000 on AWS (2026-12-01),** against `main` on the same
+hosts. The layout was that of 5.279's runs: us-west-2, one cluster
+placement group, four c7g.xlarge drivers of 5,000 simulated nodes and an
+observer. There were three c7g.4xlarge hubs, each on a **default 50 GB gp3
+volume (3,000 IOPS)**:
+- Ubuntu 24.04 with ext4;
+- FreeBSD 15.1-p7 from the base UFS image (soft updates, no journaling);
+- FreeBSD 15.1-p7 from the base ZFS image.
+
+`main` was built at `81a73c10`, and this change was built on that commit
+with the uncommitted diff whose sha256 begins `545bc5cbe09c0772`. Both
+were built with Go 1.27.4, vendored, and checked against their sha256 on
+every host. Each run started a fresh hub (jobs and events removed) and
+sent three `test.ping`s, timed across the drivers by `simfleet merge`.
+Every job reached every node the hub had admitted, with 0 return errors.
+
+p95 of the time to return, from the submit:
+
+| Hub | Build | First job | Second | Third |
+|---|---|---|---|---|
+| ext4 | `main` | 6.78 s | 6.47 s | 6.42 s |
+| ext4 | log, run 1 | **0.80 s** | **0.55 s** | **0.46 s** |
+| ext4 | log, run 2 | **0.89 s** | **0.29 s** | **0.53 s** |
+| UFS | `main`, run 1 | 1 m 44.7 s | 38.8 s | 33.7 s |
+| UFS | `main`, run 2 | 1 m 56.2 s | 39.2 s | 33.8 s |
+| UFS | log, run 1 | 1 m 25.5 s | **0.75 s** | **0.29 s** |
+| UFS | log, run 2 | 1 m 22.6 s | **0.42 s** | **0.30 s** |
+| ZFS | `main`, run 1 | 1.06 s | 1.90 s | 0.72 s |
+| ZFS | `main`, run 2 | 2.81 s | 0.71 s | 3.67 s |
+| ZFS | log, run 1 | **0.92 s** | **0.46 s** | **0.64 s** |
+| ZFS | log, run 2 | **0.84 s** | **0.60 s** | **0.70 s** |
+
+- **ext4 on a default volume is no longer bound by its IOPS.** `main`'s
+  6.4 to 6.8 s became 0.29 to 0.89 s. That is faster than `main` on a
+  16,000-IOPS volume, 1.75 s warm (5.767). In the hub's execution trace
+  of a warm job, system-call time summed across goroutines went from
+  993 s, 75% of it `fsync`, to about 0.9 s. The longest remaining wait
+  was the event bus's append lock (`eventbus.(*Bus).Append`), which
+  5.279's 2026-11-30 run named as the next lock. Peak resident memory
+  was 2,097 MiB against `main`'s 2,515 MiB.
+- **UFS meets the row for every job but the first after a start.** Warm
+  jobs went from 33.7 to 39.2 s to 0.29 to 0.75 s, and a warm job's
+  system-call time from 1,843 s (94% `rename`) to about 0.6 s. The first
+  job is unchanged: in both builds its submit waited 70 to 85 s for a job
+  ID, while the hub had admitted only 3,548 to 4,587 of the 20,000
+  connected nodes. In three of the four runs, 204 to 221 nodes were still
+  not admitted when the targets were resolved, and never had that job. That is the node cache's rewrite
+  of every node's file on connect (5.279, 2026-12-01). This change does not
+  touch it. With the log, those nodes that had the job returned within
+  about 0.3 s of receiving it.
+- **ZFS was already within the row and stays there,** at 0.46 to 0.92 s
+  against `main`'s 0.71 to 3.67 s.
+
+**Two things seen that are not this change.**
+- On ZFS, two runs, one of each build, used 5 to 7 minutes of hub CPU
+  while 20,000 nodes connected, against about 1 minute in the others. In
+  one of them the whole host was busy enough that the sampler went 11 s
+  without a reading. Both were runs where every node's cache file already
+  existed. The third such run, ZL3, used 1 m 15 s. So it is intermittent,
+  it is in admission, and it is not explained.
+- My run kit lost two log-build runs. One was a FreeBSD `stop` that
+  waited for a process named `halite-hub` while `halite-hub-explog` was
+  running, so the next start collided with it. The other was zsh reading
+  `$IP:explog` as the `:e` modifier. Both runs were repeated after the
+  fix (ZL3 and UL3 above). Neither touched the hub.
+
+**Not covered.** A real power cut with a torn tail: the tests write one
+by hand. Linux filesystems but ext4. More than 20,000 nodes. A
+`state.apply`, whose returns are larger. Memory on UFS and ZFS was compared only
+by the snapshots after three jobs: 2,132 to 2,537 MiB resident across both
+builds, the highest two `main` on UFS.
 
 ## 6. Everything else not started
 

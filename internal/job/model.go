@@ -213,15 +213,18 @@ type Job struct {
 	// try. The node decides.
 	Signature string `json:"signature,omitempty"`
 
-	// ReturnsSharded says this job's returns are filed in shard
-	// subdirectories of returns/ (returnShard), not directly in it.
+	// ReturnsSharded says this job's returns were filed in shard
+	// subdirectories of returns/, not directly in it, by a hub from
+	// DIVERGENCE 5.660 to 5.768.
 	//
-	// Set, and the record written, before the first sharded return is,
-	// so a return in a shard never exists for a record that does not
-	// say so. A hub older than the shards lists only returns/ itself and
-	// would show such a job as having no returns, so a record with this
-	// set carries ShardedJobSchema, which every older build refuses to
-	// write. DIVERGENCE 5.660.
+	// Those hubs set it, and wrote the record, before the first sharded
+	// return, so a return in a shard never exists for a record that does
+	// not say so. A hub older than the shards lists only returns/ itself
+	// and would show such a job as having no returns, so a record with
+	// this set carries ShardedJobSchema, which every older build refuses
+	// to write. This build sets it on nothing: it files returns in the
+	// job's log (returnLogName, 5.769) and reads a sharded job's returns
+	// from the shards whether or not the record says so (returnFiles).
 	ReturnsSharded bool `json:"returns_sharded,omitempty"`
 
 	// Schema is the version of this record's shape.

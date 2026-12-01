@@ -201,7 +201,7 @@ Package job is the job identity, the replay defences, and the return schema of S
 
 The hub and the node both depend on this, and they have to agree exactly: a jid the hub assigns is the key the node records to refuse a replay, the key the job cache files a return under, and the string an operator types into \`jobs show\`.
 
-**Files:** `cache.go`, `family.go`, `guard.go`, `job.go`, `model.go`, `returnindex.go`, `signedreplay.go`; with tests.
+**Files:** `cache.go`, `family.go`, `guard.go`, `job.go`, `model.go`, `returnindex.go`, `returnlog.go`, `signedreplay.go`; with tests.
 
 **Exports.**
 
