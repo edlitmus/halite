@@ -54848,6 +54848,35 @@ platform. A node that uses the stream's client for returns also
 shares that client's short-request slots (`ShortRequestLimit`) with its
 file and pillar fetches; nothing here measured whether that ever queues.
 
+#### 5.768.1 The handbook still described a second connection for returns, and the plan said the harness was unused (2026-11-30)
+
+Found by bringing issue 718's results into the three places
+`docs/simfleet-aws-plan.md` §10 says each run's result goes. Two
+sentences there had stopped being true.
+
+- **Handbook chapter 38** said a node files each return "as a request on
+  one kept connection to the hub (DIVERGENCE 5.641)", and counted
+  descriptors as one per node for its stream, "more while it posts
+  returns". Since 5.768 a node posts returns on its stream's own
+  connection, and holds a second one only when a post there has failed
+  without the hub answering, after a renewal, or if it was built before
+  5.768. Both now say so.
+- **`plan.md` 3.1a** was headed *"written, smoke-tested, not yet used"*,
+  and said the harness "has been run once, at 200 nodes", after runs at
+  1,000 to 25,000 on AWS and on development hosts. It now names those
+  runs, and adds the three since its last paragraph: the reactor
+  (5.668.1), the first job and the 25,000 cap on development hosts, and
+  the profiled run of 2026-11-30 (5.765 to 5.768).
+
+The rows of `internal/perf`'s table and chapter 38's table now carry the
+same figures, each from 5.279 or 5.766 to 5.768: `test.ping` at 20,000 on
+a fast and a default volume, the 25,000 cap holding but its first job
+over the row, `state.apply` at 183 ms, and memory with one connection per
+node. Nothing was measured for this; it is the record catching up.
+
+**Not covered.** The rows still name the two results not re-run since the
+fixes, the 25,000 cap's first job and a FreeBSD hub on UFS, as waiting.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

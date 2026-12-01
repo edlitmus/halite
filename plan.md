@@ -793,12 +793,13 @@ events/second, hub memory under 4 GiB, node memory under 40 MiB idle.
 Each is tracked with what it waits on, which is a different thing from
 being measured.
 
-#### 3.1a The simulated node harness: written, smoke-tested, not yet used
+#### 3.1a The simulated node harness: run at 20,000 on Linux and FreeBSD
 
-`tools/simfleet` is the harness those eleven rows wait on. It builds under
-the vendored flags and has been run once, at **200 nodes on a development
-workstation**, against a real `halite-hub serve` on loopback. That run
-shows only that the mechanism works: all 200 connected in 522 ms, a
+`tools/simfleet` is the harness those eleven rows wait on. It was first
+run at **200 nodes on a development workstation**, against a real
+`halite-hub serve` on loopback, and since then at 1,000 to 25,000 on AWS
+and on development hosts (below, and DIVERGENCE 5.279). The first run
+showed only that the mechanism works: all 200 connected in 522 ms, a
 `test.ping` returned from 200 of 200 (p95 225 ms) and a `state.apply`
 dispatch reached 200 of 200 (last 43 ms), with no return errors. It is
 not a measurement of any SPEC 30 row, and nothing here should be quoted
@@ -872,6 +873,34 @@ over 256 directories (p95 10.0 s to 2.3 s). A FreeBSD hub should keep
 is under it since 5.661 (3.72 GiB on ZFS, 3.80 GiB on UFS). A development host's `i8254`
 timecounter made every clock read a system call and invalidated the
 first, jailed attempt.
+
+**The reactor (2026-11-16, DIVERGENCE 5.668.1).** On a 16-core Linux hub,
+a reaction that dispatches nothing met the 5,000 events a second row:
+300,000 of 300,000, at most 4 queued. A reaction that dispatches a job
+reached about 280 a second once 5.669 and 5.670 removed two whole-fleet
+reads from every dispatch, and is bounded there by each job record's
+durable write, which is a design choice.
+
+**The first job, and the 25,000 cap (2026-11-27, DIVERGENCE 5.279).** On
+FreeBSD development hosts, with the driver on a second host: the first
+job to 20,000 nodes after a hub start met the ping row at p95 8.5-8.8 s,
+and its cost was TLS handshakes, one per node for its returns connection.
+The 25,000 cap held, refusing the 1,000 nodes past it, but the first job
+to the 25,000 took p95 11.3 s, over the row, and the hub peaked at
+3.90 GiB.
+
+**Profiled at 20,000 (2026-11-30, DIVERGENCE 5.279).** The first run
+through the hub's own `debug_socket` (5.765), on AWS with Ubuntu and
+FreeBSD hubs. The return path, not the CPU, was the limit: a per-job
+shard lock (5.766) and 64 write slots (5.767), then the volume's IOPS
+on ext4. With both fixed, and with a node's returns on its stream's own
+connection (5.768), a Linux hub on a 16,000-IOPS volume answered a warm
+`test.ping` to 20,000 at p95 1.75 s and a first one at 2.2 s, using
+13 s of CPU for the first instead of 34 s, and held 2,084 to 2,442 MiB
+instead of about 3,400. On a default 3,000-IOPS volume a warm ping was
+still 6.26 s. A FreeBSD hub on ZFS took 1.50 s warm with none of the three.
+Not re-run since: the 25,000 cap, and FreeBSD on UFS. Issue 718 has the
+rest, in order.
 
 The list below is what the 200-node run left unverified, kept as written.
 What the AWS run answered is in 5.279.
