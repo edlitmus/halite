@@ -24421,6 +24421,104 @@ the module, four FreeBSD) `terminated`, no volume with the project tag,
 the placement group and the artifacts bucket gone. About 1 h 40 min of
 lab time, about $3.
 
+#### The 25,000 cap and a UFS hub, on AWS with 5.766 to 5.768 (2026-12-01): the cap is inside the row; UFS is not, and its cost is directory operations
+
+The two rows the earlier runs left at risk (issue 718), re-run on AWS
+once 5.766, 5.767 and 5.768 were on `main`. us-west-2, one private subnet
+and a cluster placement group, as on 2026-11-30: a c7g.4xlarge Ubuntu
+24.04 arm64 hub (kernel `7.0.0-1018-aws`) whose 50 GB gp3 root was
+provisioned at 16,000 IOPS and 500 MB/s at launch, the rate of the 1.75 s
+run, and six c7g.xlarge drivers (five of 5,000 simulated nodes, the sixth
+the observer), all from `contrib/tofu/aws-simfleet`. Beside them, a
+FreeBSD 15.1-RELEASE-p7 arm64 hub from the **base UFS** image
+(`ami-016679b6ab5fdef4e`), its state on the UFS root of a default 50 GB
+gp3 volume: soft updates on, soft-update journaling off, `noatime`.
+Binaries from `main` at `6caf0d39`, Go 1.27.4, vendored; the FreeBSD
+hub's checked against its sha256 on the host. One lab of 25,001
+identities (`simfleet setup`, 6 min 19 s) was copied to every host, and
+the FreeBSD hub issued its own serving certificate. The drivers ran
+`simfleet`'s default, returns on the stream's own connection (5.768).
+Each phase took a 40 s CPU profile and an 8 s trace on the hub, and
+`simfleet merge` timed each job across the drivers.
+
+**Linux at 25,000**, two runs, each on a fresh hub (jobs and events
+removed), three `test.ping`s each. Every job reached all 25,000 with 0
+return errors:
+
+| | Run A | Run B |
+|---|---|---|
+| Idle, 25,000 connected | 2,053 MiB resident, 75,045 goroutines | 2,015 MiB |
+| First `test.ping`, returned | p95 **2.81 s**, last 2.91 s | p95 **2.71 s**, last 2.80 s |
+| Second | p95 2.23 s | p95 2.12 s |
+| Third | p95 2.21 s | p95 2.11 s |
+| Resident after three jobs | 2,872 MiB | 3,004 MiB (3,102 MiB after the second) |
+
+On the FreeBSD development host on 2026-11-27, before these three
+changes, the first job to 25,000 took p95 11.3 s. **The cap held on AWS
+too**: with the 25,000 connected, the observer opened a stream as
+`sim-25001`, the hub logged `refused a node connection: the hub holds
+max_node_connections streams` and the 25,000 stayed established. A clean
+restart had all 25,000 back 2.7 s after the hub process started, and all
+25,000 still there 15 s later.
+
+**FreeBSD on UFS at 20,000**, two runs. The first had an empty node cache
+and the second the first's 20,000 files in it:
+
+| | Run 1 | Run 2 |
+|---|---|---|
+| Hub's connected count when the first job was submitted (TCP: 20,000 established) | 7,161 | 5,847 |
+| First submit, until the hub gave a job ID | 1 m 4.8 s | 1 m 20.7 s |
+| First `test.ping`, returned | 20,000; p95 **1 m 39.0 s** | 19,814; p95 **1 m 54.7 s** |
+| Second, submit / returned p95 | 4.3 s / **38.8 s** | 5.0 s / **40.3 s** |
+| Third, submit / returned p95 | 0.19 s / **33.7 s** | 0.44 s / **33.5 s** |
+
+So the three changes did not move UFS: 36 to 40 s warm on 2026-11-13,
+33.5 to 40.3 s now. In run 2 the 186 nodes the hub had not yet admitted
+were absent from the first job and never had it.
+
+**Where UFS spends the time is not `fsync`.** In the trace's system-call
+profile:
+
+- **While the streams were being admitted** (the first phase), 99.8% of
+  system-call time was `subscribe` → `hub.(*NodeCache).Put` →
+  `atomicfile.Write`: `open` 52%, `fstatat` 16%, `rename` 12%, `close`
+  11% and `fsync` 3%. The node cache is one file per node, in one
+  directory (`cache/nodes`, 20,000 entries), and `Put` rewrites a node's
+  file every time it connects.
+- **In a warm ping**, 92% was `rename` and 5% `fsync`, in
+  `job.(*Cache).writeReturn`, although the returns are spread over 256
+  shard directories (5.660, 5.766).
+
+5.766 (one sync for a job's shards) and 5.767 (256 write slots) both
+reduce the cost of syncing, and on UFS that is not the cost. Why a
+`rename` is this slow on UFS is **not shown**. The likely explanations
+are that namespace changes in a directory serialize on its vnode lock,
+and that soft updates orders the directory writes, but no `lockstat` or
+DTrace run tested them. Why the first submit waited 65 to 81 s for its
+job ID is **not attributed** either: its handler does not appear in the
+8 s trace that began just before it, so the wait was before the handler
+ran.
+
+**Not built, and what each might change:**
+- a node cache that does not rewrite a node's file on every connect, or
+  does not keep 20,000 files in one directory: admission on UFS;
+- fewer files a return: group commit (issue 718's item 3), or appending
+  returns to a log. Either means fewer `rename`s on every filesystem.
+
+**Not covered.** UFS with soft-update journaling, gjournal or a tuned
+dirhash; UFS at any size but 20,000; FreeBSD at 25,000; Linux at 25,000
+on a default 3,000-IOPS volume; ZFS with 5.768. Linux's profiles were
+taken but not analysed beyond the timings. The hosts' clocks agreed
+within about 1 us (`chronyc tracking`). So the negative "after the hub
+accepted" figures `merge` printed are not skew: the last node had the
+job before the observer had the hub's answer to its submit.
+
+**Teardown,** checked with read-only calls: the module's seven instances
+and the FreeBSD hub `terminated`, no volume with the project tag, the
+placement group and the artifacts bucket gone. The placement group's
+first delete failed while the FreeBSD hub was still shutting down inside
+it. About 40 minutes of lab time, about $1.
+
 ### 5.280 The Handbook, built from the code and shipped in every release
 
 Until now the documentation was a dozen hand-written guides and four

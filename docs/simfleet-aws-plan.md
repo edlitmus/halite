@@ -684,3 +684,14 @@ to 6.26 s on a default 3,000-IOPS one. FreeBSD with ZFS, stock, took 1.50 s
 on a default volume. FIPS cost nothing measurable; handshakes add about
 1.9 s to a first job; the event bus is the next lock. Torn down and
 checked; about $3. DIVERGENCE 5.279 has the tables and what was not covered.
+
+### 11.9 The 25,000 cap and a UFS hub (2026-12-01)
+
+The two rows left at risk, re-run with 5.766 to 5.768 on `main`: this
+module's layout with six drivers (five of 5,000 nodes and the observer),
+the hub's root at 16,000 IOPS, and a FreeBSD 15.1-p7 hub from the base UFS
+image beside it. At the 25,000 cap a Linux hub met the ping row on its
+first job, p95 2.71-2.81 s, refused node 25,001 and had all 25,000 back
+2.7 s after a restart. A UFS hub still missed it at 20,000, p95 33.5-40.3 s
+warm, and its time went to `open` and `rename`, not `fsync`. Torn down and
+checked; about $1. DIVERGENCE 5.279 has the tables and what was not covered.

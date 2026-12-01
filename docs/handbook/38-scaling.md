@@ -21,8 +21,8 @@ measured only some of them:
 | Highstate compile, 500 states over 50 SLS files, heavy Jinja: under 2 s | **Measured.** `make perf` on the FreeBSD development host, `main` at `f926c1fa`: **79 ms** (14 runs). An earlier workstation gave 26 ms |
 | Pillar compile, 200 pillar SLS: under 500 ms cold | **Measured: 130 ms** (8 runs, same host and commit). An earlier workstation gave 45 ms |
 | Pillar compile, cached: under 5 ms | Not measured: the hub has no pillar cache; it compiles on each request |
-| 20,000 connected nodes per hub (25,000 hard limit); 100,000 with relays | **Measured at 20,000 on Linux.** 20,000 simulated nodes (`tools/simfleet`) connected to a 16-core hub, answered twelve 20,000-node jobs, and came back within 3 to 27 s of a clean restart (ledger 5.279). Its memory is the 4 GiB row below. On FreeBSD 15.1 the same 20,000 connected and answered every job, on UFS and on ZFS, and came back within 46 s of a restart on ZFS (134 s on UFS). **The 25,000 limit holds** on a FreeBSD development host: the 1,000 nodes past it were refused and stayed refused, and the 25,000 answered both jobs, but the first job took p95 11.3 s, over the ping row, before ledger 5.766 to 5.768; that has not been run since, or on AWS. 100,000 with relays has not been run |
-| `test.ping` to 10,000 nodes: 95% of returns in 10 s | **Measured: met on Linux and on FreeBSD with ZFS.** 10,000 of 10,000 returned, p95 3.86 s, on a 16-core Linux hub with simulated nodes; at 20,000, p95 1.75 s for a warm job and 2.2 s for the first job after a start, on a 16,000-IOPS volume with ledger 5.766 to 5.768, and 6.26 s for a warm job on a default 3,000-IOPS gp3 volume, where the disk's IOPS is the limit. On a 16-core FreeBSD hub with ZFS, p95 1.50 s warm and 3.96 s first at 20,000 on a default volume (ledger 5.279). **Not met on FreeBSD with UFS:** p95 1 m 55 s at 20,000 before either fix, and about 37 s after them, because each return waits for a synchronous directory write. Keep a FreeBSD hub's `state/` on ZFS (ledger 5.279, 5.660.1) |
+| 20,000 connected nodes per hub (25,000 hard limit); 100,000 with relays | **Measured at 20,000 on Linux, and at the 25,000 limit.** 20,000 simulated nodes (`tools/simfleet`) connected to a 16-core hub, answered twelve 20,000-node jobs, and came back within 3 to 27 s of a clean restart (ledger 5.279). Its memory is the 4 GiB row below. On FreeBSD 15.1 the same 20,000 connected and answered every job, on UFS and on ZFS, and came back within 46 s of a restart on ZFS (134 s on UFS). **The 25,000 limit holds.** On a 16-core Linux hub with ledger 5.766 to 5.768, the 25,000 answered the first job at p95 2.71 to 2.81 s and later ones at 2.11 to 2.23 s; node 25,001 was refused while the 25,000 stayed connected; and all 25,000 were back 2.7 s after a clean restart. On a FreeBSD development host, before those changes, the 1,000 nodes past the limit were refused and the first job took p95 11.3 s (ledger 5.279). 100,000 with relays has not been run |
+| `test.ping` to 10,000 nodes: 95% of returns in 10 s | **Measured: met on Linux and on FreeBSD with ZFS.** 10,000 of 10,000 returned, p95 3.86 s, on a 16-core Linux hub with simulated nodes; at 20,000, p95 1.75 s for a warm job and 2.2 s for the first job after a start, on a 16,000-IOPS volume with ledger 5.766 to 5.768, and 6.26 s for a warm job on a default 3,000-IOPS gp3 volume, where the disk's IOPS is the limit. On a 16-core FreeBSD hub with ZFS, p95 1.50 s warm and 3.96 s first at 20,000 on a default volume (ledger 5.279). **Not met on FreeBSD with UFS:** p95 1 m 55 s at 20,000 before ledger 5.660, about 37 s after it, and still 33.5 to 40.3 s for a warm job with 5.766 to 5.768. The time goes to creating and renaming files, not to syncing them. Keep a FreeBSD hub's `state_dir` and `cache_dir` on ZFS (ledger 5.279, 5.660.1) |
 | Dispatch of `state.apply` to 10,000 nodes in 30 s | **Measured: met.** Every one of 10,000 simulated nodes had it within 769 ms on a 16-core Linux hub, and every one of 20,000 within 183 to 783 ms; on a 16-core FreeBSD hub, within 685 ms on UFS and 882 ms on ZFS (ledger 5.279) |
 | Hub memory at 20,000 nodes: under 4 GiB | **Measured: met on Linux and on FreeBSD with ZFS and with UFS.** Since each node's outbound queue holds pointers (ledger 5.661), a Linux hub held 20,000 idle in 1.97 GiB and peaked at 3.71 GiB over five jobs to all of them; a FreeBSD 15.1 hub peaked at 3.72 GiB on ZFS and 3.80 GiB on UFS. That is 200 to 300 MiB under the row. Since a node posts its returns on its stream's own connection (ledger 5.768), a Linux hub held 2,084 to 2,442 MiB after jobs to all 20,000, against about 3,400 MiB with a second connection per node; a fleet that has not upgraded its nodes still costs the higher figure, so plan on more than 4 GiB if anything else runs on the hub. Before that it held them in 2.87 GiB and peaked at 4.26 to 4.51 GiB on Linux, and at 4.74 to 4.89 GiB on FreeBSD (ledger 5.279) |
 | Reactor throughput: 5,000 events/s sustained | **Measured: met on Linux, with a reaction that dispatches nothing.** A 16-core Linux hub with 8,000 nodes reacted to 300,000 of 300,000 events offered at 5,000 a second, every second in full, with at most 4 queued and about 3 of its cores busy; offered more, it reacted to all of the 19,124 a second the harness could post. A reaction that dispatches a job for each event is bounded by the dispatch: about 280 a second on that hub, nearly all of it the durable write of each job's record. Beyond its rate the queue fills, and the oldest events are dropped and counted (ledger 5.668.1, 5.669, 5.670). FreeBSD not measured |
@@ -102,7 +102,7 @@ A starting point, to be replaced by your measurements:
 |---|---|---|
 | up to ~500 nodes | 2 cores, 2 GiB, any disk | Comfortable; the lab-style hub with a few nodes is far under this |
 | ~500 to ~5,000 | 4 to 8 cores, 4 to 8 GiB, SSD for `state_dir` | Watch `halite_hub_requests_total` and pillar duration. On an 8-core, 16 GiB hub, a `test.ping` to 5,000 simulated nodes peaked at 1.61 GB with every return in under 2 s (ledger 5.279). Builds before the return-path fix (#689) re-read every earlier return on each return, and the same job took that hub past 14 GiB and the host down. Do not run a fleet-wide job on those builds at this size. |
-| beyond | measure; add relays | The design target is 20,000 on 16 cores and 4 GiB. 20,000 simulated nodes on 16 cores has been run on Linux and on FreeBSD with ZFS, and the job rows were met. The hub peaked at 4.3 to 4.9 GiB before ledger 5.661, at 3.7 to 3.8 GiB after it on Linux and on FreeBSD with ZFS or UFS, and at 2.1 to 2.4 GiB on Linux once nodes post returns on their streams (5.768), so plan on at least 4 GiB while older nodes remain. On FreeBSD, put `state_dir` on ZFS, not UFS (below) (ledger 5.279, 5.661) |
+| beyond | measure; add relays | The design target is 20,000 on 16 cores and 4 GiB. 20,000 simulated nodes on 16 cores has been run on Linux and on FreeBSD with ZFS, and the job rows were met. The hub peaked at 4.3 to 4.9 GiB before ledger 5.661, at 3.7 to 3.8 GiB after it on Linux and on FreeBSD with ZFS or UFS, and at 2.1 to 2.4 GiB on Linux once nodes post returns on their streams (5.768), so plan on at least 4 GiB while older nodes remain. On FreeBSD, put `state_dir` and `cache_dir` on ZFS, not UFS (below) (ledger 5.279, 5.661) |
 
 Disk: the **job cache** and **event log** are bounded by retention and size
 (defaults 720 h and 10 GiB / 4 GiB); size `state_dir` above their sum, put it
@@ -115,20 +115,25 @@ at p95 6.26 s on a default 3,000-IOPS gp3 volume and 1.75 s on a
 16,000-IOPS one (ledger 5.767). Give `state_dir` IOPS in proportion to
 the fleet if a fleet-wide job's returns must arrive quickly.
 
-On FreeBSD, put `state_dir` on **ZFS**. **UFS is not recommended for a large
-installation.** It is the only hub setup measured that misses a SPEC 30 row,
-and two fixes aimed at the return path did not bring it close. Every return
-is written and synced into the job's directory, and on UFS those writes go
-one at a time: at
-20,000 nodes a `test.ping` took nearly two minutes to come back on UFS, and
-2.3 s on ZFS. Spreading a job's returns over subdirectories brought UFS to
-about 37 s, which is still more than three times the 10 s target (ledger
-5.279, 5.660, 5.660.1). Memory is not the reason: a UFS hub stayed under
+On FreeBSD, put `state_dir` and `cache_dir` on **ZFS**. **UFS is not
+recommended for a large installation.** It is the only hub setup measured
+that misses a SPEC 30 row, and none of the fixes to the return path brought
+it close. At 20,000 nodes a `test.ping` took nearly two minutes to come back
+on UFS, and 2.3 s on ZFS. Spreading a job's returns over subdirectories
+brought UFS to about 37 s, and the later changes that made a warm Linux job about four
+times faster left it at 33.5 to 40.3 s (ledger 5.279, 5.660, 5.660.1, 5.766 to
+5.768). Two of them cut the cost of syncing, and on UFS that is not where the time
+goes. Almost all of it is in creating and renaming files: each return's
+file in the job's directory, and, while nodes connect, each node's file in
+`cache_dir/nodes`, which is rewritten on every connect. When the first
+job after a start was submitted, the hub had admitted only 5,847 and 7,161
+of 20,000 connected nodes in two runs, and that job waited 65 to 81 s for
+an ID. Memory is not the reason: a UFS hub stayed under
 4 GiB at 20,000 (ledger 5.661.2). The size at which UFS starts to miss the
 row has not been measured; UFS was only run at 20,000, and the 5,000-node
 run was on Linux. So this is advice, not a measured threshold: if a fleet
 may grow past the first row of the table above (about 500 nodes, "any
-disk"), start the hub on ZFS rather than move `state_dir` later. Check the clock too:
+disk"), start the hub on ZFS rather than move `state_dir` and `cache_dir` later. Check the clock too:
 `sysctl kern.timecounter.hardware` should not name `i8254`. With it, every
 clock read the hub makes is a system call (92 µs each, measured, against
 tens of nanoseconds with `TSC-low`), and a test hub used a whole core

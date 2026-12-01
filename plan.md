@@ -899,8 +899,17 @@ connection (5.768), a Linux hub on a 16,000-IOPS volume answered a warm
 13 s of CPU for the first instead of 34 s, and held 2,084 to 2,442 MiB
 instead of about 3,400. On a default 3,000-IOPS volume a warm ping was
 still 6.26 s. A FreeBSD hub on ZFS took 1.50 s warm with none of the three.
-Not re-run since: the 25,000 cap, and FreeBSD on UFS. Issue 718 has the
-rest, in order.
+
+**The 25,000 cap and UFS, on AWS (2026-12-01, DIVERGENCE 5.279).** With
+5.766 to 5.768, a 16-core Linux hub at the 25,000 cap answered the first
+job at p95 2.71-2.81 s (11.3 s before, on a development host) and warm
+ones at 2.11-2.23 s, refused node 25,001, and had all 25,000 back 2.7 s
+after a restart. A FreeBSD hub on UFS still missed the ping row: p95
+33.5-40.3 s warm and over 1 m 39 s for the first job, which waited 65-81 s
+for an ID while the hub was still admitting streams. Its time goes to
+`open` and `rename` in the job's and the node cache's directories, not to
+`fsync`, so 5.766 and 5.767 did not reach it. Issue 718 has the rest, in
+order.
 
 The list below is what the 200-node run left unverified, kept as written.
 What the AWS run answered is in 5.279.
@@ -2166,8 +2175,7 @@ down to the machine or the link each one still wants.
     five is a benchmark `make perf` can repeat, which is what each
     row's own `Waiting` line in `internal/perf` says it waits on.
 
-    What is left, in the issue's order: the **25,000 connection cap**,
-    which #691 built and nothing has run at scale; the **reactor row on
+    What is left, in the issue's order: the **reactor row on
     FreeBSD**; **relays** (100,000 per estate through two tiers) and the
     **file server** (10 Gb saturated), neither started, because
     `tools/simfleet` has no file-server client and has never been
@@ -2176,9 +2184,11 @@ down to the machine or the link each one still wants.
     soak, and cold start to first highstate wants SPEC 31's integration
     matrix, which does not exist. One row is a measured **miss**: a
     FreeBSD hub with `state_dir` on UFS took p95 36 to 40 s against the
-    10 s target even after both fixes (5.660.1), and the handbook says
-    UFS is not recommended for a large FreeBSD hub rather than claiming
-    the row.
+    10 s target even after both fixes (5.660.1), and still 33.5 to
+    40.3 s with 5.766 to 5.768 on 2026-12-01, when the 25,000 cap was
+    also run on AWS and met the row (5.279). The handbook says UFS is
+    not recommended for a large FreeBSD hub rather than claiming the
+    row.
 
     These runs **bill**. Raise the lab and tear it down in the same
     session; the issue marks which steps cost money.
