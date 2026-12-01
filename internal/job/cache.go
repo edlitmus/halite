@@ -168,7 +168,11 @@ func (c *Cache) Put(j *Job) error {
 	if err != nil {
 		return err
 	}
-	if err := fileperm.MkdirAll(filepath.Join(dir, "returns"), 0o700); err != nil {
+	// No returns/: this build files a job's returns in its log
+	// (returnLogName), and a directory made for every job and never used
+	// is one more name to create on a filesystem where creating names is
+	// the cost (DIVERGENCE 5.769).
+	if err := fileperm.MkdirAll(dir, 0o700); err != nil {
 		return fmt.Errorf("creating the record for %s: %w", j.JID, err)
 	}
 	raw, err := json.MarshalIndent(j, "", "  ")
@@ -330,20 +334,40 @@ func returnFile(nodeID string, chunk int) string {
 	return fmt.Sprintf("%s.%d.json", nodeID, chunk)
 }
 
-// Returns reads every answer filed against a job, in node order.
+// Returns reads every answer filed against a job, in node order: those in
+// its return log, and those an earlier build filed as files.
+//
+// One a node. A node's return is appended once (File waits out a retry
+// that races the first copy, and refuses one that follows it), but a
+// write whose sync failed is cut back only on a best-effort truncate, so
+// the first record for a node is the one counted, as the index counts it.
 func (c *Cache) Returns(id ID) ([]*Return, error) {
 	dir, err := c.jobDir(id)
 	if err != nil {
 		return nil, err
 	}
-	files, err := returnFiles(filepath.Join(dir, "returns"))
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
+	logged, _, _, err := readReturnLog(filepath.Join(dir, returnLogName))
 	if err != nil {
+		return nil, err
+	}
+	files, err := returnFiles(filepath.Join(dir, "returns"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("reading the returns for %s: %w", id, err)
 	}
+	type key struct {
+		node  string
+		chunk int
+	}
+	seen := make(map[key]bool, len(logged)+len(files))
 	var out []*Return
+	for _, r := range logged {
+		k := key{r.NodeID, r.Chunk}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		out = append(out, r)
+	}
 	for _, name := range files {
 		raw, err := atomicfile.Read(filepath.Join(dir, "returns", name))
 		if err != nil {
@@ -353,7 +377,10 @@ func (c *Cache) Returns(id ID) ([]*Return, error) {
 		if err := json.Unmarshal(raw, &r); err != nil {
 			return nil, fmt.Errorf("the return at %s is not readable: %w", name, err)
 		}
-		out = append(out, &r)
+		if k := (key{r.NodeID, r.Chunk}); !seen[k] {
+			seen[k] = true
+			out = append(out, &r)
+		}
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].NodeID == out[j].NodeID {

@@ -107,7 +107,10 @@ The key format is ugly and stable; dashboards depend on it.
 `target_kind`, `nodes`, `offline`, `state` (`dispatched`, `complete`, `batching`,
 `aborted`), `batch`, `delivered`, `queued`, `schema`. The schema is `halite.job/1`.
 A record that carries a job signature is `halite.job/2`. A record whose returns
-are in shards is `halite.job/3`. A hub that meets a record with a schema it does
+an earlier hub filed in shards is `halite.job/3`. The record is `job.json`, and
+the job's returns are the lines of `returns.jsonl` beside it, one return a line
+in the shape above, which `jq` reads as it is. A job filed by a hub from before
+ledger 5.769 has its returns as files under `returns/` instead. A hub that meets a record with a schema it does
 not know reads it and refuses to write it, instead of silently dropping fields.
 
 ### An event (`halite.event/1`)
