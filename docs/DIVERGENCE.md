@@ -55140,6 +55140,129 @@ by hand. Linux filesystems but ext4. More than 20,000 nodes. A
 by the snapshots after three jobs: 2,132 to 2,537 MiB resident across both
 builds, the highest two `main` on UFS.
 
+### 5.770 A node rewrote its cached grains on every connect, so a hub restart rewrote every node's file before admitting it (2026-12-01)
+
+A node reports its grains and version when it connects (`subscribe`), and
+again every `grains_refresh_interval` (`PUT /v1/grains`). The hub wrote
+them to `cache_dir/nodes/<node>.json` with `NodeCache.Put` each time. Put
+is an atomic replace: create a temporary file, sync it, rename it over the
+old one, and sync the directory. In `subscribe` this happens before the
+stream is attached, so a node does not count as connected until it is
+done. The record carries `LastSeen`, the time of the report, so every
+report differed from the one held, even when the grains had not changed.
+
+A hub restart is every node reconnecting at once with the grains it
+already reported. At 20,000 nodes that was 20,000 replaces in one
+directory, and the 2026-12-01 runs of 5.279 and 5.769 measured it:
+
+- **On FreeBSD with UFS**, when the first job after a start was
+  submitted, the hub had admitted only 3,548 to 7,161 of the 20,000
+  connected nodes, over six runs. That job waited 65 to 85 s for its
+  identifier. In three of the runs, 204 to 221 nodes were still not
+  admitted when its targets were resolved, and never had it. 5.769's
+  return log did not change this; the trace put 99.8% of system-call time
+  in `subscribe` → `NodeCache.Put`, `open` 52%, `rename` 12% and `fsync`
+  3%.
+- **On ZFS**, two runs of four used 5 to 7 minutes of hub CPU while the
+  nodes connected, against about a minute in the others. Both runs had
+  every node's file already present, so every Put replaced one.
+- **And every rewrite moved the directory's mtime**, which is what
+  `NodeView` uses to trust the node data a dispatch has already read. So
+  the rewrites also cost the next dispatch a stat of every node.
+
+**What changed.** The three paths a node reports through (`subscribe`,
+`grainsPush` and a relay's report of its nodes) call `NodeCache.Record`
+instead of Put. Record writes nothing when the hub already holds the same
+grains and version and the held `LastSeen` is younger than half of
+`grain_stale_after`. It says whether it wrote. `Put` stays unconditional.
+
+- **Staleness is kept.** `LastSeen` is read only to annotate a match on
+  grains older than `grain_stale_after` (default 1 h), and the runner that
+  shows it. An identical report refreshes the time once the held one is
+  half that age, so a node reporting the same grains every 30 minutes is
+  never called stale. With staleness off, the bound is
+  `defaultRecordRefresh`, 30 minutes, the node's default refresh interval,
+  so the time shown still says something true.
+- **"The same" means the same JSON, not the same bytes.** The file holds
+  the grains indented (`json.MarshalIndent` re-indents raw JSON), and the
+  node sends them compact. A byte comparison would never match, and the
+  change would have done nothing at all. Both sides are compacted.
+- **A node's grains are stable between reports.** This was checked on one
+  host only: `halite-node grains items --out json` on macOS gave the same
+  6,321 bytes three times. It was not checked on Linux or FreeBSD, and a
+  custom grain that changes on every collection would make every report
+  differ, so for such a node Record writes as Put did. That is the old
+  cost, not a wrong answer.
+
+**Tested** (`internal/hub/noderecord_test.go`), each broken on purpose
+and seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| an unchanged report within the bound is not written | always write | the file was replaced, and `LastSeen` moved |
+| the comparison is of the JSON | `bytes.Equal` on the raw grains | the same, because the held copy is indented |
+| an identical report refreshes a time half way to stale | never refresh | not written at `grain_stale_after`/2, or at 30 minutes with staleness off |
+| a changed version is written | ignore the version | not written |
+
+`TestAReconnectWithTheSameGrainsDoesNotRewriteTheNodesFile` goes through
+`subscribe`. It holds that the second connection is attached and that the
+node's file is the one the first wrote.
+
+**Measured at 20,000 on AWS (2026-12-01)**, against `main` at `29967c20`
+(5.769 in) on the same hosts. The layout was 5.769's: us-west-2, one
+placement group, c7g.4xlarge hubs on default 3,000-IOPS gp3 volumes,
+four c7g.xlarge drivers of 5,000 simulated nodes and an observer. The
+hubs were FreeBSD 15.1-p7 with UFS, FreeBSD 15.1-p7 with ZFS, and Ubuntu
+24.04 with ext4. This change was built on that commit with the
+uncommitted diff whose sha256 begins `6493f7406bef16e2`. Both builds were
+checked against their sha256 on every host.
+
+Each hub had a warm-up run with `main`, which filled its node cache. Then
+came restarts, alternating `main` and this change. Each restart was a
+fresh hub (jobs and events removed, `cache_dir` kept) with all 20,000
+nodes reconnecting with their usual grains, then three `test.ping`s.
+
+| Hub, restart | Build | Admitted when the first job was submitted | First submit | First job p95 | Nodes that never had it |
+|---|---|---|---|---|---|
+| UFS | `main` | 3,935 | 1 m 23.2 s | 1 m 23.3 s | 211 |
+| UFS | `main` | 3,975 | 1 m 23.7 s | 1 m 24.1 s | 226 |
+| UFS | change | **20,000** | **0.48 s** | **0.57 s** | **0** |
+| UFS | change | **20,000** | **0.42 s** | **0.55 s** | **0** |
+| ZFS | `main` | 20,000 | 0.54 s | 0.88 s | 0 |
+| ZFS | `main` | 13,821 | 0.76 s | 1.02 s | 0 |
+| ZFS | change | 20,000 | 0.72 s | 0.92 s | 0 |
+| ZFS | change | 20,000 | 0.94 s | 1.18 s | 0 |
+| ext4 | `main` | 20,000 | 0.56 s | 0.93 s | 0 |
+| ext4 | change | 20,000 | 0.49 s | 0.73 s | 0 |
+
+Warm jobs were 0.29 to 0.78 s p95 on every hub in both builds; 5.769
+had already fixed those.
+
+- **UFS meets the ping row after a restart.** The first job is no longer
+  held behind admission, and every node has it. The hub had 21 threads
+  at idle against `main`'s 277, and used 29 to 30 s of CPU while 20,000
+  nodes connected against 37 to 39 s.
+- **The CPU spike on ZFS was not seen with this change.** It used 31 s of
+  hub CPU while the nodes connected, in both runs. `main` used 1 m 9 s in
+  one run, and 5 m 22 s in the other, which admitted only 13,821 nodes by
+  the first submit. `main`'s warm-up, every node's file created for the
+  first time, used 4 m 42 s. So the spike comes with writing node files
+  on ZFS, created or replaced, and is still not explained. It is avoided
+  only where this change skips the write.
+- **ext4 is unchanged** within the noise of one run each.
+
+**What this does not fix.**
+- **A connect that has to write.** The warm-up with an empty node cache
+  is that case, and so is any node whose grains changed: on UFS the
+  first-ever connection of 20,000 nodes held the first job for 71 s.
+- **A hub down for longer than half of `grain_stale_after`**, 30 minutes
+  by default. Every node's held time is then old enough to be refreshed,
+  so every reconnect writes, as before. Refreshing the time after the
+  stream is attached, rather than before, would avoid that for nodes whose
+  grains did not change, because targeting reads the grains, not the
+  time. It is not built.
+- **Grains stability on a real Linux or FreeBSD node**, as above.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

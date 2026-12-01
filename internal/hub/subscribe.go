@@ -69,7 +69,9 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 				grains, seen = old.Grains, old.LastSeen
 			}
 		}
-		if err := s.nodes().Put(&NodeData{
+		// Record, not Put: a node reconnecting with the grains it already
+		// reported writes nothing (DIVERGENCE 5.770).
+		if _, err := s.nodes().Record(&NodeData{
 			NodeID:   nodeID,
 			Grains:   grains,
 			Version:  req.Version,

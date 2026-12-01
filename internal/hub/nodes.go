@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -167,7 +168,80 @@ func (c *NodeCache) path(nodeID string) (string, error) {
 	return filepath.Join(c.dir, nodeID+".json"), nil
 }
 
-// Put records what a node reported when it connected.
+// Record records what a node reported, unless the hub already holds the
+// same report and a recent enough time for it. It says whether it wrote.
+//
+// **Why not always Put.** A node reports its grains every time it
+// connects, before its stream is attached (subscribe), and every
+// grains_refresh_interval. Put rewrites the node's file each time --
+// a temporary file, a sync, a rename into cache_dir/nodes and a sync of
+// that directory -- and the only thing that differed was LastSeen. A hub
+// restart had 20,000 nodes do that at once, in one directory, before
+// any of them counted as connected. On FreeBSD with UFS the creates and
+// renames were the cost: when the first job after a start was submitted
+// the hub had admitted 3,548 to 7,161 of 20,000 connected nodes, the job
+// waited 65 to 85 s for an identifier, and the nodes not yet admitted
+// never had it (DIVERGENCE 5.279, 5.770). On ZFS the same rewrites came
+// with minutes of CPU in two runs of four. And every rewrite changes the
+// directory's mtime, which is what tells a dispatch it may trust the
+// node data it has already read (NodeView), so each one also cost the
+// next dispatch a stat of every node.
+//
+// **What a skip costs.** LastSeen is when the grains were reported, and
+// only staleness reads it: a match on grains older than grain_stale_after
+// is annotated. So a report identical to the held one is skipped only
+// while the held LastSeen is younger than half of StaleAfter (or of
+// defaultRecordRefresh, when staleness is off). A node that keeps
+// reporting the same grains has its time refreshed long before targeting
+// would call it stale; what LastSeen loses is precision below that
+// bound, which nothing reads.
+//
+// "Identical" is the grains as compact JSON and the version. The file
+// holds the grains indented (Put), and the node sends them compact, so
+// a byte comparison of the two would never match.
+func (c *NodeCache) Record(data *NodeData) (bool, error) {
+	if old, err := c.Get(data.NodeID); err == nil &&
+		old.Version == data.Version &&
+		sameJSON(old.Grains, data.Grains) &&
+		data.LastSeen.Sub(old.LastSeen) < c.recordRefresh() {
+		return false, nil
+	}
+	if err := c.Put(data); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// defaultRecordRefresh bounds how stale LastSeen may be left by Record
+// when grain_stale_after is off. Half an hour is the node's default
+// grains_refresh_interval.
+const defaultRecordRefresh = 30 * time.Minute
+
+// recordRefresh is how old a held LastSeen may be and still not be
+// rewritten for an identical report: half of StaleAfter.
+func (c *NodeCache) recordRefresh() time.Duration {
+	if c.StaleAfter > 0 {
+		return c.StaleAfter / 2
+	}
+	return defaultRecordRefresh
+}
+
+// sameJSON says whether a and b are the same JSON text once insignificant
+// whitespace is removed. Two empty values are the same; anything that
+// does not compact is not.
+func sameJSON(a, b json.RawMessage) bool {
+	if len(a) == 0 || len(b) == 0 {
+		return len(a) == len(b)
+	}
+	var ca, cb bytes.Buffer
+	if json.Compact(&ca, a) != nil || json.Compact(&cb, b) != nil {
+		return false
+	}
+	return bytes.Equal(ca.Bytes(), cb.Bytes())
+}
+
+// Put records what a node reported, unconditionally. Record is what the
+// paths a node reports through use.
 func (c *NodeCache) Put(data *NodeData) error {
 	path, err := c.path(data.NodeID)
 	if err != nil {

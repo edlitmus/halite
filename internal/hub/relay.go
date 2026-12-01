@@ -100,7 +100,7 @@ func (s *Server) recordSubordinates(relayID string, subordinates []transport.Sub
 		if len(sub.Grains) == 0 {
 			continue
 		}
-		if err := s.nodes().Put(&NodeData{
+		if _, err := s.nodes().Record(&NodeData{
 			NodeID: sub.NodeID, Grains: sub.Grains,
 			Version: sub.Version, LastSeen: s.now(),
 		}); err != nil && !errors.Is(err, errNoNodeCache) {
