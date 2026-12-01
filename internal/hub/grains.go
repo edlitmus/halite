@@ -26,7 +26,7 @@ func (s *Server) grainsPush(w http.ResponseWriter, r *http.Request, nodeID strin
 			errors.New("a grain refresh carries grains"))
 		return
 	}
-	if err := s.nodes().Put(&NodeData{
+	if _, err := s.nodes().Record(&NodeData{
 		NodeID:   nodeID,
 		Grains:   req.Grains,
 		Version:  req.Version,
