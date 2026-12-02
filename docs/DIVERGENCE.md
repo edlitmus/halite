@@ -55355,6 +55355,59 @@ The relay's package cannot attach a subordinate's stream (it is internal
 to package hub), so the fan-out's delivery is held by 5.771's tests and
 by the run above, not here.
 
+### 5.773 simfleet could not lay out a relay topology, and a hand-built one lost its relay settings (2026-12-02)
+
+SPEC 30's row "Nodes per estate with relays", 100,000 through two relay
+tiers, names the simulated-node harness, and `docs/simfleet-aws-plan.md`
+step 5 said "Relay identity handling has **not** been checked against
+simfleet". It had not. `simfleet setup` makes one hub's lab, and a relay
+needs three things nobody had written down together: an upstream that
+accepts relays, lets each claim its own nodes (`relay_subordinates`) and
+grants it `relay.proxy`; a lab for each relay, with its own CA and nodes;
+and in each, `relay_pki_dir` holding the upstream's CA and the relay's
+upstream certificate under the names a relay reads. And `submit` targets
+`<prefix>-*`, which cannot name the nodes of two relays at once.
+
+The first run through a relay was laid out by hand (5.771, 5.772), and it
+lost its own settings: adding the second wave's identities ran `setup`
+again, which writes `hub.yaml` whole, and the relay then refused to start
+for want of `relay_pki_dir`.
+
+**What changed.**
+- `simfleet setup-relays -root DIR -relays R -n N` writes `DIR/upstream`
+  (R relay identities `proxy-0000k`, `accept_relays`, a
+  `relay_subordinates` entry giving relay k the names `rk-*`, a policy
+  binding for each) and `DIR/relayk` (N nodes `rk-NNNNN` under the relay's
+  own CA, `relay: true`, `relay_pki_dir`, and `relay_upstream` and
+  `relay_server_name` when given). The relay settings are added after
+  `setup` has written each `hub.yaml`, so running it again rewrites them
+  rather than losing them, and keeps every identity.
+- `simfleet submit -target GLOB` overrides `<prefix>-*`. `-target 'r*'`
+  names every relayed node and nothing else. That is why the relays are
+  `proxy-k`, not `relay-k`: the relays are connected nodes of the upstream
+  too, and a relay sent a job that names no node of its own passes nothing
+  down and answers nothing.
+
+**Run on this Mac**, `main` at `f31d98e8`: an upstream, two relays of 100
+nodes each, laid out by `setup-relays` with nothing edited by hand. On
+each of three pings to `r*`, 200 of 200 received and returned, with 0
+return errors and none refused at either relay. p95 of returns was 0.83 s,
+0.14 s and 0.16 s.
+
+**Tested** (`tools/simfleet/relays_test.go`), each broken on purpose and
+seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| each relay's upstream CA is the upstream's, and its certificate chains to it | the relay's own CA in its place | "relay1's upstream CA is not the upstream's" |
+| relay k claims `rk-*` | relay k claims `r(k+1)-*` | the upstream's `relay_subordinates` |
+| a relay's `hub.yaml` says it is one, and where its key material is | no relay settings | all four keys missing |
+| a second run leaves the settings there once | append them twice | `accept_relays` twice |
+
+**Not run.** Nothing at scale: SPEC 30's row is 100,000, and
+`docs/simfleet-aws-plan.md` step 5 plans 50,000 through two relays on AWS.
+And a relay behind a relay (two tiers): `setup-relays` lays out one.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
