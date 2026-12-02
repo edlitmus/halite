@@ -199,6 +199,14 @@ must survive the link between them going down:
 ```
 
 The relay enrols with its upstream *as an ordinary node*, then runs as a hub.
+
+**Upgrade a relay with its hub.** Since ledger 5.771 a hub sends a relay one
+message naming all of the relay's nodes a job is for, and a relay from before
+that change reads only the first form and ignores the rest: an upstream hub
+newer than its relay sends that relay jobs that never arrive. Before 5.771 a
+job reached at most 65 of a relay's nodes, however many it had, and before
+5.772 the relay refused some of their returns; a fleet behind a relay that
+seemed to answer only in part was meeting those.
 In order:
 
 **1. On the upstream hub**, accept relays, say which nodes this one may

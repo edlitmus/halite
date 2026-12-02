@@ -41,16 +41,10 @@ func (s *Server) deliver(j *job.Job, msg transport.Message, nodes []string) (int
 			s.warn("could not record a delivery", "jid", string(j.JID), "error", err.Error())
 		}
 	}
-	sent := 0
-	var refused []string
-	for _, id := range nodes {
-		if s.fleet().Send(id, msg) {
-			sent++
-		} else {
-			refused = append(refused, id)
-		}
-	}
-	return sent, refused
+	// SendMany, not a Send each: a relay is sent one message for all of
+	// its nodes (DIVERGENCE 5.771).
+	took, refused := s.fleet().SendMany(nodes, msg)
+	return len(took), refused
 }
 
 // runBatches delivers a batched job a slice at a time, waiting for each

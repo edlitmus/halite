@@ -180,6 +180,12 @@ type Message struct {
 	// a message to a directly connected node, which is every message
 	// an ordinary node ever sees.
 	Node string `json:"node,omitempty"`
+	// Nodes names the subordinates a relayed job is for when there is
+	// more than one, so that a relay is sent one message for all of its
+	// nodes rather than one each: a relay is one stream, and a message
+	// each filled its queue at 64 (DIVERGENCE 5.771). The relay fans it
+	// out. Empty everywhere else, and never set together with Node.
+	Nodes []string `json:"nodes,omitempty"`
 	// Revoke, quiesce, drain.
 	Reason string `json:"reason,omitempty"`
 	Final  bool   `json:"final,omitempty"`

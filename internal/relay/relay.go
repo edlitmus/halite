@@ -231,22 +231,29 @@ func passesDown(kind string) bool {
 }
 
 // dispatch runs an upstream job against this relay's own fleet.
+//
+// The upstream names the nodes a job is for: one in msg.Node, or several
+// in msg.Nodes, which is how a hub sends a relay a job for many of its
+// nodes in one message (DIVERGENCE 5.771). The job is recorded once for
+// all of them and then fanned out with SendMany, so a relay behind this
+// one is sent one message too.
 func (r *Relay) dispatch(msg transport.Message) error {
-	if msg.Node == "" {
+	nodes := targets(msg)
+	if len(nodes) == 0 {
 		return nil
 	}
 	// The relay does not re-target: the upstream already decided which
-	// node this is for, and matching again here against a fleet the
+	// nodes this is for, and matching again here against a fleet the
 	// upstream cannot see would let the two disagree about who ran it.
-	r.record(msg, []string{msg.Node})
-	delivered := r.fleet().Send(msg.Node, msg)
-	if !delivered {
+	r.record(msg, nodes)
+	_, refused := r.fleet().SendMany(nodes, msg)
+	for _, node := range refused {
 		// The subordinate is gone. Answered immediately rather than
 		// left to time out, because the upstream's respondent list has
 		// this node on it and a job that waits five minutes for a
 		// machine the relay knows is absent is five minutes wasted.
 		r.Return(&job.Return{
-			JID: job.ID(msg.JID), NodeID: msg.Node, Fun: msg.Fun,
+			JID: job.ID(msg.JID), NodeID: node, Fun: msg.Fun,
 			Success: false, RetCode: 1,
 			Return: json.RawMessage(fmt.Sprintf("%q",
 				"this node is not connected to the relay that proxies for it")),
@@ -257,11 +264,23 @@ func (r *Relay) dispatch(msg transport.Message) error {
 	return nil
 }
 
+// targets is the subordinates a message from the upstream names: Nodes
+// when it names several, Node when it names one.
+func targets(msg transport.Message) []string {
+	if len(msg.Nodes) > 0 {
+		return msg.Nodes
+	}
+	if msg.Node != "" {
+		return []string{msg.Node}
+	}
+	return nil
+}
+
 // forwardDown sends a control message to a subordinate.
 func (r *Relay) forwardDown(msg transport.Message) error {
-	if msg.Node != "" {
-		r.record(msg, []string{msg.Node})
-		r.fleet().Send(msg.Node, msg)
+	if nodes := targets(msg); len(nodes) > 0 {
+		r.record(msg, nodes)
+		r.fleet().SendMany(nodes, msg)
 		return nil
 	}
 	r.record(msg, r.names())
@@ -270,7 +289,17 @@ func (r *Relay) forwardDown(msg transport.Message) error {
 }
 
 // record files a forwarded job in the relay's own cache before it goes
-// down.
+// down, adding nodes to the record it already holds for the job.
+//
+// **Added, not replaced.** It used to Put a record naming only the nodes
+// of the message in hand, and the upstream sent a message for every node,
+// so each node's message replaced the last one's record: by the time the
+// returns came back the record named one node, and a return from any
+// other was refused as "a return arrived from a node the job was not sent
+// to". Through one relay at 100 nodes, 9 or 10 of 65 returns were refused
+// on each of two pings (DIVERGENCE 5.772). A job now arrives in one
+// message per relay, but a batched job (SPEC 9.3) still arrives a slice
+// at a time, and each slice must not erase the last.
 //
 // Without this the return comes back to a hub that never dispatched the
 // job: the relay refuses it as an unknown jid, the node logs that its
@@ -289,12 +318,32 @@ func (r *Relay) record(msg transport.Message, nodes []string) {
 		// relay's own view of when the record may be pruned.
 		expires = r.opts.now().Add(time.Hour)
 	}
+	jobs := r.opts.Server.Jobs
+	if _, err := jobs.Update(job.ID(msg.JID), func(cur *job.Job) error {
+		have := make(map[string]bool, len(cur.Nodes))
+		for _, n := range cur.Nodes {
+			have[n] = true
+		}
+		for _, n := range nodes {
+			if !have[n] {
+				cur.Nodes = append(cur.Nodes, n)
+				have[n] = true
+			}
+		}
+		return nil
+	}); err == nil {
+		return
+	} else if !errors.Is(err, job.ErrNoJob) {
+		r.opts.log("warn", "a forwarded job could not be recorded; its returns will be refused",
+			"jid", msg.JID, "error", err.Error())
+		return
+	}
 	forwarded := &job.Job{
 		JID: job.ID(msg.JID), Fun: msg.Fun, Arg: msg.Arg, Kwarg: msg.Kwarg,
 		Env: msg.Env, Nonce: msg.Nonce, Expires: expires, Created: r.opts.now(),
-		Submitter: r.submitter(), Nodes: nodes,
+		Submitter: r.submitter(), Nodes: append([]string(nil), nodes...),
 	}
-	if err := r.opts.Server.Jobs.Put(forwarded); err != nil {
+	if err := jobs.Put(forwarded); err != nil {
 		r.opts.log("warn", "a forwarded job could not be recorded; its returns will be refused",
 			"jid", msg.JID, "error", err.Error())
 	}

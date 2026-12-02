@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"encoding/json"
 	"sync"
 	"time"
 
@@ -248,6 +249,126 @@ func (f *Fleet) Send(nodeID string, msg transport.Message) bool {
 	default:
 		return false
 	}
+}
+
+// SendMany offers one message to many nodes and says which took it and
+// which did not, in the order given.
+//
+// **A relay gets one message for all of its nodes, not one each.** A
+// relay is one stream, and a stream's queue holds queueDepth messages:
+// sending a job to N of a relay's nodes as N messages filled it at 64,
+// and every message after that was refused and its node counted absent.
+// A job to 100 nodes behind one relay reached 65 of them, every time;
+// one to 25,000 would have reached 65 (DIVERGENCE 5.771). So a relay's
+// nodes go down its stream in a message that names them all
+// (transport.Message.Nodes), which the relay fans out to its own
+// streams, and a node connected directly is sent its message as before.
+//
+// A relay's list is split across as many messages as it takes for each
+// to fit under transport.MaxSubscribeLine, the line the relay's reader
+// accepts. Each part takes one place in the relay's queue, and a part the
+// queue refuses refuses every node it names, which is what the hub would
+// say of those nodes if each had been sent alone.
+func (f *Fleet) SendMany(nodes []string, msg transport.Message) (sent, refused []string) {
+	type batch struct {
+		st    *stream
+		nodes []string
+	}
+	var direct []string
+	relays := map[string]*batch{}
+	var order []string
+	f.mu.Lock()
+	for _, id := range nodes {
+		if _, ok := f.streams[id]; ok {
+			direct = append(direct, id)
+			continue
+		}
+		via, relayed := f.via[id]
+		st, live := f.streams[via]
+		if !relayed || !live {
+			refused = append(refused, id)
+			continue
+		}
+		b, ok := relays[via]
+		if !ok {
+			b = &batch{st: st}
+			relays[via] = b
+			order = append(order, via)
+		}
+		b.nodes = append(b.nodes, id)
+	}
+	f.mu.Unlock()
+
+	msg.Node, msg.Nodes = "", nil
+	for _, id := range direct {
+		if f.Send(id, msg) {
+			sent = append(sent, id)
+		} else {
+			refused = append(refused, id)
+		}
+	}
+	for _, via := range order {
+		b := relays[via]
+		for _, part := range relayParts(msg, b.nodes) {
+			m := msg
+			if len(part) == 1 {
+				// One node is said the way it always was, so a relay
+				// from before Nodes existed still understands it.
+				m.Node = part[0]
+			} else {
+				m.Nodes = part
+			}
+			if offer(b.st, &m) {
+				sent = append(sent, part...)
+			} else {
+				refused = append(refused, part...)
+			}
+		}
+	}
+	return sent, refused
+}
+
+// offer puts a message on a stream's queue without waiting, as Send does.
+func offer(st *stream, msg *transport.Message) bool {
+	select {
+	case st.out <- msg:
+		return true
+	case <-st.done:
+		return false
+	default:
+		return false
+	}
+}
+
+// relayParts splits a relay's nodes into lists that each fit, with msg,
+// on one line of the relay's stream. The size is estimated from the
+// encoded message and each name's encoded length plus its separator,
+// with a margin for the field's own key; a name is never split, and a
+// message too large to carry even one name is sent with one, which the
+// relay then refuses as it would have refused the message alone.
+func relayParts(msg transport.Message, nodes []string) [][]string {
+	base, err := json.Marshal(msg)
+	if err != nil {
+		return [][]string{nodes}
+	}
+	const margin = 64
+	budget := transport.MaxSubscribeLine - len(base) - margin
+	var parts [][]string
+	var cur []string
+	size := 0
+	for _, id := range nodes {
+		n := len(id) + 3 // the quotes and the comma
+		if len(cur) > 0 && size+n > budget {
+			parts = append(parts, cur)
+			cur, size = nil, 0
+		}
+		cur = append(cur, id)
+		size += n
+	}
+	if len(cur) > 0 {
+		parts = append(parts, cur)
+	}
+	return parts
 }
 
 // Broadcast offers a message to every connected node and reports how
