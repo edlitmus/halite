@@ -14,9 +14,14 @@ import (
 // them, and the merge consumed them: `__replace__: True` discarded what
 // an earlier file had put under that key, and the key itself vanished.
 // testdata/salt-merge-directives holds two pillar files and what Salt
-// 3006.28 compiled from them under each strategy, captured with
-// salt-call; neither 3006.28's nor 3008.3's source has the strings.
-// DIVERGENCE 5.468.
+// 3008.3 compiled from them under each strategy, captured with
+// salt-call by the capture.sh beside them; neither 3006.28's nor 3008.3's
+// source has the strings. DIVERGENCE 5.468.
+//
+// The first capture was 3006.28's, because 3008.3 masked the values in
+// the same run. capture.sh asks for them unmasked, and 3008.3's answers
+// are the same as 3006.28's under every strategy; the project tests
+// against 3008 only, so 3008.3's replaced it (5.775).
 //
 // `aggregate` is captured but not compared. Salt's is yamlex
 // aggregation, which merges the top level and, below it, only values
@@ -32,7 +37,7 @@ func TestMergeDirectivesAreKeysAsInSalt(t *testing.T) {
 		}
 		files["base|"+name] = string(src)
 	}
-	raw, err := os.ReadFile(filepath.Join(dir, "salt-3006.28.json"))
+	raw, err := os.ReadFile(filepath.Join(dir, "salt-3008.3.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

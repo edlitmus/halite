@@ -1,0 +1,13 @@
+{"captured": "salt-call --local pillar.items unmask=True, Salt 3008.3 from PyPI on CPython 3.10.22, linux/amd64 container, 2026-12-02, capture.sh",
+ "results": {
+"smart": {"agg": {"__aggregate__": true, "l": [2]}, "fresh": {"k": 1}, "fresh2": {"__replace__": true, "k": 2}, "over": {"__overwrite__": true, "k1": 1, "k2": 2}, "rep": {"__replace__": true, "k1": 1, "k2": 2, "nested": {"n1": 1}}}
+,
+"recurse": {"agg": {"__aggregate__": true, "l": [2]}, "fresh": {"k": 1}, "fresh2": {"__replace__": true, "k": 2}, "over": {"__overwrite__": true, "k1": 1, "k2": 2}, "rep": {"__replace__": true, "k1": 1, "k2": 2, "nested": {"n1": 1}}}
+,
+"overwrite": {"agg": {"__aggregate__": true, "l": [2]}, "fresh": {"k": 1}, "fresh2": {"__replace__": true, "k": 2}, "over": {"__overwrite__": true, "k2": 2}, "rep": {"__replace__": true, "k2": 2}}
+,
+"aggregate": {"agg": {"__aggregate__": true, "l": [2]}, "fresh": {"k": 1}, "fresh2": {"__replace__": true, "k": 2}, "over": {"__overwrite__": true, "k2": 2}, "rep": {"__replace__": true, "k2": 2}}
+,
+"smart, pillar_merge_lists": {"agg": {"__aggregate__": true, "l": [1, 2]}, "fresh": {"k": 1}, "fresh2": {"__replace__": true, "k": 2}, "over": {"__overwrite__": true, "k1": 1, "k2": 2}, "rep": {"__replace__": true, "k1": 1, "k2": 2, "nested": {"n1": 1}}}
+
+}}

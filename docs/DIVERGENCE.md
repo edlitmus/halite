@@ -55444,6 +55444,50 @@ source, stay true of those releases and are left.
 3008.3 job in CI is what runs it, and since nothing that applied to 3008
 changed, that job is the check.
 
+### 5.775 Three unit-test fixtures were captured from Salt 3006 and 3007, which the project no longer uses (2026-12-02)
+
+5.774 moved the Salt differential to 3008 only and left three fixtures
+that were still from older releases. This change recaptures two of them
+from 3008.3 and retires the third.
+
+**What was captured.** Both captures ran on 2026-12-02 in a local image
+with Salt 3008.3 from PyPI on CPython 3.10.22 (Debian 13, linux/amd64).
+That image is not the onedir. The fixtures say so, and so does the
+script beside each one.
+
+- `internal/pillar`'s merge-directive fixture is now `salt-3008.3.json`.
+  It is made by a new `capture.sh` beside it, which runs `salt-call
+  --local pillar.items unmask=True` under each merge strategy. 5.468
+  used 3006.28 because 3008.3 masked the values in that run. With
+  `unmask=True`, 3008.3 gives the same result as 3006.28 under all five
+  strategies, `aggregate` included.
+- `internal/target`'s ipcidr fixture is now `ipcidr-salt3008.json`, made
+  by `ipcidr-salt3008.py`. That script is the 3007 one, renamed, with a
+  new header. 3008.3 gives the same answer as 3007.1 for all 176
+  address and expression pairs. The Python release is the same as in
+  5.614's capture. The script's header says why that matters: the
+  matcher compares the printed form of an address, and CPython has
+  changed how it prints some of them.
+
+**What was retired.** `cmd/halite-node`'s requisites test held a 3006.28
+capture beside the 3008.3 one. The test used it only to stop if the two
+releases disagreed on whether to run a case. That check is gone, and so
+is the 3006.28 file. `refused()` also read a state with the comment
+"Recursive requisite found" as a refusal. Only the 3006.28 capture had
+that comment (eight times, and none in 3008.3), so that branch is gone
+too. The 3008.3 capture was already the reference, so nothing that the
+test compares changed.
+
+**Broken on purpose.** One value was changed in each new fixture: a
+`recurse` value in the pillar capture, the first ipcidr answer, and an
+error added to the `i_require_any` case. Each made its test fail. One
+example: *"-S "fe80::/10" = true, Salt 3008.3 says false"*. Each fixture
+was then put back and compared byte for byte.
+
+**Not done here.** The ledger's older sections still name the 3006.28 and
+3007 files they cite. They are a record of what was true then, and they
+are left as they are.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
