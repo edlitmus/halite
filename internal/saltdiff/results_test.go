@@ -191,6 +191,7 @@ func TestResultsMatchSalt(t *testing.T) {
 	}
 	saltcall := saltCall(t)
 	version := saltVersion(t, saltcall)
+	requireSupportedSalt(t, version)
 
 	recorded := map[string]string{}
 	for _, d := range resultDeviations {

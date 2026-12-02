@@ -1106,8 +1106,9 @@ other bullets stand as they were last verified.
   half-done batch the scenario is about.
 - **The Salt differential runs** — `make saltdiff` builds a container
   carrying Salt's onedir bundle, and all three comparisons pass over ten
-  trees; the container defaults to 3007.1 and the ledger records runs
-  against 3006.25 and 3008.2 as well. What it compares is still narrower
+  trees; the container runs Salt 3008 only (3008.3), and the ledger
+  records earlier runs against 3006.25, 3007.1 and 3008.2 (DIVERGENCE
+  5.774). What it compares is still narrower
   than SPEC 31 asks: the low state, the pillar, and test-mode
   predictions, not applied results. Applying a tree twice under both
   implementations and comparing `changes` is the next step, and it needs

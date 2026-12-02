@@ -57,22 +57,26 @@ type deviation struct {
 	reason string
 }
 
-const (
-	// devShowLowstate marks a place where Salt.s show_lowstate is not
-	// the order it will run in. 3006 and 3007 resolve the reversed
-	// requisites (`require_in` and its siblings) while executing rather
-	// than while compiling, so they are absent from what it prints;
-	// 3008 resolves them into the low state, as halite does. The runs
-	// agree; the projection does not.
-	//
-	// 3007 was added when the gate was first run in a container. The row
-	// had named 3006 alone, on the reasoning that 3008 was the other
-	// supported major — and nobody had run it against 3007.
-	devShowLowstate = "Salt 3006 and 3007 apply the reversed requisites at run time, so show_lowstate does not carry them"
-)
+// deviations is empty against Salt 3008, the only release the gate runs
+// (DIVERGENCE 5.774). Its one row was for 3006 and 3007, which applied
+// the reversed requisites (`require_in` and its siblings) at run time, so
+// show_lowstate did not carry them; 3008 resolves them into the low
+// state, as halite does. A difference the gate finds is added here, with
+// the release it was observed under.
+var deviations = []deviation{}
 
-var deviations = []deviation{
-	{"requisites", "ordering", []string{"3006", "3007"}, devShowLowstate},
+// supportedSalt is the major the gate runs against. It refuses any other,
+// so that a deviation row can never be recorded, or a gate pass claimed,
+// against a release the project does not use.
+const supportedSalt = "3008"
+
+// requireSupportedSalt fails the gate against any Salt but supportedSalt.
+func requireSupportedSalt(t *testing.T, version string) {
+	t.Helper()
+	if !strings.HasPrefix(version, supportedSalt+".") {
+		t.Fatalf("the differential runs against Salt %s only, and this is %s (DIVERGENCE 5.774); "+
+			"run `make saltdiff`, whose image is %s", supportedSalt, version, supportedSalt)
+	}
 }
 
 // saltVersion asks salt-call what it is, so that a deviation row can name
@@ -505,6 +509,7 @@ func TestLowstateMatchesSalt(t *testing.T) {
 	saltcall := saltCall(t)
 
 	version := saltVersion(t, saltcall)
+	requireSupportedSalt(t, version)
 	t.Logf("differential against Salt %s", version)
 	warnAboutHardwareGrains(t, saltcall)
 
@@ -670,18 +675,13 @@ func looksLikeJSON(out []byte) bool {
 // pillarArgs is what `pillar.items` needs to return values rather than
 // asterisks, in the spelling this Salt understands.
 //
-// Three majors, three behaviours, and only running the gate found the
-// third. 3008 redacts every string in pillar.items output unless
-// `unmask=True` is passed, which would make the comparison assert that
-// both sides have the same shape of asterisks. 3006 accepts the argument
-// and ignores it. 3007 refuses it outright — "The following keyword
-// arguments are not valid: unmask=True" — and fails the call, so a gate
-// that always passed it could not run against 3007 at all.
+// 3008 redacts every string in pillar.items output unless `unmask=True`
+// is passed, which would make the comparison assert that both sides have
+// the same shape of asterisks. 3007 refused the argument and 3006 ignored
+// it; the gate ran against both until DIVERGENCE 5.774, and runs against
+// 3008 only.
 func pillarArgs(t *testing.T, saltcall string) []string {
 	t.Helper()
-	if strings.HasPrefix(saltVersion(t, saltcall), "3007") {
-		return nil
-	}
 	return []string{"unmask=True"}
 }
 

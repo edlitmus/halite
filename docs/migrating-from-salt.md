@@ -348,8 +348,9 @@ Step 3 is the one worth not skipping. It is, at estate scale, the
 differential test SPEC section 31 calls the primary correctness gate.
 A small version of it runs in this project's own test suite: ten trees
 compiled by both halite and Salt, with the low state, the pillar and
-(opt-in) each state's test-mode prediction compared, against Salt
-3006.25, 3007.1 and 3008.2. It found four defects on its
+(opt-in) each state's test-mode prediction compared, against Salt 3008
+(it was also run against 3006.25 and 3007.1 until those were dropped,
+DIVERGENCE 5.774). It found four defects on its
 first run. What it does not do is compare what actually *changes* when a
 tree is applied, and it does not run against a real estate's trees —
 yours. See [DIVERGENCE.md](DIVERGENCE.md) section 5.7 for exactly where

@@ -458,8 +458,9 @@ specified in terms of, where they are installed: the same trees compiled
 by Salt and by halite, and the same documents parsed by PyYAML and by
 halite. Both skip loudly rather than passing quietly when the reference
 is absent — SPEC section 31 calls the first the primary correctness
-gate, so a skip there is a gap and not a pass. It has been run against
-Salt 3006.25, 3007.1 and 3008.2.
+gate, so a skip there is a gap and not a pass. It runs against Salt 3008
+only (3008.3), and refuses any other release; it was also run against
+3006.25 and 3007.1 until those were dropped (DIVERGENCE 5.774).
 
 ```sh
 python3 -m venv /tmp/salt && /tmp/salt/bin/pip install salt PyYAML
