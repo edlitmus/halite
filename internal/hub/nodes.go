@@ -199,8 +199,24 @@ func (c *NodeCache) path(nodeID string) (string, error) {
 // "Identical" is the grains as compact JSON and the version. The file
 // holds the grains indented (Put), and the node sends them compact, so
 // a byte comparison of the two would never match.
+//
+// **The read is bounded with the writes.** It is a blocking system call,
+// and every node that connects makes one, so 20,000 nodes reconnecting
+// made 20,000 of them at once: each holds an OS thread until it returns,
+// and nothing bounded how many ran. Put was bounded by the write slots
+// (atomicfile.MaxConcurrentWrites); the read Record added in front of it
+// was not, and `TestHubThreadsAreBoundedUnderAStorm` ran out of threads
+// in 3 of 8 runs under FIPS, and in CI (DIVERGENCE 5.773). The read takes
+// a write slot of its own, released before Put takes one: Bounded's
+// function must not wait for a second slot.
 func (c *NodeCache) Record(data *NodeData) (bool, error) {
-	if old, err := c.Get(data.NodeID); err == nil &&
+	var old *NodeData
+	var err error
+	_ = atomicfile.Bounded(func() error {
+		old, err = c.Get(data.NodeID)
+		return nil
+	})
+	if err == nil &&
 		old.Version == data.Version &&
 		sameJSON(old.Grains, data.Grains) &&
 		data.LastSeen.Sub(old.LastSeen) < c.recordRefresh() {
