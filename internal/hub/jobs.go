@@ -507,13 +507,12 @@ func (s *Server) kill(w http.ResponseWriter, r *http.Request, principal string) 
 	// this is the only place it is closed. A second kill finds it
 	// closed and moves nothing.
 	s.countJobEnded(id)
-	for _, node := range j.Delivered {
-		if s.fleet().Send(node, transport.Message{
-			T: transport.MsgKill, JID: string(id), Reason: "cancelled by " + by,
-		}) {
-			res.Told = append(res.Told, node)
-		}
-	}
+	// SendMany, as a job is delivered: a kill to many nodes behind one
+	// relay is one message to the relay, not one each (DIVERGENCE 5.771).
+	told, _ := s.fleet().SendMany(j.Delivered, transport.Message{
+		T: transport.MsgKill, JID: string(id), Reason: "cancelled by " + by,
+	})
+	res.Told = append(res.Told, told...)
 	s.warn("job killed", "jid", string(id), "principal", principal, "on_behalf_of", actingFor(ob),
 		"told", res.Told, "unqueued", res.Unqueued)
 	killed := map[string]any{

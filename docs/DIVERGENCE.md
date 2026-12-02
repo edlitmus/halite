@@ -55263,6 +55263,98 @@ had already fixed those.
   time. It is not built.
 - **Grains stability on a real Linux or FreeBSD node**, as above.
 
+### 5.771 A hub sent a relay one message per node, and the relay's queue held 64 (2026-12-02)
+
+SPEC 5.3 has a relay present itself upstream as a single client, and it
+does: the upstream sees one stream for the relay and routes every relayed
+node through it (`Fleet.via`). But `deliver` sent a job with one
+`Fleet.Send` per node, so a job to N of a relay's nodes was N messages on
+that one stream. A stream's queue holds `queueDepth` messages, 64, and
+`Send` does not wait: the 65th and later were refused, and their nodes
+were counted absent. The upstream logged nothing about it.
+
+**Found by running simfleet through a relay for the first time** (issue
+718's item 5; `docs/simfleet-aws-plan.md` step 5 had said "Relay identity
+handling has **not** been checked against simfleet"). On this Mac: one
+upstream hub, one relay (`halite-hub serve --relay`) and 100 simulated
+nodes connected to the relay, all built from `main` at `ebc576a5`. A
+`test.ping` to `'*'` on the upstream matched all 100, and on each of three
+pings **65 received it and 35 were absent**: 64 queued and one being
+written. A relay of 25,000 nodes would have had 65 of them reached by
+every job. `jobs kill` had the same loop over the job's delivered nodes.
+
+**What changed.**
+- `Fleet.SendMany` groups a job's nodes by route. A node connected
+  directly is sent its message as before. Each relay is sent one message
+  naming all of its nodes, in the new `transport.Message.Nodes`. One node
+  behind a relay is still named in `Node`, which every relay understands.
+- A relay's list is split into as many messages as it takes for each to
+  fit under `transport.MaxSubscribeLine` (1 MiB), the line the relay's
+  reader accepts. A part the relay's queue refuses refuses every node it
+  names, which is the answer each would have had alone.
+- `deliver` and `jobs kill` use it. A relay fans a job out with the same
+  function (5.772), so a relay behind a relay is also sent one message.
+
+**Measured on the same Mac after the change**, 150 nodes behind the relay
+and three pings: all 150 received each ping and all 150 returned, with 0
+return errors and 0 returns refused at the relay. p95 of returns was
+0.36 s, 0.10 s and 0.08 s, against 1.0 to 1.8 s for 55 to 63 of 100
+before. This is one relay on one machine, not the 50,000-node run of SPEC
+30's row; that run is next.
+
+**Tested** (`internal/hub/relay_sendmany_test.go`), each broken on purpose
+and seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| a relay gets one message for 200 of its nodes | a message per relayed node | sent 65, refused 136 of 201 |
+| `deliver` reaches all of a relay's nodes | the same | delivered 64 of 200 |
+| a list over 1 MiB is split, every part under it | never split | 30,000 names went in one message |
+
+`TestOneRelayedNodeIsStillNamedInNode` and
+`TestAFullRelayRefusesEveryNodeItWasNotSent` hold the other two rules.
+
+**Compatibility.** A relay from before this change ignores `Nodes`, so
+an upstream with it sends such a relay jobs that never arrive. No
+compatibility is owed before 1.0, and a relay is upgraded with its hub.
+
+### 5.772 A relay recorded a forwarded job for one node at a time, and refused the others' returns (2026-12-02)
+
+A relay is a hub for its own nodes, so it records a job it forwards
+before passing it down (`Relay.record`), or the returns would come back
+for a job it never dispatched. It wrote that record with `Put`, naming the
+nodes of the message in hand. The upstream sent a message per node
+(5.771), so each node's message replaced the record the last one wrote,
+and at any moment it named one node. A return from any other node was
+refused as *"a return arrived from a node the job was not sent to"*, and
+never reached the upstream.
+
+**Measured in the same run as 5.771.** On two pings through one relay, 9
+and 10 of the 65 nodes that received the job had their return refused.
+The job's other nodes returned only because the record happened to name
+them, or their return was indexed before the record moved on. Each `Put`
+was also a synced write, one a node, which is why reaching 65 nodes took
+1.0 to 1.8 s on this Mac.
+
+**What changed.** `Relay.dispatch` takes the nodes from `Nodes` or `Node`
+and records the job once for all of them. `record` adds the nodes to a
+record the relay already holds, through `job.Cache.Update`, and `Put`s
+only a new one. A batched job (SPEC 9.3) still reaches a relay a slice at
+a time, and a slice must not erase the last. The relay then fans out with
+`Fleet.SendMany`, and answers every node it cannot reach with a failed
+return, as it did for one.
+
+**Tested** (`internal/relay/fanout_test.go`), each broken on purpose:
+
+| Property | The break | What failed |
+|---|---|---|
+| a job is recorded for every node of two messages, and every return is accepted | replace the record on each message | the record named only the last message's node |
+| the relay reads `Nodes` | read only `Node` | the same, and no failed return for three unreachable nodes |
+
+The relay's package cannot attach a subordinate's stream (it is internal
+to package hub), so the fan-out's delivery is held by 5.771's tests and
+by the run above, not here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
