@@ -206,7 +206,7 @@ func (c *NodeCache) path(nodeID string) (string, error) {
 // and nothing bounded how many ran. Put was bounded by the write slots
 // (atomicfile.MaxConcurrentWrites); the read Record added in front of it
 // was not, and `TestHubThreadsAreBoundedUnderAStorm` ran out of threads
-// in 3 of 8 runs under FIPS, and in CI (DIVERGENCE 5.773). The read takes
+// in 3 of 8 runs under FIPS, and in CI (DIVERGENCE 5.774). The read takes
 // a write slot of its own, released before Put takes one: Bounded's
 // function must not wait for a second slot.
 func (c *NodeCache) Record(data *NodeData) (bool, error) {

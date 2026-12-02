@@ -55407,7 +55407,8 @@ seen to fail:
 **Not run.** Nothing at scale: SPEC 30's row is 100,000, and
 `docs/simfleet-aws-plan.md` step 5 plans 50,000 through two relays on AWS.
 And a relay behind a relay (two tiers): `setup-relays` lays out one.
-### 5.773 5.770's read before a node's write was not bounded, and a connect storm ran out of threads (2026-12-02)
+
+### 5.774 5.770's read before a node's write was not bounded, and a connect storm ran out of threads (2026-12-02)
 
 5.770 made `NodeCache.Record` read a node's file before deciding whether
 to write it. Every node that connects makes that read, and a file read is
