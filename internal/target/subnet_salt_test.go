@@ -8,14 +8,18 @@ import (
 	"github.com/edlitmus/halite/internal/value"
 )
 
-// TestSubnetAgreesWithSalt holds `-S` to what Salt 3007.1's own ipcidr
-// matcher answered for every pair in testdata/ipcidr-salt3007.json. The
+// TestSubnetAgreesWithSalt holds `-S` to what Salt 3008.3's own ipcidr
+// matcher answered for every pair in testdata/ipcidr-salt3008.json. The
 // file is Salt's output, captured by the script beside it, not written
 // from Salt's documentation; issue 614's own expectation for an
 // IPv4-mapped expression turned out to be the opposite of Salt's
 // answer, which is the reason for asking.
+//
+// It was first captured from Salt 3007.1. The project tests against 3008
+// only, so it was captured again from 3008.3 on the same Python release,
+// and every one of the 176 answers was the same (DIVERGENCE 5.776).
 func TestSubnetAgreesWithSalt(t *testing.T) {
-	raw, err := os.ReadFile("testdata/ipcidr-salt3007.json")
+	raw, err := os.ReadFile("testdata/ipcidr-salt3008.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +35,7 @@ func TestSubnetAgreesWithSalt(t *testing.T) {
 	if err := json.Unmarshal(raw, &capture); err != nil {
 		t.Fatal(err)
 	}
-	if capture.Salt != "3007.1" || len(capture.Results) < 100 {
+	if capture.Salt != "3008.3" || len(capture.Results) < 100 {
 		t.Fatalf("the capture is not the one this test was written against: salt %q, %d rows", capture.Salt, len(capture.Results))
 	}
 
@@ -61,7 +65,7 @@ func TestSubnetAgreesWithSalt(t *testing.T) {
 				continue
 			}
 			if got := m.Match(n); got != want {
-				t.Errorf("%s %v: -S %q = %v, Salt 3007.1 says %v", r.Node, r.Grains, r.Expr, got, want)
+				t.Errorf("%s %v: -S %q = %v, Salt 3008.3 says %v", r.Node, r.Grains, r.Expr, got, want)
 			}
 		case string:
 			if want != "error" {

@@ -1,21 +1,22 @@
-# Captures internal/target/testdata/ipcidr-salt3007.json: what Salt's own
+# Captures internal/target/testdata/ipcidr-salt3008.json: what Salt's own
 # ipcidr matcher (the one behind `-S` and `S@`) answers for a grid of
 # address grains and target expressions. Issue 614.
 #
 # It calls salt.matchers.ipcidr_match.match directly with the grains in
 # opts, which is what a Salt node does with its own grains when it decides
-# whether a published job is for it. Captured 2026-11-05 on macOS with
-# Salt 3007.1 from PyPI in a virtualenv on CPython 3.10.22 -- 3.10
-# because it is the Python Salt's 3007 onedir ships, and the answers
-# depend on it: the matcher compares str() of the parsed target, and
-# how CPython prints an IPv4-mapped address has changed between
-# releases.
+# whether a published job is for it. The answers depend on the Python as
+# well as on Salt: the matcher compares str() of the parsed target, and
+# how CPython prints an IPv4-mapped address has changed between releases.
 #
-#   uv venv --python 3.10 salt3007
-#   uv pip install --python salt3007/bin/python salt==3007.1 \
-#       looseversion packaging pyyaml jinja2 msgpack distro psutil \
-#       requests tornado markupsafe jmespath
-#   salt3007/bin/python -I ipcidr-salt3007.py > ipcidr-salt3007.json
+# Captured 2026-12-02 with Salt 3008.3 from PyPI on CPython 3.10.22
+# (Debian 13, linux/amd64), in the local image the Salt differential's
+# render tests use. The first capture was Salt 3007.1 on the same Python
+# release, 2026-11-05; the project tests against 3008 only (DIVERGENCE
+# 5.774), so it was replaced.
+#
+#   docker run --rm -i --platform linux/amd64 --entrypoint python3.10 \
+#       local/salt-render-test:3008.3 -I - < ipcidr-salt3008.py \
+#       > ipcidr-salt3008.json
 #
 # "error" is Salt's answer for a target it cannot parse: it logs
 # "Invalid IP/CIDR target" and matches nothing.

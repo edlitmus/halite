@@ -26,15 +26,18 @@ type saltRequisiteCase struct {
 }
 
 // refused reports whether Salt refused the run rather than ran it: a
-// list of errors, a raise, a requisite it refused as recursive (3006.28
-// fails that state and runs the rest, 3008.3 refuses the run), or
-// listen's error state.
+// list of errors, a raise, or listen's error state.
+//
+// It also read a state commented "Recursive requisite found" as a
+// refusal, because 3006.28 failed that state and ran the rest where
+// 3008.3 refuses the run. Only the 3006.28 capture held that comment, and
+// the project tests against 3008 only (DIVERGENCE 5.776).
 func (c saltRequisiteCase) refused() bool {
 	if c.Error != "" {
 		return true
 	}
 	for _, s := range c.States {
-		if s.Comment == "Recursive requisite found" || strings.HasPrefix(s.Tag, "Listen_Error_") {
+		if strings.HasPrefix(s.Tag, "Listen_Error_") {
 			return true
 		}
 	}
@@ -70,25 +73,22 @@ var haliteRefusesWhatSaltRuns = map[string]string{
 // any comment halite does not word on its own; run order is not
 // compared, because SPEC 11.4's differs from Salt's (5.476).
 //
-// Salt 3008.3 is the reference. 3006.28 is held where it ran the case:
-// it crashed on two self-requisites 3008.3 refuses, and failed the
-// state rather than the run on the rest. DIVERGENCE 5.478.
+// Salt 3008.3 is the reference, and the only one (DIVERGENCE 5.478).
+// A 3006.28 capture of the same cases was held beside it until the
+// project dropped 3006 and 3007 (5.776).
 func TestRequisitesBehaveAsSaltsCaptured(t *testing.T) {
 	dir := filepath.Join("testdata", "salt-requisites")
-	load := func(version string) map[string]saltRequisiteCase {
-		raw, err := os.ReadFile(filepath.Join(dir, "salt-"+version+".json"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		var doc struct {
-			Cases map[string]saltRequisiteCase `json:"cases"`
-		}
-		if err := json.Unmarshal(raw, &doc); err != nil {
-			t.Fatal(err)
-		}
-		return doc.Cases
+	raw, err := os.ReadFile(filepath.Join(dir, "salt-3008.3.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	latest, older := load("3008.3"), load("3006.28")
+	var doc struct {
+		Cases map[string]saltRequisiteCase `json:"cases"`
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	latest := doc.Cases
 
 	names := make([]string, 0, len(latest))
 	for name := range latest {
@@ -106,9 +106,6 @@ func TestRequisitesBehaveAsSaltsCaptured(t *testing.T) {
 	for _, name := range names {
 		salt := latest[name]
 		t.Run(name, func(t *testing.T) {
-			if o := older[name]; o.refused() != salt.refused() && name != "s_prereq_in" && name != "s_onfail_all" {
-				t.Fatalf("3006.28 and 3008.3 disagree on whether to run this; the fixture needs a decision")
-			}
 			got := run(t, append([]string{"state", "apply", name},
 				isolated(t, srv, t.TempDir(), "--out", "json")...)...)
 			var returns map[string]map[string]any
