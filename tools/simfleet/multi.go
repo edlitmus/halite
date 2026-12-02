@@ -49,6 +49,7 @@ func submitCmd(args []string) error {
 	hub := fs.String("hub", "127.0.0.1:4510", "the hub's address")
 	serverName := fs.String("server-name", "localhost", "the name to verify in the hub's certificate")
 	prefix := fs.String("prefix", "sim", "the node id prefix setup used")
+	targetFlag := fs.String("target", "", "the target glob (default: PREFIX-*); `r*` is every relay's nodes in a `setup-relays` topology")
 	fun := fs.String("fun", "test.ping", "the function to send to every simulated node")
 	out := fs.String("out", "", "write when the job was sent and accepted, as JSON, here")
 	batch := addBatchFlags(fs)
@@ -68,6 +69,9 @@ func submitCmd(args []string) error {
 		return err
 	}
 	target := *prefix + "-*"
+	if *targetFlag != "" {
+		target = *targetFlag
+	}
 	start := time.Now()
 	resp, err := op.Submit(context.Background(), batch.request(target, *fun))
 	end := time.Now()

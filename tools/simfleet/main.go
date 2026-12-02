@@ -121,6 +121,8 @@ func main() {
 	switch os.Args[1] {
 	case "setup":
 		err = setupCmd(os.Args[2:])
+	case "setup-relays":
+		err = setupRelaysCmd(os.Args[2:])
 	case "run":
 		err = runCmd(os.Args[2:])
 	case "submit":
@@ -143,6 +145,7 @@ func main() {
 func usage() {
 	fmt.Fprint(os.Stderr, "usage:\n"+
 		"  simfleet setup -root DIR -n N [-prefix sim]     a throwaway hub configuration and N node identities\n"+
+		"  simfleet setup-relays -root DIR -relays R -n N   an upstream hub and R relays of N nodes each (SPEC 5.3)\n"+
 		"  simfleet run   -root DIR -hub ADDR -n N [flags] connect N simulated nodes and measure\n"+
 		"  simfleet run   -root DIR -hub ADDR -first F -n N -no-submit -out FILE   one driver of several\n"+
 		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE   send one job to the whole fleet\n"+

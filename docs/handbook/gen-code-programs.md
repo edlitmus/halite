@@ -303,5 +303,5 @@ A fleet larger than one machine can hold is several drivers, each running its ow
 
 \-json appends each result as one JSON line, for a run's archive.
 
-**Files:** `batch.go`, `events.go`, `main.go`, `multi.go`, `record.go`, `storm.go`; with tests.
+**Files:** `batch.go`, `events.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
 
