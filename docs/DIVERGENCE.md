@@ -55407,6 +55407,7 @@ seen to fail:
 **Not run.** Nothing at scale: SPEC 30's row is 100,000, and
 `docs/simfleet-aws-plan.md` step 5 plans 50,000 through two relays on AWS.
 And a relay behind a relay (two tiers): `setup-relays` lays out one.
+
 ### 5.774 The Salt differential ran against 3006 and 3007, which the project no longer uses (2026-12-02)
 
 SPEC 31's differential gate compiles the same trees with halite and with
