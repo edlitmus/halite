@@ -586,12 +586,11 @@ jobs:
   # developed on -- so the primary correctness gate was green by not
   # running. The container is what makes it a command.
   #
-  # Against three Salt releases, not one. The deviation table already
-  # names behaviour that differs between 3006, 3007 and 3008, and the
-  # highstate outputter test holds halite's rendering to Salt's own, so a
-  # gate run against one release says nothing about the other two that
-  # estates still run. 3007.1 stays as it was pinned; 3006 and 3008 are
-  # the newest of each. DIVERGENCE 5.265.
+  # Against Salt 3008 only. It ran against 3006, 3007 and 3008
+  # (DIVERGENCE 5.265) until the project dropped 3006 and 3007 on
+  # 2026-12-02: halite is compared with the Salt it is meant to replace,
+  # and those two are no longer in use. internal/buildpolicy refuses any
+  # other major here or in the Makefile's default. DIVERGENCE 5.774.
   saltdiff:
     name: salt differential (${{ matrix.salt }})
     needs: changes
@@ -600,7 +599,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        salt: ['3006.28', '3007.1', '3008.3']
+        salt: ['3008.3']
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: make saltdiff SALT_VERSION=${{ matrix.salt }}

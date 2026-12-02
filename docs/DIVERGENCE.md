@@ -55408,7 +55408,43 @@ seen to fail:
 `docs/simfleet-aws-plan.md` step 5 plans 50,000 through two relays on AWS.
 And a relay behind a relay (two tiers): `setup-relays` lays out one.
 
-### 5.774 5.770's read before a node's write was not bounded, and a connect storm ran out of threads (2026-12-02)
+### 5.774 The Salt differential ran against 3006 and 3007, which the project no longer uses (2026-12-02)
+
+SPEC 31's differential gate compiles the same trees with halite and with
+Salt and compares them. Since 5.265 it had run against three releases,
+3006.28, 3007.1 and 3008.3, one CI job each. The Makefile's default was
+3007.1, and the image pinned a digest for each. On 2026-12-02 the project
+decided that testing uses Salt 3008 only. halite is compared with the
+Salt it is meant to replace, and 3006 and 3007 are not that.
+
+**What changed.**
+- `ci.yml`'s `saltdiff` matrix is `['3008.3']`. The Makefile's
+  `SALT_VERSION` and the Dockerfile's `ARG SALT_VERSION` default to 3008.3,
+  and the Dockerfile pins only 3008.3's digest.
+- The gate (`TestLowstateMatchesSalt`, and the results comparison beside
+  it) refuses to run against any Salt whose version does not begin
+  `3008.`. A deviation row is never recorded, and a pass never claimed,
+  against a release the project does not use.
+- `internal/buildpolicy` fails when CI's matrix or the Makefile's default
+  names any release but a 3008 one. Put back on purpose, 3007.1 in the
+  matrix and 3006.28 as the default each failed it: *"Salt 3007.1 is run by
+  CI or the Makefile; only 3008 releases are"*.
+- The deviation table's one row, for 3006 and 3007, is gone, and with it
+  `pillarArgs`'s branch for 3007, which refused `unmask=True`. Neither
+  applied to 3008, so the gate's behaviour against 3008 is unchanged.
+
+**What stays.** Fixtures captured from 3006.28 and 3007 still back unit
+tests: `internal/pillar`'s merge directives (3006.28 only),
+`internal/target`'s ipcidr (3007 only), and the requisites fixture in
+`cmd/halite-node` (3006.28 beside 3008.3). Recapturing them from 3008 is
+the next change. Comments that say what 3006 or 3007 did, read from Salt's
+source, stay true of those releases and are left.
+
+**Not run here.** The gate needs Salt, which this Mac does not have. The
+3008.3 job in CI is what runs it, and since nothing that applied to 3008
+changed, that job is the check.
+
+### 5.775 5.770's read before a node's write was not bounded, and a connect storm ran out of threads (2026-12-02)
 
 5.770 made `NodeCache.Record` read a node's file before deciding whether
 to write it. Every node that connects makes that read, and a file read is
