@@ -55444,7 +55444,37 @@ source, stay true of those releases and are left.
 3008.3 job in CI is what runs it, and since nothing that applied to 3008
 changed, that job is the check.
 
-### 5.775 Three unit-test fixtures were captured from Salt 3006 and 3007, which the project no longer uses (2026-12-02)
+### 5.775 5.770's read before a node's write was not bounded, and a connect storm ran out of threads (2026-12-02)
+
+5.770 made `NodeCache.Record` read a node's file before deciding whether
+to write it. Every node that connects makes that read, and a file read is
+a blocking system call that holds an OS thread until it returns. The
+write that follows (`Put`, through `atomicfile.Write`) takes one of
+`atomicfile.MaxConcurrentWrites` slots, 256, which is what keeps a storm
+of synced writes from exhausting the runtime's threads (#715). The read
+took none, so nothing bounded how many ran at once.
+
+**Found in CI.** `fips-test` failed on PR 932 at `af6863af`, a change that
+touches only `tools/simfleet` and docs, in
+`TestHubThreadsAreBoundedUnderAStorm`: *"the hub ran out of threads with
+400 nodes connecting and as many returns arriving at once, at a limit of
+392"*. Reproduced on this Mac with `GOFIPS140=v1.0.0` on `main` at
+`f31d98e8`: the test failed 3 runs of 8, and then 2 of 16. With `Record`'s
+read removed it passed 8 of 8, so the read is the cause. It passed CI on
+PR 930, which added it, and on 931: the failure is intermittent.
+
+**What changed.** `Record` makes its read inside `atomicfile.Bounded`, so
+it takes a write slot as the write does. The slot is released before `Put`
+takes its own, because a function under `Bounded` must not wait for a
+second slot. With it, the test passed 16 runs of 16 under FIPS. The break
+is `main` itself, 5 failures in 24.
+
+The read now waits for a write slot behind other writers, which on a busy
+hub can delay a node's admission. That is the bound working, and it was
+already true of the write that follows. It has not been measured at
+scale.
+
+### 5.776 Three unit-test fixtures were captured from Salt 3006 and 3007, which the project no longer uses (2026-12-02)
 
 5.774 moved the Salt differential to 3008 only and left three fixtures
 that were still from older releases. This change recaptures two of them

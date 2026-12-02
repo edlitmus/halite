@@ -21,7 +21,7 @@ import (
 // The first capture was 3006.28's, because 3008.3 masked the values in
 // the same run. capture.sh asks for them unmasked, and 3008.3's answers
 // are the same as 3006.28's under every strategy; the project tests
-// against 3008 only, so 3008.3's replaced it (5.775).
+// against 3008 only, so 3008.3's replaced it (5.776).
 //
 // `aggregate` is captured but not compared. Salt's is yamlex
 // aggregation, which merges the top level and, below it, only values

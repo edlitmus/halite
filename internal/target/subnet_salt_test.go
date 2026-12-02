@@ -17,7 +17,7 @@ import (
 //
 // It was first captured from Salt 3007.1. The project tests against 3008
 // only, so it was captured again from 3008.3 on the same Python release,
-// and every one of the 176 answers was the same (DIVERGENCE 5.775).
+// and every one of the 176 answers was the same (DIVERGENCE 5.776).
 func TestSubnetAgreesWithSalt(t *testing.T) {
 	raw, err := os.ReadFile("testdata/ipcidr-salt3008.json")
 	if err != nil {

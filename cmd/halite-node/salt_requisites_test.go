@@ -31,7 +31,7 @@ type saltRequisiteCase struct {
 // It also read a state commented "Recursive requisite found" as a
 // refusal, because 3006.28 failed that state and ran the rest where
 // 3008.3 refuses the run. Only the 3006.28 capture held that comment, and
-// the project tests against 3008 only (DIVERGENCE 5.775).
+// the project tests against 3008 only (DIVERGENCE 5.776).
 func (c saltRequisiteCase) refused() bool {
 	if c.Error != "" {
 		return true
@@ -75,7 +75,7 @@ var haliteRefusesWhatSaltRuns = map[string]string{
 //
 // Salt 3008.3 is the reference, and the only one (DIVERGENCE 5.478).
 // A 3006.28 capture of the same cases was held beside it until the
-// project dropped 3006 and 3007 (5.775).
+// project dropped 3006 and 3007 (5.776).
 func TestRequisitesBehaveAsSaltsCaptured(t *testing.T) {
 	dir := filepath.Join("testdata", "salt-requisites")
 	raw, err := os.ReadFile(filepath.Join(dir, "salt-3008.3.json"))
