@@ -1062,11 +1062,12 @@ hooks-off:
 # afternoon.
 #
 # The image carries Salt's own onedir bundle, pinned, so that the version
-# a deviation row names is the version that was run. SALT_VERSION picks
-# another: `make saltdiff SALT_VERSION=3006.28`. The bundle is checked
+# a deviation row names is the version that was run. Only Salt 3008 is
+# run (DIVERGENCE 5.774); SALT_VERSION picks another 3008 release once
+# its digest is pinned. The bundle is checked
 # against a sha256 the Dockerfile pins per version, so a version it has
 # no digest for is refused until one is added there (DIVERGENCE 5.403).
-SALT_VERSION ?= 3007.1
+SALT_VERSION ?= 3008.3
 SALTDIFF_IMAGE ?= halite-saltdiff:$(SALT_VERSION)
 
 saltdiff-image:
