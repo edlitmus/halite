@@ -124,7 +124,7 @@ the enrolment events above are the record of requests and acceptances.)
 | Tag | Emitted | `data` |
 |---|---|---|
 | `halite/mine/<node>/update` | A node published mine data | `functions` (the count) |
-| `halite/relay/<relay>/connected` | A relay connects to this hub | `subordinates`, `depth` |
+| `halite/relay/<relay>/connected` | A relay connects to this hub | `subordinates` (0 from a relay of this release, which names its nodes in updates after it connects), `depth` |
 | `halite/relay/<relay>/refused` | A relay named a node that it may not claim | `node_id`, `reason` |
 
 ### Webhooks and your own events

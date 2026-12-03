@@ -57,7 +57,14 @@ func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) err
 	if err != nil {
 		return err
 	}
-	s.fleet().Relay(relayID, names)
+	// A relay of this build names no node here and reports them in
+	// RelayUpdate parts (DIVERGENCE 5.777). Its first part can arrive
+	// before this request, and waits in the fleet for the stream; replacing
+	// the relay's list with this empty one would throw that part away, and
+	// the relay, told the part was taken, would not send it again.
+	if len(req.Subordinates) > 0 {
+		s.fleet().Relay(relayID, names)
+	}
 	s.info("relay connected",
 		"relay", relayID, "subordinates", len(names), "depth", req.Depth+1)
 	s.emit("halite/relay/"+relayID+"/connected", relayID, map[string]any{
@@ -159,7 +166,12 @@ func (s *Server) relayMayNotClaim(relayID, nodeID string) string {
 // the node existed.
 func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID string) {
 	var req transport.RelayUpdate
-	if err := transport.ReadJSON(w, r, transport.MaxGrainsPayload, &req); err != nil {
+	// Its own bound, not MaxGrainsPayload, which is one node's grains and
+	// was what this read under while an update carried every node behind
+	// the relay: 25,000 simulated nodes were about 5 MB, and every update
+	// was refused (DIVERGENCE 5.777). A relay keeps each part under
+	// RelayUpdatePart.
+	if err := transport.ReadJSON(w, r, transport.MaxRelayUpdateBody, &req); err != nil {
 		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
 		return
 	}
@@ -196,9 +208,9 @@ func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID str
 		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
 		return
 	}
-	s.fleet().Relay(relayID, names)
+	s.fleet().RelayChange(relayID, req.Reset, names, req.Left)
 	s.info("relay fleet changed",
-		"relay", relayID, "subordinates", len(names), "left", len(req.Left))
+		"relay", relayID, "joined", len(names), "left", len(req.Left), "reset", req.Reset)
 	transport.WriteJSON(w, http.StatusOK, map[string]any{"subordinates": len(names)})
 }
 

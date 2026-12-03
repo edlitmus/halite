@@ -55518,6 +55518,130 @@ was then put back and compared byte for byte.
 3007 files they cite. They are a record of what was true then, and they
 are left as they are.
 
+### 5.777 A relay of 25,000 nodes could not tell its upstream about them, so a job through it reached none (2026-12-02)
+
+Step 5 of `docs/simfleet-aws-plan.md` ran for the first time on AWS
+(run RL1, 2026-12-02, `main` at `75096a0d`): an upstream and two relays,
+each a c7g.4xlarge on Linux, and ten c7g.xlarge drivers, 5,000 simulated
+nodes each, laid out by `simfleet setup-relays -relays 2 -n 25000`
+(5.773). Every node connected: both relays held 25,000 about 17 s after
+the drivers started, at about 2.6 GiB resident, 278 threads and 75,048
+goroutines each. The upstream held its two relay connections at 24 MiB.
+
+**Then every `test.ping` to `r*` matched 0 nodes.** Three pings, each
+*"0 nodes matched, 0 absent"*. The upstream did not know any node was
+there. Each relay had logged three warnings in its first 10 s and none
+after:
+
+> "the upstream could not be told the fleet changed",
+> `/v1/relay: the request body: http: request body too large`
+
+**Four defects, one path.** A relay tells its upstream which nodes are
+behind it in two places, and both said the whole set every time:
+
+1. **A `RelayUpdate` carried every node with its grains**, and the
+   upstream read it under `MaxGrainsPayload`, 1 MiB, which is one
+   node's grains. simfleet's grains are about 170 bytes a node, so the
+   bound fell at about 6,000 nodes; 25,000 were about 5 MB.
+2. **The relay recorded a node as reported before the send**, so a
+   refused update was never sent again. The three warnings were the
+   fleet still changing while nodes connected; once it stopped, the
+   relay had nothing it believed was new.
+3. **The subscribe line carried the full list too**, in
+   `SubscribeRequest.Subordinates`, read under `MaxSubscribeLine`, also
+   1 MiB. That is the relay's reconnect path, so a relay this large
+   that lost its upstream would have been refused at the subscribe.
+   RL1 never reached it, because the relays did not reconnect.
+4. **Every update was a whole replacement**, `Fleet.Relay` over the
+   relay's whole set, and the upstream wrote each node's record
+   (`NodeCache.Record`, a synced write unless the grains were unchanged:
+   5.770, 5.775). Every five-second tick that saw one node join would
+   have sent and checked 25,000.
+
+**Reproduced on this Mac at 6,000**, which is under the size bound: an
+upstream and one relay, 6,000 simulated nodes behind it, `GOMAXPROCS=2`.
+`main` (`75096a0d`) reached all 6,000, but by accident. The relay gave up
+on its update after its 30 s timeout (*"context deadline exceeded"*)
+while the upstream went on writing about 5,630 node records and applied
+it; the first submit took 19 s.
+
+**What changed.**
+
+- A relay sends `RelayUpdate` in parts. Each is at most
+  `transport.RelayUpdatePart` (1 MiB) and `transport.RelayUpdateNodes`
+  (1,000) nodes, the second because the upstream writes each node's
+  record before it answers: the first version of this fix bounded only
+  bytes, and on this Mac one part of 5,630 nodes timed out twice before
+  it was taken. A node whose grains alone fill a part goes in a part of
+  its own.
+- After a session starts, the first part carries `Reset`, and the
+  upstream replaces what it held for the relay. Every later part, and
+  every later tick, is a change: the nodes that joined or reconnected
+  (`joined`) and the nodes that left (`left`). `Fleet.RelayChange` takes
+  it. A node that left is removed only if it is still recorded as behind
+  this relay, and one that joined is not added over a direct connection.
+- The relay records a node as reported only once the part naming it was
+  acknowledged. A refused part is the next sync's to send, and a refused
+  reset is sent as a reset again.
+- The subscribe line no longer names any node. The upstream ignores an
+  empty list rather than replacing the relay's set with it, because the
+  first part can arrive before the subscribe, waiting in `Fleet.pending`,
+  and the relay, told it was taken, would not send it again. Parts that
+  arrive before the stream fold into the pending set. So the
+  `halite/relay/<relay>/connected` event, and the hub's "relay
+  connected" line, now say `subordinates` 0 for a relay of this build;
+  handbook chapter 45 says so.
+- The upstream reads an update under `transport.MaxRelayUpdateBody`,
+  2 MiB, so a part at the relay's bound fits with room.
+
+**Tests**, each broken on purpose and seen to fail:
+
+| Test | Break |
+|---|---|
+| `TestARelayTellsTwentyFiveThousandNodesInPartsUnderTheBound` | one part; no node-count bound (*"part 1 names 4519 nodes, past 1000"*) |
+| `TestAPartTheUpstreamRefusedIsSentAgain` | record before the send |
+| `TestARefusedResetIsSentAsAResetAgain` | `Reset` on every part |
+| `TestAPartAsLargeAsARelaySendsIsRead` | the old 1 MiB read |
+| `TestARelayUpdateIsAChange`, `TestASecondPartAddsToTheFirst` | every update replaces |
+| `TestAnEmptySubscribeKeepsThePartThatCameFirst` | an empty subscribe replaces |
+| `TestPartsThatArriveBeforeTheStreamWaitTogether` | pending replaced, not folded |
+
+The size test pads one node's grains to 50 bytes under the part bound, so
+the body is past 1 MiB; at first it padded less, and passed with the old
+limit.
+
+**On this Mac at 6,000 with the fix**, two runs: no warnings, and all
+6,000 nodes received and returned all three pings. In the run logged at
+info, the relay sent a reset naming no node, because none had connected,
+then 163 nodes, then 5,837 in six parts of at most 1,000. The upstream
+took about 11.5 s for each part of 1,000, about one synced write a node
+on this Mac's disk, so each part ended well within the relay's 30 s.
+Warm pings returned at p95 2.5 to 3.1 s.
+
+**Not explained: the first job is slow, and not by the same amount each
+time.** The first submit took 9.5 s and 16.5 s in the two runs with
+bounded parts. It took 1.2 s in the first version of this fix, which
+bounded bytes only, and 19 s on `main`. Later submits took 42 to 62 ms.
+In the run logged at info, the time fell between "job authorized" and
+the job's ID, which is inside `resolve`: there, every candidate node's
+cached record is read for the match. It started 30 s after the
+upstream's last update, and the upstream writes a part's records before
+it answers, so it was not waiting on the relay's parts. This change does
+not touch `resolve`. These runs did not record why that read took
+between 1 and 19 s, so it is left open here, not explained away.
+
+**Upgrade relays with their upstream.** An upstream before this change
+reads each part as the relay's whole set, so only the last part
+survives, and a relay before it sends the whole set in one update, which
+fails as RL1 did past about 6,000 nodes.
+
+**Not verified.** 50,000 through two relays on AWS has not been run with
+this change; the run that found it is the only one at scale. The
+subscribe-line limit (3) was not reached in any run; it is fixed by
+construction, and no test reconnects a relay of more than a few nodes.
+The cost of a reset on the upstream, 25,000 records in 25 parts, is
+measured only at 6,000 on this Mac.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

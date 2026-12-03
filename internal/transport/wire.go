@@ -243,6 +243,12 @@ type SubscribeRequest struct {
 	// Subordinates are the nodes reachable through this relay, with
 	// the grains each reported, so that targeting upstream works on a
 	// relayed node exactly as on a directly connected one.
+	//
+	// A relay of this build sends none here and reports its nodes in
+	// RelayUpdate parts instead: this request is one line, read under
+	// MaxSubscribeLine, and a relay that reconnected holding 25,000 nodes
+	// could not have opened its stream at all (DIVERGENCE 5.777). The
+	// upstream still applies a list sent here, for a relay that has one.
 	Subordinates []Subordinate `json:"subordinates,omitempty"`
 	// Depth is how many relays this connection is already behind.
 	// SPEC 5.3 caps it, because unbounded nesting is how syndic
@@ -265,12 +271,45 @@ type Subordinate struct {
 // Sent when a subordinate connects or disconnects rather than on a
 // timer: a hub that learns about a new node a minute late is a hub that
 // silently missed it from a job in that minute.
+//
+// An update is a change, not the relay's whole list. It used to be the
+// whole list, every node with its grains, sent again on every change and
+// read under MaxGrainsPayload, which is one node's grains: 25,000 nodes
+// behind a relay were about 5 MB, every update was refused, and the
+// upstream never learned a relayed node existed (DIVERGENCE 5.777). A
+// relay now sends the nodes that joined or reconnected and the nodes that
+// left, in parts each under RelayUpdatePart.
 type RelayUpdate struct {
+	// Subordinates are nodes that joined, or reconnected and may carry new
+	// grains. The upstream adds them to what it holds for the relay.
 	Subordinates []Subordinate `json:"subordinates"`
 	// Left names nodes that have gone, so the upstream stops
 	// dispatching to them rather than reporting them unresponsive.
 	Left []string `json:"left,omitempty"`
+	// Reset begins the relay's list again: the upstream forgets every
+	// node it held for the relay before applying this update. A relay
+	// sets it on the first update of each upstream session, so whatever
+	// the upstream believed from an earlier session cannot outlive it.
+	Reset bool `json:"reset,omitempty"`
 }
+
+// RelayUpdatePart is the most a relay puts in one RelayUpdate before
+// starting another, counted as the encoded size of its subordinates and
+// names. MaxRelayUpdateBody is what the upstream reads, twice this, so
+// that a part holding one node whose grains alone are near
+// MaxSubscribeLine still arrives.
+//
+// RelayUpdateNodes bounds a part by count as well, because the upstream
+// writes each node's record before it answers. On a Mac, an update of
+// 5,630 simulated nodes took longer than the relay's 30 seconds, and the
+// relay gave up on a part the upstream went on to apply (DIVERGENCE
+// 5.777). A part of a thousand took about 11.5 s there, about one synced
+// write a node, which leaves room under 30 s for a slower disk.
+const (
+	RelayUpdatePart    = 1 << 20
+	MaxRelayUpdateBody = 2 << 20
+	RelayUpdateNodes   = 1000
+)
 
 // SubmitRequest is an operator asking for a job, at POST /v1/jobs.
 //
