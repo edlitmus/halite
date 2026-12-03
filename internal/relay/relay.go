@@ -108,11 +108,38 @@ type Relay struct {
 	// return behind it for ever.
 	attempts map[string]int
 
+	// origin is whether each job ID is one this relay forwarded, kept so
+	// that a return is checked without reading the job's record. It was
+	// read for every return, and a forwarded job's record names every node
+	// it went to: through a relay of 25,000 nodes, one ping decoded a list
+	// of 25,000 names 25,000 times, which was 77% of the relay's CPU and
+	// held returns at p95 10.5 to 11.7 s (DIVERGENCE 5.778). The answer
+	// never changes for a job ID, so it is kept until the job expires.
+	// originMu is held across a miss's read, so a burst of returns for a
+	// job not yet here makes one read, not one each.
+	originMu sync.Mutex
+	origin   map[job.ID]originEntry
+	// getJobFn reads a job's record; nil is the hub's job store. A test
+	// sets it to count the reads.
+	getJobFn func(job.ID) (*job.Job, error)
+
 	// Nil until Register is called, and every counter here is nil-safe,
 	// so a relay running without metrics needs no branches.
 	returnsUp *metrics.Counter
 	eventsUp  *metrics.Counter
 }
+
+// originEntry is what forwarded keeps for a job ID: whether this relay
+// forwarded it, and when the job expires, after which it is forgotten.
+type originEntry struct {
+	forwarded bool
+	until     time.Time
+}
+
+// maxOrigins bounds what forwarded keeps. Entries go when their job
+// expires; past this many unexpired ones, all are forgotten, and each job
+// still returning costs one read of its record again.
+const maxOrigins = 4096
 
 // maxSpoolAttempts is how many refusals a spooled return survives.
 const maxSpoolAttempts = 5
@@ -154,7 +181,8 @@ func New(opts Options) (*Relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Relay{opts: opts, spool: spool, reported: map[string]time.Time{}}, nil
+	return &Relay{opts: opts, spool: spool, reported: map[string]time.Time{},
+		origin: map[job.ID]originEntry{}}, nil
 }
 
 // Run holds the upstream connection open, reconnecting.
@@ -382,7 +410,9 @@ func (r *Relay) record(msg transport.Message, nodes []string) {
 	if err := jobs.Put(forwarded); err != nil {
 		r.opts.log("warn", "a forwarded job could not be recorded; its returns will be refused",
 			"jid", msg.JID, "error", err.Error())
+		return
 	}
+	r.remember(forwarded.JID, true, expires)
 }
 
 // names is every subordinate currently connected.
@@ -743,15 +773,61 @@ func (r *Relay) fleet() *hub.Fleet { return r.opts.Server.LiveFleet() }
 // refused as an unknown jid — and before this check that refusal sat at
 // the head of the spool for ever. The marker is the submitter that
 // record wrote, so no separate index has to be kept correct.
+//
+// The answer is kept per job ID (origin), so the record is read at most
+// once per job: when the relay restarted after forwarding it, or for a job
+// submitted here. A job whose record cannot be read is not kept, since it
+// may be recorded yet.
 func (r *Relay) forwarded(jid job.ID) bool {
 	if r.opts.Server.Jobs == nil {
 		return false
 	}
-	j, err := r.opts.Server.Jobs.Get(jid)
+	r.originMu.Lock()
+	defer r.originMu.Unlock()
+	if e, ok := r.origin[jid]; ok && r.opts.now().Before(e.until) {
+		return e.forwarded
+	}
+	get := r.opts.Server.Jobs.Get
+	if r.getJobFn != nil {
+		get = r.getJobFn
+	}
+	j, err := get(jid)
 	if err != nil {
 		return false
 	}
-	return j.Submitter == r.submitter()
+	fwd := j.Submitter == r.submitter()
+	r.keep(jid, fwd, j.Expires)
+	return fwd
+}
+
+// remember keeps a job ID's origin, as forwarded would find it.
+func (r *Relay) remember(jid job.ID, fwd bool, until time.Time) {
+	r.originMu.Lock()
+	defer r.originMu.Unlock()
+	r.keep(jid, fwd, until)
+}
+
+// keep is remember with originMu held. A job with no expiry is kept for an
+// hour, as record assumes for a stamp it cannot read.
+func (r *Relay) keep(jid job.ID, fwd bool, until time.Time) {
+	now := r.opts.now()
+	if r.origin == nil {
+		r.origin = map[job.ID]originEntry{}
+	}
+	if until.IsZero() {
+		until = now.Add(time.Hour)
+	}
+	if len(r.origin) >= maxOrigins {
+		for id, e := range r.origin {
+			if !now.Before(e.until) {
+				delete(r.origin, id)
+			}
+		}
+		if len(r.origin) >= maxOrigins {
+			r.origin = map[job.ID]originEntry{}
+		}
+	}
+	r.origin[jid] = originEntry{forwarded: fwd, until: until}
 }
 
 // submitter is the marker record writes on a job that came from

@@ -55684,6 +55684,59 @@ first apply failed on the old one; the lab was pointed at the new one,
 whose rules were the same. Evidence is kept with the lab kit, not in this
 repository. The lab was torn down after the run.
 
+### 5.778 A relay read and decoded a job's whole record for every return (2026-12-03)
+
+**Found by profiling run RL2** (5.777.1). A 40 s CPU profile of relay 1
+across ping 7, through the hub's `debug_socket` (5.765): 167.6 s of CPU
+in 40 s, and 128.6 s of it, 77%, under `relay.(*Relay).forwarded` →
+`job.(*Cache).Get`, mostly JSON string and slice decoding and the garbage
+collection after it.
+
+`forwarded` decides whether a return is for a job this relay passed down
+(1.8, so a return for a job submitted to the relay itself is
+not sent upstream). It answered by reading the job's `job.json` and
+decoding it, for every return, to compare one field, `Submitter`. A
+forwarded job's record names every node it went to, which since 5.771
+and 5.772 is all of the relay's nodes in one record. So one ping through
+a relay of 25,000 decoded a list of 25,000 names 25,000 times, and
+returns, which wait on this check, came back at p95 10.5 to 11.7 s.
+
+**What changed.** The relay keeps, per job ID, whether it forwarded the
+job and when the job expires. Recording a forwarded job sets it, so the
+returns for it read nothing. A job not yet known, after a restart or for
+a job submitted to the relay, has its record read once; the lock is held
+across that read, so a burst of returns makes one read, not one each. A
+job whose record is not there is not remembered, because it may be
+recorded a moment later. An entry goes when its job expires, and the
+whole set is bounded at 4,096 unexpired jobs, past which it is emptied
+and each job still returning costs one read again.
+
+**Tests**, each broken on purpose and seen to fail:
+
+| Test | Break |
+|---|---|
+| `TestAReturnForAForwardedJobIsCheckedWithoutReadingTheRecord` | recording does not remember (*"read its record 1 times; want 0"*); no memory (1,001 reads) |
+| `TestABurstOfReturnsAfterARestartReadsTheRecordOnce` | the lock released across the read: 2 or more reads, caught in 10 runs of 10 |
+| `TestAJobWithNoRecordYetIsNotRememberedAsNotForwarded` | a missing record remembered as "no" |
+| `TestAJobsOriginIsForgottenWhenItExpires` | no expiry; no bound (4,107 kept) |
+
+**On a Mac, 6,000 nodes through one relay**, the lab of 5.777,
+`GOMAXPROCS=2`, one run each of `main` (`c02add86`) and this change, three
+pings each. Every node received and returned every ping in both.
+
+| | `main` | this change |
+|---|---|---|
+| Warm pings, returned p95 | 2.10 s, 2.28 s | 0.73 s, 0.62 s |
+| First ping, returned p95 less received p95 | 2.06 s | 0.39 s |
+| Relay CPU for the whole run, connections included | 26.0 s | 15.1 s |
+
+The first submit took about 13 s in both runs; that is 5.777's
+unexplained first-job cost, which this change does not touch.
+
+**Not verified.** 50,000 through two relays on AWS with this change.
+The hub side of a return, filing it on the relay, was 1% of the profile
+and is unchanged.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
