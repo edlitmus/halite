@@ -184,6 +184,73 @@ func (f *Fleet) Relay(relayID string, subordinates []string) {
 	f.route(relayID, subordinates)
 }
 
+// RelayChange applies one RelayUpdate: with reset, the relay's nodes
+// become add; without, add joins them and left leaves them.
+//
+// Relay replaced the whole set on every call, which made every update
+// carry every node, and an update of 25,000 nodes was refused for its size
+// (DIVERGENCE 5.777). An update is now a change. A relay starts each
+// upstream session with a reset, so a node it lost while the upstream was
+// away is not kept.
+//
+// With no stream yet the change waits, as Relay's does, and is folded into
+// what is already waiting: a relay sends a session's first update
+// concurrently with opening the stream, and its later parts can arrive
+// before the stream does too.
+func (f *Fleet) RelayChange(relayID string, reset bool, add, left []string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.pending == nil {
+		f.pending = map[string]pendingRelay{}
+	}
+	if _, live := f.streams[relayID]; !live {
+		var held []string
+		if p, ok := f.pending[relayID]; ok && !reset {
+			held = p.subordinates
+		}
+		f.pending[relayID] = pendingRelay{subordinates: changed(held, add, left), at: f.now()}
+		return
+	}
+	// Anything that waited for the stream was applied when it attached.
+	delete(f.pending, relayID)
+	if reset {
+		f.route(relayID, add)
+		return
+	}
+	for _, node := range left {
+		if f.via[node] == relayID {
+			delete(f.via, node)
+		}
+	}
+	for _, node := range add {
+		// The rule route applies: a node connected directly is not
+		// claimed by a relay naming it.
+		if _, direct := f.streams[node]; direct {
+			continue
+		}
+		f.via[node] = relayID
+	}
+}
+
+// changed is held with add joined and left taken away.
+func changed(held, add, left []string) []string {
+	gone := make(map[string]bool, len(left))
+	for _, n := range left {
+		gone[n] = true
+	}
+	seen := make(map[string]bool, len(held)+len(add))
+	out := make([]string, 0, len(held)+len(add))
+	for _, list := range [][]string{held, add} {
+		for _, n := range list {
+			if !gone[n] && !seen[n] {
+				seen[n] = true
+				out = append(out, n)
+			}
+		}
+	}
+	return out
+}
+
 // route replaces a relay's subordinates. The caller holds the lock.
 func (f *Fleet) route(relayID string, subordinates []string) {
 	for node, via := range f.via {

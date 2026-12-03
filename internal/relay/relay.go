@@ -85,9 +85,21 @@ type Relay struct {
 	spool *Spool
 
 	mu sync.Mutex
-	// reported is the subordinate set the upstream was last told
-	// about, so a change is sent and an unchanged fleet is not.
-	reported map[string]bool
+	// reported is what the upstream has acknowledged: each node it was
+	// told of, with the time that node's stream here began, so a node that
+	// reconnected (and may carry new grains) is told again. synced says
+	// the current session's first update, the reset, was acknowledged.
+	// Both change only under syncMu, after the upstream answered.
+	reported map[string]time.Time
+	synced   bool
+	// syncMu makes one sync at a time: the session's first and the
+	// watcher's.
+	syncMu sync.Mutex
+	// The fleet, the node cache and the upstream, as sync reads and
+	// writes them. Nil is the real one; the tests set them.
+	connectedFn   func() map[string]time.Time
+	subordinateFn func(id string) transport.Subordinate
+	sendFn        func(ctx context.Context, u transport.RelayUpdate) error
 	// connected records that the upstream stream is open, which is
 	// what decides whether a return is posted or spooled.
 	connected bool
@@ -142,7 +154,7 @@ func New(opts Options) (*Relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Relay{opts: opts, spool: spool, reported: map[string]bool{}}, nil
+	return &Relay{opts: opts, spool: spool, reported: map[string]time.Time{}}, nil
 }
 
 // Run holds the upstream connection open, reconnecting.
@@ -164,9 +176,16 @@ func (r *Relay) Run(ctx context.Context) error {
 
 // session is one upstream connection.
 func (r *Relay) session(ctx context.Context) error {
-	subordinates := r.subordinates()
+	// Whatever the upstream held from an earlier session is not trusted:
+	// this session's first update starts the list again.
+	r.syncMu.Lock()
+	r.mu.Lock()
+	r.synced = false
+	r.reported = map[string]time.Time{}
+	r.mu.Unlock()
+	r.syncMu.Unlock()
 	r.opts.log("info", "connecting upstream",
-		"relay", r.opts.ID, "subordinates", len(subordinates), "depth", r.opts.Depth+1)
+		"relay", r.opts.ID, "subordinates", len(r.connectedNodes()), "depth", r.opts.Depth+1)
 
 	r.setConnected(true)
 	defer r.setConnected(false)
@@ -180,22 +199,39 @@ func (r *Relay) session(ctx context.Context) error {
 	// return owns the node it names, and until it has recorded the
 	// subordinates it owns none of them, so it refused the whole spool
 	// as an impersonation attempt.
+	//
+	// The first sync is retried until it is whole, rather than tried once:
+	// the nodes are sent in parts, and one that fails leaves the rest
+	// still to tell (DIVERGENCE 5.777).
 	go func() {
-		if err := r.announce(ctx); err != nil {
+		for {
+			err := r.sync(ctx)
+			if err == nil {
+				r.drain(ctx)
+				return
+			}
 			r.opts.log("warn", "the upstream could not be told who this relay proxies for; "+
-				"the spool waits for the next attempt", "error", err.Error())
-			return
+				"the spool waits until it has been", "error", err.Error())
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(r.opts.retry()):
+			}
+			if !r.isConnected() {
+				return
+			}
 		}
-		r.drain(ctx)
 	}()
 	// And the fleet is watched, so a subordinate that connects while
 	// this session is open is reported rather than waiting for the
 	// next reconnection.
 	go r.watchFleet(ctx)
 
+	// No subordinates in the request: it is one line, read under
+	// MaxSubscribeLine, and a relay that reconnected holding 25,000 nodes
+	// could not have opened its stream. The sync above tells them.
 	return r.opts.Upstream.Subscribe(ctx, transport.SubscribeRequest{
 		NodeID: r.opts.ID, Relay: true, Depth: r.opts.Depth,
-		Subordinates: subordinates,
 	}, r.handle)
 }
 
@@ -504,29 +540,155 @@ func (r *Relay) wants(tag string) bool {
 	return false
 }
 
-// subordinates is the current fleet, as the upstream should see it.
-func (r *Relay) subordinates() []transport.Subordinate {
-	connected := r.fleet().Connected()
-	out := make([]transport.Subordinate, 0, len(connected))
-	seen := map[string]bool{}
-	for id := range connected {
-		if id == r.opts.ID || seen[id] {
-			continue
-		}
-		seen[id] = true
-		sub := transport.Subordinate{NodeID: id}
-		if data, err := r.opts.Server.NodeData(id); err == nil && data != nil {
-			sub.Grains, sub.Version = data.Grains, data.Version
-		}
-		out = append(out, sub)
+// connectedNodes is this relay's own nodes, each with the time its
+// stream began, the relay itself left out.
+func (r *Relay) connectedNodes() map[string]time.Time {
+	var connected map[string]time.Time
+	if r.connectedFn != nil {
+		connected = r.connectedFn()
+	} else {
+		connected = r.fleet().Connected()
 	}
-	r.mu.Lock()
-	r.reported = seen
-	r.mu.Unlock()
-	return out
+	delete(connected, r.opts.ID)
+	return connected
 }
 
-// watchFleet tells the upstream when the subordinate set changes.
+// subordinate is one node as the upstream should see it.
+func (r *Relay) subordinate(id string) transport.Subordinate {
+	if r.subordinateFn != nil {
+		return r.subordinateFn(id)
+	}
+	sub := transport.Subordinate{NodeID: id}
+	if data, err := r.opts.Server.NodeData(id); err == nil && data != nil {
+		sub.Grains, sub.Version = data.Grains, data.Version
+	}
+	return sub
+}
+
+func (r *Relay) send(ctx context.Context, u transport.RelayUpdate) error {
+	if r.sendFn != nil {
+		return r.sendFn(ctx, u)
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	return r.opts.Upstream.RelayUpdate(sendCtx, u)
+}
+
+// sync tells the upstream what changed in this relay's fleet since it last
+// acknowledged anything: the nodes that joined or reconnected, with their
+// grains, and the nodes that left. The first sync of a session is a reset
+// and names every node.
+//
+// It used to send the whole fleet, every node with its grains, on every
+// change, in one request the upstream read under 1 MiB: at 25,000 nodes
+// behind a relay every update was refused, and the upstream matched none
+// of them (DIVERGENCE 5.777). And it recorded the fleet as reported
+// before the send, so a refused update was never sent again. Now each
+// part is at most transport.RelayUpdatePart, and a node is recorded only
+// once the part naming it was acknowledged; a part that fails is the next
+// sync's to send. A part is also at most transport.RelayUpdateNodes nodes,
+// because the upstream writes each node's record before it answers.
+func (r *Relay) sync(ctx context.Context) error {
+	r.syncMu.Lock()
+	defer r.syncMu.Unlock()
+
+	connected := r.connectedNodes()
+	r.mu.Lock()
+	reset := !r.synced
+	var joined, left []string
+	for id, since := range connected {
+		if at, ok := r.reported[id]; reset || !ok || !at.Equal(since) {
+			joined = append(joined, id)
+		}
+	}
+	if !reset {
+		for id := range r.reported {
+			if _, ok := connected[id]; !ok {
+				left = append(left, id)
+			}
+		}
+	}
+	r.mu.Unlock()
+	if !reset && len(joined) == 0 && len(left) == 0 {
+		return nil
+	}
+	// In order, so that the parts are the same for the same fleet and a
+	// test can say which node is in which.
+	sort.Strings(joined)
+	sort.Strings(left)
+
+	parts := 0
+	flush := func(u transport.RelayUpdate, since map[string]time.Time) error {
+		if err := r.send(ctx, u); err != nil {
+			return fmt.Errorf("part %d of the fleet update (%d joined, %d left): %w",
+				parts+1, len(u.Subordinates), len(u.Left), err)
+		}
+		parts++
+		r.mu.Lock()
+		if r.reported == nil {
+			r.reported = map[string]time.Time{}
+		}
+		if u.Reset {
+			r.synced = true
+		}
+		for id, at := range since {
+			r.reported[id] = at
+		}
+		for _, id := range u.Left {
+			delete(r.reported, id)
+		}
+		r.mu.Unlock()
+		return nil
+	}
+
+	u := transport.RelayUpdate{Reset: reset}
+	since := map[string]time.Time{}
+	size := 0
+	// add puts n bytes into the current part, sending it first if they
+	// would take it past either bound, its size or its count of nodes. A
+	// part always takes at least one entry, so a node whose grains alone
+	// are near the bound still goes.
+	add := func(n int) error {
+		if size > 0 && (size+n > transport.RelayUpdatePart || len(u.Subordinates) >= transport.RelayUpdateNodes) {
+			if err := flush(u, since); err != nil {
+				return err
+			}
+			u, since, size = transport.RelayUpdate{}, map[string]time.Time{}, 0
+		}
+		size += n
+		return nil
+	}
+	for _, id := range left {
+		if err := add(len(id) + 3); err != nil {
+			return err
+		}
+		u.Left = append(u.Left, id)
+	}
+	for _, id := range joined {
+		sub := r.subordinate(id)
+		encoded, err := json.Marshal(sub)
+		if err != nil {
+			return err
+		}
+		if err := add(len(encoded) + 1); err != nil {
+			return err
+		}
+		u.Subordinates = append(u.Subordinates, sub)
+		since[id] = connected[id]
+	}
+	// The last part, or the only one; a reset with no node is still sent,
+	// because it empties what the upstream held.
+	if err := flush(u, since); err != nil {
+		return err
+	}
+	r.opts.log("info", "told the upstream the fleet changed",
+		"joined", len(joined), "left", len(left), "reset", reset, "parts", parts)
+	return nil
+}
+
+// watchFleet tells the upstream when the subordinate set changes, once
+// the session's first sync has been acknowledged; until then that sync is
+// the session's own to finish.
 func (r *Relay) watchFleet(ctx context.Context) {
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
@@ -538,43 +700,18 @@ func (r *Relay) watchFleet(ctx context.Context) {
 			if !r.isConnected() {
 				return
 			}
-			if !r.fleetChanged() {
+			r.mu.Lock()
+			synced := r.synced
+			r.mu.Unlock()
+			if !synced {
 				continue
 			}
-			subordinates := r.subordinates()
-			sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			err := r.opts.Upstream.RelayUpdate(sendCtx, transport.RelayUpdate{
-				Subordinates: subordinates,
-			})
-			cancel()
-			if err != nil {
-				r.opts.log("warn", "the upstream could not be told the fleet changed",
-					"error", err.Error())
-				continue
+			if err := r.sync(ctx); err != nil {
+				r.opts.log("warn", "the upstream could not be told the fleet changed; "+
+					"what it was not told is sent at the next check", "error", err.Error())
 			}
-			r.opts.log("info", "told the upstream the fleet changed",
-				"subordinates", len(subordinates))
 		}
 	}
-}
-
-// fleetChanged reports whether the connected set differs from what the
-// upstream was last told.
-func (r *Relay) fleetChanged() bool {
-	connected := r.fleet().Connected()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	count := 0
-	for id := range connected {
-		if id == r.opts.ID {
-			continue
-		}
-		count++
-		if !r.reported[id] {
-			return true
-		}
-	}
-	return count != len(r.reported)
 }
 
 func (r *Relay) setConnected(v bool) {
@@ -620,12 +757,3 @@ func (r *Relay) forwarded(jid job.ID) bool {
 // submitter is the marker record writes on a job that came from
 // upstream.
 func (r *Relay) submitter() string { return "relay:" + r.opts.ID }
-
-// announce tells the upstream which nodes this relay proxies for.
-func (r *Relay) announce(ctx context.Context) error {
-	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-	defer cancel()
-	return r.opts.Upstream.RelayUpdate(sendCtx, transport.RelayUpdate{
-		Subordinates: r.subordinates(),
-	})
-}

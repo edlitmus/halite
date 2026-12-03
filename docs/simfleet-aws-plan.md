@@ -232,7 +232,7 @@ through `tail`), the Prometheus data directory, and the hub-host samplers.
 | **2. SPEC 30's dispatch rows** | 10,000 | Hub + 2 drivers | `test.ping` to 10,000: 95% of returns ≤ 10 s. `state.apply` dispatch to 10,000: all received ≤ 30 s. Needs H1. |
 | **3. Nodes per hub, hub memory** | 20,000 | Hub + 4 drivers (+1 spare) | 20,000 connected and held for 30 min. Hub RSS < 4 GiB. Both dispatch rows again at 20k (beyond SPEC, as information). Reconnect storm. Batch. Return volume. |
 | **4. The hard limit** | 25,000, then 26,000 | Hub + 6 drivers | SPEC 6.5's 25,000 cap. **Expected to fail today**, because nothing enforces it (§1.2). The test records what happens instead: whether the 25,001st node connects, and at what FD and memory cost. |
-| **5. 50,000 through relays** (optional) | 50,000 | Hub + 2 relays (c7g.4xlarge) + 10 drivers | SPEC 30's "100,000 per estate with relays" at half scale, two relays of 25,000 each. One hub cannot take 50,000 inside SPEC, so a 50,000 run against one hub only finds where it breaks. That is a different question, and it is worth asking only after step 4. `simfleet setup-relays -relays 2 -n 25000` lays the topology out (DIVERGENCE 5.773); drivers run `-root DIR/relayk -prefix rk` against relay k, and the observer submits `-target 'r*'` to the upstream. Checked on one machine with two relays of 100, after 5.771 and 5.772 fixed what the first run through a relay found. Not yet run at scale. |
+| **5. 50,000 through relays** (optional) | 50,000 | Hub + 2 relays (c7g.4xlarge) + 10 drivers | SPEC 30's "100,000 per estate with relays" at half scale, two relays of 25,000 each. One hub cannot take 50,000 inside SPEC, so a 50,000 run against one hub only finds where it breaks. That is a different question, and it is worth asking only after step 4. `simfleet setup-relays -relays 2 -n 25000` lays the topology out (DIVERGENCE 5.773); drivers run `-root DIR/relayk -prefix rk` against relay k, and the observer submits `-target 'r*'` to the upstream. Checked on one machine with two relays of 100, after 5.771 and 5.772 fixed what the first run through a relay found. First run at scale 2026-12-02 (RL1): all 50,000 connected, and every ping matched 0 nodes, because no relay could tell the upstream about 25,000 nodes (5.777). Not yet rerun with that fix. |
 | **3F. FreeBSD hub** | 20,000 | Step 3 with a FreeBSD 14 arm64 hub | FreeBSD is SPEC 27.1 tier 1 and about 80% of production. **No SPEC 30 row should be called met for this estate on a Linux hub alone.** ~~Whether this account can launch the official FreeBSD AMIs has **not** been checked.~~ It can; the step ran 2026-11-12 on FreeBSD 15.1, not 14 (§11.5). FreeBSD tuning differs (`kern.maxfiles`, `kern.ipc.somaxconn`, `net.inet.ip.portrange.*`). |
 
 ### 4.1 The scenarios inside a step
@@ -419,6 +419,9 @@ In this order, in the same session that raised the instances:
   65 of a relay's nodes (5.771) and the relay refused some of their
   returns (5.772). simfleet gained `setup-relays` and `submit -target`
   (5.773).
+- ~~Whether a relay of 25,000 is seen by its upstream.~~ It was not:
+  the relay's update naming its nodes was refused for size and never
+  sent again, so a ping matched none of them (RL1, 5.777).
 - What the hub does at 25,000 connections (nothing stops it, §1.2).
 
 Two findings from this reading are worth fixing on their own, outside
