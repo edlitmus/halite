@@ -233,6 +233,7 @@ through `tail`), the Prometheus data directory, and the hub-host samplers.
 | **3. Nodes per hub, hub memory** | 20,000 | Hub + 4 drivers (+1 spare) | 20,000 connected and held for 30 min. Hub RSS < 4 GiB. Both dispatch rows again at 20k (beyond SPEC, as information). Reconnect storm. Batch. Return volume. |
 | **4. The hard limit** | 25,000, then 26,000 | Hub + 6 drivers | SPEC 6.5's 25,000 cap. **Expected to fail today**, because nothing enforces it (§1.2). The test records what happens instead: whether the 25,001st node connects, and at what FD and memory cost. |
 | **5. 50,000 through relays** (optional) | 50,000 | Hub + 2 relays (c7g.4xlarge) + 10 drivers | SPEC 30's "100,000 per estate with relays" at half scale, two relays of 25,000 each. One hub cannot take 50,000 inside SPEC, so a 50,000 run against one hub only finds where it breaks. That is a different question, and it is worth asking only after step 4. `simfleet setup-relays -relays 2 -n 25000` lays the topology out (DIVERGENCE 5.773); drivers run `-root DIR/relayk -prefix rk` against relay k, and the observer submits `-target 'r*'` to the upstream. Checked on one machine with two relays of 100, after 5.771 and 5.772 fixed what the first run through a relay found. First run at scale 2026-12-02 (RL1): all 50,000 connected, and every ping matched 0 nodes, because no relay could tell the upstream about 25,000 nodes (5.777). Rerun 2026-12-03 (RL2) with that fix: once the upstream knew every node, about four minutes after first contact, all 50,000 received and returned every ping, at p95 10.5 to 11.7 s, over the row; the relay read each job's record per return (5.777.1, 5.778). **Met 2026-12-03 (RL3) with 5.778:** the upstream knew all 50,000 3 min 14 s after first contact, and four pings each reached and returned from all 50,000 at p95 1.0 to 2.1 s (5.778.1). Wait for the upstream's `halite_hub_nodes_connected` to reach 50,002 before the first ping. |
+| **6. 100,000 through two tiers** (optional) | 100,000 | Hub + 2 middle relays + 4 leaf relays (c7g.4xlarge each) + 21 drivers | The row itself: SPEC 30's "100,000 per estate with relays", two relay tiers. Each leaf relay holds 25,000, the load a relay was measured at in step 5; each middle relay holds two streams and routes for 50,000. Only if step 5 passed, which it did. `simfleet setup-relays -tiers 2 -relays 2 -fanout 2 -n 25000` lays the topology out (5.779), and the lab raises it with `relay_count = 2`, `leaf_relay_count = 4` and `driver_count = 21`; `tofu output leaf_relays` says which middle relay each leaf is behind, which is `-mid-upstreams`. Since 5.780 a relay knows its depth: the leaf relays should log depth 2. Wait for the upstream's `halite_hub_nodes_connected` to reach 100,006 before the first ping: the 100,000 nodes, the two middle relays, and the four leaf relays, which each middle relay reports upstream as nodes of its own and setup-relays' `relay_subordinates` globs admit. That figure is read from the code and has not been seen. **Not run.** The middle relays' size is a guess from the hub's; a leaf's is the one step 5 measured. It needs 196 vCPUs; on 2026-12-03 the lab account's on-demand standard quota in the lab's region was 26,356, with about 1,011 in use. |
 | **3F. FreeBSD hub** | 20,000 | Step 3 with a FreeBSD 14 arm64 hub | FreeBSD is SPEC 27.1 tier 1 and about 80% of production. **No SPEC 30 row should be called met for this estate on a Linux hub alone.** ~~Whether this account can launch the official FreeBSD AMIs has **not** been checked.~~ It can; the step ran 2026-11-12 on FreeBSD 15.1, not 14 (§11.5). FreeBSD tuning differs (`kern.maxfiles`, `kern.ipc.somaxconn`, `net.inet.ip.portrange.*`). |
 
 ### 4.1 The scenarios inside a step
@@ -337,11 +338,12 @@ an estimate of wall time with the instances up, including setup.
 | Steps 1-3 in one session | hub + 5 drivers | 0.58 + 5 × 0.145 = 1.305 | 4 | **≈ $5.20** |
 | Step 4 | hub + 6 drivers | 1.45 | 2 | **≈ $2.90** |
 | Step 5 | hub + 2 relays + 10 drivers | 0.58 + 1.16 + 1.45 = 3.19 | 3 | **≈ $9.60** |
+| Step 6 | hub + 2 middle + 4 leaf relays + 21 drivers | 0.58 + 6 × 0.58 + 21 × 0.145 = 7.11 | 3 | **≈ $21.30** |
 | Step 3F | FreeBSD hub + 5 drivers | ≈ 1.305 | 4 | **≈ $5.20** |
 | **All steps** | | | | **≈ $23**, under $50 if every run takes twice as long |
 
 The dead man's switch caps a forgotten run at 4 hours: about $5 for
-steps 1-3, about $13 for step 5.
+steps 1-3, about $13 for step 5, and about $28 for step 6.
 
 ## 7. Teardown, so nothing bills afterwards
 
@@ -418,7 +420,8 @@ In this order, in the same session that raised the instances:
   They could not, and the relays could not take the load: a job reached
   65 of a relay's nodes (5.771) and the relay refused some of their
   returns (5.772). simfleet gained `setup-relays` and `submit -target`
-  (5.773), and `setup-relays -tiers 2` for the row's two tiers (5.779).
+  (5.773), and `setup-relays -tiers 2` for the row's two tiers (5.779);
+  the lab raises the second tier with `leaf_relay_count` (step 6).
 - ~~Whether a relay of 25,000 is seen by its upstream.~~ It was not:
   the relay's update naming its nodes was refused for size and never
   sent again, so a ping matched none of them (RL1, 5.777). With 5.777 it
@@ -461,6 +464,7 @@ Revised after step 0. Items 1, 3 and 5 of the first order are done.
    at 20,000, return volume and a clean restart pass, **hub memory does
    not**.
 9. Step 4. ~~Step 3F~~ ran 2026-11-12 (§11.5). Step 5 only if 4 passed and the relay work is done.
+   ~~Step 5~~ met 2026-12-03 (RL3, 5.778.1). Step 6 only after step 5.
    *(each asked for separately)*
 10. Each result goes into DIVERGENCE 5.279 as a subsection, into
     `internal/perf`'s rows, into `plan.md` 3.1a, and into handbook

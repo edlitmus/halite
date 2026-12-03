@@ -49,13 +49,30 @@ variable "relay_type" {
 }
 
 variable "relay_count" {
-  description = "How many relays: 0 for steps 1 to 4, 2 for step 5 (50,000 through two relays of 25,000)."
+  description = "How many relays: 0 for steps 1 to 4, 2 for step 5 (50,000 through two relays of 25,000). With leaf_relay_count, these are the middle tier."
   type        = number
   default     = 0
 
   validation {
     condition     = var.relay_count >= 0 && var.relay_count <= 4
     error_message = "relay_count is between 0 and 4. The plan's step 5 needs 2; more than 4 is a typo, not a run."
+  }
+}
+
+variable "leaf_relay_type" {
+  description = "Each leaf relay's instance type. The default is the size a relay of 25,000 nodes was measured on in RL3 (DIVERGENCE 5.778.1): about 12 s of CPU a ping and 2.8 GiB resident. A smaller size has not been run."
+  type        = string
+  default     = "c7g.4xlarge"
+}
+
+variable "leaf_relay_count" {
+  description = "How many leaf relays, behind the relay_count middle relays: 0 for one tier, 4 for step 6 (100,000 through two middle relays and four leaf relays of 25,000). Leaf relay i is behind middle relay floor(i / (leaf_relay_count / relay_count)), as `simfleet setup-relays -tiers 2` lays them out."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.leaf_relay_count >= 0 && var.leaf_relay_count <= 16
+    error_message = "leaf_relay_count is between 0 and 16. The plan's step 6 needs 4; more than 16 is a typo, not a run."
   }
 }
 
@@ -66,13 +83,13 @@ variable "driver_type" {
 }
 
 variable "driver_count" {
-  description = "How many drivers, at 5,000 simulated nodes each: 1 for step 1, 2 for step 2, 5 for step 3 (four and a spare)."
+  description = "How many drivers, at 5,000 simulated nodes each: 1 for step 1, 2 for step 2, 5 for step 3 (four and a spare), 11 for step 5 and 21 for step 6 (each with an observer)."
   type        = number
   default     = 1
 
   validation {
-    condition     = var.driver_count >= 0 && var.driver_count <= 12
-    error_message = "driver_count is between 0 and 12. The plan's largest step needs 10; more than 12 is a typo, not a run."
+    condition     = var.driver_count >= 0 && var.driver_count <= 24
+    error_message = "driver_count is between 0 and 24. The plan's largest step, 6, needs 21; more than 24 is a typo, not a run."
   }
 }
 

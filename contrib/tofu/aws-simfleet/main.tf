@@ -1,4 +1,4 @@
-# One hub, N relays, N drivers and, optionally, a cluster placement group. Nothing
+# One hub, N relays, M leaf relays behind them, N drivers and, optionally, a cluster placement group. Nothing
 # else: no security group, no IAM, no network. Those exist already, and a
 # module that made them would be one that could change them.
 
@@ -29,10 +29,16 @@ locals {
     ExpiresAt   = local.expires_at
   }
 
-  user_data = { for role in ["hub", "relay", "driver"] : role => templatefile("${path.module}/user-data.sh.tftpl", {
+  user_data = { for role in ["hub", "relay", "leaf-relay", "driver"] : role => templatefile("${path.module}/user-data.sh.tftpl", {
     role        = role
     ttl_minutes = var.ttl_minutes
   }) }
+
+  # Which middle relay, from 1, each leaf relay is behind. max() keeps
+  # the arithmetic defined when relay_count is 0; the leaf's precondition
+  # refuses that layout.
+  leaf_fanout = var.relay_count > 0 ? max(1, floor(var.leaf_relay_count / var.relay_count)) : 1
+  leaf_middle = [for i in range(var.leaf_relay_count) : floor(i / local.leaf_fanout) + 1]
 }
 
 resource "aws_placement_group" "run" {
@@ -115,6 +121,62 @@ resource "aws_instance" "relay" {
 
   lifecycle {
     ignore_changes = [ami, tags["ExpiresAt"], root_block_device[0].tags]
+  }
+}
+
+# Leaf relays, for the row's second tier (plan step 6): each is behind one
+# of the relays above, which are then the middle tier. Which one is in the
+# Middle tag and the leaf_relays output, numbered from 1 as the relays'
+# Name tags are, and grouped as `simfleet setup-relays -tiers 2` lays them
+# out: leaves 1 and 2 behind middle relay 1 at a fan-out of 2 (5.779).
+#
+# A count of its own rather than a tier variable on the relays, so a
+# leaf can be sized apart from a middle relay: a middle relay holds a
+# stream per leaf relay and routes for all their nodes, a leaf holds a
+# stream per node, and only the leaf's size has been measured.
+resource "aws_instance" "leaf_relay" {
+  count = var.leaf_relay_count
+
+  ami                                  = data.aws_ssm_parameter.ami.insecure_value
+  instance_type                        = var.leaf_relay_type
+  subnet_id                            = var.subnet_id
+  vpc_security_group_ids               = [var.security_group_id]
+  iam_instance_profile                 = var.instance_profile
+  associate_public_ip_address          = false
+  instance_initiated_shutdown_behavior = "terminate"
+  placement_group                      = var.placement_group ? aws_placement_group.run[0].name : null
+  user_data                            = local.user_data["leaf-relay"]
+
+  metadata_options {
+    http_tokens   = "required"
+    http_endpoint = "enabled"
+  }
+
+  root_block_device {
+    volume_type           = "gp3"
+    volume_size           = var.hub_volume_gb
+    delete_on_termination = true
+    tags                  = merge(local.tags, { Name = "simfleet-leaf-${count.index + 1}" })
+  }
+
+  tags = merge(local.tags, {
+    Name   = "simfleet-leaf-${count.index + 1}"
+    Role   = "leaf-relay"
+    Middle = tostring(local.leaf_middle[count.index])
+  })
+
+  lifecycle {
+    ignore_changes = [ami, tags["ExpiresAt"], root_block_device[0].tags]
+
+    # A leaf with no middle relay, or a fan-out that does not divide
+    # evenly, is a layout setup-relays cannot produce: it gives every
+    # middle relay the same number of leaves. A conditional rather than
+    # `&&`, which does not short-circuit in HCL: the modulo is not taken
+    # with no middle relays at all.
+    precondition {
+      condition     = var.relay_count > 0 ? var.leaf_relay_count % var.relay_count == 0 : false
+      error_message = "leaf_relay_count must be a multiple of relay_count, which must be at least 1: every middle relay has the same number of leaf relays, as `simfleet setup-relays -tiers 2 -fanout F` lays them out."
+    }
   }
 }
 
