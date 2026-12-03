@@ -55777,6 +55777,61 @@ with two tiers, and a relay behind a relay has not been run. Four pings,
 one run, on Linux only. The lab was torn down after the run, and its
 evidence is kept with the lab kit, not in this repository.
 
+### 5.779 simfleet could lay out one relay tier, and SPEC 30's relay row is two (2026-12-03)
+
+SPEC 30's row is "100,000 per estate with relays", with two relay tiers.
+`simfleet setup-relays` (5.773) laid out an upstream and relays with nodes,
+one tier, which is what 5.777.1 and 5.778.1 measured. A relay behind a
+relay had to be built by hand, and the first run through one relay was
+built by hand and got it wrong (5.773).
+
+**What changed.** `setup-relays -tiers 2 -fanout F` makes each of the
+`-relays` R a middle relay with F leaf relays behind it, each with `-n`
+nodes:
+
+- `relayk`, middle relay k, is a relay of the upstream as before, and
+  also takes relays: `accept_relays`, the identities of its leaf relays
+  (`pkx-00001.simfleet` ...) issued by its own CA, `relay_subordinates`
+  giving leaf j the names `rkxj-*`, and their policy bindings. It has no
+  simulated nodes of its own.
+- `relaykxj`, leaf j behind k, is a relay lab whose `upstream-pki/` is
+  middle relay k's and whose `relay_upstream` is the k-th of
+  `-mid-upstreams` (and `relay_server_name` of `-mid-server-names`).
+- The upstream lets middle relay k claim `rkx*`, its leaves' nodes, and
+  `pkx-*`, the leaf relays. A middle relay reports every node connected
+  to it, and its leaf relays are; without their names the upstream
+  refuses them, with a warning, on every update.
+
+`r*` still names every simulated node and no relay. `rkx*` cannot take
+another middle relay's nodes (`r1x*` is not `r10x...`). `-tiers 1`, the
+default, writes what it wrote before.
+
+**Tests**, each broken on purpose and seen to fail:
+`TestSetupRelaysLaysOutTwoTiers` checks every file each hub reads at its
+level, `TestTwoTierNamesDoNotOverlap` the globs, and
+`TestSetupRelaysRefusesAMiscountedMiddleList` the flags. The breaks: no
+claim for the leaf relays; a leaf given the upstream's PKI instead of its
+middle relay's; a middle prefix without the `x` (*"middle relay 1's glob
+takes middle relay 10's nodes"*); leaf relay identities under `r`; a
+miscounted `-mid-upstreams` accepted; and simulated nodes written into a
+middle relay.
+
+**Run on one machine**, a Mac, `GOMAXPROCS=2`, the hub and simfleet of
+this change: an upstream, two middle relays and four leaf relays of 100
+nodes, seven hubs on loopback ports. All 400 nodes received and returned
+each of three pings to `r*` from the upstream, warm pings at p95 0.41 and
+0.46 s, with no warning or error in any hub's log.
+
+**Found here, and not fixed here: a relay's depth is never set.**
+`relay.Options.Depth` is documented as "taken from its own upstream
+connection", and nothing sets it: every relay subscribes saying it is
+behind no relay. In the run above the four leaf relays connected at
+depth 1, as the middle relays did, where they are two deep. So
+`relay_max_depth` (default 2) never refuses a third tier, though
+handbook chapter 38 says depth is limited. It is its own change.
+
+**Not verified.** Two tiers at scale: 100,000 has not run.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
