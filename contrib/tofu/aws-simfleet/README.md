@@ -16,6 +16,9 @@ session.
 - One hub (`hub_type`, default c7g.4xlarge: 16 cores, which is SPEC 30's
   "one 16-core hub") and `driver_count` drivers (`driver_type`, default
   c7g.xlarge, 5,000 simulated nodes each).
+- `relay_count` relays (`relay_type`, default c7g.4xlarge, the hub's
+  size: a relay is a hub of its own nodes), for plan step 5. None by
+  default. `simfleet setup-relays` lays out what runs on them.
 - Optionally, one cluster placement group.
 - **No security group, no IAM, no network.** The subnet, security group
   and instance profile are inputs, and must exist. A module that made
@@ -52,6 +55,7 @@ security_group_id = "sg-…"       # opens the hub's port between instances
 instance_profile  = "…"          # has AmazonSSMManagedInstanceCore
 owner             = "…"
 driver_count      = 1            # step 1: 1; step 2: 2; step 3: 5
+relay_count       = 0            # step 5: 2, with driver_count = 11 (10 and an observer)
 ```
 
 Then:

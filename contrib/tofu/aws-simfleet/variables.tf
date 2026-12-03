@@ -42,6 +42,23 @@ variable "hub_type" {
   default     = "c7g.4xlarge"
 }
 
+variable "relay_type" {
+  description = "Each relay's instance type. A relay is a hub of its own nodes, so the plan sizes it as the hub (step 5)."
+  type        = string
+  default     = "c7g.4xlarge"
+}
+
+variable "relay_count" {
+  description = "How many relays: 0 for steps 1 to 4, 2 for step 5 (50,000 through two relays of 25,000)."
+  type        = number
+  default     = 0
+
+  validation {
+    condition     = var.relay_count >= 0 && var.relay_count <= 4
+    error_message = "relay_count is between 0 and 4. The plan's step 5 needs 2; more than 4 is a typo, not a run."
+  }
+}
+
 variable "driver_type" {
   description = "Each driver's instance type. Step 0 measured about 200 KiB of driver memory per simulated node, so c7g.xlarge (8 GiB) holds the plan's 5,000 per driver with room."
   type        = string

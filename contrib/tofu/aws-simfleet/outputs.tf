@@ -10,6 +10,14 @@ output "hub" {
   }
 }
 
+output "relays" {
+  value = [for r in aws_instance.relay : {
+    id         = r.id
+    private_ip = r.private_ip
+    type       = r.instance_type
+  }]
+}
+
 output "drivers" {
   value = [for d in aws_instance.driver : {
     id         = d.id
