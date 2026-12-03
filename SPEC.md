@@ -2909,6 +2909,16 @@ built on an older OpenSSL FIPS provider may still not accept an Ed25519 key. The
 `fips_mode` grain reports the host's FIPS state, `fips_build`, `fips_enabled` and `fips_module`
 report the binary's own, and a mismatch is a `doctor` warning.
 
+**What is certified is a snapshot of the module, not its version.** The security policy for v1.0.0
+(CMVP #5247, section 11.1) names the source as `lib/fips140/v1.0.0-c2097c7c.zip`, with SHA-256
+`daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b`, and says a correctly built
+binary shows `build GOFIPS140=v1.0.0-c2097c7c` in `go version -m`. The build makes both of those
+checks on every `-fips` artifact, native and cross-compiled, and refuses the set if either fails
+(`tools/fipssnapshot`). The module version a binary reports cannot tell two snapshots apart: go1.27.4's
+`GOFIPS140=v1.26.0` reports "module v1.26.0, self-tests passed" and is not the snapshot CMVP #5581
+certifies. Moving the pin moves the version, the snapshot and the digest together, from the new
+module's security policy, on a toolchain that carries that snapshot.
+
 **The `-fips` set is Linux only, for now: `linux/amd64` and `linux/arm64`.** Linux is where a
 kernel FIPS mode exists for the `fips_mode` grain to report and compare against the binary's own
 mode, and it is where this estate's FIPS requirement lives. A `-fips` binary for FreeBSD, Windows

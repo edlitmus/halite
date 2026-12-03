@@ -86,6 +86,25 @@ DEV_ENV     = CGO_ENABLED=0
 FIPS_MODULE ?= v1.0.0
 FIPS_ENV     = $(RELEASE_ENV) GOFIPS140=$(FIPS_MODULE)
 
+# The module version is not what was certified: a snapshot of it is, and
+# one version can have more than one. Each security policy names its
+# snapshot's zip and that zip's SHA-256, and says a correctly built binary
+# shows `build GOFIPS140=<snapshot>` in `go version -m`. These two are
+# copied from the policy (CMVP #5247, section 11.1), and FIPS_CHECK makes
+# both of its checks on every -fips artifact, native and cross-compiled.
+#
+# They exist because the version alone was let through: go1.27.4's
+# GOFIPS140=v1.26.0 is not the snapshot CMVP #5581 certifies, and its
+# binaries report "module v1.26.0, self-tests passed" all the same
+# (tools/fipssnapshot says how). Moving FIPS_MODULE means moving these
+# with it, from the new module's security policy, and the toolchain must
+# carry that snapshot or the check fails, which is the point.
+# tools/fipssnapshot's tests hold the three and SPEC 27.4 together.
+FIPS_SNAPSHOT        ?= v1.0.0-c2097c7c
+FIPS_SNAPSHOT_SHA256 ?= daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b
+FIPS_CHECK = env $(RELEASE_ENV) go run ./tools/fipssnapshot -goroot "`go env GOROOT`" \
+	-snapshot $(FIPS_SNAPSHOT) -sha256 $(FIPS_SNAPSHOT_SHA256)
+
 # Every platform SPEC 27.1 puts in a support tier, tier 3 included --
 # whose whole promise is "compiles and is published". That promise went
 # unchecked until it was checked: four of the nine tier 3 targets did
@@ -480,6 +499,11 @@ fips: make-supports-bang
 # whole target exists to prevent: it looks right, it runs, and it is not
 # using the certified module. The binary is asked rather than the build
 # log, because the binary is what gets shipped.
+#
+# Asking the binary names the module's version, which is not enough: the
+# last step holds each binary to the certified snapshot (FIPS_SNAPSHOT
+# above). fips-cross makes the same check on the release set, which this
+# target cannot run.
 fips-verify:
 	@for b in $(BINARIES); do \
 		out=`./bin/$$b-fips version 2>&1` || exit 1; \
@@ -490,6 +514,8 @@ fips-verify:
 			echo "bin/$$b-fips does not report passing self-tests" >&2; exit 1; }; \
 	done
 	@echo "fips artifacts report module $(FIPS_MODULE) and passing self-tests"
+	@files=""; for b in $(BINARIES); do files="$$files bin/$$b-fips"; done; \
+		$(FIPS_CHECK) $$files
 
 # fips-test runs the whole suite as a FIPS artifact.
 #
@@ -521,6 +547,11 @@ fips-cross: make-supports-bang
 				go build $(BUILDFLAGS) -o dist/$$b-fips-$$os-$$arch ./cmd/$$b || exit 1; \
 		done; \
 	done
+	@files=""; for t in $(FIPS_TARGETS); do \
+		os=$${t%/*}; arch=$${t#*/}; \
+		for b in $(BINARIES); do files="$$files dist/$$b-fips-$$os-$$arch"; done; \
+	done; \
+	$(FIPS_CHECK) $$files
 
 cross: make-supports-bang
 	@mkdir -p dist

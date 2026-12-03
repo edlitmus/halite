@@ -128,7 +128,7 @@ documentation here because they are how the project keeps its promises.`,
 			"cmd/halite-node", "cmd/halite-hub", "cmd/halite-api",
 			"cmd/halite-ext-aws-secrets", "cmd/halite-ext-signer-kms", "cmd/halite-ext-signer-local",
 			"tools/gendocs", "tools/handbook", "tools/ledger", "tools/disttar", "tools/sbom",
-			"tools/relsign", "tools/extbundle", "tools/simfleet",
+			"tools/relsign", "tools/extbundle", "tools/simfleet", "tools/fipssnapshot",
 		},
 	},
 	{
