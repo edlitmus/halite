@@ -36,7 +36,7 @@ func claimed(s *Server, nodeID string) bool {
 func TestARelayClaimsOnlyItsOwnSubordinates(t *testing.T) {
 	s := relayBoundServer(t, map[string][]string{"relay1.example": {"web*.dmz"}})
 	s.fleet().attach("relay1.example", nowForTest())
-	if err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
+	if _, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
 		Relay: true,
 		Subordinates: []transport.Subordinate{
 			{NodeID: "web1.dmz"}, {NodeID: "db1.prod"},
@@ -54,7 +54,7 @@ func TestARelayClaimsOnlyItsOwnSubordinates(t *testing.T) {
 	// A relay with no entry claims nothing.
 	other := relayBoundServer(t, nil)
 	other.fleet().attach("relay1.example", nowForTest())
-	if err := other.acceptRelay("relay1.example", transport.SubscribeRequest{
+	if _, err := other.acceptRelay("relay1.example", transport.SubscribeRequest{
 		Relay: true, Subordinates: []transport.Subordinate{{NodeID: "web1.dmz"}},
 	}); err != nil {
 		t.Fatal(err)
@@ -81,7 +81,7 @@ func TestARelayCannotClaimANodeEnrolledHere(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.fleet().attach("relay1.example", nowForTest())
-	if err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
+	if _, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
 		Relay: true,
 		Subordinates: []transport.Subordinate{
 			{NodeID: "db1.prod", Grains: json.RawMessage(`{"role":"anything-the-relay-likes"}`)},

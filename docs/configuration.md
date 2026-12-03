@@ -905,7 +905,7 @@ Tag globs whose events are forwarded upstream. Empty forwards nothing, which is 
 
 How many relays a connection may be behind.
 
-How many relays a connection may already be behind. Capped at 2, because unbounded nesting is how a syndic estate becomes undebuggable.
+How many relays a connection may already be behind, 2 by default, because unbounded nesting is how a syndic estate becomes undebuggable. Each hub that accepts relays enforces its own setting, a relay's hub included: a relay connected straight to a hub is 1 deep, and one behind that relay is 2. A relay's hub refuses relays until its own upstream has said how deep it is.
 
 ### `relay_pki_dir`
 

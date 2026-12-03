@@ -83,8 +83,10 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 
 	// A relay presents itself upstream as a single client and names the
 	// nodes behind it. SPEC 5.3.
+	relayDepth := 0
 	if req.Relay {
-		if err := s.acceptRelay(nodeID, req); err != nil {
+		var err error
+		if relayDepth, err = s.acceptRelay(nodeID, req); err != nil {
 			transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, err)
 			return
 		}
@@ -161,6 +163,16 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 		}
 		flusher.Flush()
 		return nil
+	}
+
+	// A relay is told how deep it is before anything else, so that its own
+	// hub knows where it sits before a relay behind it asks (DIVERGENCE
+	// 5.780).
+	if req.Relay {
+		if err := write(transport.Message{T: transport.MsgRelayDepth, Depth: relayDepth}); err != nil {
+			reason = "write_failed"
+			return
+		}
 	}
 
 	ticker := time.NewTicker(s.pingInterval())

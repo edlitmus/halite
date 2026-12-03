@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/edlitmus/halite/internal/eventbus"
@@ -38,9 +39,11 @@ type Options struct {
 	// ID is this relay's own node identity, which is what the upstream
 	// sees as the single connected client.
 	ID string
-	// Depth is how many relays this one is already behind, taken from
-	// its own upstream connection. Zero for a relay attached directly
-	// to a hub.
+	// Depth is how many relays this one is already behind, until its
+	// upstream says otherwise: the upstream's relay-depth message, the
+	// first on every stream, replaces it. Nothing sets it today; it was
+	// the only source of the figure, so every relay subscribed at 0
+	// (DIVERGENCE 5.780).
 	Depth int
 	// SpoolDir holds returns the upstream could not take.
 	SpoolDir string
@@ -83,6 +86,9 @@ func (o *Options) retry() time.Duration {
 type Relay struct {
 	opts  Options
 	spool *Spool
+	// depth is how many relays this one is behind: Options.Depth until the
+	// upstream says, and what it said after that.
+	depth atomic.Int64
 
 	mu sync.Mutex
 	// reported is what the upstream has acknowledged: each node it was
@@ -181,8 +187,14 @@ func New(opts Options) (*Relay, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Relay{opts: opts, spool: spool, reported: map[string]time.Time{},
-		origin: map[job.ID]originEntry{}}, nil
+	r := &Relay{opts: opts, spool: spool, reported: map[string]time.Time{},
+		origin: map[job.ID]originEntry{}}
+	r.depth.Store(int64(opts.Depth))
+	// This relay's own hub does not know how deep it sits until the
+	// upstream has said, and refuses a relay behind it until then rather
+	// than guess (hub.SetBehindRelays).
+	opts.Server.SetBehindRelays(hub.BehindUnknown)
+	return r, nil
 }
 
 // Run holds the upstream connection open, reconnecting.
@@ -213,7 +225,7 @@ func (r *Relay) session(ctx context.Context) error {
 	r.mu.Unlock()
 	r.syncMu.Unlock()
 	r.opts.log("info", "connecting upstream",
-		"relay", r.opts.ID, "subordinates", len(r.connectedNodes()), "depth", r.opts.Depth+1)
+		"relay", r.opts.ID, "subordinates", len(r.connectedNodes()), "depth", r.depth.Load()+1)
 
 	r.setConnected(true)
 	defer r.setConnected(false)
@@ -259,7 +271,7 @@ func (r *Relay) session(ctx context.Context) error {
 	// MaxSubscribeLine, and a relay that reconnected holding 25,000 nodes
 	// could not have opened its stream. The sync above tells them.
 	return r.opts.Upstream.Subscribe(ctx, transport.SubscribeRequest{
-		NodeID: r.opts.ID, Relay: true, Depth: r.opts.Depth,
+		NodeID: r.opts.ID, Relay: true, Depth: int(r.depth.Load()),
 	}, r.handle)
 }
 
@@ -270,11 +282,30 @@ func (r *Relay) handle(msg transport.Message) error {
 		return nil
 	case transport.MsgJob:
 		return r.dispatch(msg)
+	case transport.MsgRelayDepth:
+		r.learnDepth(msg.Depth)
+		return nil
 	}
 	if passesDown(msg.T) {
 		return r.forwardDown(msg)
 	}
 	return nil
+}
+
+// learnDepth records how many relays the upstream says this one is
+// behind, and tells this relay's own hub it sits one deeper, so a relay
+// that connects to it is refused past relay_max_depth (DIVERGENCE 5.780).
+//
+// The hub keeps the figure when the upstream goes away. It is where this
+// relay sat when last connected, and forgetting it would refuse every
+// relay behind this one for as long as the upstream was down, which is
+// when they most need somewhere to reconnect to.
+func (r *Relay) learnDepth(depth int) {
+	if old := r.depth.Swap(int64(depth)); old != int64(depth) {
+		r.opts.log("info", "the upstream says how deep this relay is",
+			"relay", r.opts.ID, "depth", depth+1)
+	}
+	r.opts.Server.SetBehindRelays(depth + 1)
 }
 
 // passesDown reports whether a message from the upstream goes on to the
