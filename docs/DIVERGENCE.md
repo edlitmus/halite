@@ -55862,6 +55862,86 @@ shown by the unit test, not by a run.
 - The key documentation said `relay_max_depth` was "capped at 2". Nothing caps
   it, and it now says 2 is the default.
 
+### 5.781 The FIPS gate checked the module's version, which cannot tell an uncertified snapshot from the certified one (2026-12-03)
+
+SPEC 27.4's `-fips` set is built with `GOFIPS140=$(FIPS_MODULE)`, and
+`make fips-verify` refused a binary unless its `version` output said `fips
+$(FIPS_MODULE)` and `self-tests passed`. Issue 937, item 2a, is to move the
+pin from v1.0.0 to v1.26.0, which CMVP #5581 certified on 13 Nov 2026 with
+ML-DSA among its approved algorithms. Before moving it, the toolchain's
+copy of v1.26.0 was compared with the security policy.
+
+**They are not the same module.** The #5581 security policy, section 11.1,
+names the source as `lib/fips140/v1.26.0-cd900eea.zip` with SHA-256
+`9d85129a…2912`, and says a correctly built binary shows `build
+GOFIPS140=v1.26.0-cd900eea` in `go version -m`. go1.27.4, the pinned
+toolchain, carries `lib/fips140/v1.26.0.zip` with SHA-256 `9b28f847…ea23`
+(hashed on this Mac and matching the toolchain's own `fips140.sum`), and a
+hub built with `GOFIPS140=v1.26.0` shows `build GOFIPS140=v1.26.0`. Go's
+`release-branch.go1.27` and `release-branch.go1.26` both added
+`v1.26.0-cd900eea.zip`, with the policy's digest, in "lib/fips140: re-seal
+v1.26.0" on 24 Nov 2026, and made `GOFIPS140=v1.26.0` select it. The
+newest releases on 2026-12-03, go1.27.4 and go1.26.11, are both dated 10
+Nov 2026 and carry only `v1.26.0.zip`. On the go1.27 branch `certified.txt`
+still names v1.0.0, so `GOFIPS140=certified` will not move by itself.
+
+**The gate would have passed it.** With `FIPS_MODULE=v1.26.0` on go1.27.4,
+`make fips` printed `fips artifacts report module v1.26.0 and passing
+self-tests`: each binary said `fips mode on, module v1.26.0, self-tests
+passed`, which is everything the gate asked for. A module version names a
+release of the module, and one version can have more than one snapshot.
+Nothing checked which snapshot. Separately, `fips-verify` runs what it
+checks, so it only ever looked at `make fips`'s native `bin/` builds; the
+cross-compiled set that `make dist` publishes (`make fips-cross`) was not
+checked by anything.
+
+**What changed.**
+- `tools/fipssnapshot` makes the two checks the security policy prescribes:
+  the toolchain's `lib/fips140/<snapshot>.zip` has the policy's SHA-256,
+  and every binary records exactly `GOFIPS140=<snapshot>`. It reads the
+  setting with `debug/buildinfo`, which works on a binary of any platform
+  without running it.
+- The Makefile names the snapshot and its digest beside `FIPS_MODULE`
+  (`FIPS_SNAPSHOT`, `FIPS_SNAPSHOT_SHA256`, from the #5247 policy, section
+  11.1). `fips-verify` runs the check after its own, and `fips-cross` runs
+  it on the six release binaries.
+- SPEC 27.4 says what is certified is a snapshot, names v1.0.0's, and says
+  moving the pin moves the version, the snapshot and the digest together.
+  `tools/fipssnapshot`'s tests hold the Makefile's three values to each
+  other, to `internal/fips.CertifiedModule` and to SPEC 27.4, and fail
+  when the toolchain does not carry the snapshot.
+
+**Demonstrated on this Mac, go1.27.4, darwin/arm64.**
+- `bmake fips` and `bmake fips-cross` passed: 3 native and 6 linux
+  binaries, each built from `v1.0.0-c2097c7c`.
+- `bmake fips FIPS_MODULE=v1.26.0` failed. The old check passed, and the
+  new one said, for each binary, *"bin/halite-hub-fips was built with
+  GOFIPS140=v1.26.0, not the certified snapshot v1.0.0-c2097c7c"*. With
+  the pin moved properly, all three values from the #5581 policy, it also
+  said *"this toolchain does not carry the certified snapshot
+  v1.26.0-cd900eea"*. `fips-cross` with `FIPS_MODULE=v1.26.0` failed on
+  all six.
+- The tool refused a plain build (*"built without GOFIPS140"*), a
+  `GOFIPS140=latest` build, the bare version `v1.0.0` as the snapshot, and
+  the right zip held to the wrong digest. It accepted `GOFIPS140=v1.0.0`
+  and `GOFIPS140=certified`, which both record `v1.0.0-c2097c7c`.
+- Broken on purpose, the tests failed each time: the tool accepting a
+  prefix of the snapshot, the tool treating a missing setting as present,
+  the tool not comparing the digest, `CertifiedModule` set to `v1.0.1`,
+  `FIPS_SNAPSHOT` misspelt, and SPEC's digest or `build GOFIPS140=` line
+  changed.
+
+**Not changed, and not run.** A binary's `version`, `doctor` and the
+`fips_module` grain still report the module's version, not its snapshot,
+so an uncertified snapshot that got past the build would still read as
+the certified version at runtime. The build now refuses one, but the
+runtime does not say. The tests ran on this Mac only. CI runs them on
+Linux, Windows, FreeBSD and macOS, and `release.yml` runs `make dist`,
+and so the check, on its Linux builders; neither has run with this change
+yet. Moving the pin waits for a Go release that carries
+`v1.26.0-cd900eea.zip`, and is then a toolchain bump and three values
+from the #5581 policy, which this gate will check.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
