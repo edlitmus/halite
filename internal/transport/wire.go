@@ -186,6 +186,9 @@ type Message struct {
 	// each filled its queue at 64 (DIVERGENCE 5.771). The relay fans it
 	// out. Empty everywhere else, and never set together with Node.
 	Nodes []string `json:"nodes,omitempty"`
+	// Depth is how many relays the connection a relay-depth message is
+	// sent on is behind, as the hub that accepted it worked it out.
+	Depth int `json:"depth,omitempty"`
 	// Revoke, quiesce, drain.
 	Reason string `json:"reason,omitempty"`
 	Final  bool   `json:"final,omitempty"`
@@ -215,6 +218,13 @@ const (
 	// stop a job reaching the nodes it has not reached and can do
 	// nothing about the ones it has, which is half a command.
 	MsgKill = "kill"
+	// MsgRelayDepth tells a relay how many relays it is behind. A hub
+	// sends it first on a relay's stream, and the relay's own hub then
+	// counts itself one deeper when a relay connects to it. Nothing
+	// else could say it: a relay knows where its upstream is and not
+	// how deep that upstream sits, so every relay subscribed at depth 0
+	// and the limit never refused a third tier (DIVERGENCE 5.780).
+	MsgRelayDepth = "relay_depth"
 )
 
 // MaxRelayDepth is how many relays a connection may be behind by
