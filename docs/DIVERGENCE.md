@@ -55737,6 +55737,46 @@ unexplained first-job cost, which this change does not touch.
 The hub side of a return, filing it on the relay, was 1% of the profile
 and is unchanged.
 
+#### 5.778.1 On AWS: 50,000 through two relays, returns at p95 1.0 to 2.1 s (2026-12-03)
+
+5.778's "not verified": run RL3, 2026-12-03, `main` at `1cc783cb`, the
+lab of 5.777.1 (an upstream and two relays, each a c7g.4xlarge on Linux,
+and ten c7g.xlarge drivers of 5,000 simulated nodes), from the same saved
+topology, every hub logging at info. This time the run waited for the
+upstream's own `halite_hub_nodes_connected` to reach 50,002 before the
+first ping, which 5.777.1 said a run should.
+
+**The upstream knew all 50,000 3 min 14 s after the drivers started**,
+from 54 updates, with no warning on any hub. That is first contact, one
+synced write a node, as in 5.777.1.
+
+**Every ping met SPEC 30's row.** All 50,000 received and returned each
+of four pings, with no return error:
+
+| Ping | Received p95 | Returned p95 |
+|---|---|---|
+| 1 | 1.20 s | 2.10 s |
+| 2 | 0.29 s | 1.28 s |
+| 3 | 0.30 s | 1.25 s |
+| 4, a relay profiled across it | 0.30 s | 1.01 s |
+
+In 5.777.1, before 5.778, the same pings returned at p95 10.5 to 11.7 s.
+Each relay used about 11 to 13 s of CPU a ping, where it used about 150 s,
+and held 2.5 to 2.8 GiB resident, where it moved between 3.3 and 6.8 GiB.
+A 40 s CPU profile of relay 1 across ping 4, through `debug_socket`
+(5.765), shows 9.3 s of CPU, against 167.6 s in 5.778's profile, and
+`forwarded` is not in it: what is left is the relay's request handling,
+system calls, the scheduler, and posting returns upstream.
+
+The first submit took 1.0 s and the later ones 0.17 s. 5.777's slow and
+varying first job, 1.2 to 19 s on a Mac, did not appear here. That is not
+an explanation of it, which 5.777 still lacks.
+
+**What this does not show.** One relay tier: SPEC 30's row is 100,000
+with two tiers, and a relay behind a relay has not been run. Four pings,
+one run, on Linux only. The lab was torn down after the run, and its
+evidence is kept with the lab kit, not in this repository.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
