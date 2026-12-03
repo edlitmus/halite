@@ -418,7 +418,7 @@ In this order, in the same session that raised the instances:
   They could not, and the relays could not take the load: a job reached
   65 of a relay's nodes (5.771) and the relay refused some of their
   returns (5.772). simfleet gained `setup-relays` and `submit -target`
-  (5.773).
+  (5.773), and `setup-relays -tiers 2` for the row's two tiers (5.779).
 - ~~Whether a relay of 25,000 is seen by its upstream.~~ It was not:
   the relay's update naming its nodes was refused for size and never
   sent again, so a ping matched none of them (RL1, 5.777). With 5.777 it
