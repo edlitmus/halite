@@ -55642,6 +55642,48 @@ construction, and no test reconnects a relay of more than a few nodes.
 The cost of a reset on the upstream, 25,000 records in 25 parts, is
 measured only at 6,000 on this Mac.
 
+#### 5.777.1 Rerun on AWS: all 50,000 through two relays, slowly at first contact (2026-12-03)
+
+5.777's "not verified": run RL2, 2026-12-03, `main` at `c02add86`, the
+same lab as RL1 (an upstream and two relays, each a c7g.4xlarge on
+Linux, and ten c7g.xlarge drivers of 5,000 simulated nodes), from the
+same saved topology, with every hub logging at info.
+
+**Every node was reached once the upstream knew it.** Pings 4 to 6 each
+matched all 50,000, and all 50,000 received and returned every one, with
+no return error and no warning on any hub. The run's three first pings
+were sent as soon as the relays held their nodes, which is before the
+upstream knew them, and matched 10,000, 28,749 and 46,749:
+
+| Ping | Matched | Received p95 | Returned p95 |
+|---|---|---|---|
+| 1, 40 s after the drivers started | 10,000 | 0.31 s | 0.80 s |
+| 2 | 28,749 | 0.78 s | 4.77 s |
+| 3 | 46,749 | 0.97 s | 9.47 s |
+| 4, 5, 6 | 50,000 | 0.32 to 0.62 s | 10.5 to 11.7 s |
+| 7, after relay 1 restarted | 50,000 | 0.44 s | 11.1 s |
+
+**First contact is the slow part.** The upstream took about four
+minutes, from 15:36:24 to about 15:40:30, to know all 50,000: 54 updates
+in all, parts of 1,000 arriving about every 7.6 s from each relay. That
+is one synced write a node, the first time the upstream sees it, as
+5.777 measured on a Mac. After relay 1 was restarted, its 25,000 nodes
+reconnected and the upstream took the reset and 25 parts in about 1.7 s,
+because every node's grains were unchanged and 5.770 skips the write.
+
+**Returns were over SPEC 30's 10 s**, at p95 10.5 to 11.7 s, while
+delivery took under 0.7 s. Each ping cost each relay about 150 s of CPU
+and the upstream about 8 s, and relay memory moved between 3.3 and
+6.8 GiB. 5.778 has the cause, from a profile taken during ping 7.
+
+**What this does not show.** The run waited for the relays' connections,
+not for the upstream to know every node; a later run should wait for the
+upstream's count (`halite_hub_nodes_connected`, 50,002 here). The lab's
+security group had been recreated under a new ID that morning and the
+first apply failed on the old one; the lab was pointed at the new one,
+whose rules were the same. Evidence is kept with the lab kit, not in this
+repository. The lab was torn down after the run.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
