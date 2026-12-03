@@ -55642,6 +55642,101 @@ construction, and no test reconnects a relay of more than a few nodes.
 The cost of a reset on the upstream, 25,000 records in 25 parts, is
 measured only at 6,000 on this Mac.
 
+#### 5.777.1 Rerun on AWS: all 50,000 through two relays, slowly at first contact (2026-12-03)
+
+5.777's "not verified": run RL2, 2026-12-03, `main` at `c02add86`, the
+same lab as RL1 (an upstream and two relays, each a c7g.4xlarge on
+Linux, and ten c7g.xlarge drivers of 5,000 simulated nodes), from the
+same saved topology, with every hub logging at info.
+
+**Every node was reached once the upstream knew it.** Pings 4 to 6 each
+matched all 50,000, and all 50,000 received and returned every one, with
+no return error and no warning on any hub. The run's three first pings
+were sent as soon as the relays held their nodes, which is before the
+upstream knew them, and matched 10,000, 28,749 and 46,749:
+
+| Ping | Matched | Received p95 | Returned p95 |
+|---|---|---|---|
+| 1, 40 s after the drivers started | 10,000 | 0.31 s | 0.80 s |
+| 2 | 28,749 | 0.78 s | 4.77 s |
+| 3 | 46,749 | 0.97 s | 9.47 s |
+| 4, 5, 6 | 50,000 | 0.32 to 0.62 s | 10.5 to 11.7 s |
+| 7, after relay 1 restarted | 50,000 | 0.44 s | 11.1 s |
+
+**First contact is the slow part.** The upstream took about four
+minutes, from 15:36:24 to about 15:40:30, to know all 50,000: 54 updates
+in all, parts of 1,000 arriving about every 7.6 s from each relay. That
+is one synced write a node, the first time the upstream sees it, as
+5.777 measured on a Mac. After relay 1 was restarted, its 25,000 nodes
+reconnected and the upstream took the reset and 25 parts in about 1.7 s,
+because every node's grains were unchanged and 5.770 skips the write.
+
+**Returns were over SPEC 30's 10 s**, at p95 10.5 to 11.7 s, while
+delivery took under 0.7 s. Each ping cost each relay about 150 s of CPU
+and the upstream about 8 s, and relay memory moved between 3.3 and
+6.8 GiB. 5.778 has the cause, from a profile taken during ping 7.
+
+**What this does not show.** The run waited for the relays' connections,
+not for the upstream to know every node; a later run should wait for the
+upstream's count (`halite_hub_nodes_connected`, 50,002 here). The lab's
+security group had been recreated under a new ID that morning and the
+first apply failed on the old one; the lab was pointed at the new one,
+whose rules were the same. Evidence is kept with the lab kit, not in this
+repository. The lab was torn down after the run.
+
+### 5.778 A relay read and decoded a job's whole record for every return (2026-12-03)
+
+**Found by profiling run RL2** (5.777.1). A 40 s CPU profile of relay 1
+across ping 7, through the hub's `debug_socket` (5.765): 167.6 s of CPU
+in 40 s, and 128.6 s of it, 77%, under `relay.(*Relay).forwarded` →
+`job.(*Cache).Get`, mostly JSON string and slice decoding and the garbage
+collection after it.
+
+`forwarded` decides whether a return is for a job this relay passed down
+(1.8, so a return for a job submitted to the relay itself is
+not sent upstream). It answered by reading the job's `job.json` and
+decoding it, for every return, to compare one field, `Submitter`. A
+forwarded job's record names every node it went to, which since 5.771
+and 5.772 is all of the relay's nodes in one record. So one ping through
+a relay of 25,000 decoded a list of 25,000 names 25,000 times, and
+returns, which wait on this check, came back at p95 10.5 to 11.7 s.
+
+**What changed.** The relay keeps, per job ID, whether it forwarded the
+job and when the job expires. Recording a forwarded job sets it, so the
+returns for it read nothing. A job not yet known, after a restart or for
+a job submitted to the relay, has its record read once; the lock is held
+across that read, so a burst of returns makes one read, not one each. A
+job whose record is not there is not remembered, because it may be
+recorded a moment later. An entry goes when its job expires, and the
+whole set is bounded at 4,096 unexpired jobs, past which it is emptied
+and each job still returning costs one read again.
+
+**Tests**, each broken on purpose and seen to fail:
+
+| Test | Break |
+|---|---|
+| `TestAReturnForAForwardedJobIsCheckedWithoutReadingTheRecord` | recording does not remember (*"read its record 1 times; want 0"*); no memory (1,001 reads) |
+| `TestABurstOfReturnsAfterARestartReadsTheRecordOnce` | the lock released across the read: 2 or more reads, caught in 10 runs of 10 |
+| `TestAJobWithNoRecordYetIsNotRememberedAsNotForwarded` | a missing record remembered as "no" |
+| `TestAJobsOriginIsForgottenWhenItExpires` | no expiry; no bound (4,107 kept) |
+
+**On a Mac, 6,000 nodes through one relay**, the lab of 5.777,
+`GOMAXPROCS=2`, one run each of `main` (`c02add86`) and this change, three
+pings each. Every node received and returned every ping in both.
+
+| | `main` | this change |
+|---|---|---|
+| Warm pings, returned p95 | 2.10 s, 2.28 s | 0.73 s, 0.62 s |
+| First ping, returned p95 less received p95 | 2.06 s | 0.39 s |
+| Relay CPU for the whole run, connections included | 26.0 s | 15.1 s |
+
+The first submit took about 13 s in both runs; that is 5.777's
+unexplained first-job cost, which this change does not touch.
+
+**Not verified.** 50,000 through two relays on AWS with this change.
+The hub side of a return, filing it on the relay, was 1% of the profile
+and is unchanged.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
