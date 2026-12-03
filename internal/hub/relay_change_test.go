@@ -118,7 +118,7 @@ func TestAnEmptySubscribeKeepsThePartThatCameFirst(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("the first part answered %d: %s", rec.Code, rec.Body)
 	}
-	if err := s.acceptRelay("relay1.example", transport.SubscribeRequest{NodeID: "relay1.example", Relay: true}); err != nil {
+	if _, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{NodeID: "relay1.example", Relay: true}); err != nil {
 		t.Fatal(err)
 	}
 	s.fleet().attach("relay1.example", nowForTest())

@@ -22,19 +22,39 @@ func (s *Server) relayDepth() int {
 	return transport.MaxRelayDepth
 }
 
-// acceptRelay records the nodes a relay proxies for.
+// BehindUnknown is how deep a relay's own hub is before its upstream has
+// said: it accepts no relay until then.
+const BehindUnknown = -1
+
+// SetBehindRelays says how many relays this hub is behind. The relay
+// that runs on a hub sets it from what its upstream tells it, one more
+// than its own depth, and sets BehindUnknown before that.
+//
+// The limit is enforced where a relay connects, and that hub has to know
+// where it sits itself. It used to take the connecting relay's word, and
+// the word was always 0: Options.Depth was never set, because nothing
+// could have told the relay what to set it to. Two tiers were accepted at
+// depth 0 and 1 by accident of who connected to whom, and a third would
+// have been accepted at depth 1 (DIVERGENCE 5.780).
+func (s *Server) SetBehindRelays(n int) { s.behindRelays.Store(int64(n)) }
+
+// BehindRelays is how many relays this hub is behind, or BehindUnknown.
+func (s *Server) BehindRelays() int { return int(s.behindRelays.Load()) }
+
+// acceptRelay records the nodes a relay proxies for, and answers with how
+// many relays it is behind.
 //
 // Authorized as `relay.proxy`, which SPEC 23.1 makes a permission set
 // of its own: a relay's certificate covers proxying for its subordinate
 // nodes and nothing else, so a compromised relay is a relay rather than
 // an operator.
-func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) error {
+func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) (int, error) {
 	if !s.AcceptRelays {
 		// Off by default, and a refusal rather than a silent
 		// downgrade to an ordinary node connection: an estate that has
 		// not decided to run relays should not acquire one because
 		// somebody set a flag on a hub in a branch office.
-		return fmt.Errorf("this hub does not accept relays; set `accept_relays: true` on it")
+		return 0, fmt.Errorf("this hub does not accept relays; set `accept_relays: true` on it")
 	}
 	decision := s.Policy.Authorize(policy.Request{
 		Principal: "node:" + relayID,
@@ -43,19 +63,30 @@ func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) err
 	})
 	s.countDecision(decision)
 	if !decision.Allowed {
-		return fmt.Errorf("this node is not permitted to relay: %s", decision.Reason)
+		return 0, fmt.Errorf("this node is not permitted to relay: %s", decision.Reason)
 	}
-	if req.Depth >= s.relayDepth() {
+	// The deeper of what the relay says and where this hub sits. The
+	// relay's own figure is what its upstream last told it, and a relay
+	// that moved to a deeper upstream would claim the shallower one until
+	// the new one said; this hub's own figure is the one it can vouch for.
+	behind := int(s.behindRelays.Load())
+	if behind < 0 {
+		return 0, fmt.Errorf("this hub is a relay whose upstream has not yet said how deep it is, " +
+			"so it cannot tell whether a relay behind it would pass relay_max_depth; " +
+			"it accepts one once its upstream connection is open")
+	}
+	depth := max(req.Depth, behind)
+	if depth >= s.relayDepth() {
 		// SPEC 5.3 caps this because unbounded nesting is how syndic
 		// estates become undebuggable: a job that does not arrive has
 		// to be traced through however many tiers somebody built.
-		return fmt.Errorf("this connection is %d relays deep and the limit is %d",
-			req.Depth+1, s.relayDepth())
+		return 0, fmt.Errorf("this connection is %d relays deep and the limit is %d",
+			depth+1, s.relayDepth())
 	}
 
 	names, err := s.recordSubordinates(relayID, req.Subordinates)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	// A relay of this build names no node here and reports them in
 	// RelayUpdate parts (DIVERGENCE 5.777). Its first part can arrive
@@ -66,11 +97,11 @@ func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) err
 		s.fleet().Relay(relayID, names)
 	}
 	s.info("relay connected",
-		"relay", relayID, "subordinates", len(names), "depth", req.Depth+1)
+		"relay", relayID, "subordinates", len(names), "depth", depth+1)
 	s.emit("halite/relay/"+relayID+"/connected", relayID, map[string]any{
-		"subordinates": len(names), "depth": req.Depth + 1,
+		"subordinates": len(names), "depth": depth + 1,
 	})
-	return nil
+	return depth, nil
 }
 
 // recordSubordinates writes each subordinate's grains into the node

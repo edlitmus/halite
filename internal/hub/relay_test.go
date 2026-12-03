@@ -139,7 +139,7 @@ func TestARelayMayOnlyReturnForItsOwnSubordinates(t *testing.T) {
 // become undebuggable.
 func TestRelayDepthIsCapped(t *testing.T) {
 	s := &Server{AcceptRelays: true, Policy: allowEverything(t)}
-	err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
+	_, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
 		Relay: true, Depth: transport.MaxRelayDepth,
 	})
 	if err == nil {
@@ -154,7 +154,7 @@ func TestRelayDepthIsCapped(t *testing.T) {
 // because somebody set a flag on a hub in a branch office.
 func TestARelayIsRefusedUnlessTheHubAcceptsThem(t *testing.T) {
 	s := &Server{Policy: allowEverything(t)}
-	err := s.acceptRelay("relay1.example", transport.SubscribeRequest{Relay: true})
+	_, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{Relay: true})
 	if err == nil {
 		t.Fatal("a relay connected to a hub that does not accept them")
 	}
@@ -167,7 +167,7 @@ func TestARelayIsRefusedUnlessTheHubAcceptsThem(t *testing.T) {
 // to itself for ever.
 func TestARelayCannotNameItselfASubordinate(t *testing.T) {
 	s := &Server{AcceptRelays: true, Policy: allowEverything(t)}
-	err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
+	_, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
 		Relay:        true,
 		Subordinates: []transport.Subordinate{{NodeID: "relay1.example"}},
 	})
@@ -183,7 +183,7 @@ func TestARelayCannotNameItselfASubordinate(t *testing.T) {
 func TestAnUnusableSubordinateIdIsRefused(t *testing.T) {
 	s := &Server{AcceptRelays: true, Policy: allowEverything(t)}
 	for _, id := range []string{"", "../escape", "with space", "a/b"} {
-		err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
+		_, err := s.acceptRelay("relay1.example", transport.SubscribeRequest{
 			Relay: true, Subordinates: []transport.Subordinate{{NodeID: id}},
 		})
 		if err == nil {

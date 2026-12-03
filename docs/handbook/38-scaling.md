@@ -287,7 +287,11 @@ Things to know before deploying one:
   bounded by the `relay.proxy` grant (ledger 1.8 and 1.9 say what that does and
   does not buy).
 - Depth is limited (`relay_max_depth`, default 2), because unbounded nesting is
-  how such estates become undebuggable.
+  how such estates become undebuggable. A relay connected straight to a hub is 1
+  deep and a relay behind it is 2. Each hub that accepts relays enforces its own
+  setting, so set it on the middle relays too. A middle relay refuses relays
+  until its upstream has told it how deep it is, which its upstream does as soon
+  as it connects (ledger 5.780).
 - A relay is not high availability for the upstream. It is a closer, more
   patient ear for one segment.
 

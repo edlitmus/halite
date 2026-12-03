@@ -176,6 +176,11 @@ type Server struct {
 	// MaxRelayDepth caps how many relays a connection may be behind.
 	// Zero takes SPEC 5.3's default of two.
 	MaxRelayDepth int
+	// behindRelays is how many relays this hub is behind: zero for a hub
+	// nobody relays for, set by the relay that runs on it otherwise, and
+	// BehindUnknown until that relay's upstream has said. See
+	// SetBehindRelays.
+	behindRelays atomic.Int64
 
 	// Metrics is the registry this hub exposes at /v1/metrics. A hub
 	// without one is instrumented and records nothing, which is what

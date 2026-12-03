@@ -55777,6 +55777,91 @@ with two tiers, and a relay behind a relay has not been run. Four pings,
 one run, on Linux only. The lab was torn down after the run, and its
 evidence is kept with the lab kit, not in this repository.
 
+### 5.780 A relay never knew how deep it was, so relay_max_depth stopped nothing past the first tier (2026-12-03)
+
+**What was assumed.** SPEC 5.3 limits relay depth to 2 by default, and the
+handbook (chapter 38) says depth is limited. `relay.Options.Depth` says it is
+"taken from its own upstream connection", the relay sends it upstream when it
+subscribes, and the hub that accepts the relay refuses it at the limit.
+
+**What was true.** Nothing set `Options.Depth`. `cmd/halite-hub/relay.go` did
+not pass it, and nothing on the wire could have told the relay what to pass:
+a relay knows where its upstream is, not how deep that upstream sits. Every
+relay subscribed claiming depth 0, and the accepting hub believed it. So a
+relay behind a relay was counted at depth 1, and a third tier would have been
+counted at 1 as well and accepted under the default of 2. The limit refused
+nothing a real estate could build, and the check of it had only ever been
+tested by sending a hand-written depth (`TestRelayDepthIsCapped`).
+
+Found while adding two-tier layouts to `simfleet setup-relays`: in a local
+run of two middle relays with two leaf relays each, the middle relays logged
+their leaf relays as connected at depth 1.
+
+Shown on binaries built from `main` (41d06391) on a Mac: the same layout, with
+`relay_max_depth: 1` on the two middle relays, accepted all four leaf relays
+at depth 1, and all 400 nodes behind them answered two pings.
+
+**What was done.**
+
+- A hub works out how deep a relay is from where it sits itself, not from the
+  relay's word: the deeper of what the relay claims and the number of relays
+  the hub is behind (`Server.SetBehindRelays`). A hub nobody relays for is
+  behind none, which is every hub that existed before this.
+- The first message on a relay's stream is a new `relay_depth` message, with the
+  depth the hub accepted it at. The relay keeps it, claims it on its next
+  subscription, and tells its own hub it sits one deeper.
+- A relay's own hub starts at "unknown" and refuses relays until its upstream
+  has said, rather than guess. It keeps the figure when the upstream goes away,
+  so a leaf relay can still reconnect during an outage.
+
+**Tests**, and each was broken on purpose:
+
+| Test | Break | Failure |
+|---|---|---|
+| `TestAHubBehindRelaysCountsThemWhateverTheRelaySays` | trust the relay's figure | a relay behind one other counted at 0, and a relay 3 deep accepted under a limit of 2 |
+| `TestAHubThatDoesNotKnowItsDepthRefusesARelay` | let "unknown" through | a relay accepted by a hub that does not know its depth |
+| `TestARelaysStreamOpensWithItsDepth` | do not send the message | the stream opened with a ping |
+| `TestTheUpstreamsWordOnDepthReachesThisRelaysHub` | the relay's hub not one deeper | hub left at 1, want 2 |
+| `TestANewRelaysHubDoesNotYetKnowItsDepth` | `New` leaves the hub alone | hub at 0, want unknown |
+
+Trusting the relay's figure also failed `TestARelaysStreamOpensWithItsDepth`,
+whose relay was then told 0. `TestRelayDepthIsCapped`, which passes a depth by hand, still passes.
+
+**Run on real binaries**, built from this change, on a Mac (Darwin 25.6):
+one upstream, two middle relays, two leaf relays behind each, 100 simulated
+nodes per leaf relay.
+
+- With the default limit, the upstream logged both middle relays as connected
+  at depth 1 and the middle relays logged their leaf relays at depth 2. Each
+  leaf relay logged that its upstream said it was 2 deep. All 400 nodes
+  received and returned both pings (warm p95 0.36 s), and no hub logged a
+  warning.
+- With `relay_max_depth: 1` on the middle relays, every leaf relay was refused,
+  each with "this connection is 2 relays deep and the limit is 1", and 0 of 400
+  received either ping. The same configuration on `main` accepted all four.
+
+A third tier was not built; that it is refused under the default limit is
+shown by the unit test, not by a run.
+
+**Not covered.**
+
+- A relay that moves to a deeper upstream does not drop the relays already
+  connected behind it. Its hub's figure changes, but only relays that connect
+  after that are checked against it.
+- Each hub enforces its own `relay_max_depth`, and nothing passes the
+  upstream's limit down. A middle relay set to a higher limit than its
+  upstream accepts deeper relays than the upstream would.
+- **Mixed versions.** An upstream of this build sends an older relay a
+  message type the relay does not know, and the relay ignores it, as before.
+  A middle relay of this build behind an older upstream is never told its
+  depth, so it refuses every relay behind it. Before 1.0, compatibility is
+  not owed; this is recorded so the refusal is not a mystery.
+- `relay.New` still refuses an `Options.Depth` at `transport.MaxRelayDepth`, the
+  constant, and not at the configured limit. Nothing sets that option, so the
+  check is unreachable from `halite-hub`.
+- The key documentation said `relay_max_depth` was "capped at 2". Nothing caps
+  it, and it now says 2 is the default.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

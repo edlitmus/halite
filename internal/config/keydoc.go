@@ -478,7 +478,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"relay_max_depth": {
 		Group:  "Relays",
-		Detail: "How many relays a connection may already be behind. Capped at 2, because unbounded nesting is how a syndic estate becomes undebuggable.",
+		Detail: "How many relays a connection may already be behind, 2 by default, because unbounded nesting is how a syndic estate becomes undebuggable. Each hub that accepts relays enforces its own setting, a relay's hub included: a relay connected straight to a hub is 1 deep, and one behind that relay is 2. A relay's hub refuses relays until its own upstream has said how deep it is.",
 	},
 	"gitfs_timeout": {
 		Group:  "The git file server",
