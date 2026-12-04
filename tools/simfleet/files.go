@@ -16,6 +16,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"runtime/trace"
 	"sort"
 	"strings"
 	"sync"
@@ -308,6 +309,8 @@ func filesCmd(args []string) error {
 	duration := fs.Duration("duration", 30*time.Second, "how long to fetch for")
 	linkGbps := fs.Float64("link-gbps", 0, "the link's measured raw TCP rate in the direction the hub sends, in Gbit/s, for a verdict")
 	jsonOut := fs.String("json", "", "also append the result, as one JSON line, to this file")
+	timeline := fs.String("timeline", "", "also write the payload finished in each 100 ms of the run, stamped with wall-clock time, to this file")
+	traceOut := fs.String("trace", "", "also write a Go execution trace of the driver over the measured seconds to this file")
 	_ = fs.Parse(args)
 	if *root == "" {
 		return errors.New("-root is required")
@@ -372,7 +375,27 @@ func filesCmd(args []string) error {
 		return fmt.Errorf("reading the hub's metrics before the run: %w", err)
 	}
 	cpuBefore, cpuKnown := ownCPU()
+	// The trace covers the measured seconds only, so that it holds what
+	// the timeline does and not the setup before it.
+	if *traceOut != "" {
+		tf, err := os.Create(*traceOut)
+		if err != nil {
+			return err
+		}
+		defer tf.Close()
+		if err := trace.Start(tf); err != nil {
+			return err
+		}
+	}
 	r := fetchFiles(ctx, clients, *env, m.Files, *concurrency, *duration)
+	if *traceOut != "" {
+		trace.Stop()
+	}
+	if *timeline != "" {
+		if err := r.writeTimeline(*timeline); err != nil {
+			return err
+		}
+	}
 	cpuAfter, _ := ownCPU()
 	after, err := scrape(ctx, op)
 	if err != nil {
@@ -441,6 +464,8 @@ type fetching struct {
 	oldestCut              time.Duration
 	elapsed                time.Duration
 	perSecond              []atomic.Int64
+	start                  time.Time
+	tickBytes, tickFetches []atomic.Int64 // per tick, for -timeline
 	mu                     sync.Mutex
 	lat                    []time.Duration
 	errs                   []string
@@ -507,7 +532,11 @@ func checkFetch(e fileserver.Entry, body []byte, digest string, notModified bool
 func fetchFiles(ctx context.Context, clients []*transport.Client, env string, files []fileserver.Entry,
 	concurrency int, d time.Duration) *fetching {
 	r := &fetching{perSecond: make([]atomic.Int64, max(int(d/time.Second), 1))}
+	ticks := max(int((d+tick-1)/tick), 1)
+	r.tickBytes = make([]atomic.Int64, ticks)
+	r.tickFetches = make([]atomic.Int64, ticks)
 	start := time.Now()
+	r.start = start
 	deadline := start.Add(d)
 	ctx, cancel := context.WithDeadline(ctx, deadline)
 	defer cancel()
@@ -547,6 +576,10 @@ func fetchFiles(ctx context.Context, clients []*transport.Client, env string, fi
 				r.bytes.Add(int64(len(body)))
 				if s := int(done.Sub(start) / time.Second); s < len(r.perSecond) {
 					r.perSecond[s].Add(int64(len(body)))
+				}
+				if t := int(done.Sub(start) / tick); t < len(r.tickBytes) {
+					r.tickBytes[t].Add(int64(len(body)))
+					r.tickFetches[t].Add(1)
 				}
 				r.mu.Lock()
 				r.lat = append(r.lat, done.Sub(began))
@@ -588,4 +621,29 @@ func (r filesResult) print(w io.Writer) {
 		fmt.Fprintf(w, "  error: %s\n", e)
 	}
 	fmt.Fprintf(w, "  SPEC 30 file server throughput: %s\n", r.verdict())
+}
+
+// tick is the width of a -timeline line.
+const tick = 100 * time.Millisecond
+
+// writeTimeline writes one line a tick of the run: the tick's wall-clock
+// start in Unix milliseconds, the payload of the fetches that finished in
+// it as a rate in Gbit/s, how many finished, and their payload in bytes.
+//
+// It exists for the slow seconds the summary only counts. A second's rate
+// says that a second was slow, not when inside it, and the wall clock is
+// what lines a tick up with what the hub's host was doing then: its
+// counters, its execution trace, its disks. That is how the slow seconds
+// of the file server row were found to be the hub host's ZFS flushes and
+// not the hub (DIVERGENCE 5.785.1). Fetches count in the tick they
+// finished in, as they do in the seconds; a tick is short against a large
+// file, so a run of those reads as bursts.
+func (r *fetching) writeTimeline(path string) error {
+	var b strings.Builder
+	for i := range r.tickBytes {
+		n := r.tickBytes[i].Load()
+		fmt.Fprintf(&b, "%d %.3f %d %d\n", r.start.Add(time.Duration(i)*tick).UnixMilli(),
+			gbps(n, tick), r.tickFetches[i].Load(), n)
+	}
+	return os.WriteFile(path, []byte(b.String()), 0o644)
 }

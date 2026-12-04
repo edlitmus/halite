@@ -2,12 +2,15 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/edlitmus/halite/internal/fileserver"
 )
@@ -25,9 +28,14 @@ func TestFilesFetchesTheTreeAndTheHubAgrees(t *testing.T) {
 			t.Fatalf("setup-files: %v\n%s", err, out)
 		}
 	})
-	out := filepath.Join(t.TempDir(), "files.jsonl")
+	dir := t.TempDir()
+	out := filepath.Join(dir, "files.jsonl")
+	timeline, traced := filepath.Join(dir, "timeline.txt"), filepath.Join(dir, "driver.trace")
+	began := time.Now()
 	text, err := exec.Command(sf, "files", "-root", root, "-hub", addr,
-		"-n", "4", "-duration", "2s", "-link-gbps", "1000", "-json", out).CombinedOutput()
+		"-n", "4", "-duration", "2s", "-link-gbps", "1000", "-json", out,
+		"-timeline", timeline, "-trace", traced).CombinedOutput()
+	ended := time.Now()
 	if err != nil {
 		t.Fatalf("files: %v\n%s", err, text)
 	}
@@ -56,6 +64,13 @@ func TestFilesFetchesTheTreeAndTheHubAgrees(t *testing.T) {
 	if r.LinkGbps != 1000 || r.OfLink <= 0 || r.OfLink >= fileRowShare ||
 		!strings.Contains(string(text), "SPEC 30 file server throughput: NOT MET") {
 		t.Fatalf("link %.0f, share %.4f; want the verdict NOT MET as a share of 1000\n%s", r.LinkGbps, r.OfLink, text)
+	}
+	checkTimeline(t, timeline, r, began, ended)
+	// A Go execution trace begins "go 1.N trace"; that it parses is go
+	// tool trace's business, and that it is there and is one is this one's.
+	if head, err := os.ReadFile(traced); err != nil || !strings.HasPrefix(string(head), "go 1.") ||
+		!strings.Contains(string(head[:min(len(head), 16)]), " trace") {
+		t.Fatalf("-trace wrote %q (%v); want a Go execution trace", head[:min(len(head), 16)], err)
 	}
 	// Where ownCPU can read the process's CPU (Unix) the result must carry
 	// it; where it cannot (Windows) the figure must be left out, not
@@ -192,5 +207,46 @@ func TestFilesVerdict(t *testing.T) {
 		if got := c.r.verdict(); !strings.HasPrefix(got, c.want) {
 			t.Errorf("%+v: %q, want it to begin %q", c.r, got, c.want)
 		}
+	}
+}
+
+// checkTimeline holds -timeline to the run it was written for: one line a
+// tick of the run and none past it, stamped with the wall-clock times the
+// run had, and adding up to exactly the fetches and payload the result
+// counted. A timeline that did not add up could not be trusted to say
+// which tick was slow.
+func checkTimeline(t *testing.T, path string, r filesResult, began, ended time.Time) {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
+	if want := int(r.Seconds * float64(time.Second/tick)); len(lines) != want {
+		t.Fatalf("-timeline has %d lines; a %.0f s run has %d ticks\n%s", len(lines), r.Seconds, want, raw)
+	}
+	var fetches, bytes, prev int64
+	for i, l := range lines {
+		var ms, n, b int64
+		var rate float64
+		if _, err := fmt.Sscanf(l, "%d %f %d %d", &ms, &rate, &n, &b); err != nil {
+			t.Fatalf("line %d %q: %v", i+1, l, err)
+		}
+		at := time.UnixMilli(ms)
+		if at.Before(began) || at.After(ended) {
+			t.Fatalf("line %d is stamped %s, outside the run (%s to %s)", i+1, at, began, ended)
+		}
+		if i > 0 && ms-prev != tick.Milliseconds() {
+			t.Fatalf("line %d is %d ms after the one before; want %d", i+1, ms-prev, tick.Milliseconds())
+		}
+		if want := gbps(b, tick); math.Abs(rate-want) > 0.0005 {
+			t.Fatalf("line %d says %.3f Gbit/s for %d bytes in a tick; want %.3f", i+1, rate, b, want)
+		}
+		prev = ms
+		fetches += n
+		bytes += b
+	}
+	if fetches != r.Fetches || bytes != r.Bytes {
+		t.Fatalf("-timeline adds up to %d fetches and %d bytes; the result counted %d and %d", fetches, bytes, r.Fetches, r.Bytes)
 	}
 }
