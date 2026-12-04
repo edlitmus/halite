@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/elliptic"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -219,11 +220,17 @@ func signPayloads(keyPath, extPath string, payloads []jobsign.Payload) ([]string
 	if len(payloads) == 0 {
 		return out, nil
 	}
-	digests := make([][32]byte, len(payloads))
-	for i, p := range payloads {
-		digests[i] = jobsign.Digest(p)
-	}
-	ders, err := signDigestsWithExtension(context.Background(), extPath, digests)
+	ders, err := signDigestsWithExtension(context.Background(), extPath, func(curve elliptic.Curve) ([][]byte, error) {
+		digests := make([][]byte, len(payloads))
+		for i, p := range payloads {
+			d, err := jobsign.Digest(curve, p)
+			if err != nil {
+				return nil, err
+			}
+			digests[i] = d
+		}
+		return digests, nil
+	})
 	if err != nil {
 		return nil, fmt.Errorf("--sign-extension %s: %w", extPath, err)
 	}

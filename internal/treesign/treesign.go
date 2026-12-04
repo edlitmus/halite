@@ -47,6 +47,7 @@ package treesign
 import (
 	"bytes"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
@@ -61,6 +62,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // Schema is the manifest's format, and the only one this build reads.
@@ -157,15 +159,13 @@ func ID(raw []byte) string {
 	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
-// Digest is what a signer signs: 32 bytes, so the bridged signer of
-// internal/extsigner and halite-ext-signer-kms sign a manifest unchanged.
-func Digest(raw []byte) [32]byte {
-	h := sha256.New()
-	h.Write([]byte(domain))
-	h.Write(raw)
-	var out [32]byte
-	copy(out[:], h.Sum(nil))
-	return out
+// Digest is what a key on curve signs for a manifest: the domain and
+// the manifest's bytes, hashed with pki.SignatureHash, so SHA-256 for
+// P-256 and SHA-384 for P-384. It was SHA-256 whatever the key, fixed at
+// 32 bytes so a bridged signer could sign it (DIVERGENCE 5.785); the
+// bridged signer is now handed the digest for its own key's curve.
+func Digest(curve elliptic.Curve, raw []byte) ([]byte, error) {
+	return pki.SignatureDigest(curve, []byte(domain), raw)
 }
 
 // Encode validates a manifest and writes the bytes a signer signs.
@@ -195,8 +195,11 @@ func SignatureLine(key *ecdsa.PrivateKey, raw []byte) (string, error) {
 	if key == nil {
 		return "", errors.New("signing a manifest needs a key")
 	}
-	digest := Digest(raw)
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	digest, err := Digest(key.Curve, raw)
+	if err != nil {
+		return "", err
+	}
+	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
 	if err != nil {
 		return "", fmt.Errorf("signing the manifest: %w", err)
 	}
@@ -233,11 +236,31 @@ func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 	if len(lines) > MaxSignatures {
 		return "", fmt.Errorf("%s holds %d signatures, over the %d this node reads", SignaturePath, len(lines), MaxSignatures)
 	}
-	digest := Digest(raw)
-	for _, der := range lines {
-		for _, key := range keys {
-			if ecdsa.VerifyASN1(key.Key, digest[:], der) {
+	for _, key := range keys {
+		digest, err := Digest(key.Key.Curve, raw)
+		if err != nil {
+			continue
+		}
+		for _, der := range lines {
+			if ecdsa.VerifyASN1(key.Key, digest, der) {
 				return key.Name, nil
+			}
+		}
+	}
+	// Diagnosis only, as jobsign.Verify's: a P-384 signature over SHA-256
+	// was made by a signer older than this node.
+	short := sha256.New()
+	short.Write([]byte(domain))
+	short.Write(raw)
+	old := short.Sum(nil)
+	for _, key := range keys {
+		if key.Key.Curve != elliptic.P384() {
+			continue
+		}
+		for _, der := range lines {
+			if ecdsa.VerifyASN1(key.Key, old, der) {
+				return "", fmt.Errorf("the manifest is signed over SHA-256 with %s's P-384 key, which a signer "+
+					"older than this node makes; re-sign it with a current `halite-hub tree sign` (DIVERGENCE 5.785)", key.Name)
 			}
 		}
 	}

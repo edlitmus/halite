@@ -40,7 +40,7 @@ func TestBridgedSignSendsTheDigestAndDecodesTheSignature(t *testing.T) {
 	}}
 	b := &Bridged{Name: "test", Ext: f}
 
-	digest := [32]byte{1, 2, 3}
+	digest := []byte{1, 2, 3}
 	got, err := b.Sign(context.Background(), digest)
 	if err != nil {
 		t.Fatal(err)
@@ -62,7 +62,7 @@ func TestBridgedSignRejectsAMalformedAnswer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			f := &fakeCaller{fn: map[string]json.RawMessage{"sign": fn}}
 			b := &Bridged{Name: "test", Ext: f}
-			if _, err := b.Sign(context.Background(), [32]byte{}); err == nil {
+			if _, err := b.Sign(context.Background(), make([]byte, 32)); err == nil {
 				t.Error("a malformed answer was accepted")
 			}
 		})
@@ -114,7 +114,7 @@ func TestBridgedPublicKeyRejectsANonECDSAKey(t *testing.T) {
 
 func TestBridgedRefusesWithNoExtensionLoaded(t *testing.T) {
 	b := &Bridged{Name: "test"}
-	if _, err := b.Sign(context.Background(), [32]byte{}); err == nil {
+	if _, err := b.Sign(context.Background(), make([]byte, 32)); err == nil {
 		t.Error("Sign with no Ext succeeded")
 	}
 	if _, err := b.PublicKey(context.Background()); err == nil {
@@ -125,7 +125,7 @@ func TestBridgedRefusesWithNoExtensionLoaded(t *testing.T) {
 func TestBridgedCallErrorIsSurfaced(t *testing.T) {
 	f := &fakeCaller{err: map[string]error{"sign": errors.New("refused")}}
 	b := &Bridged{Name: "test", Ext: f}
-	_, err := b.Sign(context.Background(), [32]byte{})
+	_, err := b.Sign(context.Background(), make([]byte, 32))
 	if err == nil || !strings.Contains(err.Error(), "refused") {
 		t.Errorf("err = %v, want it to carry the extension's own refusal", err)
 	}

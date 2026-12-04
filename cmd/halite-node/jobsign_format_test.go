@@ -29,8 +29,11 @@ func signedMessageExpiring(t *testing.T, key *ecdsa.PrivateKey, jid string, kwar
 	}
 	j := &job.Job{JID: job.ID(jid), Fun: "test.ping", Kwarg: wire, Nonce: nonce,
 		Expires: expires, Target: "web1.example", TargetKind: "glob"}
-	digest := jobsign.Digest(job.SigningPayload(j))
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	digest, err := jobsign.Digest(key.Curve, job.SigningPayload(j))
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
 	if err != nil {
 		t.Fatal(err)
 	}

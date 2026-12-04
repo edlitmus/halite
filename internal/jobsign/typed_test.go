@@ -148,7 +148,10 @@ func TestASignatureWithoutAnExpiryIsRefused(t *testing.T) {
 	}
 	// Signed directly over the digest, as a bridged signer or an
 	// external one would, so that Verify is what is tested.
-	digest := Digest(p)
+	digest, err := Digest(k.Curve, p)
+	if err != nil {
+		t.Fatal(err)
+	}
 	der, err := ecdsa.SignASN1(rand.Reader, k, digest[:])
 	if err != nil {
 		t.Fatal(err)

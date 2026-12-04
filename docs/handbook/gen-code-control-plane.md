@@ -254,7 +254,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 
 - `Canonical` (func): Canonical is the byte string a signature is computed over.
 - `DecodePrivateKey` (func): DecodePrivateKey reads one back.
-- `Digest` (func): Digest is the SHA-256 of a payload's canonical encoding -- what an external signer is actually asked to sign.
+- `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-256 for P-256 and SHA-384 for P-384.
 - `EncodePrivateKey` (func): EncodePrivateKey writes a PKCS#8 PEM block, which is what the rest of this project's key material is in.
 - `FormatSignerKey` (func): FormatSignerKey renders a public key as the configuration line for it.
 - `GenerateKey` (func): GenerateKey makes a signing key.
@@ -296,7 +296,7 @@ This version accepts a manifest when any line of the signature file verifies aga
 - `CheckEnv` (func): CheckEnv refuses an environment name that cannot be a file name, which is also what the node's file cache refuses.
 - `CheckFresh` (func): CheckFresh is steps 4 to 6 of the proposal's verification: the environment, the expiry and the age, and the high-water mark.
 - `CheckPath` (func): CheckPath is the path rule: relative, slash-separated, no empty, `.` or `..` segment, no backslash, no NUL, and not under `_halite/`.
-- `Digest` (func): Digest is what a signer signs: 32 bytes, so the bridged signer of internal/extsigner and halite-ext-signer-kms sign a manifest unchanged.
+- `Digest` (func): Digest is what a key on curve signs for a manifest: the domain and the manifest's bytes, hashed with pki.SignatureHash, so SHA-256 for P-256 and SHA-384 for P-384.
 - `Encode` (func): Encode validates a manifest and writes the bytes a signer signs.
 - `Entry` (type): Entry is one file.
 - `FormatMode` (func): FormatMode spells permission bits the way a manifest does.
@@ -523,7 +523,7 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `fingerprint.go`, `pki.go`, `renewal.go`, `store.go`; with tests.
+**Files:** `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
@@ -559,6 +559,8 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `RenewalCheckEvery` (func): RenewalCheckEvery is how often a renewer looks at a certificate: a twentieth of its life, between ten seconds and an hour.
 - `RevokedCert` (type): RevokedCert is one entry in a CRL.
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
+- `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
+- `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-256 for a P-256 key and SHA-384 for a P-384 key, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
 - `ValidateNodeID` (func): ValidateNodeID accepts the identities a node may enrol under.
 
 ## `internal/keystore`
@@ -908,10 +910,11 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 - `Record` (type): Record is one line of the chain.
 - `Result` (type): Result is what a verification found.
 - `Segments` (func): Segments lists the chain's files in chain order: sealed segments by their zero-padded first sequence number, then the current one.
-- `SignReceipt` (func): SignReceipt signs a receipt with the hub's enrollment CA key and answers with base64 of an ASN.1 DER ECDSA signature over the SHA-256 of ReceiptPayload.
+- `SignReceipt` (func): SignReceipt signs a receipt with the hub's enrollment CA key and answers with base64 of an ASN.1 DER ECDSA signature over the hash of ReceiptPayload that the CA key's curve takes (pki.SignatureHash): SHA-384 under the default P-384 CA.
 - `Tail` (func): Tail reads the last record of the chain and how many segments hold it, without verifying anything.
 - `Verify` (func): Verify walks every segment in chain order and checks each record's hash against its contents and its link against the record before it.
 - `VerifyReceipt` (func): VerifyReceipt checks a receipt's signature against the enrollment CA certificate, which every node already pins.
+- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.785.
 
 ## `internal/config`
 

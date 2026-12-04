@@ -1428,7 +1428,8 @@ can read (`chmod 600` it), as the node does for its own secrets. Reading it does
 signing exists for; it demonstrates that the protocol does, and a
 signer actually backed by a hardware token or a KMS is the same two
 functions — `sign` a digest, report `public_key` — against a different
-`handle`. `--sign-key` and `--sign-extension` name two different
+`handle`. The hub asks for `public_key` first and hands `sign` the digest
+that key takes: 32 bytes of SHA-256 for P-256, 48 of SHA-384 for P-384. `--sign-key` and `--sign-extension` name two different
 signers and refuse together.
 
 **A signer whose key never leaves AWS KMS.** `halite-ext-signer-kms`
@@ -1541,10 +1542,13 @@ positional arguments, as
 kwargc:2;kwarg:6:pillar;map:1;key:1:n;num:1:3;kwarg:4:test;bool:true;
 ```
 
-The digest is SHA-256 and the signature is ECDSA, ASN.1 DER, base64.
-`openssl dgst -sha256 -sign key.pem` over exactly those bytes produces
-one this build accepts; the test that says so runs `openssl` rather than
-trusting that it would.
+The signature is ECDSA, ASN.1 DER, base64, over SHA-384 of those bytes
+for a P-384 key and SHA-256 for a P-256 key. `openssl dgst -sha384 -sign
+key.pem` (or `-sha256` for P-256) over exactly those bytes produces one
+this build accepts; the test that says so runs `openssl` for both curves
+rather than trusting that it would. A node refuses a P-384 signature over
+SHA-256, which signers before DIVERGENCE 5.785 made, and says so: sign
+with a hub of the same version as the nodes.
 
 **The expiry is required, and bounded.** A node refuses a signed job
 with no expiry, and one whose expiry is more than
