@@ -165,7 +165,7 @@ func (h *handler) handle(call ext.Call) (any, error) {
 		}
 		// The digest of the hash this key's curve takes and nothing
 		// else: SHA-256 for P-256 and SHA-384 for P-384 (pki.SignatureHash,
-		// DIVERGENCE 5.785). ECDSA itself signs any length, truncating a
+		// DIVERGENCE 5.786). ECDSA itself signs any length, truncating a
 		// long one to the curve's size, so without this check the signer
 		// and halite-ext-signer-kms disagreed on what a valid request is
 		// (DIVERGENCE 5.412). It was a 32-byte SHA-256 digest whatever the

@@ -927,7 +927,7 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 - `Verify` (func): Verify walks every segment in chain order and checks each record's hash against its contents and its link against the record before it.
 - `VerifyReceipt` (func): VerifyReceipt checks a receipt's signature against the enrollment CA certificate, which every node already pins.
 - `VerifyReceiptFrom` (func): VerifyReceiptFrom is VerifyReceipt against each CA in cas, and holds when one of them signed the receipt: a fresh receipt comes from the hub's current CA, and during a rotation the node trusts two (SPEC 7.5).
-- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.785.
+- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.786.
 - `VerifyStoredReceiptFrom` (func): VerifyStoredReceiptFrom is VerifyStoredReceipt against each CA in cas: a receipt filed in a node's chain was signed by the CA of its day, which after a rotation is a retired one (pki.CARetiredFile).
 
 ## `internal/config`

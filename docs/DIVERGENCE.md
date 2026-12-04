@@ -56437,7 +56437,7 @@ not. That holds for what `files` measures, connected nodes fetching: the
 handshake cost of a reconnect storm is 5.783's, measured for issue 937, and was
 not run here. One run a cell, FreeBSD only.
 
-### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
 or SHA-384". No signature used SHA-384:
@@ -56536,104 +56536,19 @@ upgraded.
   by the unit tests only.
 - A real AWS KMS key, though nothing about its 32-byte path changed.
 
-### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+#### 5.786, renumbered
 
-SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
-or SHA-384". No signature used SHA-384:
-- `jobsign.Digest` was `sha256.Sum256` of the canonical payload, a
-  `[32]byte`.
-- `treesign.Digest` was SHA-256 of the domain and the manifest, fixed at
-  32 bytes "so the bridged signer ... signs a manifest unchanged".
-- Anchor receipts (`nodeevidence.SignReceipt`) were SHA-256 whatever the
-  CA's curve.
-- The bridged signer protocol handed every extension 32 bytes, and
-  `halite-ext-signer-local` refused anything else (5.412).
-
-Since 5.724 the default job signer key and the default enrolment CA are
-P-384, so the default signature was a P-384 key held to SHA-256's
-strength. CNSA 1.0 pairs P-384 with SHA-384, and so does SPEC 7.1's
-certificate table.
-
-**Found by** the cryptography inventory made after the NSA advisory
-PP-26-4956. This is item 3 of the plan for the chosen profile, CNSA 1.0
-with post-quantum hybrids.
-
-**What changed.** `pki.SignatureHash` names the hash a key's curve
-takes: SHA-256 for P-256 and SHA-384 for P-384. Every signer and
-verifier asks it:
-- **Jobs** (`jobsign.Digest`, `Sign`, `Verify`): the digest is computed
-  per key, so a node trusting keys of both curves checks each with its
-  own hash.
-- **Tree manifests** (`treesign.Digest`, `SignatureLine`, `Verify`).
-- **Anchor receipts** (`SignReceipt`, `VerifyReceipt`), from the CA key's
-  curve.
-- **The bridged signer.** `halite-hub run`, `orch plan sign` and `tree
-  sign` with `--sign-extension` now ask the extension for `public_key`
-  first, and hand `sign` the digest for that key's curve: 48 bytes for
-  P-384. `halite-ext-signer-local` accepts exactly the size its key's
-  hash produces, and is now 1.0.4: a 1.0.3 with a P-384 key refuses the
-  48-byte digest, so the version moves with what it accepts. `halite-ext-signer-kms` is P-256 only (5.276), so it is
-  still handed 32 bytes.
-
-**A flag day, by the owner's choice (2026-12-04).** A node refuses a
-P-384 signature over SHA-256, which every signer before this change
-made. The alternative offered was a window in which nodes accept both
-with a warning. So signed jobs and signed trees fail while signers and
-nodes run different versions, in either order: an old node cannot check
-a new SHA-384 signature, and a new node refuses an old SHA-256 one.
-Upgrade the hub (where `halite-hub run` signs) and the nodes together.
-The refusal names the cause, so the operator is not left to suspect the
-key:
-- jobs return `ErrOldDigest`: "signed over SHA-256 with a P-384 key, ...
-  re-sign it with a current halite-hub";
-- trees say the same about `halite-hub tree sign`.
-
-P-256 keys are unaffected, since their hash is still SHA-256.
-
-**Receipts already filed are records, not requests.** A node keeps every
-receipt in its evidence chain, and `evidence verify` checks them again.
-Receipts a hub signed before this change are SHA-256 under a P-384 CA,
-and refusing them would report every one as a break after an upgrade.
-`VerifyStoredReceipt`, used when checking a chain, also accepts SHA-256
-from a P-384 CA. `VerifyReceipt`, used for a fresh receipt at anchor
-time, does not, so a node refuses a receipt from a hub that has not been
-upgraded.
-
-**Measured** (tests on this Mac, darwin/arm64, go1.27.4):
-- Jobs, trees and receipts, P-256 and P-384:
-  - each signature verifies against a hash computed in the test rather
-    than by the helper;
-  - `openssl dgst -sha384` verifies a P-384 job signature and a P-384
-    receipt, and `-sha256` does not verify the receipt;
-  - openssl `-sha384` signatures with a `secp384r1` key verify as a job
-    and as a tree manifest.
-- A P-384 signature over SHA-256 is refused for a job (`ErrOldDigest`)
-  and a tree, and for a fresh receipt. It is accepted as a stored one.
-- The real reference extension, built and driven through the bridge with
-  a P-384 key, signs a job and a manifest through
-  `signDigestWithExtension` that `jobsign.Verify` and `treesign.Verify`
-  accept. The digest it is handed is 48 bytes.
-
-**Breaking it on purpose:**
-- With `SignatureHash` mapping P-384 to SHA-256, the job, tree and
-  receipt tests fail. The receipt test fails because openssl `-sha384`
-  no longer verifies and `-sha256` does. The bridged test fails on the
-  digest length.
-- With the hub hashing for P-256 whatever the extension reported, the
-  extension refuses a 32-byte digest for its P-384 key.
-- With `VerifyStoredReceipt` held to the strict check, a pre-change
-  receipt is refused.
-
-**Not changed:**
-- `halite-ext-signer-kms` and the release signing key stay P-256 and
-  SHA-256. Moving them is item 4.
-- Extension bundles are Ed25519 over a SHA-256 Merkle root (SPEC 24.4). That
-  is item 5.
-
-**Not run:**
-- A real fleet mixing versions. The refusal in each direction is shown
-  by the unit tests only.
-- A real AWS KMS key, though nothing about its 32-byte path changed.
+This section merged as 5.785, beside the 5.785 that #949 had merged
+shortly before it, for the file server's digests. Its pull request
+(#950) passed every check against the main it last saw, was reported
+ready without anyone looking at main again, and merged second. Main
+then held two sections numbered 5.785, and the ledger audit failed on
+every leg. This one merged later, so it was renumbered; #950 and its
+commit cite it as 5.785 and mean this. Its citations were rewritten by
+`tools/ledger renumber` with `LEDGER_BASE` set to main just before
+#950, which made the lines #950 added "this branch's" and left #949's
+citations of 5.785 alone: the by-hand, line-by-line repair 5.269 needed
+is not needed any more.
 
 ### 5.786 Every reader of the enrollment CA trusted exactly one, so no rotation could begin (2026-12-04)
 
