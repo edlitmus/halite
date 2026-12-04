@@ -12,20 +12,17 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/fips"
+	"github.com/edlitmus/halite/internal/transport"
 )
 
-// **In FIPS mode the API offers only the approved curves** (issue 321,
-// section 5). The hub's listener restricts key exchange to P-256 and
-// P-384 itself (SPEC 25.3, 27.4); the API's left it to Go. With go1.27.2
-// that was enough -- under fips140=on Go refuses X25519 on a listener with
-// no curve list -- so this passes against the old listener too, and holds
-// the property rather than the change: the API now sets the curves itself,
-// as the hub does. Runs only in a FIPS build, which is how `make
-// fips-test` and CI's FIPS job run this package.
-func TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode(t *testing.T) {
-	if !fips.Restricted() {
-		t.Skip("not a FIPS build; run under `make fips-test` or GODEBUG=fips140=on")
-	}
+// **The API listener allows only the transport's key exchange groups**,
+// in both builds (SPEC 25.3, 27.4, DIVERGENCE 5.783). Issue 321 section 5
+// made it apply the FIPS restriction, then P-256 and P-384; it now
+// applies transport.Groups, so a client offering only X25519 or only
+// P-256 is refused in either build, and one offering P-384 or ML-KEM-1024
+// alone is served. Runs in both builds, which `make test` and `make
+// fips-test` are.
+func TestTheAPIListenerAllowsOnlyTheApprovedGroups(t *testing.T) {
 	cert := testCert(t)
 	ln, err := Listen("127.0.0.1:0", func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return &cert, nil }, nil)
 	if err != nil {
@@ -41,20 +38,33 @@ func TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode(t *testing.T) {
 			go func() { _ = c.(*tls.Conn).Handshake(); c.Close() }()
 		}
 	}()
-	dial := func(curve tls.CurveID) error {
+	dial := func(curve tls.CurveID) (tls.CurveID, error) {
 		c, err := tls.Dial("tcp", ln.Addr().String(), &tls.Config{
 			InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{curve},
 		})
-		if err == nil {
-			c.Close()
+		if err != nil {
+			return 0, err
 		}
-		return err
+		defer c.Close()
+		return c.ConnectionState().CurveID, nil
 	}
-	if err := dial(tls.X25519); err == nil {
-		t.Error("a client offering only X25519 completed a handshake in FIPS mode")
+	for _, refused := range []tls.CurveID{tls.X25519, tls.CurveP256} {
+		if got, err := dial(refused); err == nil {
+			t.Errorf("a client offering only %v completed a handshake on %v", refused, got)
+		}
 	}
-	if err := dial(tls.CurveP256); err != nil {
-		t.Errorf("a client offering P-256 was refused: %v", err)
+	for _, allowed := range []tls.CurveID{tls.CurveP384, transport.MLKEM1024, tls.SecP384r1MLKEM1024} {
+		if got, err := dial(allowed); err != nil || got != allowed {
+			t.Errorf("a client offering only %v: got %v, %v", allowed, got, err)
+		}
+	}
+	got, err := dial(tls.X25519MLKEM768)
+	if fips.Restricted() {
+		if err == nil {
+			t.Errorf("in FIPS mode a client offering only X25519MLKEM768 completed a handshake on %v", got)
+		}
+	} else if err != nil || got != tls.X25519MLKEM768 {
+		t.Errorf("a client offering only X25519MLKEM768: got %v, %v", got, err)
 	}
 }
 

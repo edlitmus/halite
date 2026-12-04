@@ -245,17 +245,12 @@ func poolOf(cert *x509.Certificate) *x509.CertPool {
 	return p
 }
 
-// The key exchange a hub and a node agree on is one SPEC 25.3 lists.
-//
-// Outside FIPS mode this package sets no curve preference, so the
-// handshake takes Go's default, which since Go 1.24 offers the hybrid
-// post-quantum group X25519MLKEM768 first -- a group SPEC did not list
-// until the owner chose to list it rather than give it up (DIVERGENCE
-// 6.4). Under FIPS mode approvedCurves restricts it to P-256 and P-384.
-// Either way the answer is measured on a real handshake between this
-// package's own server and client configurations, so a Go release that
-// changes the default, or a change here that pins something else, fails
-// this rather than quietly making SPEC wrong again.
+// The key exchange a hub and a node agree on is the one SPEC 25.3 names
+// for this build: X25519MLKEM768 in a default build, and
+// SecP384r1MLKEM1024 in a FIPS build (DIVERGENCE 5.783; it was P-256).
+// Measured on a real handshake between this package's own server and
+// client configurations, so a Go release that changes its ranking, or a
+// change to Groups, fails this rather than quietly making SPEC wrong.
 func TestTheNegotiatedKeyExchangeIsOneSPECLists(t *testing.T) {
 	f := newFixture(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, r.TLS.CurveID.String())
@@ -270,8 +265,8 @@ func TestTheNegotiatedKeyExchangeIsOneSPECLists(t *testing.T) {
 	group := string(got)
 
 	if fips.Restricted() {
-		if group != tls.CurveP256.String() && group != tls.CurveP384.String() {
-			t.Errorf("in FIPS mode the handshake used %s; SPEC 25.3 allows P-256 and P-384 only", group)
+		if group != tls.SecP384r1MLKEM1024.String() {
+			t.Errorf("in FIPS mode the handshake used %s; SPEC 25.3 names SecP384r1MLKEM1024", group)
 		}
 		return
 	}

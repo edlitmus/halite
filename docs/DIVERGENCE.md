@@ -33345,7 +33345,8 @@ Issue 321, a section 5 (Low) finding: "The API listener does not restrict
 curves in FIPS mode (`api/server.go:436`, versus
 `transport.approvedCurves` on the hub), contrary to SPEC 25.3/27.4." The
 first half holds; the consequence does not, on this toolchain.
-`TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode`, under
+TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode (since renamed
+`TestTheAPIListenerAllowsOnlyTheApprovedGroups`, 5.783), under
 `GODEBUG=fips140=on` with go1.27.2, dials the API listener offering only
 X25519: it is refused against the old listener as well as the new. A
 plain TLS 1.3 listener with no curve list was measured the same way: it
@@ -55832,6 +55833,72 @@ handbook chapter 38 says depth is limited. 5.780 fixes it.
 
 **Not verified.** Two tiers at scale: 100,000 has not run.
 
+#### 5.779.1 On AWS: 100,000 through two relay tiers, returns at p95 0.74 to 2.56 s (2026-12-04)
+
+5.779's "not verified": run RL6, 2026-12-04, `main` at `8939da4c` (5.779
+and 5.780 both in), on the lab as #944 left it: an upstream, two middle
+relays and four leaf relays, each a c7g.4xlarge on Linux, and twenty
+c7g.xlarge drivers of 5,000 simulated nodes, five behind each leaf, with
+an observer. `simfleet setup-relays -tiers 2 -relays 2 -fanout 2 -n 25000`
+laid it out on the upstream host in 25 min, most of it writing the
+100,000 identities. Every hub logged at warn.
+
+**The upstream knew all 100,006 by 6 min 29 s after the drivers started**:
+the 100,000 nodes, the two middle relays, and the four leaf relays, which
+the middle relays report as nodes of their own. That is the figure 5.779's
+plan read from the code and had not seen; it is now seen. Each middle
+relay counted 50,002 and each leaf 25,000. At 50,000 through one tier the
+same wait was 3 min 14 s (5.778.1).
+
+**Every ping met SPEC 30's row.** All 100,000 received and returned each
+of three pings sent to `r*` from the upstream, with no return error:
+
+| Ping | Submit | Received p95 | Returned p95 | Last return |
+|---|---|---|---|---|
+| 1 | 2.08 s | 2.23 s | 2.56 s | 2.66 s |
+| 2 | 0.33 s | 0.47 s | 0.76 s | 0.85 s |
+| 3 | 0.32 s | 0.55 s | 0.74 s | 0.87 s |
+
+Each leaf relay forwarded 75,000 returns, three pings of 25,000. No hub
+logged a warning or an error.
+
+**What each tier cost.** Peak resident memory from the samplers: each leaf
+relay 2.93 to 3.26 GiB, about what a relay of 25,000 held in 5.778.1; each
+middle relay 478 to 484 MiB; the upstream 375 MiB. Each leaf relay and the
+upstream used about 10 to 15 s of CPU a ping, and each middle relay about
+12 s. A middle relay routes for 50,000 over a handful of connections, so
+its size in the lab, chosen from the hub's, is several times what it used.
+
+**Depth (5.780), on real hosts but not in the measured run.** The depth
+check the run made reads info-level lines, and the labs logged at warn, so
+it printed nothing. With the lab still up after the pings, the upstream
+and middle relay 1 were restarted at info. The upstream logged both middle
+relays connected at depth 1, and middle relay 1 logged itself connecting
+upstream at depth 1 and both its leaf relays connected at depth 2, ten
+seconds later. The leaves were not restarted; their links reconnected.
+Middle relay 2 was not checked this way. "The upstream says how deep this
+relay is" was not logged, because it is written only when the figure
+changes, and a relay's starts at `Options.Depth`, which `halite-hub`
+leaves at 0, the depth the upstream told it; accepting the leaves at 2 is
+what shows the middle relay had been told. The lab kit now raises the upstream and middle
+relays to info before a run.
+
+**Seen, and not explained: two leaf relays went over the instance's
+packet-rate allowance.** The ENA counter `pps_allowance_exceeded` rose on
+two of the four leaf relays, to 2,738 and 1,016, with the other hubs at 0.
+It rose twice on each, in the 5 s sample 16 s after ping 1 was submitted
+and in the one 20 s after ping 3, by which time every return of that ping
+had arrived; it did not move around ping 2. Every return still arrived. Whether those packets were queued or dropped, and
+what it would cost at a larger fan-out, was not looked into. 5.778.1 does
+not say whether RL3's relays showed it.
+
+**What this does not show.** Three pings and one run, on Linux only, and
+`test.ping` only: no `state.apply`, no file server. No relay was stopped or
+restarted under load, so reconnects and the spool through two tiers are
+not measured. The middle relays' instance size is not a measured
+requirement. A third tier was not built. The lab was torn down after the
+run; its evidence is kept with the lab kit, not in this repository.
+
 ### 5.780 A relay never knew how deep it was, so relay_max_depth stopped nothing past the first tier (2026-12-03)
 
 **What was assumed.** SPEC 5.3 limits relay depth to 2 by default, and the
@@ -55996,6 +56063,177 @@ and so the check, on its Linux builders; neither has run with this change
 yet. Moving the pin waits for a Go release that carries
 `v1.26.0-cd900eea.zip`, and is then a toolchain bump and three values
 from the #5581 policy, which this gate will check.
+
+### 5.782 The hub certified whatever key a node's request carried (2026-12-04)
+
+SPEC 7.1 says the hub's PKI issues ECDSA on P-384 or P-256 and "these are
+the only two, in every build". That was true of every key the hub
+generated, and of no key it was sent. `pki.DecodeCSR` parsed a request
+and checked its signature, and `IssueNode` signed `csr.PublicKey`; nothing
+between them looked at what the key was. Go's request parser admits RSA,
+ECDSA on P-224, P-256, P-384 and P-521, and Ed25519, so a node that did not
+run `halite-node` could be certified for any of them. Its certificate would
+then be presented on the hub's port, which accepts any client key that
+verifies against the CA.
+
+**Found by** the cryptography inventory of 2026-12-04, made after the NSA
+advisory "Immediate Actions to Push Toward Post-Quantum" (PP-26-4956,
+December 2026), whose first step is to record which algorithms each
+system uses. The issuance path was the one place where halite's
+algorithms were not halite's to choose.
+
+**Measured before the fix**, by the new tests with the check made to admit
+everything:
+- `DecodeCSR` decoded a request for each of RSA-2048, P-224, P-521 and
+  Ed25519, and `IssueNode` signed a certificate for each (645, 432, 510
+  and 394 bytes).
+- Through `keystore.Authority`, a renewal replaced a P-256 node's key with
+  an RSA one and was certified.
+
+**What changed.** `pki.CheckIssuableKey` admits ECDSA on P-256 or P-384 and
+refuses anything else, naming the key and SPEC 7.1. It is called twice:
+- In `DecodeCSR`, before the signature check, so every path that reads a
+  request refuses one: a manual enrolment (`ErrMalformed`, and no pending
+  record is kept), a token enrolment (refused before the token is looked
+  at, so the token is not spent), an operator's accept of a stored
+  request, and a renewal. Refusing before the signature check also means
+  nobody spends a verification on a large RSA key.
+- In `IssueNode`, the point where the signature is made, so that a request
+  that reaches it some other way is refused there too.
+
+`TestCheckIssuableKeyAgreesWithAlgorithmOf` holds the new gate and
+`AlgorithmOf`, which names the keys a renewal may keep, to the same set.
+
+**Both calls are needed.** With the check only in `IssueNode`, a token
+enrolment for an RSA key was refused, but only after it had spent the
+token, and a manual request still left a pending record for an operator
+to accept and fail on. The keystore test fails on each.
+
+**Not changed:**
+- Certificates already issued for another key type stay valid until they
+  expire or are revoked. A renewal of one is now refused, so such a node
+  has to enrol again with `halite-node enroll`, which makes P-384 by
+  default. `halite-hub keys list` does not show a certificate's key type.
+- P-256 is still issued. Under the target profile chosen on 2026-12-04
+  (CNSA 1.0 with post-quantum hybrid key exchange) it goes in a later
+  change, together with `--key-algorithm ecdsa-p256` and the other places
+  that make P-256 keys. This change only makes the accepted set match the
+  generated one.
+
+**Not run:** a real `halite-hub` sent a foreign request over the wire.
+`halite-node` cannot make one, so the evidence is the unit and keystore
+tests, on this Mac only.
+
+### 5.783 Key exchange moved to post-quantum hybrids with a P-384 fallback, and three configurations that skipped the list now apply it (2026-12-04)
+
+`transport.ApprovedCurves` set nothing outside FIPS mode, so a default
+build took Go's default groups (X25519MLKEM768 first, then
+SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519, P-256, P-384, P-521), and
+in FIPS mode it set P-256 and P-384, so a FIPS build had no post-quantum
+key exchange at all. Issue 937 item 1 measured the alternatives on real
+binaries: pure ML-KEM-1024 refused every client with default settings,
+Go's own included, and the SecP384r1MLKEM1024 hybrid cost a FIPS hub
++39% of its CPU in a reconnect storm of 2,000 nodes (+27% in a default
+build).
+
+**Why now.** The NSA advisory "Immediate Actions to Push Toward
+Post-Quantum" (PP-26-4956, December 2026), step 2: enable post-quantum
+settings where available, otherwise the strongest approved classical
+option, and configure a hybrid key exchange according to RFC 10024. Its
+step 1 flags every curve other than P-384 and P-521 for ECDH, X25519
+included. On 2026-12-04 the owner chose the profile "CNSA 1.0 with
+post-quantum hybrids": P-384 wherever halite chooses, with RFC 10024
+hybrids for key exchange. Pure CNSA 2.0 (ML-KEM-1024 alone) was not
+chosen, for the client breakage measured above.
+
+**The lists** (`transport.Groups`):
+- Default build: X25519MLKEM768, SecP384r1MLKEM1024, MLKEM1024, P-384.
+- FIPS build: SecP384r1MLKEM1024, MLKEM1024, P-384. Every part of each
+  group is approved. X25519MLKEM768 is left out, although Go's FIPS mode
+  allows it, because X25519 is not approved and the advisory flags it.
+
+X25519, P-256 and SecP256r1MLKEM768 are no longer offered in either
+build. Go ignores the order of `CurvePreferences` and ranks groups
+itself, so each list is a set. An explicit list also takes the choice
+away from `GODEBUG=tlsmlkem` and `tlssecpmlkem`.
+
+**Three configurations never applied the list:**
+- `transport.FetchCA`, enrolment's first connection, offered Go's
+  default groups in both builds. Issue 937 found that a hub limited to
+  ML-KEM-1024 therefore could not enrol any node.
+- `cmd/halite-node`'s `metrics_listen` negotiated X25519MLKEM768 in both
+  builds, whatever the node was set to. **In a FIPS build that broke SPEC
+  27.4**, which said P-256 or P-384 (compare 5.390, the API listener's
+  same defect).
+- The API listener applied the FIPS list only, as did the hub's port.
+
+All three now apply `ApprovedCurves`.
+
+**Measured, tests** (`internal/transport/groups_test.go`,
+`kex_test.go`, `internal/api/listen_fips_test.go`,
+`cmd/halite-node/metrics_groups_test.go`; both builds). A client limited
+to each group in turn was run against the hub's port, the node's side,
+FetchCA, the API listener and `metrics_listen`:
+- P-256, X25519, SecP256r1MLKEM768, or X25519 with P-256: refused.
+- P-384, MLKEM1024 or SecP384r1MLKEM1024 alone: that group.
+- X25519MLKEM768 alone: served outside FIPS mode only.
+
+With `ApprovedCurves` put back as it was, the hub-port, node, FetchCA
+and rollout tests fail in both modes. With FetchCA's or the metrics
+listener's call removed, its own test fails in both modes. The metrics
+one reports, in FIPS mode, "a scraper offering only X25519MLKEM768 was
+served on X25519MLKEM768".
+
+**Measured, real binaries, darwin/arm64, go1.27.4.** "Old" is main at
+8939da4c and "new" is this change, built with and without
+`GOFIPS140=v1.0.0` (the FIPS binaries report "fips mode on, module
+v1.0.0"). A hub and a node were each enrolled in manual mode, connected
+and answered `test.ping` through a proxy that reads the groups from the
+hellos. Every case enrolled and answered the ping:
+
+| Hub | Node | Group, every connection (8 per case) |
+|---|---|---|
+| new | new | X25519MLKEM768 |
+| new | old | X25519MLKEM768 |
+| old | new | X25519MLKEM768 |
+| new FIPS | new FIPS | SecP384r1MLKEM1024; the node sends SecP384r1MLKEM1024 and P-384 shares |
+| new FIPS | old FIPS | HelloRetryRequest, then P-384 (6 node connections); HRR, then SecP384r1MLKEM1024 (2 CA fetches) |
+| old FIPS | new FIPS | P-384, no retry: the node's P-384 share is taken |
+| old FIPS | old FIPS | P-256, as before (the CA fetches after HRR) |
+
+So upgrading a FIPS hub before its nodes costs a second round trip on
+every node connection until the node is upgraded, and both settle on
+P-384, not post-quantum, until both sides are new. The other order costs
+nothing. A default estate sees no change between halite components.
+
+**Interop, real API and metrics listeners, new builds**, with the clients
+from issue 937 on this Mac:
+- OpenSSL 3.5.10 and 4.1.1 and Python 3.15 with default settings get
+  X25519MLKEM768 from a default build and **P-384 from a FIPS build**.
+  None of them offers SecP384r1MLKEM1024 by default, so in a FIPS estate
+  only Go clients get post-quantum key exchange from these listeners.
+- With `-groups MLKEM1024`, they get ML-KEM-1024 from both builds. Before
+  this change both builds refused that.
+- With `-groups P-256` or `-groups X25519`, both builds refuse them.
+- macOS curl 8.7.1 (LibreSSL 3.3.6) and Homebrew curl connect to both
+  builds.
+- A default Go 1.27.4 client gets X25519MLKEM768 from a default build and
+  SecP384r1MLKEM1024 from a FIPS build.
+
+**Not covered:**
+- Ubuntu 24.04 and 22.04 clients were not re-probed. Issue 937 measured
+  them against a listener allowing SecP384r1MLKEM1024 and P-384, where
+  they got P-384. The new lists give them nothing else to pick, so P-384
+  is expected and not shown.
+- The reconnect storm was not re-run. A FIPS hub now pays the
+  SecP384r1MLKEM1024 cost measured for issue 937, about +39% of hub CPU
+  per reconnecting node, against P-256 before. A default hub is
+  unchanged.
+- halite's clients of other services (LDAP, OIDC, webhooks, syslog,
+  SMTP, module HTTP fetches, AWS) still take Go's default groups. They
+  are the cryptography inventory's item 6.
+- Linux and FreeBSD were not run. Rollout and interop ran on darwin/arm64
+  only.
 
 ### 5.783 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
