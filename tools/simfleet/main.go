@@ -79,6 +79,13 @@
 //
 //	simfleet events -root DIR -hub H -n 2000 -rate 5000 -duration 60s -reaction noop
 //
+// `simfleet files` is the file server row: simulated nodes fetch, cold,
+// from a tree `setup-files` wrote, and the payload rate is set against
+// the link's measured raw TCP rate. files.go says what is counted.
+//
+//	simfleet setup-files -root DIR -profile large   (then restart the hub)
+//	simfleet files -root DIR -hub H -n 64 -duration 60s -link-gbps 9.8
+//
 // -json appends each result as one JSON line, for a run's archive.
 package main
 
@@ -133,6 +140,10 @@ func main() {
 		err = stormCmd(os.Args[2:])
 	case "events":
 		err = eventsCmd(os.Args[2:])
+	case "setup-files":
+		err = setupFilesCmd(os.Args[2:])
+	case "files":
+		err = filesCmd(os.Args[2:])
 	default:
 		usage()
 	}
@@ -152,7 +163,9 @@ func usage() {
 		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE   send one job to the whole fleet\n"+
 		"  simfleet merge -submit FILE DRIVER.json...   time that job across every driver\n"+
 		"  simfleet enroll-storm -root DIR -hub ADDR -n N [-token-file F]   N enrolment requests over the wire\n"+
-		"  simfleet events -root DIR -hub ADDR -n N -rate R -duration D [-reaction noop|ping]   events through the reactor\n")
+		"  simfleet events -root DIR -hub ADDR -n N -rate R -duration D [-reaction noop|ping]   events through the reactor\n"+
+		"  simfleet setup-files -root DIR [-profile tree|large] [-from DIR]   a tree for the hub to serve\n"+
+		"  simfleet files -root DIR -hub ADDR -n N -duration D [-link-gbps G]   nodes fetching it (SPEC 30's file server row)\n")
 	os.Exit(2)
 }
 
