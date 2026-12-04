@@ -56518,6 +56518,50 @@ so this does not say how much each did. Run 32's slow second. The hub's own exec
 trace of a stall was captured and not analysed. The 64-node tree, below the
 row in 5.785 at about 8 Gbit/s, was not rerun. One host, FreeBSD only.
 
+#### 5.785.2 Sixty-four nodes fall short by having too few fetches in flight, not by the hub (2026-12-04)
+
+5.785 measured the state tree at 64 nodes at 8.12 Gbit/s, under the row, and
+5.785.1 explained the 256-node runs' slow seconds but did not rerun 64. Rerun
+on the same pair, with the hub's host retuned as 5.785.1 says, Plex stopped,
+and its Samba clients idle this time (about 0.1 Gbit/s in, the pool writing 8
+MB/s), so these runs say nothing about flushes:
+
+- Six runs of 64 nodes, one fetch in flight each: 8.86 to 9.36 Gbit/s, five
+  meeting the row and one at 89.86% of the link. No stall: each run's slowest
+  second was within 0.3 Gbit/s of its median. Fetch p50 3 ms, p95 12 to 13
+  ms. The hub's host was 44 to 48% idle and the hub used about 10 cores.
+- The same 64 nodes' connections with more fetches in flight
+  (`-concurrency`), against 256 nodes, interleaved:
+
+| Nodes | In flight | Payload | Fetch p50 |
+|---|---|---|---|
+| 64 | 64 | 9.39, 9.46 Gbit/s | 3 ms |
+| 64 | 128 | 9.69 | 7 ms |
+| 64 | 256 | 9.75, 9.75 | 14 ms |
+| 256 | 256 | 9.74, 9.76 | 15 to 16 ms |
+
+**So the shortfall is the number of fetches in flight, not the hub and not
+the number of connections.** `files` is a closed loop: a fetcher starts its
+next fetch when its last ends, so with 64 small fetches of about 3 ms the link
+idles in the gaps between one fetch's end and the next's first bytes. With
+four in flight a connection it reaches what 256 nodes do.
+
+What a real fleet does is the closed loop's case, or less. A node fetches one
+file at a time: `fileserver.Remote` fetches each file in a plain call that
+waits for the body, and the state engine starts no goroutine outside its tests,
+so a job's states, and their files, are one after another. Sixty-four nodes in
+one highstate keep at most 64 fetches in flight, and fewer while they render
+and apply between fetches. So on this pair a fleet of 64 fetching small files
+would move about 9.4 Gbit/s at best; the hub could send more, and the row,
+which asks what the hub can send, is met where the fleet is large enough to
+ask for it.
+
+**Not covered.** The driver host was 7 to 9% idle in every run, so 9.75 is
+near what it can drive, not necessarily the hub's limit. These runs used the
+current tree generator's 30.5 MiB tree; 5.785's 64-node run used the first
+one's 24.0 MiB. Whether a node could usefully fetch a state's files in
+parallel was not looked at. One host pair, FreeBSD only.
+
 ### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
