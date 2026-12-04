@@ -56334,8 +56334,7 @@ same way; the large profile is unchanged, 32 files of 16 MiB. And the hub that
 ran predates 5.783, which changed the key-exchange groups to post-quantum
 hybrids. That changes the handshake, which `files` keeps out of its measured
 seconds by connecting every node first, and not the record cipher, so these
-figures are expected to hold; that is a reading, and no run under 5.783 has
-been made.
+figures were expected to hold, and a rerun under 5.783 found they do (5.785).
 
 ### 5.785 The hub read and hashed every file it served, in full, on every request (2026-12-04)
 
@@ -56410,6 +56409,33 @@ for instance -- would be served under its old digest, which the node would refus
 as a node refuses any mismatched body. Linux and a newer CPU were not run.
 These runs, like 5.784's, used its first tree generator and a hub from before
 5.783's key exchange; its "Since the run" says what that changes.
+
+**Rerun under 5.783's key exchange**, the same day, on the same pair and trees
+(the first generator's, kept so the rows compare), with three hubs in turn: this
+change's hub from before 5.783, as a control; this change with 5.783, a default
+build; and the same, a FIPS build (`GOFIPS140=v1.0.0`), each with a `simfleet`
+of the same build. An `openssl s_client` 3.5.9 probe from beastie, offering
+`halite/1`, saw the default hub negotiate X25519MLKEM768 and the FIPS hub
+SecP384r1MLKEM1024, and both refuse X25519 and P-256. Payload in Gbit/s, then
+the hub's CPU over the run in cores:
+
+| Tree | Nodes | Control | Default, 5.783 | FIPS, 5.783 |
+|---|---|---|---|---|
+| large | 16 | 9.70, 5.9 | 9.69, 5.6 | 9.73, 5.7 |
+| large | 32 | 9.77, 5.7 | 9.76, 5.7 | 9.78, 5.9 |
+| large | 64 | 9.74, 6.0 | 9.71, 5.8 | 9.71, 5.9 |
+| tree | 64 | 8.09, 10.4 | 7.90, 10.0 | 8.03, 10.6 |
+| tree | 256 | 8.58, 10.3 | 8.81, 10.2 | 9.57, 11.7 |
+
+No fetch failed in any of the fifteen. **The post-quantum groups cost this row
+nothing measurable**: the large files are within 0.1 Gbit/s of each other and
+of the table above, and the hub's CPU is within the spread between runs. The
+256-node tree ran from 8.58 to 9.57 across the three, and the lowest was the
+control; each of the two below 90% had seconds near 3.5 Gbit/s against a median
+above 9.3, the stalls above, so they decide that row and the key exchange does
+not. That holds for what `files` measures, connected nodes fetching: the
+handshake cost of a reconnect storm is 5.783's, measured for issue 937, and was
+not run here. One run a cell, FreeBSD only.
 
 ## 6. Everything else not started
 
