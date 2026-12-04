@@ -20,7 +20,7 @@ func TestCloseIdleConnectionsClosesTheConnection(t *testing.T) {
 		_, _ = w.Write([]byte("ok"))
 	}))
 	pair, _ := f.enrolledPair(t, "web1.example")
-	client := &Client{HubURL: f.url, CA: f.ca.Cert, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
+	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
 	if _, err := client.Health(context.Background()); err != nil {
 		t.Fatal(err)
 	}

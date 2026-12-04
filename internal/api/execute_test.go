@@ -139,7 +139,7 @@ func newStubHub(t *testing.T) *stubHub {
 func (h *stubHub) client() *transport.Client {
 	return &transport.Client{
 		HubURL:     h.server.URL,
-		CA:         h.server.Certificate(),
+		CAs:        transport.Roots{h.server.Certificate()},
 		ServerName: "127.0.0.1",
 		Timeout:    10 * time.Second,
 	}

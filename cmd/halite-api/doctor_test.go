@@ -25,6 +25,20 @@ import (
 // on disk. Self-signed, because this check parses and does not verify.
 func writeAPICert(t *testing.T, path, cn string, notBefore, notAfter time.Time) {
 	t.Helper()
+	writeAPICertAs(t, path, cn, notBefore, notAfter, false)
+}
+
+// writeAPICA is writeAPICert for ca.crt, which is read as CAs and so must
+// hold one: a self-signed leaf there was accepted while the file was read
+// as a single certificate, and is reported as not a CA now that it is read
+// as a bundle (DIVERGENCE 5.786). No hub writes a leaf there.
+func writeAPICA(t *testing.T, path, cn string, notBefore, notAfter time.Time) {
+	t.Helper()
+	writeAPICertAs(t, path, cn, notBefore, notAfter, true)
+}
+
+func writeAPICertAs(t *testing.T, path, cn string, notBefore, notAfter time.Time, isCA bool) {
+	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
@@ -34,6 +48,10 @@ func writeAPICert(t *testing.T, path, cn string, notBefore, notAfter time.Time) 
 		Subject:      pkix.Name{CommonName: cn},
 		NotBefore:    notBefore,
 		NotAfter:     notAfter,
+	}
+	if isCA {
+		tmpl.BasicConstraintsValid, tmpl.IsCA = true, true
+		tmpl.KeyUsage = x509.KeyUsageCertSign | x509.KeyUsageCRLSign
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
 	if err != nil {
@@ -60,7 +78,7 @@ func TestDoctorCoversTheThreeCertificatesThisServiceHolds(t *testing.T) {
 	}
 	serving := filepath.Join(root, "api.crt")
 	writeAPICert(t, serving, "api.example", now.Add(-time.Hour), now.Add(700*24*time.Hour))
-	writeAPICert(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
+	writeAPICA(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
 		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
 	operatorCert := filepath.Join(pkiDir, pki.OperatorCertFile("api"))
 	writeAPICert(t, operatorCert, "api", now.Add(-time.Hour), now.Add(80*24*time.Hour))
@@ -226,7 +244,7 @@ func TestAnExpiringServingCertificateIsSentToItsOwnCA(t *testing.T) {
 	}
 	serving := filepath.Join(root, "api.crt")
 	writeAPICert(t, serving, "api.example", now.Add(-24*time.Hour), now.Add(29*24*time.Hour))
-	writeAPICert(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
+	writeAPICA(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
 		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
 	writeAPICert(t, filepath.Join(pkiDir, pki.OperatorCertFile("api")), "api",
 		now.Add(-time.Hour), now.Add(80*24*time.Hour))

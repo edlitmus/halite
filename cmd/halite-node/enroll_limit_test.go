@@ -76,7 +76,7 @@ func TestEnrollWaitRetriesWhenTheHubLimitsIt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &transport.Client{HubURL: "https://" + hubAddr, CA: ca, Timeout: 5 * time.Second}
+	client := &transport.Client{HubURL: "https://" + hubAddr, CAs: transport.Roots{ca}, Timeout: 5 * time.Second}
 	if _, err := client.Enroll(context.Background(), key, "other.example", ""); !errors.Is(err, transport.ErrPending) {
 		t.Fatalf("filling the budget: %v", err)
 	}

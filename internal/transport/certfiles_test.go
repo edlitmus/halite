@@ -65,7 +65,7 @@ func TestARenewedClientCertificateIsPresentedOnANewConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &Client{HubURL: f.url, CA: f.ca.Cert, ServerName: "localhost", CertFiles: certs}
+	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, ServerName: "localhost", CertFiles: certs}
 
 	ask := func() (serial, addr string) {
 		t.Helper()
@@ -120,7 +120,7 @@ func TestRenewLoadsACertificateFromFiles(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &Client{HubURL: f.url, CA: f.ca.Cert, ServerName: "localhost", CertFiles: certs}
+	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, ServerName: "localhost", CertFiles: certs}
 
 	key, _ := pki.GenerateKey(pki.ECDSAP256)
 	got, err := client.Renew(context.Background(), key, "relay1.example")

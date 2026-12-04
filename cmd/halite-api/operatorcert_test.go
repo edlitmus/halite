@@ -64,7 +64,7 @@ func TestAReissuedOperatorCertificateIsPresentedWithoutARestart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := tls.Listen("tcp", "127.0.0.1:0", transport.ServerConfig(hubPair, ca.Cert, transport.NewDenylist()))
+	ln, err := tls.Listen("tcp", "127.0.0.1:0", transport.ServerConfig(hubPair, transport.Roots{ca.Cert}, transport.NewDenylist()))
 	if err != nil {
 		t.Fatal(err)
 	}

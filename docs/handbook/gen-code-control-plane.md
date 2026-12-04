@@ -71,6 +71,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `Rejected` (func): Rejected reports whether the hub refused this node's certificate during the handshake, which is how a revoked or deleted node hears about it when it was not connected at the moment of revocation.
 - `RelayUpdate` (type): RelayUpdate is a relay telling its upstream that its fleet changed, at POST /v1/relay.
 - `ResumeResponse` (type): ResumeResponse is the answer to POST /v1/jobs/{jid}/resume.
+- `Roots` (type): Roots is the set of enrollment CAs a connection is verified against: the hub's ClientCAs, a node's RootCAs.
 - `RunnerRequest` (type): RunnerRequest is an operator asking the hub to run one of its own functions, at POST /v1/runners.
 - `RunnerResponse` (type): RunnerResponse is what the runner returned.
 - `RunnerReturn` (type): RunnerReturn is a runner call's outcome, as its job holds it.
@@ -522,19 +523,22 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
 - `AlgorithmOf` (func): AlgorithmOf names the algorithm of a key this package generated, so that a key can be replaced by one of the same kind.
 - `CA` (type): CA is an enrollment authority.
+- `CheckCAs` (func): CheckCAs reports whether every certificate in certs is a CA: one with valid basic constraints that says so, and that may sign certificates.
 - `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-256 or P-384.
 - `DecodeCSR` (func): DecodeCSR reads a PEM certificate request, checks that its key is one this PKI issues, and checks its signature.
 - `DecodeCert` (func): DecodeCert reads a PEM certificate.
+- `DecodeCerts` (func): DecodeCerts reads every certificate in a PEM file, in order.
 - `DecodeKey` (func): DecodeKey reads a PEM private key.
 - `DueForRenewal` (func): DueForRenewal is the halfway point of SPEC 7.4: a certificate is renewed once half its life has passed, so that a renewal that fails has the other half to be retried in.
 - `EncodeCSR` (func): EncodeCSR renders a certificate request as PEM.
 - `EncodeCert` (func): EncodeCert renders a certificate as PEM.
+- `EncodeCerts` (func): EncodeCerts is the PEM of certs, one block each, in order.
 - `EncodeKey` (func): EncodeKey renders a private key as PEM.
 - `Files` (type): Files is a directory of key material.
 - `Fingerprint` (func): Fingerprint is the SHA-256 digest of a DER public key, rendered as colon-separated pairs.
@@ -544,6 +548,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `FingerprintKey` (func): FingerprintKey is the same digest taken from a public key directly, for a node that wants to print what it is about to ask for.
 - `GenerateKey` (func): GenerateKey makes a private key of the named algorithm.
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
+- `Names` (func): Names is the common names of certs, for a message.
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.
 - `NodeIDFromCSR` (func): NodeIDFromCSR reads the identity a request asks for.
@@ -554,9 +559,11 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `OperatorURI` (func): OperatorURI is the identity an operator's certificate carries.
 - `ParseKeyAlgorithm` (func): ParseKeyAlgorithm reads the configured algorithm.
 - `ParseSerial` (func): ParseSerial reads a serial back from the spelling SerialString gives it, so that a record on disk can name a certificate.
+- `PinMatches` (func): PinMatches reports whether the fingerprint want names any CA in sets.
 - `Principal` (func): Principal is the RBAC spelling of who is asking, per SPEC 23.5.
 - `RenewalCheckEvery` (func): RenewalCheckEvery is how often a renewer looks at a certificate: a twentieth of its life, between ten seconds and an hour.
 - `RevokedCert` (type): RevokedCert is one entry in a CRL.
+- `SameCAs` (func): SameCAs reports whether a and b hold the same certificates, in any order.
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
 - `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-256 for a P-256 key and SHA-384 for a P-384 key, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
@@ -601,12 +608,16 @@ Package certreload serves a TLS certificate from disk and picks up a replacement
 
 A certificate managed by the tree is renewed in place: a state writes a new key and certificate to the same paths before the old one expires. A process that loaded the pair once at startup goes on presenting the old certificate until it expires, and then every client fails. The node's metrics listener had that defect (DIVERGENCE 5.248) and so did halite-api's serving certificate (DIVERGENCE 5.250), and a relay's client certificate for its upstream had it on the other side of the handshake; this is the one implementation all three use, so that they do not drift apart -- the first version of it had a Windows-only bug that only one copy would have been fixed in.
 
-**Files:** `certreload.go`; with tests.
+**Files:** `cas.go`, `certreload.go`; with tests.
 
 **Exports.**
 
+- `CAs` (type): CAs is a CA bundle read again from disk when it changes: the enrollment CAs a long-lived client verifies its hub against.
 - `New` (func): New is a Reloader for a server's certificate: GetCertificate.
+- `NewCAs` (func): NewCAs reads the bundle at path, which must hold at least one CA certificate and nothing else.
 - `NewClient` (func): NewClient is a Reloader for the certificate a client presents: Load, whose caller decides when to ask, because a client that has a connection open goes on being the identity it opened it with whatever is on disk (see transport.Client.CertFiles).
+- `NewPool` (func): NewPool reads the file at path, which must hold at least one certificate.
+- `Pool` (type): Pool is a file of certificates for verifying clients, read again when it changes: the metrics listener's `metrics_client_ca`.
 - `Reloader` (type): Reloader serves a TLS certificate from disk and reads it again when either file changes.
 
 ## `internal/renewal`
@@ -621,6 +632,7 @@ Two programs hold such an identity. A node renews its own from \`halite-node con
 
 **Exports.**
 
+- `CARefusedError` (type): CARefusedError is an identity installed with a CA bundle that was not: the certificate and key are in place, and ca.crt is what it was, because the hub's bundle shares no CA with what the node trusts (pki.AdoptCABundle).
 - `Identity` (func): Identity renews the identity in files over client, which must be authenticated by the certificate being renewed.
 - `InstallIdentity` (func): InstallIdentity puts an issued certificate and its new key in place: the certificate first, to node.crt.new, then the key (installKey), then the certificate renamed over node.crt.
 - `Loop` (func): Loop checks the certificate current reads, at once and then on pki.RenewalCheckEvery, and calls renew once it is due (pki.DueForRenewal).
@@ -628,7 +640,7 @@ Two programs hold such an identity. A node renews its own from \`halite-node con
 - `Recover` (func): Recover finishes an InstallIdentity that was interrupted: when node.crt.new goes with node.key, it becomes node.crt.
 - `Renewed` (type): Renewed is what a successful renewal produced.
 - `SetKeyAside` (func): SetKeyAside moves the current key to node.key.renewed.<UTC time> and returns where.
-- `WriteIdentity` (func): WriteIdentity writes the certificate an enrollment or a renewal returned, and the CA with it when the hub sent one.
+- `WriteIdentity` (func): WriteIdentity writes the certificate an enrollment or a renewal returned, and the CA bundle with it when the hub sent one and it continues one the node trusts (adoptCA).
 
 ## `internal/policy`
 
@@ -913,7 +925,9 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 - `Tail` (func): Tail reads the last record of the chain and how many segments hold it, without verifying anything.
 - `Verify` (func): Verify walks every segment in chain order and checks each record's hash against its contents and its link against the record before it.
 - `VerifyReceipt` (func): VerifyReceipt checks a receipt's signature against the enrollment CA certificate, which every node already pins.
+- `VerifyReceiptFrom` (func): VerifyReceiptFrom is VerifyReceipt against each CA in cas, and holds when one of them signed the receipt: a fresh receipt comes from the hub's current CA, and during a rotation the node trusts two (SPEC 7.5).
 - `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.785.
+- `VerifyStoredReceiptFrom` (func): VerifyStoredReceiptFrom is VerifyStoredReceipt against each CA in cas: a receipt filed in a node's chain was signed by the CA of its day, which after a rotation is a retired one (pki.CARetiredFile).
 
 ## `internal/config`
 

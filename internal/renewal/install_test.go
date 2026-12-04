@@ -55,7 +55,7 @@ func TestAnInterruptedInstallIsFinishedByRecover(t *testing.T) {
 	// the certificate never happens.
 	newCert, writeNewKey := issued(t, ca)
 	stop := errors.New("the process died here")
-	err = InstallIdentity(files, &transport.Enrollment{CertPEM: newCert}, func() error {
+	err = InstallIdentity(files, &transport.Enrollment{CertPEM: newCert}, nil, func() error {
 		if err := SetKeyAsideForTest(files); err != nil {
 			return err
 		}

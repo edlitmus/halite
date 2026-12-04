@@ -444,7 +444,7 @@ func TestTwoCopiesOfOneDeliveryReachTheBusOnce(t *testing.T) {
 	l.server.Hooks = NewHooks(parseHooks(t, hmacHook))
 	hub := newGatedHub(t)
 	l.server.Hub = &transport.Client{
-		HubURL: hub.server.URL, CA: hub.server.Certificate(),
+		HubURL: hub.server.URL, CAs: transport.Roots{hub.server.Certificate()},
 		ServerName: "127.0.0.1", Timeout: 10 * time.Second,
 	}
 

@@ -55,7 +55,7 @@ func newHoldingHub(t *testing.T) (*holdingHub, *Client) {
 	mux.HandleFunc(PathEvents, stream)
 	f := newFixture(t, mux)
 	pair, _ := f.enrolledPair(t, "web1.example")
-	client := &Client{HubURL: f.url, CA: f.ca.Cert, Cert: &pair, Timeout: 30 * time.Second}
+	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, Cert: &pair, Timeout: 30 * time.Second}
 	t.Cleanup(func() {
 		h.unblock()
 		client.CloseIdleConnections()
@@ -192,7 +192,7 @@ func TestEveryWayARequestEndsGivesItsSlotBack(t *testing.T) {
 		})
 		f := newFixture(t, mux)
 		pair, _ := f.enrolledPair(t, "web1.example")
-		client := &Client{HubURL: f.url, CA: f.ca.Cert, Cert: &pair, Timeout: 5 * time.Second}
+		client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
 		defer client.CloseIdleConnections()
 		for i := range 2 * ShortRequestLimit {
 			if _, err := client.Submit(context.Background(), SubmitRequest{Target: "*", Fun: "test.ping"}); err == nil {
@@ -205,7 +205,7 @@ func TestEveryWayARequestEndsGivesItsSlotBack(t *testing.T) {
 		pair, _ := f.enrolledPair(t, "web1.example")
 		// A port nothing listens on: the dial fails, so RoundTrip
 		// returns an error and no body.
-		client := &Client{HubURL: "https://127.0.0.1:1", CA: f.ca.Cert, Cert: &pair, Timeout: 5 * time.Second}
+		client := &Client{HubURL: "https://127.0.0.1:1", CAs: Roots{f.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
 		for i := range 2 * ShortRequestLimit {
 			if _, err := client.Health(context.Background()); err == nil {
 				t.Fatalf("request %d reached a port nothing listens on", i)

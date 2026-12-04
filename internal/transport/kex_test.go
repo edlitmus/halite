@@ -126,8 +126,8 @@ func newKexPeers(tb testing.TB) kexPeers {
 		tb.Fatal(err)
 	}
 	return kexPeers{
-		server: ServerConfig(hubPair, ca.Cert, NewDenylist()),
-		client: ClientConfig(nodePair, ca.Cert, "localhost"),
+		server: ServerConfig(hubPair, Roots{ca.Cert}, NewDenylist()),
+		client: ClientConfig(nodePair, Roots{ca.Cert}, "localhost"),
 	}
 }
 

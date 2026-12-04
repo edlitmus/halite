@@ -47,6 +47,10 @@ func (n *node) renewIdentity(args *cli.Args, alg pki.KeyAlgorithm) (*x509.Certif
 	if err != nil {
 		return nil, got.Aside, err
 	}
+	if got.CAErr != nil {
+		n.log.Error("this node renewed its certificate and refused the CA bundle the hub sent with it; "+
+			"it goes on trusting the CA it had", "error", got.CAErr.Error())
+	}
 	if got.PruneErr != nil {
 		n.log.Warn("could not remove a key an earlier renewal set aside",
 			"error", got.PruneErr.Error(), "removed", len(got.Pruned))

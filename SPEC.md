@@ -570,6 +570,12 @@ migrate the fleet, then retires the old CA. The hub's own serving certificate an
 separate keys; the CA key may live in a PKCS#11 token or in an external KMS through the bridged
 signer interface, so that it need not be on the hub's disk at all.
 
+A node trusts a set of CAs, its `ca.crt`, and adopts a new set only when it continues a CA the node
+already trusts; a set that shares none is refused, so a hub cannot hand a node a root it never
+pinned. CAs a rotation drops are kept in `ca-retired.crt`, which old evidence receipts are checked
+against and which never authenticates a connection, and `hub_fingerprint` is satisfied by a CA in
+either file. `keys rotate-ca` itself is not built yet (DIVERGENCE 5.786, 6.1a).
+
 ## 8. Targeting
 
 Targeting is evaluated on the hub, against the last-known grains, pillar, and connection state of

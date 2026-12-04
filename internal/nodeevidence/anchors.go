@@ -148,11 +148,16 @@ func (c *AnchorCheck) OK() bool { return len(c.Breaks) == 0 && len(c.Conflicts) 
 //
 // anchorsName names the anchor file in a break, and is empty when the
 // caller has no anchor file: the receipts are then checked against the
-// CA and the chain, and not against a hub record nobody supplied. ca may
-// be nil when no
-// certificate could be read; any receipt is then a break, because a
-// receipt nobody checked is not one that held.
-func CheckAnchors(dir string, anchorsName string, anchors []Anchor, ca *x509.Certificate) (*AnchorCheck, error) {
+// CA and the chain, and not against a hub record nobody supplied.
+//
+// cas is every enrollment CA the node has trusted: ca.crt and the
+// generations a rotation retired (pki.CARetiredFile). A receipt is signed
+// with the CA key of its day, and one from before a rotation is no less a
+// receipt after it; checked against the current CA alone it would read as
+// a break the moment the fleet moved (DIVERGENCE 5.786). cas may be empty
+// when no certificate could be read; any receipt is then a break, because
+// a receipt nobody checked is not one that held.
+func CheckAnchors(dir string, anchorsName string, anchors []Anchor, cas []*x509.Certificate) (*AnchorCheck, error) {
 	type receipt struct {
 		segment string
 		line    int
@@ -278,7 +283,7 @@ func CheckAnchors(dir string, anchorsName string, anchors []Anchor, ca *x509.Cer
 		}
 	}
 
-	if len(receipts) > 0 && ca == nil {
+	if len(receipts) > 0 && len(cas) == 0 {
 		res.Breaks = append(res.Breaks, Break{
 			Segment: receipts[0].segment, Line: receipts[0].line, Seq: receipts[0].rec.Seq,
 			Reason: fmt.Sprintf("this chain holds %d anchor receipt(s) and there is no CA certificate to check them against",
@@ -299,7 +304,7 @@ func CheckAnchors(dir string, anchorsName string, anchors []Anchor, ca *x509.Cer
 			fail(fmt.Sprintf("this anchor receipt's %s is %q, which is not a record number", ReceiptAnchoredSeq, d[ReceiptAnchoredSeq]))
 			continue
 		}
-		if err := VerifyStoredReceipt(ca, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature]); err != nil {
+		if err := VerifyStoredReceiptFrom(cas, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature]); err != nil {
 			fail("this anchor receipt does not hold: " + err.Error())
 			continue
 		}

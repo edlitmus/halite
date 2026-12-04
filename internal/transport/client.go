@@ -6,7 +6,6 @@ import (
 	"context"
 	"crypto"
 	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,8 +34,9 @@ var ErrPending = errors.New("the hub is holding this request for an operator")
 type Client struct {
 	// HubURL is the base, https://hub.example:4510.
 	HubURL string
-	// CA is what the hub is verified against.
-	CA *x509.Certificate
+	// CAs is what the hub is verified against: the node's ca.crt, which
+	// is one CA except while a rotation is under way (SPEC 7.5).
+	CAs Roots
 	// Cert is the node's own, absent before enrollment.
 	Cert *tls.Certificate
 	// CertFiles, when set, is where Cert comes from: it is read again
@@ -62,6 +62,13 @@ type Client struct {
 	// closed, and one in use -- the subscribe stream -- ends when the
 	// hub ends it, which it does when it renews.
 	CertFiles *certreload.Reloader
+	// CAFiles, when set, is where CAs comes from, read again as CertFiles
+	// is: a client that lives as long as its process -- a relay's
+	// upstream, the API's hub -- otherwise trusts the CA it started with
+	// through a CA rotation that has since moved on (5.786). A change
+	// replaces the transport, as a new certificate does, so the next
+	// request verifies the hub against the new set.
+	CAFiles *certreload.CAs
 	// ServerName overrides the name checked in the hub's certificate,
 	// for the case where the hub is reached by an address.
 	ServerName string
@@ -131,6 +138,14 @@ func (c *Client) serverName() (string, error) {
 func (c *Client) client() (*http.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.CAFiles != nil {
+		if cas := c.CAFiles.Load(); !pki.SameCAs(cas, c.CAs) {
+			if c.http != nil {
+				c.http.CloseIdleConnections()
+			}
+			c.CAs, c.http = cas, nil
+		}
+	}
 	if c.CertFiles != nil {
 		if pair := c.CertFiles.Load(); pair != c.Cert {
 			if c.http != nil {
@@ -148,9 +163,9 @@ func (c *Client) client() (*http.Client, error) {
 	}
 	var cfg *tls.Config
 	if c.Cert != nil {
-		cfg = ClientConfig(*c.Cert, c.CA, name)
+		cfg = ClientConfig(*c.Cert, c.CAs, name)
 	} else {
-		cfg = EnrollConfig(c.CA, name)
+		cfg = EnrollConfig(c.CAs, name)
 	}
 	if c.slots == nil {
 		c.slots = make(chan struct{}, ShortRequestLimit)
@@ -239,7 +254,7 @@ func (c *Client) Reset() {
 func (c *Client) anonymous() *Client {
 	return &Client{
 		HubURL:     c.HubURL,
-		CA:         c.CA,
+		CAs:        c.CAs,
 		ServerName: c.ServerName,
 		Timeout:    c.Timeout,
 		Observe:    c.Observe,

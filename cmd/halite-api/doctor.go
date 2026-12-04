@@ -179,14 +179,24 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 	}
 
 	// The CA this service verifies the hub with.
+	// A set during a CA rotation (SPEC 7.5): each CA expires on its own,
+	// so each is reported (DIVERGENCE 5.786).
 	if files.Exists(pki.CACertFile) {
-		if cert, err := files.ReadCert(pki.CACertFile); err == nil {
-			certs["the hub's CA"] = doctor.Expected{
-				Kind: doctor.EnrollmentCA, Cert: cert, WarnWithin: servingNotice,
-			}
-		} else {
+		cas, err := files.ReadCAs(pki.CACertFile)
+		switch {
+		case err != nil:
 			certs["the hub's CA"] = doctor.Expected{
 				Kind: doctor.EnrollmentCA, Unreadable: err, WarnWithin: servingNotice,
+			}
+		case len(cas) == 1:
+			certs["the hub's CA"] = doctor.Expected{
+				Kind: doctor.EnrollmentCA, Cert: cas[0], WarnWithin: servingNotice,
+			}
+		default:
+			for _, ca := range cas {
+				certs[fmt.Sprintf("the hub's CA %q", ca.Subject.CommonName)] = doctor.Expected{
+					Kind: doctor.EnrollmentCA, Cert: ca, WarnWithin: servingNotice,
+				}
 			}
 		}
 	}

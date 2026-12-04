@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"net"
 	"os"
 	"os/exec"
@@ -144,7 +145,7 @@ func (l *anchorLab) client(t *testing.T) *transport.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &transport.Client{HubURL: "https://" + l.addr, CA: l.ca.Cert, Cert: &pair, Timeout: 5 * time.Second}
+	return &transport.Client{HubURL: "https://" + l.addr, CAs: transport.Roots{l.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
 }
 
 func (l *anchorLab) lines(t *testing.T) []nodeevidence.Anchor {
@@ -249,7 +250,7 @@ func TestAFinishedJobIsAnchoredAndTheReceiptFiled(t *testing.T) {
 		t.Errorf("the hub recorded %+v", lines[0])
 	}
 
-	check, err := nodeevidence.CheckAnchors(evidenceDirOf(t, n), lab.anchors, lines, lab.ca.Cert)
+	check, err := nodeevidence.CheckAnchors(evidenceDirOf(t, n), lab.anchors, lines, []*x509.Certificate{lab.ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -270,7 +271,7 @@ func TestAnOldHubIsSaidOnceAndNothingIsFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	client := &transport.Client{HubURL: "https://" + stale.addr, CA: ca, Cert: &pair, Timeout: 5 * time.Second}
+	client := &transport.Client{HubURL: "https://" + stale.addr, CAs: transport.Roots{ca}, Cert: &pair, Timeout: 5 * time.Second}
 
 	n := nodeForEvidence(t, "")
 	var logged bytes.Buffer
@@ -406,7 +407,7 @@ func TestTheAgentAnchorsOnConnectAndAfterAJob(t *testing.T) {
 		if err != nil || res.Records == 0 {
 			return false
 		}
-		check, err := nodeevidence.CheckAnchors(evidenceDir, "", nil, lab.ca.Cert)
+		check, err := nodeevidence.CheckAnchors(evidenceDir, "", nil, []*x509.Certificate{lab.ca.Cert})
 		return err == nil && check.Found >= 2
 	})
 	stopAgent()

@@ -84,23 +84,33 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 			n.cfg.String("config_file", "the configuration"))
 	}
 
+	// A node that has pinned a CA reads ca.crt, and nothing else: the
+	// documentation of `hub_ca_file` has always said it is not read once
+	// enrollment has succeeded, and it was -- it was read first, ahead
+	// of ca.crt, on every connection. That never mattered while the two
+	// held the same certificate, and stops being true the first time a
+	// CA rotation moves ca.crt on (SPEC 7.5): a node configured with a
+	// file would have gone on trusting only the old CA. DIVERGENCE 5.786.
 	switch {
+	case pinned:
+		certs, err := files.ReadCAs(pki.CACertFile)
+		if err != nil {
+			cli.Fatalf("%v", err)
+		}
+		client.CAs = certs
 	case caFile != "":
 		raw, err := os.ReadFile(caFile)
 		if err != nil {
 			cli.Fatalf("%v", err)
 		}
-		cert, err := pki.DecodeCert(raw)
+		certs, err := pki.DecodeCerts(raw)
+		if err == nil {
+			err = pki.CheckCAs(certs)
+		}
 		if err != nil {
 			cli.Fatalf("%s: %v", caFile, err)
 		}
-		client.CA = cert
-	case pinned:
-		cert, err := files.ReadCert(pki.CACertFile)
-		if err != nil {
-			cli.Fatalf("%v", err)
-		}
-		client.CA = cert
+		client.CAs = certs
 	default:
 		// No CA anywhere, and a fingerprint to check one against. The
 		// hub presents its CA in the chain it serves; the fingerprint
@@ -112,7 +122,7 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 		}
 		n.log.Info("fetched the hub CA and matched the pinned fingerprint",
 			"hub", client.HubURL)
-		client.CA = cert
+		client.CAs = transport.Roots{cert}
 	}
 
 	// SPEC 7.3: the node checks the CA it was handed against a
@@ -121,15 +131,29 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 	// fetched case has already been checked inside the handshake;
 	// checking it again costs nothing and keeps the guarantee in one
 	// readable place.
+	//
+	// The pin names the CA this node trusted at first contact. After a
+	// CA rotation that CA is no longer in ca.crt: the node moved to the
+	// new one by the continuity rule (pki.AdoptCABundle) and kept the old
+	// in pki.CARetiredFile, so the pin is held to every CA the node has
+	// trusted rather than to the current one. Held to ca.crt alone, a
+	// node that kept `hub_fingerprint` in its configuration -- which is
+	// what a configuration-managed node does -- would have refused to
+	// start the moment its hub finished a rotation. DIVERGENCE 5.786.
 	if want != "" {
-		got, err := pki.FingerprintCert(client.CA)
+		retired, err := files.ReadRetiredCAs()
 		if err != nil {
 			cli.Fatalf("%v", err)
 		}
-		if !pki.FingerprintEqual(want, got) {
-			cli.Fatalf("the hub CA's fingerprint is %s and this node expects %s; refusing to enrol", got, want)
+		ok, err := pki.PinMatches(want, client.CAs, retired)
+		if err != nil {
+			cli.Fatalf("%v", err)
 		}
-		n.log.Info("the hub CA matches the pinned fingerprint", "fingerprint", got)
+		if !ok {
+			cli.Fatalf("no CA this node trusts (%s) has the fingerprint this node expects, %s; refusing to connect",
+				pki.Names(client.CAs), want)
+		}
+		n.log.Info("the hub CA matches the pinned fingerprint", "fingerprint", want)
 	}
 
 	defer n.lockIdentity()()
@@ -291,10 +315,10 @@ func runEnroll(args *cli.Args) int {
 		if pending {
 			// The certificate first and the key second, so that an
 			// interruption leaves something Recover can finish.
-			if err := renewal.InstallIdentity(files, got, func() error { return installPendingKey(files) }); err != nil {
+			if err := renewal.InstallIdentity(files, got, client.CAs, func() error { return installPendingKey(files) }); err != nil {
 				cli.Fatalf("%v", err)
 			}
-		} else if err := writeIdentity(files, got); err != nil {
+		} else if err := renewal.WriteIdentity(files, got, client.CAs); err != nil {
 			cli.Fatalf("%v", err)
 		}
 		fmt.Printf("enrolled: %s\n", files.Path(pki.NodeCertFile))
@@ -376,10 +400,6 @@ func installPendingKey(files pki.Files) error {
 		fmt.Fprintf(os.Stderr, "the previous key is at %s\n", aside)
 	}
 	return atomicfile.Rename(files.Path(pendingKeyFile), files.Path(pki.NodeKeyFile))
-}
-
-func writeIdentity(files pki.Files, got *transport.Enrollment) error {
-	return renewal.WriteIdentity(files, got)
 }
 
 func pinNodeID(args *cli.Args, nodeID string) error {
@@ -1279,7 +1299,7 @@ func sameHubClient(a, b *transport.Client) bool {
 	if a.HubURL != b.HubURL || a.ServerName != b.ServerName {
 		return false
 	}
-	if (a.CA == nil) != (b.CA == nil) || (a.CA != nil && !bytes.Equal(a.CA.Raw, b.CA.Raw)) {
+	if !pki.SameCAs(a.CAs, b.CAs) {
 		return false
 	}
 	if (a.Cert == nil) != (b.Cert == nil) {

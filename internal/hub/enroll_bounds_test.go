@@ -20,7 +20,7 @@ import (
 // negotiates h2, since the hub refuses a handshake without halite/1.
 func enrollClient(l *lab, timeout time.Duration) *http.Client {
 	return &http.Client{
-		Transport: &http.Transport{TLSClientConfig: transport.EnrollConfig(l.ca.Cert, "127.0.0.1"), ForceAttemptHTTP2: true},
+		Transport: &http.Transport{TLSClientConfig: transport.EnrollConfig(transport.Roots{l.ca.Cert}, "127.0.0.1"), ForceAttemptHTTP2: true},
 		Timeout:   timeout,
 	}
 }

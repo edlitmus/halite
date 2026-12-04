@@ -3,13 +3,11 @@ package main
 import (
 	"context"
 	"crypto/tls"
-	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -495,17 +493,23 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	if m.clientCAFile == "" {
 		return out, nil
 	}
-	raw, err := os.ReadFile(m.clientCAFile)
+	// Read again when it changes, like the certificate above: the file
+	// is typically this node's ca.crt, which a CA rotation rewrites
+	// (SPEC 7.5), and it was read once, so a scraper issued from the new
+	// CA was refused until the agent restarted (DIVERGENCE 5.786). Each
+	// handshake gets the configuration with the pool as it is now.
+	pool, err := certreload.NewPool(m.clientCAFile, m.info, m.warn)
 	if err != nil {
 		return nil, fmt.Errorf("the metrics client CA: %w", err)
 	}
-	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(raw) {
-		return nil, fmt.Errorf("%s holds no certificate this can verify a scraper against",
-			m.clientCAFile)
-	}
-	out.ClientCAs = pool
+	out.ClientCAs = pool.Load()
 	out.ClientAuth = tls.RequireAndVerifyClientCert
+	out.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		cfg := out.Clone()
+		cfg.GetConfigForClient = nil
+		cfg.ClientCAs = pool.Load()
+		return cfg, nil
+	}
 	return out, nil
 }
 

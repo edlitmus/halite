@@ -221,7 +221,7 @@ func (l *lab) node(t *testing.T) (*transport.Client, crypto.Signer) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &transport.Client{HubURL: l.url, CA: l.ca.Cert, Timeout: 5 * time.Second}, key
+	return &transport.Client{HubURL: l.url, CAs: transport.Roots{l.ca.Cert}, Timeout: 5 * time.Second}, key
 }
 
 // enrolled takes a node all the way in: request, operator accept,
