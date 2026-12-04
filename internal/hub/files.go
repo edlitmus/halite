@@ -172,7 +172,7 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, nodeID, env, path 
 	// the new digest (DIVERGENCE 5.530). The digest comes from the cache
 	// when the handle's inode, size and times say the file is the one
 	// hashed before, which the cache checks on the handle too; hashing on
-	// every fetch was most of the hub's CPU serving a tree (5.784).
+	// every fetch was most of the hub's CPU serving a tree (5.785).
 	if s.fileAfterOpen != nil {
 		s.fileAfterOpen()
 	}

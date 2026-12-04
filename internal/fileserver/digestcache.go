@@ -15,7 +15,7 @@ import (
 // read and hash of the file before a byte went out, and on a hub serving
 // a tree to many nodes it was most of the hub's CPU: SHA-256 was 62% of a
 // hub's samples serving 16 MiB files across a 10 Gb link, and 38% serving
-// a state tree of small ones (DIVERGENCE 5.784).
+// a state tree of small ones (DIVERGENCE 5.785).
 //
 // The cache keeps 5.530's property by asking the handle, not the path.
 // An entry is keyed by the open file's device and inode and the digest

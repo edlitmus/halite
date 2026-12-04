@@ -67,7 +67,8 @@ func Enabled() bool { return fips140.Enabled() }
 func Enforced() bool { return fips140.Enforced() }
 
 // Restricted reports whether halite applies its own FIPS restrictions:
-// TLS key exchange on P-256 and P-384 only, and no SHA-1, so no TOTP.
+// TLS key exchange only on groups whose every part is approved
+// (SecP384r1MLKEM1024, ML-KEM-1024, P-384), and no SHA-1, so no TOTP.
 //
 // Ed25519 was on this list, on the belief that it was not approved under
 // FIPS 140-3. FIPS 186-5 approves it and the module certifies it, so it

@@ -59,7 +59,7 @@ func TestAFileReplacedWhileItIsServedGoesOutWithItsOwnDigest(t *testing.T) {
 
 // A file rewritten in place, to the same length, with its modification
 // time put back, is served under its new digest, not the one the hub kept
-// from the last fetch (5.784). Only its change time moved: the inode, the
+// from the last fetch (5.785). Only its change time moved: the inode, the
 // size and the modification time are what they were.
 //
 // It waits out the cache's racy window first, so that the first fetch's

@@ -112,7 +112,7 @@ type Server struct {
 	HashType string
 	// digests keeps each served file's digest while the file is
 	// unchanged, so that a fetch does not re-read and re-hash it
-	// (DIVERGENCE 5.784).
+	// (DIVERGENCE 5.785).
 	digests fileserver.DigestCache
 	// reservedWarned is the last `_halite/` problem logged per
 	// environment, so a refusal is said once rather than per file.
