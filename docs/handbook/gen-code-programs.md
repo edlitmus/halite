@@ -301,9 +301,14 @@ A fleet larger than one machine can hold is several drivers, each running its ow
 
 	simfleet events -root DIR -hub H -n 2000 -rate 5000 -duration 60s -reaction noop
 
+\`simfleet files\` is the file server row: simulated nodes fetch, cold, from a tree \`setup-files\` wrote, and the payload rate is set against the link's measured raw TCP rate. files.go says what is counted.
+
+	simfleet setup-files -root DIR -profile large   (then restart the hub)
+	simfleet files -root DIR -hub H -n 64 -duration 60s -link-gbps 9.8
+
 \-json appends each result as one JSON line, for a run's archive.
 
-**Files:** `batch.go`, `events.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
+**Files:** `batch.go`, `cpu_other.go`, `cpu_unix.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
 
 ## `tools/fipssnapshot`
 

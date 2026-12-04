@@ -246,7 +246,11 @@ func TestABatchedJobAgainstARealHub(t *testing.T) {
 
 // startHub builds the hub and simfleet, sets up n identities and serves
 // them, and returns the simfleet binary, the root and the hub's address.
-func startHub(t *testing.T, n int) (sf, root, addr string) {
+//
+// Each of before runs after setup and before the hub starts, for a test
+// that needs the root changed first (setup-files adds file_roots, which
+// the hub reads only at start).
+func startHub(t *testing.T, n int, before ...func(sf, root string)) (sf, root, addr string) {
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
@@ -261,6 +265,9 @@ func startHub(t *testing.T, n int) (sf, root, addr string) {
 	root = filepath.Join(dir, "fleet")
 	if out, err := exec.Command(sf, "setup", "-root", root, "-n", strconv.Itoa(n)).CombinedOutput(); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out)
+	}
+	for _, f := range before {
+		f(sf, root)
 	}
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

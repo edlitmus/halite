@@ -110,7 +110,7 @@ var targets = []target{
 	{Metric: "Reactor throughput", Method: byHarness,
 		Waiting: "a FreeBSD hub, and a benchmark `make perf` can repeat: met on a 16-core Linux hub on AWS with a reaction that dispatches nothing, 300,000 of 300,000 events at 5,000 a second with at most 4 queued; a reaction that dispatches a job for each event reached about 280 a second, bounded by each job record's durable write (ledger 5.668.1, 5.670)"},
 	{Metric: "File server throughput", Method: byHarness,
-		Waiting: "a 10 Gb link and a client that can saturate it"},
+		Waiting: "a benchmark `make perf` can repeat: the harness has a file client (`simfleet setup-files` and `files`, ledger 5.783), and across a 10 Gb link a FreeBSD hub on a 20-thread Ivy Bridge Xeon met the row with 16 MiB files, 9.75 Gbit/s of payload against the link's measured 9.86, with about 14 threads busy, and did not with a state tree of small files, 6.7 to 7.3 Gbit/s, because it hashed every file on every request (5.783)"},
 	{Metric: "Node memory, idle with 10 beacons", Method: bySoak,
 		Waiting: "a node left running and watched"},
 	{Metric: "Node CPU, idle", Method: bySoak,
