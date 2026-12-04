@@ -68,12 +68,12 @@ type publicKeyResponse struct {
 // signature -- `jobsign.Sign`'s own return shape, decoded rather than
 // left base64, so a caller treats a bridged and a local key alike from
 // here on.
-func (b *Bridged) Sign(ctx context.Context, digest [32]byte) ([]byte, error) {
+func (b *Bridged) Sign(ctx context.Context, digest []byte) ([]byte, error) {
 	if b.Ext == nil {
 		return nil, fmt.Errorf("the %q signer extension is not loaded", b.Name)
 	}
 	raw, err := b.Ext.Call(ctx, "sign", nil, signRequest{
-		Digest: base64.StdEncoding.EncodeToString(digest[:]),
+		Digest: base64.StdEncoding.EncodeToString(digest),
 	}, nil)
 	if err != nil {
 		return nil, fmt.Errorf("the %q signer extension: %w", b.Name, err)

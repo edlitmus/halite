@@ -133,8 +133,19 @@ func TestASignatureOpenSSLMadeVerifies(t *testing.T) {
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
 	}
+	for _, c := range []struct {
+		curve elliptic.Curve
+		dgst  string
+	}{{elliptic.P256(), "-sha256"}, {elliptic.P384(), "-sha384"}} {
+		t.Run(c.curve.Params().Name, func(t *testing.T) { openSSLSigned(t, openssl, c.curve, c.dgst) })
+	}
+}
+
+// openSSLSigned: openssl signs with the hash the key's curve takes,
+// -sha384 for P-384 since 5.785.
+func openSSLSigned(t *testing.T, openssl string, curve elliptic.Curve, dgst string) {
 	dir := t.TempDir()
-	priv, pub := key(t, elliptic.P256())
+	priv, pub := key(t, curve)
 	pemBytes, _ := jobsign.EncodePrivateKey(priv)
 	keyPath := filepath.Join(dir, "k.pem")
 	if err := os.WriteFile(keyPath, pemBytes, 0o600); err != nil {
@@ -145,7 +156,7 @@ func TestASignatureOpenSSLMadeVerifies(t *testing.T) {
 	if err := os.WriteFile(signed, append([]byte("halite-tree-v1\x00"), raw...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	der, err := exec.Command(openssl, "dgst", "-sha256", "-sign", keyPath, signed).Output()
+	der, err := exec.Command(openssl, "dgst", dgst, "-sign", keyPath, signed).Output()
 	if err != nil {
 		t.Fatalf("openssl dgst -sign: %v", err)
 	}

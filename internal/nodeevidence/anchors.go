@@ -299,7 +299,7 @@ func CheckAnchors(dir string, anchorsName string, anchors []Anchor, ca *x509.Cer
 			fail(fmt.Sprintf("this anchor receipt's %s is %q, which is not a record number", ReceiptAnchoredSeq, d[ReceiptAnchoredSeq]))
 			continue
 		}
-		if err := VerifyReceipt(ca, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature]); err != nil {
+		if err := VerifyStoredReceipt(ca, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature]); err != nil {
 			fail("this anchor receipt does not hold: " + err.Error())
 			continue
 		}

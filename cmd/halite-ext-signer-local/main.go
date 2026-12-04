@@ -33,7 +33,6 @@ package main
 import (
 	"crypto/ecdsa"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -44,10 +43,11 @@ import (
 	"github.com/edlitmus/halite/ext"
 	"github.com/edlitmus/halite/internal/fileperm"
 	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // Version is what the handshake and `sys.list_extensions` report.
-const Version = "1.0.3"
+const Version = "1.0.4"
 
 func main() {
 	// SPEC 24.3's self-applied limits, the way every extension in this
@@ -163,14 +163,20 @@ func (h *handler) handle(call ext.Call) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the digest is not base64: %w", err)
 		}
-		// A SHA-256 digest and nothing else, as the signature declares
-		// and as halite-ext-signer-kms requires. ECDSA itself signs any
-		// length, truncating a long one to the curve's size, so without
-		// this the two signers disagreed on what a valid request is
-		// (DIVERGENCE 5.412).
-		if len(digest) != sha256.Size {
-			return nil, fmt.Errorf("the digest is %d bytes; this signer signs a %d-byte SHA-256 digest",
-				len(digest), sha256.Size)
+		// The digest of the hash this key's curve takes and nothing
+		// else: SHA-256 for P-256 and SHA-384 for P-384 (pki.SignatureHash,
+		// DIVERGENCE 5.785). ECDSA itself signs any length, truncating a
+		// long one to the curve's size, so without this check the signer
+		// and halite-ext-signer-kms disagreed on what a valid request is
+		// (DIVERGENCE 5.412). It was a 32-byte SHA-256 digest whatever the
+		// key.
+		want, err := pki.SignatureHash(h.key.Curve)
+		if err != nil {
+			return nil, err
+		}
+		if len(digest) != want.Size() {
+			return nil, fmt.Errorf("the digest is %d bytes; this signer's %s key signs a %d-byte %s digest",
+				len(digest), h.key.Curve.Params().Name, want.Size(), want)
 		}
 		der, err := ecdsa.SignASN1(rand.Reader, h.key, digest)
 		if err != nil {

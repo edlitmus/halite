@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/elliptic"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -176,7 +177,9 @@ func treeSign(args *cli.Args, dir string) int {
 			cli.Fatalf("%v", err)
 		}
 	} else {
-		der, err := signDigestWithExtension(context.Background(), extPath, treesign.Digest(raw))
+		der, err := signDigestWithExtension(context.Background(), extPath, func(curve elliptic.Curve) ([]byte, error) {
+			return treesign.Digest(curve, raw)
+		})
 		if err != nil {
 			cli.Fatalf("--sign-extension %s: %v", extPath, err)
 		}
