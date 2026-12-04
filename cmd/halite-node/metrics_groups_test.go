@@ -12,7 +12,7 @@ import (
 )
 
 // **metrics_listen allows only the transport's key exchange groups**
-// (SPEC 25.3, 27.4, DIVERGENCE 5.782). It built its own configuration and
+// (SPEC 25.3, 27.4, DIVERGENCE 5.783). It built its own configuration and
 // never applied them: a real node's listener negotiated X25519MLKEM768 in
 // both builds, so a FIPS build broke SPEC 27.4, and a scraper offering
 // only X25519 or P-256 was served.

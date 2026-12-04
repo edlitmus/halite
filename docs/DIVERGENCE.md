@@ -33346,7 +33346,7 @@ curves in FIPS mode (`api/server.go:436`, versus
 `transport.approvedCurves` on the hub), contrary to SPEC 25.3/27.4." The
 first half holds; the consequence does not, on this toolchain.
 TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode (since renamed
-`TestTheAPIListenerAllowsOnlyTheApprovedGroups`, 5.782), under
+`TestTheAPIListenerAllowsOnlyTheApprovedGroups`, 5.783), under
 `GODEBUG=fips140=on` with go1.27.2, dials the API listener offering only
 X25519: it is refused against the old listener as well as the new. A
 plain TLS 1.3 listener with no curve list was measured the same way: it
@@ -56123,7 +56123,8 @@ to accept and fail on. The keystore test fails on each.
 **Not run:** a real `halite-hub` sent a foreign request over the wire.
 `halite-node` cannot make one, so the evidence is the unit and keystore
 tests, on this Mac only.
-### 5.782 Key exchange moved to post-quantum hybrids with a P-384 fallback, and three configurations that skipped the list now apply it (2026-12-04)
+
+### 5.783 Key exchange moved to post-quantum hybrids with a P-384 fallback, and three configurations that skipped the list now apply it (2026-12-04)
 
 `transport.ApprovedCurves` set nothing outside FIPS mode, so a default
 build took Go's default groups (X25519MLKEM768 first, then

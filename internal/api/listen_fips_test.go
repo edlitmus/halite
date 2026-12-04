@@ -16,7 +16,7 @@ import (
 )
 
 // **The API listener allows only the transport's key exchange groups**,
-// in both builds (SPEC 25.3, 27.4, DIVERGENCE 5.782). Issue 321 section 5
+// in both builds (SPEC 25.3, 27.4, DIVERGENCE 5.783). Issue 321 section 5
 // made it apply the FIPS restriction, then P-256 and P-384; it now
 // applies transport.Groups, so a client offering only X25519 or only
 // P-256 is refused in either build, and one offering P-384 or ML-KEM-1024

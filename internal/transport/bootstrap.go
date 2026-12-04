@@ -55,7 +55,7 @@ func FetchCA(ctx context.Context, hubURL, fingerprint string, timeout time.Durat
 	// both builds: a hub restricted to groups Go does not enable by
 	// default (ML-KEM-1024 alone) could not enrol a node at all, and a
 	// FIPS node's first connection offered groups FIPS mode had told the
-	// rest of the transport not to (DIVERGENCE 5.782).
+	// rest of the transport not to (DIVERGENCE 5.783).
 	cfg := approvedCurves(&tls.Config{
 		MinVersion: tls.VersionTLS13,
 		MaxVersion: tls.VersionTLS13,

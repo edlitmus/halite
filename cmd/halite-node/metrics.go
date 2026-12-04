@@ -479,7 +479,7 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	// configuration and never applied them, so it negotiated
 	// X25519MLKEM768 in a FIPS build, where SPEC 27.4 said P-256 or P-384,
 	// and would not have followed any change to the list (DIVERGENCE
-	// 5.782). A scraper with no post-quantum group gets P-384, which
+	// 5.783). A scraper with no post-quantum group gets P-384, which
 	// every client measured for issue 937 offers.
 	out := transport.ApprovedCurves(&tls.Config{
 		GetCertificate: certs.GetCertificate,

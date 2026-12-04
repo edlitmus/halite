@@ -346,17 +346,17 @@ var transitionalGroups = []tls.CurveID{
 	tls.X25519, tls.CurveP256, tls.CurveP384,
 }
 
-// oldFIPSGroups is what approvedCurves set in FIPS mode before 5.782.
+// oldFIPSGroups is what approvedCurves set in FIPS mode before 5.783.
 var oldFIPSGroups = []tls.CurveID{tls.CurveP256, tls.CurveP384}
 
 // oldDefaultGroups is Go 1.27's default list, which a default build used
-// before 5.782 by setting none.
+// before 5.783 by setting none.
 var oldDefaultGroups = []tls.CurveID{
 	tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024,
 	tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521,
 }
 
-// oldGroups is what a hub or node of the build before 5.782 allows, in
+// oldGroups is what a hub or node of the build before 5.783 allows, in
 // this process's mode.
 func oldGroups() []tls.CurveID {
 	if fips.Restricted() {
@@ -366,7 +366,7 @@ func oldGroups() []tls.CurveID {
 }
 
 // The cases a rollout passes through. "new" is the configuration as this
-// package builds it now (Groups); "old" is the build before 5.782, written
+// package builds it now (Groups); "old" is the build before 5.783, written
 // out, because a nil list here would mean the new one.
 func TestRolloutKeyExchange(t *testing.T) {
 	peers := newKexPeers(t)

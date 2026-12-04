@@ -247,7 +247,7 @@ func poolOf(cert *x509.Certificate) *x509.CertPool {
 
 // The key exchange a hub and a node agree on is the one SPEC 25.3 names
 // for this build: X25519MLKEM768 in a default build, and
-// SecP384r1MLKEM1024 in a FIPS build (DIVERGENCE 5.782; it was P-256).
+// SecP384r1MLKEM1024 in a FIPS build (DIVERGENCE 5.783; it was P-256).
 // Measured on a real handshake between this package's own server and
 // client configurations, so a Go release that changes its ranking, or a
 // change to Groups, fails this rather than quietly making SPEC wrong.

@@ -20,7 +20,7 @@ type groupCase struct {
 }
 
 // groupCases is what every configuration that applies ApprovedCurves
-// must do, in this build's mode (DIVERGENCE 5.782). A client with no
+// must do, in this build's mode (DIVERGENCE 5.783). A client with no
 // post-quantum group and no P-384 is refused in both builds; one that
 // offers P-384 gets it; a CNSA 2.0 client offering ML-KEM-1024 alone gets
 // that. X25519MLKEM768 is allowed outside FIPS mode only.
@@ -46,7 +46,7 @@ func groupCases() []groupCase {
 }
 
 // **The hub's port holds to the list on a real handshake**, against a
-// client limited to each group in turn. Before 5.782 a default hub
+// client limited to each group in turn. Before 5.783 a default hub
 // negotiated X25519 and P-256 with a client that offered only those, and
 // a FIPS hub negotiated P-256 and refused ML-KEM-1024.
 func TestTheHubPortAllowsOnlyTheApprovedGroups(t *testing.T) {
