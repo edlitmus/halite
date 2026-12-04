@@ -56484,22 +56484,28 @@ it in the same few seconds.
 
 **After the host's owner retuned it**: the checksum to BLAKE3, the flush
 settings to OpenZFS's defaults (`txg.timeout` 5 s, `dirty_data_sync_percent`
-20, the throttle at 60%; `dirty_data_max` left at 16 GiB, and
-`zio.taskq_batch_pct` 50 not yet in effect, as it waits for a reboot).
-Six runs, the same way:
+20, the throttle at 60%; `dirty_data_max` left at 16 GiB). Six runs, the same
+way, and six more after a reboot put `zio.taskq_batch_pct` 50 in effect, which
+cut each pool's write-issue threads from sixteen to ten:
 
-| | Before (runs 12 to 14) | After (runs 21 to 26) |
-|---|---|---|
-| Runs with a slow second under 7 Gbit/s | 3 of 3 | 0 of 6 |
-| Slowest second | 3.71 to 4.55 Gbit/s | 8.67 to 9.62 Gbit/s |
-| Payload | 8.98 to 9.26 Gbit/s | 9.39 to 9.74 Gbit/s, all met |
-| System CPU, highest second | 82.8 to 82.9% | 24.1 to 44.3% |
-| Pool writes, highest second | 1.60 to 1.68 GB/s | 0.20 to 1.77 GB/s |
+| | Before (runs 12 to 14) | Retuned (runs 21 to 26) | And ten threads (runs 31 to 36) |
+|---|---|---|---|
+| Runs with a slow second under 7 Gbit/s | 3 of 3 | 0 of 6 | 1 of 6 |
+| Slowest second | 3.71 to 4.55 Gbit/s | 8.67 to 9.62 Gbit/s | 6.27; the others 9.15 to 9.64 |
+| Payload | 8.98 to 9.26 Gbit/s | 9.39 to 9.74 Gbit/s, all met | 9.25 to 9.76 Gbit/s, all met |
+| System CPU, highest second | 82.8 to 82.9% | 24.1 to 44.3% | 22.2 to 42.6% (five runs) |
+| Pool writes, highest second | 1.60 to 1.68 GB/s | 0.20 to 1.77 GB/s | 0.66 to 1.76 GB/s (five runs) |
 
 The Samba load was not the same in every run: in one of the six the pool
 barely wrote (0.2 GB/s at most) and in one it wrote for 11 seconds of 36, so
 those two show less than the others. The other four flushed at up to 1.4 to
-1.8 GB/s, as heavily as the runs before, without a stall.
+1.8 GB/s, as heavily as the runs before, without a stall. After the reboot
+(the host's Plex jail, which came up with it, stopped before the runs),
+three of the five sampled runs flushed at up to 1.3 to 1.8 GB/s without a
+stall. The sixth, run 32, had one second at 6.27 Gbit/s, its slow ticks
+spread over 5 s as a flush start's are, but the path to the host's samplers
+dropped during it, so nothing says what that second was. Ten threads did
+not measurably change the system CPU of a flush from sixteen.
 
 **So the file server row's tree reaches 9.4 to 9.7 Gbit/s at 256 nodes, six
 runs of six, once the hub's host is not taking every core for a few seconds at
@@ -56507,8 +56513,8 @@ a time.** That is a fact about the host, not about halite, and an estate whose
 hub shares a machine with a busy file share would see the same: the hub runs
 in user space, and a filesystem's flush runs in the kernel ahead of it.
 
-**Not covered.** The two changes were made together, so this does not say
-how much each did. `zio.taskq_batch_pct` has not run. The hub's own execution
+**Not covered.** The checksum and the flush settings were changed together,
+so this does not say how much each did. Run 32's slow second. The hub's own execution
 trace of a stall was captured and not analysed. The 64-node tree, below the
 row in 5.785 at about 8 Gbit/s, was not rerun. One host, FreeBSD only.
 
