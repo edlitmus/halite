@@ -33345,7 +33345,8 @@ Issue 321, a section 5 (Low) finding: "The API listener does not restrict
 curves in FIPS mode (`api/server.go:436`, versus
 `transport.approvedCurves` on the hub), contrary to SPEC 25.3/27.4." The
 first half holds; the consequence does not, on this toolchain.
-`TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode`, under
+TestTheAPIListenerRefusesAnUnapprovedCurveInFIPSMode (since renamed
+`TestTheAPIListenerAllowsOnlyTheApprovedGroups`, 5.782), under
 `GODEBUG=fips140=on` with go1.27.2, dials the API listener offering only
 X25519: it is refused against the old listener as well as the new. A
 plain TLS 1.3 listener with no curve list was measured the same way: it
@@ -55996,6 +55997,117 @@ and so the check, on its Linux builders; neither has run with this change
 yet. Moving the pin waits for a Go release that carries
 `v1.26.0-cd900eea.zip`, and is then a toolchain bump and three values
 from the #5581 policy, which this gate will check.
+
+### 5.782 Key exchange moved to post-quantum hybrids with a P-384 fallback, and three configurations that skipped the list now apply it (2026-12-04)
+
+`transport.ApprovedCurves` set nothing outside FIPS mode, so a default
+build took Go's default groups (X25519MLKEM768 first, then
+SecP256r1MLKEM768, SecP384r1MLKEM1024, X25519, P-256, P-384, P-521), and
+in FIPS mode it set P-256 and P-384, so a FIPS build had no post-quantum
+key exchange at all. Issue 937 item 1 measured the alternatives on real
+binaries: pure ML-KEM-1024 refused every client with default settings,
+Go's own included, and the SecP384r1MLKEM1024 hybrid cost a FIPS hub
++39% of its CPU in a reconnect storm of 2,000 nodes (+27% in a default
+build).
+
+**Why now.** The NSA advisory "Immediate Actions to Push Toward
+Post-Quantum" (PP-26-4956, December 2026), step 2: enable post-quantum
+settings where available, otherwise the strongest approved classical
+option, and configure a hybrid key exchange according to RFC 10024. Its
+step 1 flags every curve other than P-384 and P-521 for ECDH, X25519
+included. On 2026-12-04 the owner chose the profile "CNSA 1.0 with
+post-quantum hybrids": P-384 wherever halite chooses, with RFC 10024
+hybrids for key exchange. Pure CNSA 2.0 (ML-KEM-1024 alone) was not
+chosen, for the client breakage measured above.
+
+**The lists** (`transport.Groups`):
+- Default build: X25519MLKEM768, SecP384r1MLKEM1024, MLKEM1024, P-384.
+- FIPS build: SecP384r1MLKEM1024, MLKEM1024, P-384. Every part of each
+  group is approved. X25519MLKEM768 is left out, although Go's FIPS mode
+  allows it, because X25519 is not approved and the advisory flags it.
+
+X25519, P-256 and SecP256r1MLKEM768 are no longer offered in either
+build. Go ignores the order of `CurvePreferences` and ranks groups
+itself, so each list is a set. An explicit list also takes the choice
+away from `GODEBUG=tlsmlkem` and `tlssecpmlkem`.
+
+**Three configurations never applied the list:**
+- `transport.FetchCA`, enrolment's first connection, offered Go's
+  default groups in both builds. Issue 937 found that a hub limited to
+  ML-KEM-1024 therefore could not enrol any node.
+- `cmd/halite-node`'s `metrics_listen` negotiated X25519MLKEM768 in both
+  builds, whatever the node was set to. **In a FIPS build that broke SPEC
+  27.4**, which said P-256 or P-384 (compare 5.390, the API listener's
+  same defect).
+- The API listener applied the FIPS list only, as did the hub's port.
+
+All three now apply `ApprovedCurves`.
+
+**Measured, tests** (`internal/transport/groups_test.go`,
+`kex_test.go`, `internal/api/listen_fips_test.go`,
+`cmd/halite-node/metrics_groups_test.go`; both builds). A client limited
+to each group in turn was run against the hub's port, the node's side,
+FetchCA, the API listener and `metrics_listen`:
+- P-256, X25519, SecP256r1MLKEM768, or X25519 with P-256: refused.
+- P-384, MLKEM1024 or SecP384r1MLKEM1024 alone: that group.
+- X25519MLKEM768 alone: served outside FIPS mode only.
+
+With `ApprovedCurves` put back as it was, the hub-port, node, FetchCA
+and rollout tests fail in both modes. With FetchCA's or the metrics
+listener's call removed, its own test fails in both modes. The metrics
+one reports, in FIPS mode, "a scraper offering only X25519MLKEM768 was
+served on X25519MLKEM768".
+
+**Measured, real binaries, darwin/arm64, go1.27.4.** "Old" is main at
+8939da4c and "new" is this change, built with and without
+`GOFIPS140=v1.0.0` (the FIPS binaries report "fips mode on, module
+v1.0.0"). A hub and a node were each enrolled in manual mode, connected
+and answered `test.ping` through a proxy that reads the groups from the
+hellos. Every case enrolled and answered the ping:
+
+| Hub | Node | Group, every connection (8 per case) |
+|---|---|---|
+| new | new | X25519MLKEM768 |
+| new | old | X25519MLKEM768 |
+| old | new | X25519MLKEM768 |
+| new FIPS | new FIPS | SecP384r1MLKEM1024; the node sends SecP384r1MLKEM1024 and P-384 shares |
+| new FIPS | old FIPS | HelloRetryRequest, then P-384 (6 node connections); HRR, then SecP384r1MLKEM1024 (2 CA fetches) |
+| old FIPS | new FIPS | P-384, no retry: the node's P-384 share is taken |
+| old FIPS | old FIPS | P-256, as before (the CA fetches after HRR) |
+
+So upgrading a FIPS hub before its nodes costs a second round trip on
+every node connection until the node is upgraded, and both settle on
+P-384, not post-quantum, until both sides are new. The other order costs
+nothing. A default estate sees no change between halite components.
+
+**Interop, real API and metrics listeners, new builds**, with the clients
+from issue 937 on this Mac:
+- OpenSSL 3.5.10 and 4.1.1 and Python 3.15 with default settings get
+  X25519MLKEM768 from a default build and **P-384 from a FIPS build**.
+  None of them offers SecP384r1MLKEM1024 by default, so in a FIPS estate
+  only Go clients get post-quantum key exchange from these listeners.
+- With `-groups MLKEM1024`, they get ML-KEM-1024 from both builds. Before
+  this change both builds refused that.
+- With `-groups P-256` or `-groups X25519`, both builds refuse them.
+- macOS curl 8.7.1 (LibreSSL 3.3.6) and Homebrew curl connect to both
+  builds.
+- A default Go 1.27.4 client gets X25519MLKEM768 from a default build and
+  SecP384r1MLKEM1024 from a FIPS build.
+
+**Not covered:**
+- Ubuntu 24.04 and 22.04 clients were not re-probed. Issue 937 measured
+  them against a listener allowing SecP384r1MLKEM1024 and P-384, where
+  they got P-384. The new lists give them nothing else to pick, so P-384
+  is expected and not shown.
+- The reconnect storm was not re-run. A FIPS hub now pays the
+  SecP384r1MLKEM1024 cost measured for issue 937, about +39% of hub CPU
+  per reconnecting node, against P-256 before. A default hub is
+  unchanged.
+- halite's clients of other services (LDAP, OIDC, webhooks, syslog,
+  SMTP, module HTTP fetches, AWS) still take Go's default groups. They
+  are the cryptography inventory's item 6.
+- Linux and FreeBSD were not run. Rollout and interop ran on darwin/arm64
+  only.
 
 ## 6. Everything else not started
 

@@ -2579,7 +2579,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 
 | Purpose | Primitive |
 |---|---|
-| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates first), X25519, P-256 or P-384, with P-256 and P-384 only in FIPS mode |
+| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.782); halite's clients of other services take Go's defaults |
 | Peer identity | X.509 with ECDSA P-256 or P-384, or RSA-3072 and RSA-4096 with RSA-PSS |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
@@ -2899,8 +2899,10 @@ estate.
 
 A parallel artifact set, suffixed `-fips`, built with `GOFIPS140=v1.0.0` so that all cryptography
 routes through the Go Cryptographic Module, and running with `GODEBUG=fips140=on` enforced by the
-service unit. In FIPS mode: TLS is restricted to approved cipher suites and P-256 or P-384 key
-exchange (X25519 is not approved for key exchange), SHA-1 is unavailable except in the TOTP path
+service unit. In FIPS mode: TLS is restricted to approved cipher suites and to key exchange whose
+every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 or P-384, on every listener of 25.3's
+transport row (X25519 is not approved for key exchange, so X25519MLKEM768 is not offered; P-256 was
+until DIVERGENCE 5.782), SHA-1 is unavailable except in the TOTP path
 which is therefore disabled, and `halite-*-fips version` reports the module version and self-test
 status. Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
 Cryptographic Module v1.0.0 (CMVP #5247) certifies EdDSA. An earlier version of this section said

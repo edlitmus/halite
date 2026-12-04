@@ -19,6 +19,7 @@ import (
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/metrics"
 	"github.com/edlitmus/halite/internal/tracing"
+	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/treesign"
 )
 
@@ -473,13 +474,20 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the metrics certificate: %w", err)
 	}
-	out := &tls.Config{
+	// The key exchange groups are the transport's, as on the API
+	// listener (SPEC 25.3, 27.4). This listener built its own
+	// configuration and never applied them, so it negotiated
+	// X25519MLKEM768 in a FIPS build, where SPEC 27.4 said P-256 or P-384,
+	// and would not have followed any change to the list (DIVERGENCE
+	// 5.782). A scraper with no post-quantum group gets P-384, which
+	// every client measured for issue 937 offers.
+	out := transport.ApprovedCurves(&tls.Config{
 		GetCertificate: certs.GetCertificate,
 		// 1.3 only, as everywhere else here: what talks to this is a
 		// scraper, so there is nothing to be compatible with.
 		MinVersion: tls.VersionTLS13,
 		NextProtos: []string{"h2", "http/1.1"},
-	}
+	})
 
 	// No ALPN gate, unlike the hub's port. The whole point of this
 	// endpoint is that an ordinary Prometheus can reach it, and the hub

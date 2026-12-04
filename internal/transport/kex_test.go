@@ -57,12 +57,8 @@ var kexGroups = []tls.CurveID{
 	tls.CurveP384,
 }
 
-// mlkem1024 is tls.MLKEM1024, pure ML-KEM-1024 with no ECDH half, by
-// number: the constant arrived in Go 1.27, go.mod's language version is
-// 1.26, and vet refuses the name. The pinned toolchain implements it; one
-// that does not ignores the entry, and the handshake limited to it fails,
-// which is the right answer for that toolchain.
-const mlkem1024 = tls.CurveID(0x0202)
+// mlkem1024 is MLKEM1024, the name this file used before tls.go had one.
+const mlkem1024 = MLKEM1024
 
 // countingConn counts the bytes written through it, so a handshake's size
 // on the wire is measured rather than worked out from the drafts.
@@ -350,14 +346,38 @@ var transitionalGroups = []tls.CurveID{
 	tls.X25519, tls.CurveP256, tls.CurveP384,
 }
 
-// todaysFIPSGroups is what approvedCurves sets in FIPS mode today.
-var todaysFIPSGroups = []tls.CurveID{tls.CurveP256, tls.CurveP384}
+// oldFIPSGroups is what approvedCurves set in FIPS mode before 5.782.
+var oldFIPSGroups = []tls.CurveID{tls.CurveP256, tls.CurveP384}
 
-// The cases a rollout passes through. "today" is the configuration
-// exactly as this package builds it in this process; in FIPS mode that
-// is already P-256 and P-384, so the FIPS rows are written out.
+// oldDefaultGroups is Go 1.27's default list, which a default build used
+// before 5.782 by setting none.
+var oldDefaultGroups = []tls.CurveID{
+	tls.X25519MLKEM768, tls.SecP256r1MLKEM768, tls.SecP384r1MLKEM1024,
+	tls.X25519, tls.CurveP256, tls.CurveP384, tls.CurveP521,
+}
+
+// oldGroups is what a hub or node of the build before 5.782 allows, in
+// this process's mode.
+func oldGroups() []tls.CurveID {
+	if fips.Restricted() {
+		return oldFIPSGroups
+	}
+	return oldDefaultGroups
+}
+
+// The cases a rollout passes through. "new" is the configuration as this
+// package builds it now (Groups); "old" is the build before 5.782, written
+// out, because a nil list here would mean the new one.
 func TestRolloutKeyExchange(t *testing.T) {
 	peers := newKexPeers(t)
+	fipsMode := fips.Restricted()
+	pick := func(fipsGroup, defaultGroup tls.CurveID) tls.CurveID {
+		if fipsMode {
+			return fipsGroup
+		}
+		return defaultGroup
+	}
+	old := oldGroups()
 	cases := []struct {
 		name           string
 		server, client []tls.CurveID
@@ -365,38 +385,38 @@ func TestRolloutKeyExchange(t *testing.T) {
 		retried        bool
 		fails          bool // no group in common: the handshake fails
 	}{
-		{name: "both today", want: todayDefault()},
-		{name: "both hybrid", server: hybridGroups, client: hybridGroups, want: tls.SecP384r1MLKEM1024},
-		// A node upgraded first: it sends a SecP384r1MLKEM1024 share, and
-		// a default hub allows that group, so no second round trip.
-		{name: "hybrid node, hub today", client: hybridGroups, want: newNodeOldHub()},
-		// A hub upgraded first: the node sends its first group's share,
-		// which the hub no longer allows, so the hub asks again. Outside
-		// FIPS mode today's node allows the hybrid and gets it on the
-		// second try; in FIPS mode today's node allows only P-256 and
-		// P-384, so the second try is P-384.
-		{name: "hybrid hub, node today", server: hybridGroups, want: newHubOldNode(), retried: true},
-		// The FIPS build today against the hybrid: a node offers the
-		// hybrid with its P-384 half, and a hub that allows only P-256 and
-		// P-384 takes the P-384 half without asking again.
-		{name: "hybrid node, FIPS hub today", server: todaysFIPSGroups, client: hybridGroups, want: tls.CurveP384},
-		{name: "hybrid hub, FIPS node today", server: hybridGroups, client: todaysFIPSGroups, want: tls.CurveP384, retried: true},
+		// Both upgraded. A default build keeps X25519MLKEM768; a FIPS
+		// build moves from P-256 to SecP384r1MLKEM1024, its first group,
+		// for which the node sends a share, so no second round trip.
+		{name: "both new", want: pick(tls.SecP384r1MLKEM1024, tls.X25519MLKEM768)},
+		// Hub first. A default node's share is for X25519MLKEM768, which
+		// the new default hub still allows. A FIPS node offers P-256 and
+		// P-384 and sends a P-256 share, which the new FIPS hub refuses, so
+		// it asks again and they settle on P-384 until the node upgrades.
+		{name: "new hub, old node", client: old, want: pick(tls.CurveP384, tls.X25519MLKEM768), retried: fipsMode},
+		// Node first. A new FIPS node's first group is SecP384r1MLKEM1024,
+		// which an old FIPS hub does not allow; but with it Go sends a
+		// P-384 share, the hybrid's ECDH half, because P-384 is allowed on
+		// its own too. So the hub takes P-384 without asking again.
+		// Measured: no HelloRetryRequest, the node's hello 2,700 bytes.
+		{name: "old hub, new node", server: old, want: pick(tls.CurveP384, tls.X25519MLKEM768)},
+		{name: "both old", server: old, client: old, want: pick(tls.CurveP256, tls.X25519MLKEM768)},
 
-		// The CNSA 2.0 profile's key exchange, ML-KEM-1024 alone.
+		// Measured for issue 937 item 1 and kept: the hybrid alone, and
+		// the CNSA 2.0 profile's key exchange, ML-KEM-1024 alone.
+		{name: "both hybrid", server: hybridGroups, client: hybridGroups, want: tls.SecP384r1MLKEM1024},
 		{name: "both pure", server: pureGroups, client: pureGroups, want: mlkem1024},
-		// Neither of today's configurations enables MLKEM1024 -- Go's
-		// default list leaves it out, and FIPS mode allows P-256 and P-384
-		// only -- so a pure hub and an unchanged node share nothing, in
-		// either direction. Moving to the profile is a flag day unless
-		// nodes learn the group first.
-		{name: "pure hub, node today", server: pureGroups, fails: true},
-		{name: "pure node, hub today", client: pureGroups, fails: true},
-		// Nodes first, then: a node that adds MLKEM1024 to everything it
-		// offers keeps working with today's hub, and a pure hub gets
-		// ML-KEM-1024 from it at the cost of a second round trip, because
-		// the node's key share is for X25519MLKEM768.
+		// The old configurations never enabled MLKEM1024, so a pure peer
+		// shares nothing with them, in either direction.
+		{name: "pure hub, old node", server: pureGroups, client: old, fails: true},
+		{name: "pure node, old hub", server: old, client: pureGroups, fails: true},
+		// The new ones do: a pure CNSA 2.0 node reaches a new hub at once,
+		// since its only group is its first; a new node reaches a pure hub
+		// after a second round trip, because its share is for its own
+		// first group.
+		{name: "new hub, pure node", client: pureGroups, want: mlkem1024},
+		{name: "pure hub, new node", server: pureGroups, want: mlkem1024, retried: true},
 		{name: "pure hub, transitional node", server: pureGroups, client: transitionalGroups, want: mlkem1024, retried: true},
-		{name: "transitional node, hub today", client: transitionalGroups, want: transitionalOldHub(), retried: fips.Restricted()},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -418,45 +438,6 @@ func TestRolloutKeyExchange(t *testing.T) {
 			}
 		})
 	}
-}
-
-// transitionalOldHub: a default hub takes the node's X25519MLKEM768
-// share as it does today. A FIPS hub allows P-256 and P-384 only, the
-// node's share is for X25519MLKEM768 (whose X25519 half FIPS mode drops),
-// so the hub asks again for P-256, the first of its own groups.
-func transitionalOldHub() tls.CurveID {
-	if fips.Restricted() {
-		return tls.CurveP256
-	}
-	return tls.X25519MLKEM768
-}
-
-// todayDefault is what two of today's configurations agree on: what
-// TestTheNegotiatedKeyExchangeIsOneSPECLists holds, made exact. In FIPS
-// mode, with P-256 and P-384 allowed, the client's first group is P-256.
-func todayDefault() tls.CurveID {
-	if fips.Restricted() {
-		return tls.CurveP256
-	}
-	return tls.X25519MLKEM768
-}
-
-// newNodeOldHub: a default hub allows every hybrid, so it takes the
-// node's SecP384r1MLKEM1024 share; a FIPS hub allows only the curves,
-// and takes the P-384 half.
-func newNodeOldHub() tls.CurveID {
-	if fips.Restricted() {
-		return tls.CurveP384
-	}
-	return tls.SecP384r1MLKEM1024
-}
-
-// newHubOldNode is what a hybrid hub and today's node agree on.
-func newHubOldNode() tls.CurveID {
-	if fips.Restricted() {
-		return tls.CurveP384
-	}
-	return tls.SecP384r1MLKEM1024
 }
 
 // BenchmarkHandshake is one full, mutually authenticated hub-to-node
@@ -482,9 +463,10 @@ func BenchmarkHandshake(b *testing.B) {
 		benches = append(benches, bench{g.String(), []tls.CurveID{g}, []tls.CurveID{g}})
 	}
 	benches = append(benches,
-		bench{"today", nil, nil},
+		bench{"new", nil, nil},
+		bench{"rollout-new-hub-old-node", nil, oldGroups()},
 		bench{"hybrid", hybridGroups, hybridGroups},
-		bench{"rollout-hybrid-hub-old-node", hybridGroups, nil},
+		bench{"rollout-hybrid-hub-old-node", hybridGroups, oldGroups()},
 		bench{"pure", pureGroups, pureGroups},
 		bench{"rollout-pure-hub-transitional-node", pureGroups, transitionalGroups},
 	)
