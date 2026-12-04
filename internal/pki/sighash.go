@@ -18,7 +18,7 @@ import (
 // extension is handed -- because those were all SHA-256 whatever the key,
 // and a P-384 key over SHA-256 is held to SHA-256's strength. They agreed
 // with each other only by each hard-coding the same thing (DIVERGENCE
-// 5.785). A signer and a verifier that ask this both get the same answer
+// 5.786). A signer and a verifier that ask this both get the same answer
 // from the key alone; the signature need not say which hash it used.
 func SignatureHash(curve elliptic.Curve) (crypto.Hash, error) {
 	switch curve {

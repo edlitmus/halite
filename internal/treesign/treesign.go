@@ -162,7 +162,7 @@ func ID(raw []byte) string {
 // Digest is what a key on curve signs for a manifest: the domain and
 // the manifest's bytes, hashed with pki.SignatureHash, so SHA-256 for
 // P-256 and SHA-384 for P-384. It was SHA-256 whatever the key, fixed at
-// 32 bytes so a bridged signer could sign it (DIVERGENCE 5.785); the
+// 32 bytes so a bridged signer could sign it (DIVERGENCE 5.786); the
 // bridged signer is now handed the digest for its own key's curve.
 func Digest(curve elliptic.Curve, raw []byte) ([]byte, error) {
 	return pki.SignatureDigest(curve, []byte(domain), raw)
@@ -260,7 +260,7 @@ func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 		for _, der := range lines {
 			if ecdsa.VerifyASN1(key.Key, old, der) {
 				return "", fmt.Errorf("the manifest is signed over SHA-256 with %s's P-384 key, which a signer "+
-					"older than this node makes; re-sign it with a current `halite-hub tree sign` (DIVERGENCE 5.785)", key.Name)
+					"older than this node makes; re-sign it with a current `halite-hub tree sign` (DIVERGENCE 5.786)", key.Name)
 			}
 		}
 	}
