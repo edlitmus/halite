@@ -19,7 +19,7 @@ import (
 )
 
 // **`--sign-extension` hands a signer the digest its own key takes**
-// (DIVERGENCE 5.783). The hub asks the extension for its public key and
+// (DIVERGENCE 5.784). The hub asks the extension for its public key and
 // then hashes for that key's curve: SHA-384 for P-384. It handed every
 // signer 32 bytes of SHA-256, so a P-384 signer's job signatures were
 // SHA-256 ones. Driven through the real reference extension, with a job

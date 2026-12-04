@@ -36,7 +36,7 @@ import (
 //
 // Both curves, because the digest the extension is handed depends on
 // the key it reports: 32 bytes of SHA-256 for P-256 and 48 of SHA-384
-// for P-384 (DIVERGENCE 5.783).
+// for P-384 (DIVERGENCE 5.784).
 func TestSignerExtensionSignsAndVerifiesForReal(t *testing.T) {
 	exe := buildSignerExtension(t)
 	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {

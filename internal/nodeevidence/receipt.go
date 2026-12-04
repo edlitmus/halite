@@ -132,7 +132,7 @@ func ReceivedNow(now time.Time) string {
 // answers with base64 of an ASN.1 DER ECDSA signature over the hash of
 // ReceiptPayload that the CA key's curve takes (pki.SignatureHash):
 // SHA-384 under the default P-384 CA. It was SHA-256 whatever the CA
-// (DIVERGENCE 5.783).
+// (DIVERGENCE 5.784).
 //
 // ECDSA only. Every CA this build creates is ECDSA, and a crypto.Signer
 // holding an RSA key would sign PKCS #1 v1.5 here, which SPEC 25.3 does
@@ -202,8 +202,8 @@ func VerifyReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, receiv
 // VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a
 // node's chain, where it is a record rather than an answer: it also
 // accepts a signature over SHA-256 from a P-384 CA, which is what every
-// hub made before 5.783. A fresh receipt (cmd/halite-node's anchor) is
-// held to VerifyReceipt, so a hub signs SHA-384 from 5.783 on; but the
+// hub made before 5.784. A fresh receipt (cmd/halite-node's anchor) is
+// held to VerifyReceipt, so a hub signs SHA-384 from 5.784 on; but the
 // receipts a node filed before its hub moved stay what they were, and
 // reporting each of them as a break would make the evidence audit cry
 // tamper over an upgrade.

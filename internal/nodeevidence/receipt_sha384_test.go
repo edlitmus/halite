@@ -16,7 +16,7 @@ import (
 )
 
 // **A receipt under a P-384 CA is signed over SHA-384** (DIVERGENCE
-// 5.783), checked by openssl rather than by the code that made it. It was
+// 5.784), checked by openssl rather than by the code that made it. It was
 // SHA-256 whatever the CA, and the default CA has been P-384 since 5.724.
 func TestAP384ReceiptIsSHA384ForOpenSSL(t *testing.T) {
 	openssl, err := exec.LookPath("openssl")
@@ -64,7 +64,7 @@ func TestAP384ReceiptIsSHA384ForOpenSSL(t *testing.T) {
 }
 
 // **A fresh receipt over SHA-256 from a P-384 CA is refused; one already
-// filed in a chain is not.** A hub before 5.783 signed every receipt over
+// filed in a chain is not.** A hub before 5.784 signed every receipt over
 // SHA-256, and a node's chain keeps them: the evidence audit must not
 // report them as breaks after the upgrade. A fresh one, from a hub still
 // on the old build, is refused (the flag day chosen on 2026-12-04).
@@ -88,7 +88,7 @@ func TestAnOldDigestReceiptIsRefusedFreshAndKeptWhenStored(t *testing.T) {
 		t.Error("a fresh P-384 receipt over SHA-256 verified")
 	}
 	if err := VerifyStoredReceipt(ca.Cert, "web1.example", 9, someHash, received, old); err != nil {
-		t.Errorf("a stored pre-5.783 receipt was refused: %v", err)
+		t.Errorf("a stored pre-5.784 receipt was refused: %v", err)
 	}
 	if err := VerifyStoredReceipt(ca.Cert, "web1.example", 10, someHash, received, old); err == nil {
 		t.Error("a stored receipt verified for another record")

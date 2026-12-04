@@ -435,7 +435,7 @@ func DecodePrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
 
 // Digest is what a key on curve signs for a payload: the canonical
 // encoding hashed with pki.SignatureHash, so SHA-256 for P-256 and
-// SHA-384 for P-384. It was SHA-256 whatever the key (DIVERGENCE 5.783).
+// SHA-384 for P-384. It was SHA-256 whatever the key (DIVERGENCE 5.784).
 //
 // Exported for a signer that does not speak Payload at all: a hardware
 // token or a KMS behind the bridged `signer` extension of SPEC 24.2/25.6
@@ -479,9 +479,9 @@ var ErrOldFormat = errors.New("the job is signed in the v1 format, which this no
 	"cannot tell `true` from `\"true\"`; re-sign it with a current halite-hub")
 
 // ErrOldDigest is a signature by a P-384 key over SHA-256, which a signer
-// before 5.783 made and this build refuses: a P-384 key signs SHA-384.
+// before 5.784 made and this build refuses: a P-384 key signs SHA-384.
 var ErrOldDigest = errors.New("the job is signed over SHA-256 with a P-384 key, which a signer older than " +
-	"this node makes; re-sign it with a current halite-hub (DIVERGENCE 5.783)")
+	"this node makes; re-sign it with a current halite-hub (DIVERGENCE 5.784)")
 
 // Verify checks a signature against every trusted key and answers with
 // the name of the one that verified.

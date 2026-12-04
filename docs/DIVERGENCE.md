@@ -56235,7 +56235,7 @@ from issue 937 on this Mac:
 - Linux and FreeBSD were not run. Rollout and interop ran on darwin/arm64
   only.
 
-### 5.783 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+### 5.784 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
 or SHA-384". No signature used SHA-384:

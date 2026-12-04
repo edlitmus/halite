@@ -639,7 +639,7 @@ func encodeSignature(der []byte) string { return base64.StdEncoding.EncodeToStri
 // The digest is a function of the curve rather than bytes, because what
 // a key signs depends on the key (pki.SignatureHash: SHA-384 for P-384),
 // and only the extension knows which key it holds. It was 32 bytes of
-// SHA-256 whatever the key (DIVERGENCE 5.783).
+// SHA-256 whatever the key (DIVERGENCE 5.784).
 func signDigestWithExtension(ctx context.Context, path string, digest func(elliptic.Curve) ([]byte, error)) ([]byte, error) {
 	sigs, err := signDigestsWithExtension(ctx, path, func(curve elliptic.Curve) ([][]byte, error) {
 		d, err := digest(curve)

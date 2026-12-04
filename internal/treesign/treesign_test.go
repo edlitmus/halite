@@ -142,7 +142,7 @@ func TestASignatureOpenSSLMadeVerifies(t *testing.T) {
 }
 
 // openSSLSigned: openssl signs with the hash the key's curve takes,
-// -sha384 for P-384 since 5.783.
+// -sha384 for P-384 since 5.784.
 func openSSLSigned(t *testing.T, openssl string, curve elliptic.Curve, dgst string) {
 	dir := t.TempDir()
 	priv, pub := key(t, curve)
