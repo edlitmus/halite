@@ -57,8 +57,13 @@ func TestFilesFetchesTheTreeAndTheHubAgrees(t *testing.T) {
 		!strings.Contains(string(text), "SPEC 30 file server throughput: NOT MET") {
 		t.Fatalf("link %.0f, share %.4f; want the verdict NOT MET as a share of 1000\n%s", r.LinkGbps, r.OfLink, text)
 	}
-	if r.DriverCPU == nil || *r.DriverCPU <= 0 {
+	// Where ownCPU can read the process's CPU (Unix) the result must carry
+	// it; where it cannot (Windows) the figure must be left out, not
+	// reported as a zero nobody measured.
+	if _, measurable := ownCPU(); measurable && (r.DriverCPU == nil || *r.DriverCPU <= 0) {
 		t.Fatalf("the driver's CPU was %v; want a reading on this platform\n%s", r.DriverCPU, text)
+	} else if !measurable && r.DriverCPU != nil {
+		t.Fatalf("the driver's CPU was %v where ownCPU has no reading; want it left out\n%s", *r.DriverCPU, text)
 	}
 }
 
