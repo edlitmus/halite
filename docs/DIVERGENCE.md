@@ -56315,8 +56315,8 @@ CPU profile of the hub during each says why: `sha256.blockGeneric` was 62% of
 the samples on the large tree and 38% on the small one. The hub hashed every
 file it served, in full, on every request, from the handle it was about to
 send (5.530), and on a CPU without AVX2 or the SHA extensions Go's SHA-256 is
-its portable code. Keeping each file's digest while the file is
-unchanged is a change of its own.
+its portable code. 5.785 keeps each file's digest while the file is
+unchanged.
 
 **Not covered.** Second-long drops in the payload rate: the slowest second of
 three of the five clean runs was 1.4 to 2.3 Gbit/s against medians of 7.4 to
@@ -56334,8 +56334,207 @@ same way; the large profile is unchanged, 32 files of 16 MiB. And the hub that
 ran predates 5.783, which changed the key-exchange groups to post-quantum
 hybrids. That changes the handshake, which `files` keeps out of its measured
 seconds by connecting every node first, and not the record cipher, so these
-figures are expected to hold; that is a reading, and no run under 5.783 has
-been made.
+figures were expected to hold, and a rerun under 5.783 found they do (5.785).
+
+### 5.785 The hub read and hashed every file it served, in full, on every request (2026-12-04)
+
+**What was assumed.** That hashing a file to publish its digest is cheap
+beside sending it. The hub's file route hashes the file from the handle it is
+about to send the body from, so that a file replaced between two opens is never
+served under the other file's digest (5.530). It did that for every request, so
+each fetch read the whole file twice, once to hash it and once to send it, and
+paid the hash in CPU.
+
+**What was found** (5.784): across a 10 Gb link, `sha256.blockGeneric` was 62%
+of a FreeBSD hub's CPU samples serving 16 MiB files and 38% serving a tree of
+small ones. The hub filled the link with the large files only with about 14 of
+its host's 20 threads busy, and did not fill it with the tree. That host's CPU,
+an Ivy Bridge Xeon without AVX2 or the SHA extensions, runs Go's portable
+SHA-256, so the share is larger there than it would be on a newer one; the cost
+grows with every byte served on any CPU.
+
+**What changed.** `fileserver.DigestCache` keeps each served file's digest. An
+entry is keyed by the open handle's device, inode and the digest type, and holds
+the size, modification time and change time the handle showed when it was
+hashed; a later fetch fstats its own handle and uses the entry only when all
+three are unchanged. That keeps 5.530: a file replaced by a rename is another
+inode, and a file rewritten in place moves its change time, which nothing but
+the kernel sets, even when its modification time is put back. Two cases
+timestamps cannot see are handled by not keeping the digest: a file whose times
+are within 2 s of the moment hashing began, since a second write in the same
+clock tick would leave them as they were (git's "racily clean" index entries are
+the same problem), and a file whose stamp moved while it was being hashed. The
+cache holds at most 65,536 entries and is emptied when full. Where the platform
+gives no inode and change time -- Windows, as written -- nothing is kept and
+every fetch is hashed as before. The manifest route, which also hashes every
+file it lists, is not changed.
+
+**Tests**, each broken on purpose and seen to fail: an unchanged file's second
+digest comes from the cache (cache never used: fails); a file rewritten in place
+to the same length, with its modification time put back, is hashed again, in
+the cache's own test and through the hub's file route, which otherwise served
+"version two" under version one's digest (change time left out of the stamp:
+both fail); a file replaced by a rename is hashed again; a file changed a moment
+ago is not kept (racy window removed: fails); and the digest type is part of the
+key. The existing test of a file replaced between two opens (5.530) passes.
+
+**Run** on the pair of 5.784, the same trees and node counts, the hub of this
+change, everything else as 5.784's clean runs:
+
+| Tree | Nodes | Payload | Median second | Slowest second | Hub CPU | Before |
+|---|---|---|---|---|---|---|
+| large | 16 | 9.64 Gbit/s, met | 9.80 | 8.46 | 5.8 cores | 7.53, 10.8 cores |
+| large | 32 | 9.76 Gbit/s, met | 9.93 | 8.86 | 5.7 cores | 9.75, 13.8 cores |
+| large | 64 | 9.72 Gbit/s, met | 9.93 | 9.13 | 5.7 cores | 8.95, 13.1 cores |
+| tree | 64 | 8.12 Gbit/s | 8.90 | 2.39 | 10.2 cores | 7.32, 15.2 cores |
+| tree | 256 | 9.52 Gbit/s, met | 9.55 | 9.26 | 11.1 cores | 6.68, 13.2 cores |
+
+A second run of the tree at 256 nodes, profiled, moved 8.83 Gbit/s, 89.6% of the
+link and so not met, with a median second of 9.70 and one second at 0.47.
+SHA-256 was gone from its profile; what was left was system calls, 33% (each
+fetch opens, stats, reads and closes its file), and AES-GCM, 9%. No fetch
+failed in any run.
+
+**So the large files now fill the link with under 6 of the hub's threads, and
+the state tree reaches it at 256 nodes in two runs of three.** What decides the
+third is the same as in 5.784: single seconds in which the payload rate falls
+to a fraction of the median, which this change did not cause or cure. In the
+64-node run of the large tree, one fetch had been in flight 17 s when the run
+ended, against a median of about 1 s; the clean runs before this change had
+none past 4.1 s, and one run each is not enough to say this change caused it.
+
+**Not covered.** The stalls and that tail, above. Windows keeps nothing. A file
+changed by something that restores its change time -- by setting the clock back,
+for instance -- would be served under its old digest, which the node would refuse,
+as a node refuses any mismatched body. Linux and a newer CPU were not run.
+These runs, like 5.784's, used its first tree generator and a hub from before
+5.783's key exchange; its "Since the run" says what that changes.
+
+**Rerun under 5.783's key exchange**, the same day, on the same pair and trees
+(the first generator's, kept so the rows compare), with three hubs in turn: this
+change's hub from before 5.783, as a control; this change with 5.783, a default
+build; and the same, a FIPS build (`GOFIPS140=v1.0.0`), each with a `simfleet`
+of the same build. An `openssl s_client` 3.5.9 probe from beastie, offering
+`halite/1`, saw the default hub negotiate X25519MLKEM768 and the FIPS hub
+SecP384r1MLKEM1024, and both refuse X25519 and P-256. Payload in Gbit/s, then
+the hub's CPU over the run in cores:
+
+| Tree | Nodes | Control | Default, 5.783 | FIPS, 5.783 |
+|---|---|---|---|---|
+| large | 16 | 9.70, 5.9 | 9.69, 5.6 | 9.73, 5.7 |
+| large | 32 | 9.77, 5.7 | 9.76, 5.7 | 9.78, 5.9 |
+| large | 64 | 9.74, 6.0 | 9.71, 5.8 | 9.71, 5.9 |
+| tree | 64 | 8.09, 10.4 | 7.90, 10.0 | 8.03, 10.6 |
+| tree | 256 | 8.58, 10.3 | 8.81, 10.2 | 9.57, 11.7 |
+
+No fetch failed in any of the fifteen. **The post-quantum groups cost this row
+nothing measurable**: the large files are within 0.1 Gbit/s of each other and
+of the table above, and the hub's CPU is within the spread between runs. The
+256-node tree ran from 8.58 to 9.57 across the three, and the lowest was the
+control; each of the two below 90% had seconds near 3.5 Gbit/s against a median
+above 9.3, the stalls above, so they decide that row and the key exchange does
+not. That holds for what `files` measures, connected nodes fetching: the
+handshake cost of a reconnect storm is 5.783's, measured for issue 937, and was
+not run here. One run a cell, FreeBSD only.
+
+### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+
+SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
+or SHA-384". No signature used SHA-384:
+- `jobsign.Digest` was `sha256.Sum256` of the canonical payload, a
+  `[32]byte`.
+- `treesign.Digest` was SHA-256 of the domain and the manifest, fixed at
+  32 bytes "so the bridged signer ... signs a manifest unchanged".
+- Anchor receipts (`nodeevidence.SignReceipt`) were SHA-256 whatever the
+  CA's curve.
+- The bridged signer protocol handed every extension 32 bytes, and
+  `halite-ext-signer-local` refused anything else (5.412).
+
+Since 5.724 the default job signer key and the default enrolment CA are
+P-384, so the default signature was a P-384 key held to SHA-256's
+strength. CNSA 1.0 pairs P-384 with SHA-384, and so does SPEC 7.1's
+certificate table.
+
+**Found by** the cryptography inventory made after the NSA advisory
+PP-26-4956. This is item 3 of the plan for the chosen profile, CNSA 1.0
+with post-quantum hybrids.
+
+**What changed.** `pki.SignatureHash` names the hash a key's curve
+takes: SHA-256 for P-256 and SHA-384 for P-384. Every signer and
+verifier asks it:
+- **Jobs** (`jobsign.Digest`, `Sign`, `Verify`): the digest is computed
+  per key, so a node trusting keys of both curves checks each with its
+  own hash.
+- **Tree manifests** (`treesign.Digest`, `SignatureLine`, `Verify`).
+- **Anchor receipts** (`SignReceipt`, `VerifyReceipt`), from the CA key's
+  curve.
+- **The bridged signer.** `halite-hub run`, `orch plan sign` and `tree
+  sign` with `--sign-extension` now ask the extension for `public_key`
+  first, and hand `sign` the digest for that key's curve: 48 bytes for
+  P-384. `halite-ext-signer-local` accepts exactly the size its key's
+  hash produces, and is now 1.0.4: a 1.0.3 with a P-384 key refuses the
+  48-byte digest, so the version moves with what it accepts. `halite-ext-signer-kms` is P-256 only (5.276), so it is
+  still handed 32 bytes.
+
+**A flag day, by the owner's choice (2026-12-04).** A node refuses a
+P-384 signature over SHA-256, which every signer before this change
+made. The alternative offered was a window in which nodes accept both
+with a warning. So signed jobs and signed trees fail while signers and
+nodes run different versions, in either order: an old node cannot check
+a new SHA-384 signature, and a new node refuses an old SHA-256 one.
+Upgrade the hub (where `halite-hub run` signs) and the nodes together.
+The refusal names the cause, so the operator is not left to suspect the
+key:
+- jobs return `ErrOldDigest`: "signed over SHA-256 with a P-384 key, ...
+  re-sign it with a current halite-hub";
+- trees say the same about `halite-hub tree sign`.
+
+P-256 keys are unaffected, since their hash is still SHA-256.
+
+**Receipts already filed are records, not requests.** A node keeps every
+receipt in its evidence chain, and `evidence verify` checks them again.
+Receipts a hub signed before this change are SHA-256 under a P-384 CA,
+and refusing them would report every one as a break after an upgrade.
+`VerifyStoredReceipt`, used when checking a chain, also accepts SHA-256
+from a P-384 CA. `VerifyReceipt`, used for a fresh receipt at anchor
+time, does not, so a node refuses a receipt from a hub that has not been
+upgraded.
+
+**Measured** (tests on this Mac, darwin/arm64, go1.27.4):
+- Jobs, trees and receipts, P-256 and P-384:
+  - each signature verifies against a hash computed in the test rather
+    than by the helper;
+  - `openssl dgst -sha384` verifies a P-384 job signature and a P-384
+    receipt, and `-sha256` does not verify the receipt;
+  - openssl `-sha384` signatures with a `secp384r1` key verify as a job
+    and as a tree manifest.
+- A P-384 signature over SHA-256 is refused for a job (`ErrOldDigest`)
+  and a tree, and for a fresh receipt. It is accepted as a stored one.
+- The real reference extension, built and driven through the bridge with
+  a P-384 key, signs a job and a manifest through
+  `signDigestWithExtension` that `jobsign.Verify` and `treesign.Verify`
+  accept. The digest it is handed is 48 bytes.
+
+**Breaking it on purpose:**
+- With `SignatureHash` mapping P-384 to SHA-256, the job, tree and
+  receipt tests fail. The receipt test fails because openssl `-sha384`
+  no longer verifies and `-sha256` does. The bridged test fails on the
+  digest length.
+- With the hub hashing for P-256 whatever the extension reported, the
+  extension refuses a 32-byte digest for its P-384 key.
+- With `VerifyStoredReceipt` held to the strict check, a pre-change
+  receipt is refused.
+
+**Not changed:**
+- `halite-ext-signer-kms` and the release signing key stay P-256 and
+  SHA-256. Moving them is item 4.
+- Extension bundles are Ed25519 over a SHA-256 Merkle root (SPEC 24.4). That
+  is item 5.
+
+**Not run:**
+- A real fleet mixing versions. The refusal in each direction is shown
+  by the unit tests only.
+- A real AWS KMS key, though nothing about its 32-byte path changed.
 
 ### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
