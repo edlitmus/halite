@@ -56337,7 +56337,7 @@ seconds by connecting every node first, and not the record cipher, so these
 figures are expected to hold; that is a reading, and no run under 5.783 has
 been made.
 
-### 5.784 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
 or SHA-384". No signature used SHA-384:

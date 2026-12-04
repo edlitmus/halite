@@ -281,7 +281,7 @@ func TestAMalformedKeyLineSaysWhatIsWrong(t *testing.T) {
 // verify. A signature verified only by the code that made it establishes
 // that the code agrees with itself.
 //
-// Both curves: a P-384 key signs over SHA-384 since 5.784, so openssl is
+// Both curves: a P-384 key signs over SHA-384 since 5.785, so openssl is
 // asked to verify with -sha384 for it and -sha256 for P-256.
 func TestOpenSSLVerifiesWhatThisPackageSigns(t *testing.T) {
 	openssl, err := exec.LookPath("openssl")

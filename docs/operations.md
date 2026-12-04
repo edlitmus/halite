@@ -1547,7 +1547,7 @@ for a P-384 key and SHA-256 for a P-256 key. `openssl dgst -sha384 -sign
 key.pem` (or `-sha256` for P-256) over exactly those bytes produces one
 this build accepts; the test that says so runs `openssl` for both curves
 rather than trusting that it would. A node refuses a P-384 signature over
-SHA-256, which signers before DIVERGENCE 5.784 made, and says so: sign
+SHA-256, which signers before DIVERGENCE 5.785 made, and says so: sign
 with a hub of the same version as the nodes.
 
 **The expiry is required, and bounded.** A node refuses a signed job
