@@ -914,7 +914,7 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 - `Tail` (func): Tail reads the last record of the chain and how many segments hold it, without verifying anything.
 - `Verify` (func): Verify walks every segment in chain order and checks each record's hash against its contents and its link against the record before it.
 - `VerifyReceipt` (func): VerifyReceipt checks a receipt's signature against the enrollment CA certificate, which every node already pins.
-- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.785.
+- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.786.
 
 ## `internal/config`
 

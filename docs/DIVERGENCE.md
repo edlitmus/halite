@@ -56518,7 +56518,7 @@ so this does not say how much each did. Run 32's slow second. The hub's own exec
 trace of a stall was captured and not analysed. The 64-node tree, below the
 row in 5.785 at about 8 Gbit/s, was not rerun. One host, FreeBSD only.
 
-### 5.785 Every P-384 signature halite made was over SHA-256 (2026-12-04)
+### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
 or SHA-384". No signature used SHA-384:
@@ -56616,6 +56616,20 @@ upgraded.
 - A real fleet mixing versions. The refusal in each direction is shown
   by the unit tests only.
 - A real AWS KMS key, though nothing about its 32-byte path changed.
+
+#### 5.786, renumbered
+
+This section merged as 5.785, beside the 5.785 that #949 had merged
+shortly before it, for the file server's digests. Its pull request
+(#950) passed every check against the main it last saw, was reported
+ready without anyone looking at main again, and merged second. Main
+then held two sections numbered 5.785, and the ledger audit failed on
+every leg. This one merged later, so it was renumbered; #950 and its
+commit cite it as 5.785 and mean this. Its citations were rewritten by
+`tools/ledger renumber` with `LEDGER_BASE` set to main just before
+#950, which made the lines #950 added "this branch's" and left #949's
+citations of 5.785 alone: the by-hand, line-by-line repair 5.269 needed
+is not needed any more.
 
 ## 6. Everything else not started
 

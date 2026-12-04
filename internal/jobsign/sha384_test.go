@@ -12,7 +12,7 @@ import (
 )
 
 // **A P-384 key signs a job over SHA-384, and a P-256 key over
-// SHA-256** (DIVERGENCE 5.785), checked with the hash computed here
+// SHA-256** (DIVERGENCE 5.786), checked with the hash computed here
 // rather than by Digest. It was SHA-256 whatever the key.
 func TestAJobSignatureUsesTheHashItsCurveTakes(t *testing.T) {
 	p := payload()
@@ -42,7 +42,7 @@ func TestAJobSignatureUsesTheHashItsCurveTakes(t *testing.T) {
 }
 
 // **A P-384 signature over SHA-256 is refused, and says why.** That is
-// what every signer before 5.785 made; the owner chose a flag day over a
+// what every signer before 5.786 made; the owner chose a flag day over a
 // window in which nodes accept both (2026-12-04), so a node refuses it
 // and tells the operator to re-sign rather than to suspect the key.
 func TestAP384JobSignedOverSHA256IsRefusedAsOld(t *testing.T) {

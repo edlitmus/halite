@@ -13,7 +13,7 @@ import (
 	"github.com/edlitmus/halite/internal/jobsign"
 )
 
-// **A P-384 key signs a manifest over SHA-384** (DIVERGENCE 5.785),
+// **A P-384 key signs a manifest over SHA-384** (DIVERGENCE 5.786),
 // checked with the hash computed here; and a P-384 signature over
 // SHA-256, which `tree sign` made before, is refused by name.
 func TestAP384ManifestIsSHA384AndTheOldFormIsRefused(t *testing.T) {
