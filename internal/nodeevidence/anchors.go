@@ -154,7 +154,7 @@ func (c *AnchorCheck) OK() bool { return len(c.Breaks) == 0 && len(c.Conflicts) 
 // generations a rotation retired (pki.CARetiredFile). A receipt is signed
 // with the CA key of its day, and one from before a rotation is no less a
 // receipt after it; checked against the current CA alone it would read as
-// a break the moment the fleet moved (DIVERGENCE 5.786). cas may be empty
+// a break the moment the fleet moved (DIVERGENCE 5.787). cas may be empty
 // when no certificate could be read; any receipt is then a break, because
 // a receipt nobody checked is not one that held.
 func CheckAnchors(dir string, anchorsName string, anchors []Anchor, cas []*x509.Certificate) (*AnchorCheck, error) {

@@ -127,7 +127,7 @@ func ServerConfig(cert tls.Certificate, cas Roots, denied *Denylist) *tls.Config
 // the hub accepts certificates from both while the fleet moves, and a
 // node trusts both until the hub has moved its own certificate. Every
 // one of these was a pool of exactly one CA, so there was no way to be in
-// the middle of a rotation at all (DIVERGENCE 5.786).
+// the middle of a rotation at all (DIVERGENCE 5.787).
 type Roots []*x509.Certificate
 
 func (r Roots) pool() *x509.CertPool {

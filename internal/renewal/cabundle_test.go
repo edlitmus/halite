@@ -17,7 +17,7 @@ import (
 // continues a CA the node trusts is taken, through both writers, and one
 // that shares none is refused -- after the certificate is installed, never
 // instead of it, because the hub has already revoked the old serial by the
-// time it answers (DIVERGENCE 5.786).
+// time it answers (DIVERGENCE 5.787).
 func TestAnIdentityInstallHoldsTheCABundleToContinuity(t *testing.T) {
 	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
 	if err != nil {

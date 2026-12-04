@@ -12,7 +12,7 @@ import (
 // the node checks its chain against the current CA and the retired ones
 // (pki.CARetiredFile), and a receipt from before the rotation still
 // verifies; against the current CA alone it would read as a break the
-// moment the fleet moved (DIVERGENCE 5.786). A CA in neither is still
+// moment the fleet moved (DIVERGENCE 5.787). A CA in neither is still
 // refused, and so is no CA at all.
 func TestAReceiptFromARetiredCAStillVerifies(t *testing.T) {
 	old := testCA(t)

@@ -212,7 +212,7 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 	// Read again when it changes, like the certificate: renewing this
 	// relay's upstream identity writes the upstream's CA bundle here,
 	// and during a rotation that bundle is how the relay comes to trust
-	// the upstream's new CA (5.786).
+	// the upstream's new CA (5.787).
 	cas, err := certreload.NewCAs(files.Path(pki.CACertFile),
 		func(msg string, kv ...any) { h.log.Info(msg, append(kv, "component", "relay")...) },
 		func(msg string, kv ...any) { h.log.Warn(msg, append(kv, "component", "relay")...) })

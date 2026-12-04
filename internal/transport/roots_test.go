@@ -69,7 +69,7 @@ func presented(cfg *tls.Config) (*tls.Config, *atomic.Int32) {
 // certificate from either, a node that trusts both accepts a hub
 // certificate from either, and a node on a CA in neither set is not
 // authenticated. Every one of these was a pool of exactly one CA
-// (DIVERGENCE 5.786).
+// (DIVERGENCE 5.787).
 func TestBothGenerationsOfARotationHandshake(t *testing.T) {
 	old, next, stranger := rotationCAs(t)
 	both := Roots{old.Cert, next.Cert}

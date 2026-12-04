@@ -180,7 +180,7 @@ func EncodeCert(der []byte) []byte {
 // wherever this read it, and nothing would have said so. A CA file is
 // read with DecodeCerts; anything that reaches here with two blocks is a
 // reader somebody missed, and it should fail where it can be seen.
-// DIVERGENCE 5.786.
+// DIVERGENCE 5.787.
 func DecodeCert(data []byte) (*x509.Certificate, error) {
 	block, rest := pem.Decode(data)
 	if block == nil {

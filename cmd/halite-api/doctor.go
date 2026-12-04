@@ -180,7 +180,7 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 
 	// The CA this service verifies the hub with.
 	// A set during a CA rotation (SPEC 7.5): each CA expires on its own,
-	// so each is reported (DIVERGENCE 5.786).
+	// so each is reported (DIVERGENCE 5.787).
 	if files.Exists(pki.CACertFile) {
 		cas, err := files.ReadCAs(pki.CACertFile)
 		switch {

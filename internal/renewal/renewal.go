@@ -185,7 +185,7 @@ func (e *CARefusedError) Unwrap() error { return e.Err }
 // in place, never before: the hub has already revoked the old serial by
 // the time it answers, and a node that refused to install its new
 // certificate over a CA it would not adopt would be left holding a
-// revoked one (5.786).
+// revoked one (5.787).
 func adoptCA(files pki.Files, got *transport.Enrollment, trusted []*x509.Certificate) error {
 	if len(got.CAPEM) == 0 {
 		return nil

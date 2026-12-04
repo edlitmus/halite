@@ -12,7 +12,7 @@ import (
 // metrics_client_ca is read again when it changes. It is documented as
 // typically this node's own ca.crt, which a CA rotation rewrites, and it
 // was read once: a scraper issued from the new CA was refused until the
-// agent restarted (DIVERGENCE 5.786).
+// agent restarted (DIVERGENCE 5.787).
 func TestTheMetricsClientCAIsReadAgainWhenItChanges(t *testing.T) {
 	saved := certreload.Interval
 	certreload.Interval = 0

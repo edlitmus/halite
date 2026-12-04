@@ -56550,7 +56550,7 @@ commit cite it as 5.785 and mean this. Its citations were rewritten by
 citations of 5.785 alone: the by-hand, line-by-line repair 5.269 needed
 is not needed any more.
 
-### 5.786 Every reader of the enrollment CA trusted exactly one, so no rotation could begin (2026-12-04)
+### 5.787 Every reader of the enrollment CA trusted exactly one, so no rotation could begin (2026-12-04)
 
 SPEC 7.5 says the enrollment CA "supports overlapping generations":
 `keys rotate-ca` publishes the old and the new CA together, the fleet

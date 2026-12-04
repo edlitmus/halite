@@ -31,7 +31,7 @@ func writeAPICert(t *testing.T, path, cn string, notBefore, notAfter time.Time) 
 // writeAPICA is writeAPICert for ca.crt, which is read as CAs and so must
 // hold one: a self-signed leaf there was accepted while the file was read
 // as a single certificate, and is reported as not a CA now that it is read
-// as a bundle (DIVERGENCE 5.786). No hub writes a leaf there.
+// as a bundle (DIVERGENCE 5.787). No hub writes a leaf there.
 func writeAPICA(t *testing.T, path, cn string, notBefore, notAfter time.Time) {
 	t.Helper()
 	writeAPICertAs(t, path, cn, notBefore, notAfter, true)

@@ -320,7 +320,7 @@ func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
 	}
 	// Read again when it changes, as the operator certificate is: a CA
 	// rotation (SPEC 7.5) changes the hub's CA under a running API, and
-	// the API's copy of ca.crt is replaced by whoever deploys it (5.786).
+	// the API's copy of ca.crt is replaced by whoever deploys it (5.787).
 	cas, err := certreload.NewCAs(files.Path(pki.CACertFile), logInfo, logWarn)
 	if err != nil {
 		return nil, err

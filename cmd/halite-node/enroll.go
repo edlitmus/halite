@@ -90,7 +90,7 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 	// of ca.crt, on every connection. That never mattered while the two
 	// held the same certificate, and stops being true the first time a
 	// CA rotation moves ca.crt on (SPEC 7.5): a node configured with a
-	// file would have gone on trusting only the old CA. DIVERGENCE 5.786.
+	// file would have gone on trusting only the old CA. DIVERGENCE 5.787.
 	switch {
 	case pinned:
 		certs, err := files.ReadCAs(pki.CACertFile)
@@ -139,7 +139,7 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 	// trusted rather than to the current one. Held to ca.crt alone, a
 	// node that kept `hub_fingerprint` in its configuration -- which is
 	// what a configuration-managed node does -- would have refused to
-	// start the moment its hub finished a rotation. DIVERGENCE 5.786.
+	// start the moment its hub finished a rotation. DIVERGENCE 5.787.
 	if want != "" {
 		retired, err := files.ReadRetiredCAs()
 		if err != nil {

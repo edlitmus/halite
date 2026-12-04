@@ -581,7 +581,7 @@ func runVerifyEvidence(args *cli.Args) int {
 // enrollment CA, found where hubClient finds it, so that verify-evidence
 // and the agent cannot be looking at two different files, and with it the
 // generations a CA rotation retired (pki.CARetiredFile), which signed the
-// receipts filed before it (DIVERGENCE 5.786).
+// receipts filed before it (DIVERGENCE 5.787).
 //
 // `--ca-file` rather than a flag of its own. It already means "the hub's
 // CA" on this program, and two flags naming one certificate, differing

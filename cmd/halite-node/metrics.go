@@ -496,7 +496,7 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	// Read again when it changes, like the certificate above: the file
 	// is typically this node's ca.crt, which a CA rotation rewrites
 	// (SPEC 7.5), and it was read once, so a scraper issued from the new
-	// CA was refused until the agent restarted (DIVERGENCE 5.786). Each
+	// CA was refused until the agent restarted (DIVERGENCE 5.787). Each
 	// handshake gets the configuration with the pool as it is now.
 	pool, err := certreload.NewPool(m.clientCAFile, m.info, m.warn)
 	if err != nil {

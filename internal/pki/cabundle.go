@@ -36,7 +36,7 @@ const MaxCABundle = 8
 // DecodeCert read only the first block of whatever it was given, so a
 // two-CA ca.crt would have been trusted as its first CA everywhere,
 // silently; DecodeCert now refuses a second block, and a reader of a CA
-// file reads it with this instead (DIVERGENCE 5.786).
+// file reads it with this instead (DIVERGENCE 5.787).
 //
 // Every block must be a CERTIFICATE. Anything else in the file is an
 // error rather than skipped, because a file that holds a key or a
@@ -141,7 +141,7 @@ func (f Files) ReadRetiredCAs() ([]*x509.Certificate, error) {
 // unchecked (renewal.WriteIdentity, InstallIdentity): a hub, or anything
 // holding its serving key, could replace the root a node verifies it
 // against with any certificate at all, and the node would trust it from
-// the next connection on. DIVERGENCE 5.786.
+// the next connection on. DIVERGENCE 5.787.
 //
 // Every CA in trusted that offered drops is appended to CARetiredFile
 // before ca.crt is replaced, so an interruption between the two leaves a

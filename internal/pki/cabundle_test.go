@@ -33,7 +33,7 @@ func bundle(cas ...*CA) []byte {
 // DecodeCert read the first block of whatever it was given and ignored
 // the rest, so a two-CA ca.crt would have been trusted as its first CA
 // wherever it was read. It refuses a second block now, and DecodeCerts
-// reads them all (DIVERGENCE 5.786).
+// reads them all (DIVERGENCE 5.787).
 func TestDecodeCertRefusesABundleAndDecodeCertsReadsIt(t *testing.T) {
 	old, next := twoCAs(t)
 	two := bundle(old, next)

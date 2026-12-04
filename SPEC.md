@@ -574,7 +574,7 @@ A node trusts a set of CAs, its `ca.crt`, and adopts a new set only when it cont
 already trusts; a set that shares none is refused, so a hub cannot hand a node a root it never
 pinned. CAs a rotation drops are kept in `ca-retired.crt`, which old evidence receipts are checked
 against and which never authenticates a connection, and `hub_fingerprint` is satisfied by a CA in
-either file. `keys rotate-ca` itself is not built yet (DIVERGENCE 5.786, 6.1a).
+either file. `keys rotate-ca` itself is not built yet (DIVERGENCE 5.787, 6.1a).
 
 ## 8. Targeting
 

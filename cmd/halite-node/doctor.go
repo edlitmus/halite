@@ -151,7 +151,7 @@ func nodeCertificateCheck(args *cli.Args, n *node) doctor.Check {
 	certs := map[string]doctor.Expected{}
 	// ca.crt is a set during a CA rotation (SPEC 7.5), and each CA in it
 	// expires on its own: reported one by one, so that the old CA running
-	// out is not hidden behind the new one (DIVERGENCE 5.786).
+	// out is not hidden behind the new one (DIVERGENCE 5.787).
 	if files.Exists(pki.CACertFile) {
 		cas, err := files.ReadCAs(pki.CACertFile)
 		switch {

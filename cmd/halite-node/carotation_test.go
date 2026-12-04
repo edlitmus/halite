@@ -22,7 +22,7 @@ import (
 // held to every CA the node has trusted. And `hub_ca_file`, documented as
 // not read once enrollment has succeeded, is not: it was read ahead of
 // ca.crt on every connection, so a rotation would never have reached a
-// node configured with one (DIVERGENCE 5.786).
+// node configured with one (DIVERGENCE 5.787).
 func TestAPinnedNodeFollowsARotation(t *testing.T) {
 	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
 	if err != nil {
@@ -85,7 +85,7 @@ func mustParse(t *testing.T, argv ...string) *cli.Args {
 // During a rotation ca.crt holds two CAs, and doctor reports each: read
 // with ReadCert it would have been unreadable, now that a second block
 // is an error rather than ignored, and read as one it would have hidden
-// the old CA's expiry behind the new one's (DIVERGENCE 5.786).
+// the old CA's expiry behind the new one's (DIVERGENCE 5.787).
 func TestNodeDoctorReportsEachCAInABundle(t *testing.T) {
 	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
 	if err != nil {

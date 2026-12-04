@@ -22,7 +22,7 @@ import (
 // -- and a relay that went on with the CA it started with would refuse
 // the upstream from the moment the upstream moved its serving
 // certificate to the new CA, until somebody restarted it. DIVERGENCE
-// 5.786.
+// 5.787.
 //
 // The same rules as Reloader: the disk is looked at no more often than
 // Interval, a bundle that cannot be read or parsed leaves the previous
@@ -117,7 +117,7 @@ func (c *CAs) Load() []*x509.Certificate {
 // skipped rather than refused. Only reading it once is what changes. The
 // file is documented as typically the node's own ca.crt, which a CA
 // rotation rewrites (SPEC 7.5), and a scraper issued from the new CA was
-// refused until the agent restarted (DIVERGENCE 5.786).
+// refused until the agent restarted (DIVERGENCE 5.787).
 type Pool struct {
 	path       string
 	info, warn func(msg string, kv ...any)

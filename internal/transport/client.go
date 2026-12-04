@@ -65,7 +65,7 @@ type Client struct {
 	// CAFiles, when set, is where CAs comes from, read again as CertFiles
 	// is: a client that lives as long as its process -- a relay's
 	// upstream, the API's hub -- otherwise trusts the CA it started with
-	// through a CA rotation that has since moved on (5.786). A change
+	// through a CA rotation that has since moved on (5.787). A change
 	// replaces the transport, as a new certificate does, so the next
 	// request verifies the hub against the new set.
 	CAFiles *certreload.CAs
