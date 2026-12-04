@@ -55832,6 +55832,72 @@ handbook chapter 38 says depth is limited. 5.780 fixes it.
 
 **Not verified.** Two tiers at scale: 100,000 has not run.
 
+#### 5.779.1 On AWS: 100,000 through two relay tiers, returns at p95 0.74 to 2.56 s (2026-12-04)
+
+5.779's "not verified": run RL6, 2026-12-04, `main` at `8939da4c` (5.779
+and 5.780 both in), on the lab as #944 left it: an upstream, two middle
+relays and four leaf relays, each a c7g.4xlarge on Linux, and twenty
+c7g.xlarge drivers of 5,000 simulated nodes, five behind each leaf, with
+an observer. `simfleet setup-relays -tiers 2 -relays 2 -fanout 2 -n 25000`
+laid it out on the upstream host in 25 min, most of it writing the
+100,000 identities. Every hub logged at warn.
+
+**The upstream knew all 100,006 by 6 min 29 s after the drivers started**:
+the 100,000 nodes, the two middle relays, and the four leaf relays, which
+the middle relays report as nodes of their own. That is the figure 5.779's
+plan read from the code and had not seen; it is now seen. Each middle
+relay counted 50,002 and each leaf 25,000. At 50,000 through one tier the
+same wait was 3 min 14 s (5.778.1).
+
+**Every ping met SPEC 30's row.** All 100,000 received and returned each
+of three pings sent to `r*` from the upstream, with no return error:
+
+| Ping | Submit | Received p95 | Returned p95 | Last return |
+|---|---|---|---|---|
+| 1 | 2.08 s | 2.23 s | 2.56 s | 2.66 s |
+| 2 | 0.33 s | 0.47 s | 0.76 s | 0.85 s |
+| 3 | 0.32 s | 0.55 s | 0.74 s | 0.87 s |
+
+Each leaf relay forwarded 75,000 returns, three pings of 25,000. No hub
+logged a warning or an error.
+
+**What each tier cost.** Peak resident memory from the samplers: each leaf
+relay 2.93 to 3.26 GiB, about what a relay of 25,000 held in 5.778.1; each
+middle relay 478 to 484 MiB; the upstream 375 MiB. Each leaf relay and the
+upstream used about 10 to 15 s of CPU a ping, and each middle relay about
+12 s. A middle relay routes for 50,000 over a handful of connections, so
+its size in the lab, chosen from the hub's, is several times what it used.
+
+**Depth (5.780), on real hosts but not in the measured run.** The depth
+check the run made reads info-level lines, and the labs logged at warn, so
+it printed nothing. With the lab still up after the pings, the upstream
+and middle relay 1 were restarted at info. The upstream logged both middle
+relays connected at depth 1, and middle relay 1 logged itself connecting
+upstream at depth 1 and both its leaf relays connected at depth 2, ten
+seconds later. The leaves were not restarted; their links reconnected.
+Middle relay 2 was not checked this way. "The upstream says how deep this
+relay is" was not logged, because it is written only when the figure
+changes, and a relay's starts at `Options.Depth`, which `halite-hub`
+leaves at 0, the depth the upstream told it; accepting the leaves at 2 is
+what shows the middle relay had been told. The lab kit now raises the upstream and middle
+relays to info before a run.
+
+**Seen, and not explained: two leaf relays went over the instance's
+packet-rate allowance.** The ENA counter `pps_allowance_exceeded` rose on
+two of the four leaf relays, to 2,738 and 1,016, with the other hubs at 0.
+It rose twice on each, in the 5 s sample 16 s after ping 1 was submitted
+and in the one 20 s after ping 3, by which time every return of that ping
+had arrived; it did not move around ping 2. Every return still arrived. Whether those packets were queued or dropped, and
+what it would cost at a larger fan-out, was not looked into. 5.778.1 does
+not say whether RL3's relays showed it.
+
+**What this does not show.** Three pings and one run, on Linux only, and
+`test.ping` only: no `state.apply`, no file server. No relay was stopped or
+restarted under load, so reconnects and the spool through two tiers are
+not measured. The middle relays' instance size is not a measured
+requirement. A third tier was not built. The lab was torn down after the
+run; its evidence is kept with the lab kit, not in this repository.
+
 ### 5.780 A relay never knew how deep it was, so relay_max_depth stopped nothing past the first tier (2026-12-03)
 
 **What was assumed.** SPEC 5.3 limits relay depth to 2 by default, and the
