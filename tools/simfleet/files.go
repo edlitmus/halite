@@ -577,10 +577,7 @@ func fetchFiles(ctx context.Context, clients []*transport.Client, env string, fi
 				if s := int(done.Sub(start) / time.Second); s < len(r.perSecond) {
 					r.perSecond[s].Add(int64(len(body)))
 				}
-				if t := int(done.Sub(start) / tick); t < len(r.tickBytes) {
-					r.tickBytes[t].Add(int64(len(body)))
-					r.tickFetches[t].Add(1)
-				}
+				r.addTick(done, int64(len(body)))
 				r.mu.Lock()
 				r.lat = append(r.lat, done.Sub(began))
 				r.mu.Unlock()
@@ -625,6 +622,17 @@ func (r filesResult) print(w io.Writer) {
 
 // tick is the width of a -timeline line.
 const tick = 100 * time.Millisecond
+
+// addTick counts a fetch of n bytes that finished at done in its tick.
+// A fetch can finish a moment past the deadline, before its context is
+// cancelled; the result counts it as payload, so the timeline counts it
+// too, in the last tick. Dropping it left the timeline short of the
+// result by a fetch or two on CI's slower machines.
+func (r *fetching) addTick(done time.Time, n int64) {
+	t := min(max(int(done.Sub(r.start)/tick), 0), len(r.tickBytes)-1)
+	r.tickBytes[t].Add(n)
+	r.tickFetches[t].Add(1)
+}
 
 // writeTimeline writes one line a tick of the run: the tick's wall-clock
 // start in Unix milliseconds, the payload of the fetches that finished in

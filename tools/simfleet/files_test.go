@@ -250,3 +250,21 @@ func checkTimeline(t *testing.T, path string, r filesResult, began, ended time.T
 		t.Fatalf("-timeline adds up to %d fetches and %d bytes; the result counted %d and %d", fetches, bytes, r.Fetches, r.Bytes)
 	}
 }
+
+// A fetch that finishes after the deadline, before its context is
+// cancelled, is payload in the result, so it is in the timeline too: in
+// the last tick, not dropped. CI's slower machines finish one or two that
+// way in most runs.
+func TestTimelineCountsAFetchThatFinishedAtTheDeadline(t *testing.T) {
+	start := time.Unix(1_800_000_000, 0)
+	r := &fetching{start: start, tickBytes: make([]atomic.Int64, 10), tickFetches: make([]atomic.Int64, 10)}
+	r.addTick(start.Add(50*time.Millisecond), 100)
+	r.addTick(start.Add(time.Second), 200)                     // exactly at a 1 s deadline
+	r.addTick(start.Add(time.Second+30*time.Millisecond), 300) // just past it
+	if got := r.tickBytes[0].Load(); got != 100 {
+		t.Fatalf("the first tick holds %d bytes, want 100", got)
+	}
+	if b, n := r.tickBytes[9].Load(), r.tickFetches[9].Load(); b != 500 || n != 2 {
+		t.Fatalf("the last tick holds %d bytes in %d fetches; want both late fetches, 500 in 2", b, n)
+	}
+}
