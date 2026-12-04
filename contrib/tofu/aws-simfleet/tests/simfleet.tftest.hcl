@@ -100,9 +100,90 @@ run "placement_group_when_asked" {
     error_message = "ttl_minutes = 60 did not reach the user data"
   }
   assert {
-    condition     = length(aws_instance.relay) == 0
+    condition     = length(aws_instance.relay) == 0 && length(aws_instance.leaf_relay) == 0
     error_message = "a relay was planned without being asked for"
   }
+}
+
+# Plan step 6: 100,000 through two tiers, four leaf relays behind two
+# middle relays, and 21 drivers (20 and an observer).
+run "two_tiers_of_relays" {
+  command = plan
+
+  variables {
+    relay_count      = 2
+    leaf_relay_count = 4
+    driver_count     = 21
+    leaf_relay_type  = "c7g.2xlarge"
+  }
+
+  assert {
+    condition     = length(aws_instance.leaf_relay) == 4 && alltrue([for r in aws_instance.leaf_relay : r.instance_type == "c7g.2xlarge" && r.tags["Role"] == "leaf-relay"])
+    error_message = "leaf_relay_count = 4 did not plan four leaf relays of leaf_relay_type"
+  }
+  assert {
+    condition     = alltrue([for r in aws_instance.relay : r.instance_type == "c7g.4xlarge"])
+    error_message = "leaf_relay_type changed the middle relays' size"
+  }
+  assert {
+    condition     = [for r in aws_instance.leaf_relay : r.tags["Middle"]] == ["1", "1", "2", "2"]
+    error_message = "the leaf relays are not grouped two to a middle relay, in order, as setup-relays -tiers 2 -fanout 2 lays them out"
+  }
+  assert {
+    condition     = [for r in output.leaf_relays : r.middle] == [1, 1, 2, 2]
+    error_message = "the leaf_relays output does not say which middle relay each leaf is behind"
+  }
+  assert {
+    condition     = [for r in aws_instance.leaf_relay : r.tags["Name"]] == ["simfleet-leaf-1", "simfleet-leaf-2", "simfleet-leaf-3", "simfleet-leaf-4"]
+    error_message = "the leaf relays' names are not simfleet-leaf-1 to 4"
+  }
+  assert {
+    condition = alltrue([for i in aws_instance.leaf_relay :
+      i.instance_initiated_shutdown_behavior == "terminate" && i.associate_public_ip_address == false &&
+      i.metadata_options[0].http_tokens == "required" &&
+      i.root_block_device[0].delete_on_termination && i.root_block_device[0].volume_type == "gp3" &&
+      i.vpc_security_group_ids == toset(["sg-0000000000000000a"]) && i.subnet_id == "subnet-0000000000000000a" &&
+      can(regex("shutdown -h \\+240 ", i.user_data)) &&
+      i.tags["Project"] == "halite-simfleet" && can(i.tags["ExpiresAt"]) &&
+    i.root_block_device[0].tags["Project"] == "halite-simfleet" && can(i.root_block_device[0].tags["ExpiresAt"])])
+    error_message = "a leaf relay does not have the settings RunInstances was checked with: terminate on halt, no public address, IMDSv2, a gp3 root deleted with it, the given subnet and group, the dead man's switch, and the tags"
+  }
+  assert {
+    condition     = length(aws_instance.driver) == 21
+    error_message = "driver_count = 21 did not plan 21 drivers"
+  }
+}
+
+# setup-relays gives every middle relay the same number of leaves.
+run "leaf_relays_that_do_not_divide_among_the_middle_tier_are_refused" {
+  command = plan
+
+  variables {
+    relay_count      = 2
+    leaf_relay_count = 3
+  }
+
+  expect_failures = [aws_instance.leaf_relay]
+}
+
+run "leaf_relays_with_no_middle_tier_are_refused" {
+  command = plan
+
+  variables {
+    leaf_relay_count = 2
+  }
+
+  expect_failures = [aws_instance.leaf_relay]
+}
+
+run "more_drivers_than_step_6_needs_is_refused" {
+  command = plan
+
+  variables {
+    driver_count = 25
+  }
+
+  expect_failures = [var.driver_count]
 }
 
 run "a_long_ttl_is_refused" {

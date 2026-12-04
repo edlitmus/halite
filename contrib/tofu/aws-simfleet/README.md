@@ -19,6 +19,13 @@ session.
 - `relay_count` relays (`relay_type`, default c7g.4xlarge, the hub's
   size: a relay is a hub of its own nodes), for plan step 5. None by
   default. `simfleet setup-relays` lays out what runs on them.
+- `leaf_relay_count` leaf relays (`leaf_relay_type`, default c7g.4xlarge,
+  the size a relay of 25,000 was measured on), behind the relays, which
+  are then the middle tier: for plan step 6, two tiers. None by default.
+  The count must be a multiple of `relay_count`, and leaf relay *i* is
+  behind middle relay `floor(i / fanout) + 1`, as `simfleet setup-relays
+  -tiers 2 -fanout F` lays them out; the `Middle` tag and the
+  `leaf_relays` output say which.
 - Optionally, one cluster placement group.
 - **No security group, no IAM, no network.** The subnet, security group
   and instance profile are inputs, and must exist. A module that made
@@ -56,6 +63,7 @@ instance_profile  = "…"          # has AmazonSSMManagedInstanceCore
 owner             = "…"
 driver_count      = 1            # step 1: 1; step 2: 2; step 3: 5
 relay_count       = 0            # step 5: 2, with driver_count = 11 (10 and an observer)
+leaf_relay_count  = 0            # step 6: 4, with relay_count = 2 and driver_count = 21
 ```
 
 Then:
@@ -64,7 +72,7 @@ Then:
 tofu init
 tofu plan -out run.tfplan      # reads the account, creates nothing
 tofu apply run.tfplan          # bills from here
-tofu output -json              # the hub's and drivers' ids and private addresses
+tofu output -json              # the ids and private addresses of the hub, relays, leaf relays and drivers
 tofu destroy                   # in the same session
 ```
 

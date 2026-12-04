@@ -18,6 +18,16 @@ output "relays" {
   }]
 }
 
+output "leaf_relays" {
+  description = "Each leaf relay, with the middle relay it is behind, numbered from 1 as in the relays' Name tags."
+  value = [for i, r in aws_instance.leaf_relay : {
+    id         = r.id
+    private_ip = r.private_ip
+    type       = r.instance_type
+    middle     = local.leaf_middle[i]
+  }]
+}
+
 output "drivers" {
   value = [for d in aws_instance.driver : {
     id         = d.id
