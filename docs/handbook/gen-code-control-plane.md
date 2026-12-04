@@ -528,7 +528,8 @@ The node's private key is generated on the node and never leaves it. The hub hol
 
 - `AlgorithmOf` (func): AlgorithmOf names the algorithm of a key this package generated, so that a key can be replaced by one of the same kind.
 - `CA` (type): CA is an enrollment authority.
-- `DecodeCSR` (func): DecodeCSR reads a PEM certificate request and checks its signature.
+- `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-256 or P-384.
+- `DecodeCSR` (func): DecodeCSR reads a PEM certificate request, checks that its key is one this PKI issues, and checks its signature.
 - `DecodeCert` (func): DecodeCert reads a PEM certificate.
 - `DecodeKey` (func): DecodeKey reads a PEM private key.
 - `DueForRenewal` (func): DueForRenewal is the halfway point of SPEC 7.4: a certificate is renewed once half its life has passed, so that a renewal that fails has the other half to be retried in.
