@@ -56235,6 +56235,108 @@ from issue 937 on this Mac:
 - Linux and FreeBSD were not run. Rollout and interop ran on darwin/arm64
   only.
 
+### 5.784 Nothing could measure SPEC 30's file server row; measured, the hub did not fill the link (2026-12-04)
+
+SPEC 30's row is "File server throughput: Saturate a 10 Gb link on `roots`
+with a warm page cache", by the harness, and `internal/perf` said it waited
+on "a 10 Gb link and a client that can saturate it". `tools/simfleet` had no
+file-server client, so nothing had ever fetched from a hub at a rate that
+could answer it.
+
+**What was added.** `simfleet setup-files` writes a tree into a set-up root
+and adds it to `hub.yaml`'s `file_roots`: `-profile tree`, 400 files of
+512 B to 512 KiB spread evenly on a log scale (a chosen spread, not one
+captured; `-from DIR` takes the sizes from a real tree, and only the sizes),
+or `-profile large`, 32 files of 16 MiB. Contents are seeded random bytes,
+so compression would gain nothing. A second call is refused rather than
+adding a second `file_roots` key. `simfleet files` has `-n` simulated nodes
+fetch from it for `-duration`, each over its own connection, through
+`transport.Client.FetchFile`, the call a node's file client makes. Every
+fetch is cold, with no `If-None-Match`; every body is checked against the
+manifest's size and digest before it counts. The run is exactly its
+duration: fetches still in flight at the end are counted as cut, with the
+age of the oldest. It reports the payload rate over the run and the slowest
+and median of its inner seconds, the hub's own
+`halite_fileserver_bytes_total` over the same time, and the driver's own CPU
+(Unix only; absent elsewhere rather than a zero). With `-link-gbps`, the
+link's measured raw TCP rate, it gives a verdict: met when the payload is at
+least 90% of that rate and no fetch failed. 90% leaves room for what payload
+does not count -- TLS records, HTTP/2 frames, the requests -- and is a choice
+this change makes; SPEC says only "saturate".
+
+The first version of `files` waited for the fetches in flight at the end. On
+the run below, one stuck behind the others for the client's 60 s timeout
+stretched a 30 s run to 61 s and 78 s, and the rate it reported was the
+bytes of 30 s over that. It is cut at the deadline now.
+
+**Tests**, each broken on purpose and seen to fail: against a real hub, a run
+fetches the tree with no failure, lasts exactly its duration, and counts
+what the hub counts (wrong series read: fails; the run waiting out its
+stragglers: fails); a body of the wrong length, the wrong digest, no digest,
+or a 304 is refused (length check removed, digest check removed: each fails);
+the profiles are bounded and repeatable; setup-files refuses a second tree
+(refusal removed: fails); the slowest and median leave out the first and last
+seconds (edges counted: fails); and a failed fetch is a miss at any rate
+(failures ignored: fails).
+
+**Run across a 10 Gb link**, 2026-12-04, the hub and simfleet of this change
+on `main` at `d6405e51`, built for FreeBSD with `-trimpath`. The hub on r720,
+FreeBSD 15.1, Xeon E5-2690 v2 (Ivy Bridge, 20 threads at 3.0 GHz, AVX but
+neither AVX2 nor the SHA extensions); simfleet on beastie, FreeBSD 15.1,
+a Xeon E5-2620 v3 (12 threads), each on a 10GBase twinax port of one subnet.
+Both ran unprivileged from `/tmp`. iperf3 with four streams measured
+**9.86 Gbit/s from the hub's host to the driver's**, with no retransmission,
+and 9.81 the other way; 9.86 is `-link-gbps`. The tree was read once before
+each hub start, for the row's warm page cache. 30 s a run.
+
+First, with r720 also transcoding video (load 12 to 28) and beastie held at
+1200 MHz by its `powerd` flags: the large tree at 16 nodes moved 7.14 Gbit/s;
+at 64 and 128 nodes the median second was 8.7 and 9.0 Gbit/s, and a few
+16 MiB fetches took the whole 60 s client timeout while the median took about
+a second. In the clean runs below, the slowest fetch that finished took
+4.1 s.
+
+Then with the transcoding stopped and beastie at 2.4 GHz:
+
+| Tree | Nodes | Payload | Median second | Slowest second | Hub CPU |
+|---|---|---|---|---|---|
+| large | 16 | 7.53 Gbit/s | 8.05 | 2.28 | 10.8 cores |
+| large | 32 | 9.75 Gbit/s, met | 9.80 | 8.59 | 13.8 cores |
+| large | 64 | 8.95 Gbit/s, met | 9.80 | 2.28 | 13.1 cores |
+| tree | 64 | 7.32 Gbit/s | 7.58 | 6.99 | 15.2 cores |
+| tree | 256 | 6.68 Gbit/s | 7.43 | 1.41 | 13.2 cores |
+
+No fetch failed, and the hub's byte count matched the driver's within the
+bodies cut at the end. The driver used 5 to 8 of beastie's 12 threads.
+
+**So the hub filled the link with 16 MiB files only by spending about 14 of
+its host's 20 threads on it, and did not fill it with a state tree.** A 20 s
+CPU profile of the hub during each says why: `sha256.blockGeneric` was 62% of
+the samples on the large tree and 38% on the small one. The hub hashed every
+file it served, in full, on every request, from the handle it was about to
+send (5.530), and on a CPU without AVX2 or the SHA extensions Go's SHA-256 is
+its portable code. Keeping each file's digest while the file is
+unchanged is a change of its own.
+
+**Not covered.** Second-long drops in the payload rate: the slowest second of
+three of the five clean runs was 1.4 to 2.3 Gbit/s against medians of 7.4 to
+9.8, not explained. A newer CPU, on which SHA-256 costs several times less,
+was not run; neither was Linux, a hub on a 16-core AWS instance, a warm node
+(If-None-Match), or the manifest route, which also hashes every file it lists
+on every request. One run each.
+
+**Since the run.** The runs above wrote their trees with `math/rand`'s PCG
+generator, which `internal/buildpolicy` refuses outside the template package
+(SPEC 25.3); CI caught it. The trees now come from SHA-256 (sizes) and AES-CTR
+(contents), keyed by the seed, so the same profiles give other sizes: the tree
+profile's 400 files total 30.5 MiB where the run's totalled 24.0 MiB, spread the
+same way; the large profile is unchanged, 32 files of 16 MiB. And the hub that
+ran predates 5.783, which changed the key-exchange groups to post-quantum
+hybrids. That changes the handshake, which `files` keeps out of its measured
+seconds by connecting every node first, and not the record cipher, so these
+figures are expected to hold; that is a reading, and no run under 5.783 has
+been made.
+
 ### 5.784 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
