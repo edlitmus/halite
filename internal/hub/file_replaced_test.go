@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"time"
 )
 
 // A file replaced while it is being served goes out with its own digest.
@@ -53,5 +54,53 @@ func TestAFileReplacedWhileItIsServedGoesOutWithItsOwnDigest(t *testing.T) {
 	}
 	if got := w.Header().Get("ETag"); got != `"`+want+`"` {
 		t.Errorf("the entity tag %s is not the body's digest", got)
+	}
+}
+
+// A file rewritten in place, to the same length, with its modification
+// time put back, is served under its new digest, not the one the hub kept
+// from the last fetch (5.784). Only its change time moved: the inode, the
+// size and the modification time are what they were.
+//
+// It waits out the cache's racy window first, so that the first fetch's
+// digest is kept and the second fetch is a real question for the cache.
+func TestAFileRewrittenInPlaceIsNotServedUnderAKeptDigest(t *testing.T) {
+	if testing.Short() {
+		t.Skip("waits out the digest cache's two-second racy window")
+	}
+	l := newLab(t).withFiles(t, map[string]string{"app.conf": "version one\n"})
+	path := filepath.Join(l.root, "app.conf")
+	old := time.Now().Add(-time.Hour).Truncate(time.Second)
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2100 * time.Millisecond) // the change time Chtimes set, past the racy window
+
+	fetch := func() (body, digest string) {
+		w := httptest.NewRecorder()
+		l.server.file(w, httptest.NewRequest(http.MethodGet, "/v1/files/base/app.conf", nil), "web1.example", "base", "app.conf")
+		if w.Code != http.StatusOK {
+			t.Fatalf("status %d: %s", w.Code, w.Body.String())
+		}
+		return w.Body.String(), w.Header().Get("X-Halite-Hash")
+	}
+	fetch()
+	fetch()
+
+	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteAt([]byte("version two\n"), 0); err != nil {
+		t.Fatal(err)
+	}
+	f.Close()
+	if err := os.Chtimes(path, old, old); err != nil {
+		t.Fatal(err)
+	}
+	body, digest := fetch()
+	sum := sha256.Sum256([]byte(body))
+	if body != "version two\n" || digest != "sha256:"+hex.EncodeToString(sum[:]) {
+		t.Fatalf("served %q under %s; want version two under its own digest", body, digest)
 	}
 }

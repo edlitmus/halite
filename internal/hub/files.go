@@ -169,11 +169,14 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, nodeID, env, path 
 	//
 	// Hashed from the handle the body is sent from, not from the path: a
 	// file replaced between the two opens was served as the old body under
-	// the new digest (DIVERGENCE 5.530).
+	// the new digest (DIVERGENCE 5.530). The digest comes from the cache
+	// when the handle's inode, size and times say the file is the one
+	// hashed before, which the cache checks on the handle too; hashing on
+	// every fetch was most of the hub's CPU serving a tree (5.784).
 	if s.fileAfterOpen != nil {
 		s.fileAfterOpen()
 	}
-	algorithm, digest, err := fileserver.HashFile(file, s.HashType)
+	algorithm, digest, _, err := s.digests.HashFile(file, s.HashType)
 	if err != nil {
 		s.warn("a served file could not be hashed, so it was not sent",
 			"env", env, "path", path, "error", err.Error())

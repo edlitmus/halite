@@ -56203,8 +56203,8 @@ CPU profile of the hub during each says why: `sha256.blockGeneric` was 62% of
 the samples on the large tree and 38% on the small one. The hub hashed every
 file it served, in full, on every request, from the handle it was about to
 send (5.530), and on a CPU without AVX2 or the SHA extensions Go's SHA-256 is
-its portable code. Keeping each file's digest while the file is
-unchanged is a change of its own.
+its portable code. 5.784 keeps each file's digest while the file is
+unchanged.
 
 **Not covered.** Second-long drops in the payload rate: the slowest second of
 three of the five clean runs was 1.4 to 2.3 Gbit/s against medians of 7.4 to
@@ -56212,6 +56212,78 @@ three of the five clean runs was 1.4 to 2.3 Gbit/s against medians of 7.4 to
 was not run; neither was Linux, a hub on a 16-core AWS instance, a warm node
 (If-None-Match), or the manifest route, which also hashes every file it lists
 on every request. One run each.
+
+### 5.784 The hub read and hashed every file it served, in full, on every request (2026-12-04)
+
+**What was assumed.** That hashing a file to publish its digest is cheap
+beside sending it. The hub's file route hashes the file from the handle it is
+about to send the body from, so that a file replaced between two opens is never
+served under the other file's digest (5.530). It did that for every request, so
+each fetch read the whole file twice, once to hash it and once to send it, and
+paid the hash in CPU.
+
+**What was found** (5.783): across a 10 Gb link, `sha256.blockGeneric` was 62%
+of a FreeBSD hub's CPU samples serving 16 MiB files and 38% serving a tree of
+small ones. The hub filled the link with the large files only with about 14 of
+its host's 20 threads busy, and did not fill it with the tree. That host's CPU,
+an Ivy Bridge Xeon without AVX2 or the SHA extensions, runs Go's portable
+SHA-256, so the share is larger there than it would be on a newer one; the cost
+grows with every byte served on any CPU.
+
+**What changed.** `fileserver.DigestCache` keeps each served file's digest. An
+entry is keyed by the open handle's device, inode and the digest type, and holds
+the size, modification time and change time the handle showed when it was
+hashed; a later fetch fstats its own handle and uses the entry only when all
+three are unchanged. That keeps 5.530: a file replaced by a rename is another
+inode, and a file rewritten in place moves its change time, which nothing but
+the kernel sets, even when its modification time is put back. Two cases
+timestamps cannot see are handled by not keeping the digest: a file whose times
+are within 2 s of the moment hashing began, since a second write in the same
+clock tick would leave them as they were (git's "racily clean" index entries are
+the same problem), and a file whose stamp moved while it was being hashed. The
+cache holds at most 65,536 entries and is emptied when full. Where the platform
+gives no inode and change time -- Windows, as written -- nothing is kept and
+every fetch is hashed as before. The manifest route, which also hashes every
+file it lists, is not changed.
+
+**Tests**, each broken on purpose and seen to fail: an unchanged file's second
+digest comes from the cache (cache never used: fails); a file rewritten in place
+to the same length, with its modification time put back, is hashed again, in
+the cache's own test and through the hub's file route, which otherwise served
+"version two" under version one's digest (change time left out of the stamp:
+both fail); a file replaced by a rename is hashed again; a file changed a moment
+ago is not kept (racy window removed: fails); and the digest type is part of the
+key. The existing test of a file replaced between two opens (5.530) passes.
+
+**Run** on the pair of 5.783, the same trees and node counts, the hub of this
+change, everything else as 5.783's clean runs:
+
+| Tree | Nodes | Payload | Median second | Slowest second | Hub CPU | Before |
+|---|---|---|---|---|---|---|
+| large | 16 | 9.64 Gbit/s, met | 9.80 | 8.46 | 5.8 cores | 7.53, 10.8 cores |
+| large | 32 | 9.76 Gbit/s, met | 9.93 | 8.86 | 5.7 cores | 9.75, 13.8 cores |
+| large | 64 | 9.72 Gbit/s, met | 9.93 | 9.13 | 5.7 cores | 8.95, 13.1 cores |
+| tree | 64 | 8.12 Gbit/s | 8.90 | 2.39 | 10.2 cores | 7.32, 15.2 cores |
+| tree | 256 | 9.52 Gbit/s, met | 9.55 | 9.26 | 11.1 cores | 6.68, 13.2 cores |
+
+A second run of the tree at 256 nodes, profiled, moved 8.83 Gbit/s, 89.6% of the
+link and so not met, with a median second of 9.70 and one second at 0.47.
+SHA-256 was gone from its profile; what was left was system calls, 33% (each
+fetch opens, stats, reads and closes its file), and AES-GCM, 9%. No fetch
+failed in any run.
+
+**So the large files now fill the link with under 6 of the hub's threads, and
+the state tree reaches it at 256 nodes in two runs of three.** What decides the
+third is the same as in 5.783: single seconds in which the payload rate falls
+to a fraction of the median, which this change did not cause or cure. In the
+64-node run of the large tree, one fetch had been in flight 17 s when the run
+ended, against a median of about 1 s; the clean runs before this change had
+none past 4.1 s, and one run each is not enough to say this change caused it.
+
+**Not covered.** The stalls and that tail, above. Windows keeps nothing. A file
+changed by something that restores its change time -- by setting the clock back,
+for instance -- would be served under its old digest, which the node would refuse,
+as a node refuses any mismatched body. Linux and a newer CPU were not run.
 
 ## 6. Everything else not started
 

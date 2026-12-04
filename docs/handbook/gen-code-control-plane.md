@@ -444,11 +444,12 @@ Package fileserver resolves halite:// and salt:// paths against configured roots
 
 Path containment is the security property this package exists to guarantee. Salt's CVE-2020-11652 was a directory traversal in exactly this code path, so every request resolves the path and confirms the result is inside the configured root \*after\* symlink resolution, and the property is covered by a test asserting that no input escapes. SPEC section 13.5.
 
-**Files:** `fetch.go`, `fetch_signed.go`, `hash.go`, `manifest.go`, `remote.go`, `remote_signed.go`, `reserved.go`, `roots.go`, `signed.go`, `treelist.go`; with tests.
+**Files:** `digestcache.go`, `fetch.go`, `fetch_signed.go`, `fileid_other.go`, `fileid_tim.go`, `fileid_timespec.go`, `hash.go`, `manifest.go`, `remote.go`, `remote_signed.go`, `reserved.go`, `roots.go`, `signed.go`, `treelist.go`; with tests.
 
 **Exports.**
 
 - `CheckHashType` (func): CheckHashType says whether a configured `hash_type` is one the file server can publish, so a hub refuses it at start rather than refusing every file it is asked for.
+- `DigestCache` (type): DigestCache remembers the digest of a served file, so that the hub does not read and hash the whole file again for every node that asks for it.
 - `Entry` (type): Entry is one file in a manifest: its path relative to the environment's root, its digest, and its size.
 - `EnvFromURI` (func): EnvFromURI reads the environment out of a halite:// or salt:// query string.
 - `Fetch` (type): Fetch is the part of the transport this package needs.
