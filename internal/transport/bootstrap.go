@@ -18,8 +18,8 @@ import (
 //
 // This is the one place in the build that sets InsecureSkipVerify, and
 // it is safe for one reason: the fingerprint is the trust anchor, not
-// the connection. An attacker in the middle would have to present a
-// certificate whose SHA-256 matches the pinned one, which is a preimage.
+// the connection. An attacker in the middle would have to present a CA
+// whose public key's SHA-256 matches the pinned one, which is a preimage.
 // SPEC 7.3 already assumes the CA travels a route that can be tampered
 // with — that is why the fingerprint exists.
 //
@@ -50,7 +50,13 @@ func FetchCA(ctx context.Context, hubURL, fingerprint string, timeout time.Durat
 	}
 
 	var found *x509.Certificate
-	cfg := &tls.Config{
+	// approvedCurves like every other configuration of the transport. It
+	// was the one that did not, so it offered Go's default groups in
+	// both builds: a hub restricted to groups Go does not enable by
+	// default (ML-KEM-1024 alone) could not enrol a node at all, and a
+	// FIPS node's first connection offered groups FIPS mode had told the
+	// rest of the transport not to (DIVERGENCE 5.783).
+	cfg := approvedCurves(&tls.Config{
 		MinVersion: tls.VersionTLS13,
 		MaxVersion: tls.VersionTLS13,
 		NextProtos: []string{ALPN, Negotiated},
@@ -76,7 +82,7 @@ func FetchCA(ctx context.Context, hubURL, fingerprint string, timeout time.Durat
 			found = ca
 			return nil
 		},
-	}
+	})
 
 	dialer := &tls.Dialer{Config: cfg}
 	if timeout <= 0 {

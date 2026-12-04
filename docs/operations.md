@@ -832,7 +832,7 @@ silently substituted:
 
 | Behaviour | What to do instead |
 |---|---|
-| TLS key exchange is P-256 or P-384; X25519 is refused | Nothing — both ends of a halite connection agree |
+| TLS key exchange is SecP384r1MLKEM1024, ML-KEM-1024 or P-384; X25519, X25519MLKEM768 and P-256 are refused | Nothing between halite components of one build. During an upgrade an old FIPS node reaches a new FIPS hub on P-384, with one extra round trip per connection. A scraper or API client limited to P-256 or X25519 has to offer P-384 |
 | TOTP cannot be checked, so accounts with a second factor cannot log in | `halite-api` names them at startup; remove the `totp` field or run those operators on a non-FIPS API |
 
 That last one is the one that surprises people. RFC 6238 is defined on
