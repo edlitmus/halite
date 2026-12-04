@@ -2589,8 +2589,8 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on jobs and tree manifests | ECDSA P-256 over SHA-256, or P-384 over SHA-384: the hash follows the key, and a P-384 signature over SHA-256 is refused (DIVERGENCE 5.785). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-256 over SHA-256 (section 4.3) |
-| Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.785 |
+| Signatures on jobs and tree manifests | ECDSA P-256 over SHA-256, or P-384 over SHA-384: the hash follows the key, and a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-256 over SHA-256 (section 4.3) |
+| Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, the only use of SHA-1 apart from the `source_hash` verification below, and only where the RFC requires it |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
 
