@@ -489,7 +489,9 @@ permitted by configuration, and none of those was ever built (DIVERGENCE 5.722).
 ECDSA so that one certificate profile works everywhere, and P-384 since DIVERGENCE 5.724; it was
 P-256. The default chooses new keys only. A node's key keeps its algorithm across renewal, and an
 existing enrollment CA keeps its own. A node enrols with P-384 unless `--key-algorithm` says
-otherwise, and job-signing keys from `keys signer create` default to P-384 too.
+otherwise, and job-signing keys from `keys signer create` default to P-384 too. The hub
+refuses a request for any other key, at enrolment, token enrolment, acceptance and renewal, so
+the two are also the only keys it certifies (DIVERGENCE 5.782).
 
 The node's private key is generated on the node, never leaves it, and is stored at
 `/etc/halite/pki/node.key` with mode `0600`, or in the Windows certificate store for the machine,

@@ -101,6 +101,24 @@ func AlgorithmOf(key crypto.Signer) (KeyAlgorithm, error) {
 	return "", fmt.Errorf("a %T key is not one this build issues; try %s or %s", key.Public(), ECDSAP256, ECDSAP384)
 }
 
+// CheckIssuableKey refuses a public key the hub would not have generated
+// itself: anything but ECDSA on P-256 or P-384. It is the gate on keys
+// that arrive from elsewhere, in a node's request, as AlgorithmOf is on
+// keys this package made; the two must name the same set, and the test
+// beside them holds them to it.
+func CheckIssuableKey(pub any) error {
+	if k, ok := pub.(*ecdsa.PublicKey); ok {
+		switch k.Curve {
+		case elliptic.P256(), elliptic.P384():
+			return nil
+		}
+		return fmt.Errorf("the request's key is ECDSA on %s, and this hub certifies only %s or %s (SPEC 7.1)",
+			k.Curve.Params().Name, ECDSAP256, ECDSAP384)
+	}
+	return fmt.Errorf("the request's key is %T, and this hub certifies only %s or %s (SPEC 7.1)",
+		pub, ECDSAP256, ECDSAP384)
+}
+
 // GenerateKey makes a private key of the named algorithm.
 func GenerateKey(alg KeyAlgorithm) (crypto.Signer, error) {
 	switch alg {
@@ -167,11 +185,20 @@ func EncodeCSR(der []byte) []byte {
 	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE REQUEST", Bytes: der})
 }
 
-// DecodeCSR reads a PEM certificate request and checks its signature.
+// DecodeCSR reads a PEM certificate request, checks that its key is one
+// this PKI issues, and checks its signature.
 //
 // The signature check is not optional and is not deferred: a CSR whose
 // signature does not verify proves nothing about who holds the key, and
 // the whole point of the request is that proof.
+//
+// The key check comes first. Until it existed the hub certified whatever
+// public key a request carried -- RSA-1024, P-224, Ed25519 -- because
+// the only check was the signature, and Go's parser admits all of them.
+// SPEC 7.1's "two algorithms, in every build" was true of the keys the
+// hub generated and of no key a node sent it. Checking before the
+// signature also means a request for a large RSA key is refused before
+// anybody spends a verification on it.
 func DecodeCSR(data []byte) (*x509.CertificateRequest, error) {
 	block, _ := pem.Decode(data)
 	if block == nil {
@@ -179,6 +206,9 @@ func DecodeCSR(data []byte) (*x509.CertificateRequest, error) {
 	}
 	csr, err := x509.ParseCertificateRequest(block.Bytes)
 	if err != nil {
+		return nil, err
+	}
+	if err := CheckIssuableKey(csr.PublicKey); err != nil {
 		return nil, err
 	}
 	if err := csr.CheckSignature(); err != nil {
@@ -401,6 +431,12 @@ func caFromKey(key crypto.Signer, commonName string, lifetime time.Duration) (*C
 func (ca *CA) IssueNode(csr *x509.CertificateRequest, nodeID string, lifetime time.Duration) ([]byte, error) {
 	if nodeID == "" {
 		return nil, fmt.Errorf("issuing a certificate needs a node identity")
+	}
+	// DecodeCSR has already refused such a key, but a request can reach
+	// here without passing through it, and this is where the signature
+	// is made: the check belongs at the point that cannot be routed round.
+	if err := CheckIssuableKey(csr.PublicKey); err != nil {
+		return nil, err
 	}
 	serial, err := serialNumber()
 	if err != nil {
