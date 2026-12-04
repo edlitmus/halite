@@ -55997,6 +55997,66 @@ yet. Moving the pin waits for a Go release that carries
 `v1.26.0-cd900eea.zip`, and is then a toolchain bump and three values
 from the #5581 policy, which this gate will check.
 
+### 5.782 The hub certified whatever key a node's request carried (2026-12-04)
+
+SPEC 7.1 says the hub's PKI issues ECDSA on P-384 or P-256 and "these are
+the only two, in every build". That was true of every key the hub
+generated, and of no key it was sent. `pki.DecodeCSR` parsed a request
+and checked its signature, and `IssueNode` signed `csr.PublicKey`; nothing
+between them looked at what the key was. Go's request parser admits RSA,
+ECDSA on P-224, P-256, P-384 and P-521, and Ed25519, so a node that did not
+run `halite-node` could be certified for any of them. Its certificate would
+then be presented on the hub's port, which accepts any client key that
+verifies against the CA.
+
+**Found by** the cryptography inventory of 2026-12-04, made after the NSA
+advisory "Immediate Actions to Push Toward Post-Quantum" (PP-26-4956,
+December 2026), whose first step is to record which algorithms each
+system uses. The issuance path was the one place where halite's
+algorithms were not halite's to choose.
+
+**Measured before the fix**, by the new tests with the check made to admit
+everything:
+- `DecodeCSR` decoded a request for each of RSA-2048, P-224, P-521 and
+  Ed25519, and `IssueNode` signed a certificate for each (645, 432, 510
+  and 394 bytes).
+- Through `keystore.Authority`, a renewal replaced a P-256 node's key with
+  an RSA one and was certified.
+
+**What changed.** `pki.CheckIssuableKey` admits ECDSA on P-256 or P-384 and
+refuses anything else, naming the key and SPEC 7.1. It is called twice:
+- In `DecodeCSR`, before the signature check, so every path that reads a
+  request refuses one: a manual enrolment (`ErrMalformed`, and no pending
+  record is kept), a token enrolment (refused before the token is looked
+  at, so the token is not spent), an operator's accept of a stored
+  request, and a renewal. Refusing before the signature check also means
+  nobody spends a verification on a large RSA key.
+- In `IssueNode`, the point where the signature is made, so that a request
+  that reaches it some other way is refused there too.
+
+`TestCheckIssuableKeyAgreesWithAlgorithmOf` holds the new gate and
+`AlgorithmOf`, which names the keys a renewal may keep, to the same set.
+
+**Both calls are needed.** With the check only in `IssueNode`, a token
+enrolment for an RSA key was refused, but only after it had spent the
+token, and a manual request still left a pending record for an operator
+to accept and fail on. The keystore test fails on each.
+
+**Not changed:**
+- Certificates already issued for another key type stay valid until they
+  expire or are revoked. A renewal of one is now refused, so such a node
+  has to enrol again with `halite-node enroll`, which makes P-384 by
+  default. `halite-hub keys list` does not show a certificate's key type.
+- P-256 is still issued. Under the target profile chosen on 2026-12-04
+  (CNSA 1.0 with post-quantum hybrid key exchange) it goes in a later
+  change, together with `--key-algorithm ecdsa-p256` and the other places
+  that make P-256 keys. This change only makes the accepted set match the
+  generated one.
+
+**Not run:** a real `halite-hub` sent a foreign request over the wire.
+`halite-node` cannot make one, so the evidence is the unit and keystore
+tests, on this Mac only.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
