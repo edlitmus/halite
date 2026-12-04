@@ -42,7 +42,11 @@ func TestLiveKMSJobSignature(t *testing.T) {
 	}
 	payload := jobsign.Payload{JID: "20261010000000000000", Target: "*", TargetKind: "glob",
 		Fun: "test.ping", Env: "base", Expires: time.Now().Add(time.Minute)}
-	sig, err := signer.Sign(ctx, jobsign.Digest(payload))
+	digest, err := jobsign.Digest(pub.Curve, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, err := signer.Sign(ctx, digest)
 	if err != nil {
 		t.Fatal(err)
 	}

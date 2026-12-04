@@ -2587,8 +2587,8 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on artifacts, extensions, and jobs | ECDSA P-256 or P-384 over SHA-256 or SHA-384 |
-| Evidence anchor receipts | ECDSA by the enrollment CA key over SHA-256 of a domain-separated text payload (section 25.7) |
+| Signatures on jobs and tree manifests | ECDSA P-256 over SHA-256, or P-384 over SHA-384: the hash follows the key, and a P-384 signature over SHA-256 is refused (DIVERGENCE 5.783). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-256 over SHA-256 (section 4.3) |
+| Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.783 |
 | TOTP | HMAC-SHA-1 per RFC 6238, the only use of SHA-1 apart from the `source_hash` verification below, and only where the RFC requires it |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
 
@@ -2698,7 +2698,7 @@ already accepted, and all from one revision within a run.
   environment, an `issued` time in UTC with nanoseconds, an optional `expires`, a `source` that is
   signed and decides nothing, the `hash_type`, and every file but `_halite/` itself with its
   digest, size and permission bits. `_halite/manifest.sig` holds base64 ASN.1 DER ECDSA
-  signatures, one per line, each over SHA-256 of `halite-tree-v1\x00` followed by the manifest's
+  signatures, one per line, each over SHA-384 (SHA-256 for a P-256 key) of `halite-tree-v1\x00` followed by the manifest's
   exact bytes. The domain is not the job signature's, and the keys, `state_signer_keys`, are not
   `job_signer_keys`: a tree signer and a job signer are different authorities.
 - One valid signature from one trusted key is enough. The signature file already takes several

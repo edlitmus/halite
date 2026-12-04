@@ -3,6 +3,7 @@ package nodeevidence
 import (
 	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -128,8 +129,10 @@ func ReceivedNow(now time.Time) string {
 }
 
 // SignReceipt signs a receipt with the hub's enrollment CA key and
-// answers with base64 of an ASN.1 DER ECDSA signature over the SHA-256
-// of ReceiptPayload.
+// answers with base64 of an ASN.1 DER ECDSA signature over the hash of
+// ReceiptPayload that the CA key's curve takes (pki.SignatureHash):
+// SHA-384 under the default P-384 CA. It was SHA-256 whatever the CA
+// (DIVERGENCE 5.783).
 //
 // ECDSA only. Every CA this build creates is ECDSA, and a crypto.Signer
 // holding an RSA key would sign PKCS #1 v1.5 here, which SPEC 25.3 does
@@ -139,15 +142,23 @@ func SignReceipt(signer crypto.Signer, nodeID string, seq uint64, hash, received
 	if signer == nil {
 		return "", errors.New("signing an anchor receipt needs the enrollment CA's key, and this hub does not hold it")
 	}
-	if _, ok := signer.Public().(*ecdsa.PublicKey); !ok {
+	pub, ok := signer.Public().(*ecdsa.PublicKey)
+	if !ok {
 		return "", fmt.Errorf("the enrollment CA's key is %T and an anchor receipt is ECDSA", signer.Public())
 	}
 	payload, err := ReceiptPayload(nodeID, seq, hash, received)
 	if err != nil {
 		return "", err
 	}
-	digest := sha256.Sum256(payload)
-	der, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256)
+	h, err := pki.SignatureHash(pub.Curve)
+	if err != nil {
+		return "", err
+	}
+	digest, err := pki.SignatureDigest(pub.Curve, payload)
+	if err != nil {
+		return "", err
+	}
+	der, err := signer.Sign(rand.Reader, digest, h)
 	if err != nil {
 		return "", fmt.Errorf("signing an anchor receipt: %w", err)
 	}
@@ -178,9 +189,44 @@ func VerifyReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, receiv
 	if err != nil {
 		return fmt.Errorf("the receipt's signature is not base64: %w", err)
 	}
-	digest := sha256.Sum256(payload)
-	if !ecdsa.VerifyASN1(pub, digest[:], der) {
+	digest, err := pki.SignatureDigest(pub.Curve, payload)
+	if err != nil {
+		return err
+	}
+	if !ecdsa.VerifyASN1(pub, digest, der) {
 		return errors.New("the receipt's signature does not verify against the CA certificate")
 	}
 	return nil
+}
+
+// VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a
+// node's chain, where it is a record rather than an answer: it also
+// accepts a signature over SHA-256 from a P-384 CA, which is what every
+// hub made before 5.783. A fresh receipt (cmd/halite-node's anchor) is
+// held to VerifyReceipt, so a hub signs SHA-384 from 5.783 on; but the
+// receipts a node filed before its hub moved stay what they were, and
+// reporting each of them as a break would make the evidence audit cry
+// tamper over an upgrade.
+func VerifyStoredReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	err := VerifyReceipt(ca, nodeID, seq, hash, received, signature)
+	if err == nil {
+		return nil
+	}
+	pub, ok := ca.PublicKey.(*ecdsa.PublicKey)
+	if !ok || pub.Curve != elliptic.P384() {
+		return err
+	}
+	payload, perr := ReceiptPayload(nodeID, seq, hash, received)
+	if perr != nil {
+		return err
+	}
+	der, derr := base64.StdEncoding.DecodeString(signature)
+	if derr != nil {
+		return err
+	}
+	digest := sha256.Sum256(payload)
+	if ecdsa.VerifyASN1(pub, digest[:], der) {
+		return nil
+	}
+	return err
 }

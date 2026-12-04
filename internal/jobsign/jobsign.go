@@ -42,6 +42,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // Payload is what a signature covers: SPEC 25.6's list, plus the target's
@@ -431,16 +433,16 @@ func DecodePrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
 	return key, nil
 }
 
-// Digest is the SHA-256 of a payload's canonical encoding -- what an
-// external signer is actually asked to sign.
+// Digest is what a key on curve signs for a payload: the canonical
+// encoding hashed with pki.SignatureHash, so SHA-256 for P-256 and
+// SHA-384 for P-384. It was SHA-256 whatever the key (DIVERGENCE 5.783).
 //
 // Exported for a signer that does not speak Payload at all: a hardware
 // token or a KMS behind the bridged `signer` extension of SPEC 24.2/25.6
-// signs a digest it is handed, and internal/extsigner uses this so that
-// a bridged signature and one `Sign` produces locally cover exactly the
-// same bytes.
-func Digest(p Payload) [32]byte {
-	return sha256.Sum256(Canonical(p))
+// signs a digest it is handed, and the hub uses this so that a bridged
+// signature and one `Sign` produces locally cover exactly the same bytes.
+func Digest(curve elliptic.Curve, p Payload) ([]byte, error) {
+	return pki.SignatureDigest(curve, Canonical(p))
 }
 
 // Sign produces the detached signature for a job, base64 of ASN.1 DER.
@@ -454,8 +456,11 @@ func Sign(key *ecdsa.PrivateKey, p Payload) (string, error) {
 	if p.Expires.IsZero() {
 		return "", ErrNoExpiry
 	}
-	digest := Digest(p)
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest[:])
+	digest, err := Digest(key.Curve, p)
+	if err != nil {
+		return "", err
+	}
+	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
 	if err != nil {
 		return "", fmt.Errorf("signing the job: %w", err)
 	}
@@ -472,6 +477,11 @@ var ErrNoExpiry = errors.New("a signed job must carry an expiry, and this one ca
 // refuses because v1 could not tell a boolean from a string.
 var ErrOldFormat = errors.New("the job is signed in the v1 format, which this node refuses because it " +
 	"cannot tell `true` from `\"true\"`; re-sign it with a current halite-hub")
+
+// ErrOldDigest is a signature by a P-384 key over SHA-256, which a signer
+// before 5.783 made and this build refuses: a P-384 key signs SHA-384.
+var ErrOldDigest = errors.New("the job is signed over SHA-256 with a P-384 key, which a signer older than " +
+	"this node makes; re-sign it with a current halite-hub (DIVERGENCE 5.783)")
 
 // Verify checks a signature against every trusted key and answers with
 // the name of the one that verified.
@@ -498,20 +508,30 @@ func Verify(keys []SignerKey, p Payload, signature string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the job's signature is not base64: %w", err)
 	}
-	digest := Digest(p)
 	for _, key := range keys {
-		if ecdsa.VerifyASN1(key.Key, digest[:], der) {
+		digest, err := Digest(key.Key.Curve, p)
+		if err != nil {
+			continue
+		}
+		if ecdsa.VerifyASN1(key.Key, digest, der) {
 			return key.Name, nil
 		}
 	}
 	// Diagnosis only: the job is refused either way. A signature that
-	// verifies over the v1 bytes was made by a trusted key with a signer
-	// older than this node, and the operator needs to be told to re-sign
-	// rather than left to suspect the key.
+	// verifies over the v1 bytes, or over SHA-256 with a P-384 key, was
+	// made by a trusted key with a signer older than this node, and the
+	// operator needs to be told to re-sign rather than left to suspect
+	// the key.
 	old := sha256.Sum256(canonicalV1(p))
 	for _, key := range keys {
 		if ecdsa.VerifyASN1(key.Key, old[:], der) {
 			return "", fmt.Errorf("%w (it verifies against %s's key in that format)", ErrOldFormat, key.Name)
+		}
+	}
+	short := sha256.Sum256(Canonical(p))
+	for _, key := range keys {
+		if key.Key.Curve == elliptic.P384() && ecdsa.VerifyASN1(key.Key, short[:], der) {
+			return "", fmt.Errorf("%w (it verifies against %s's key over SHA-256)", ErrOldDigest, key.Name)
 		}
 	}
 	return "", fmt.Errorf("the signature does not verify against any of this node's %d trusted signer key(s)",

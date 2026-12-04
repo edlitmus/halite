@@ -63,13 +63,15 @@ func TestASignedJobVerifies(t *testing.T) {
 // bytes.
 func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 	p := payload()
-	digest := Digest(p)
-
 	k, err := GenerateKey("ecdsa-p256")
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, k, digest[:])
+	digest, err := Digest(k.Curve, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := ecdsa.SignASN1(rand.Reader, k, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +94,7 @@ func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 	// here at the level a bridged signer actually sees.
 	other := p
 	other.Target = "db*"
-	if Digest(other) == digest {
+	if od, _ := Digest(k.Curve, other); bytes.Equal(od, digest) {
 		t.Error("two payloads with a different target produced the same digest")
 	}
 }
@@ -278,13 +280,21 @@ func TestAMalformedKeyLineSaysWhatIsWrong(t *testing.T) {
 // so the encoding has to be one another implementation can produce and
 // verify. A signature verified only by the code that made it establishes
 // that the code agrees with itself.
+//
+// Both curves: a P-384 key signs over SHA-384 since 5.783, so openssl is
+// asked to verify with -sha384 for it and -sha256 for P-256.
 func TestOpenSSLVerifiesWhatThisPackageSigns(t *testing.T) {
 	openssl, err := exec.LookPath("openssl")
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
 	}
+	for _, c := range []struct{ alg, dgst string }{{"ecdsa-p256", "-sha256"}, {"ecdsa-p384", "-sha384"}} {
+		t.Run(c.alg, func(t *testing.T) { openSSLVerifies(t, openssl, c.alg, c.dgst) })
+	}
+}
 
-	k, err := GenerateKey("ecdsa-p256")
+func openSSLVerifies(t *testing.T, openssl, alg, dgst string) {
+	k, err := GenerateKey(alg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +328,7 @@ func TestOpenSSLVerifiesWhatThisPackageSigns(t *testing.T) {
 	if err != nil {
 		t.Fatalf("openssl pkey: %v: %s", err, out)
 	}
-	out, err = exec.Command(openssl, "dgst", "-sha256", "-verify", pubPath,
+	out, err = exec.Command(openssl, "dgst", dgst, "-verify", pubPath,
 		"-signature", sigPath, messagePath).CombinedOutput()
 	if err != nil {
 		t.Fatalf("openssl could not verify a signature this package made: %v: %s", err, out)
@@ -331,7 +341,7 @@ func TestOpenSSLVerifiesWhatThisPackageSigns(t *testing.T) {
 	// message that was changed, or the check above proves only that
 	// openssl ran.
 	changed := write("changed.bin", append(Canonical(payload()), ' '))
-	if out, err := exec.Command(openssl, "dgst", "-sha256", "-verify", pubPath,
+	if out, err := exec.Command(openssl, "dgst", dgst, "-verify", pubPath,
 		"-signature", sigPath, changed).CombinedOutput(); err == nil {
 		t.Errorf("openssl verified a message that had been changed: %s", out)
 	}
@@ -344,10 +354,16 @@ func TestThisPackageVerifiesWhatOpenSSLSigns(t *testing.T) {
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
 	}
+	for _, c := range []struct{ curve, dgst string }{{"prime256v1", "-sha256"}, {"secp384r1", "-sha384"}} {
+		t.Run(c.curve, func(t *testing.T) { verifiesOpenSSL(t, openssl, c.curve, c.dgst) })
+	}
+}
+
+func verifiesOpenSSL(t *testing.T, openssl, curve, dgst string) {
 
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, "signer.key")
-	if out, err := exec.Command(openssl, "ecparam", "-name", "prime256v1",
+	if out, err := exec.Command(openssl, "ecparam", "-name", curve,
 		"-genkey", "-noout", "-out", keyPath).CombinedOutput(); err != nil {
 		t.Fatalf("openssl ecparam: %v: %s", err, out)
 	}
@@ -370,7 +386,7 @@ func TestThisPackageVerifiesWhatOpenSSLSigns(t *testing.T) {
 		t.Fatal(err)
 	}
 	sigPath := filepath.Join(dir, "job.sig")
-	if out, err := exec.Command(openssl, "dgst", "-sha256", "-sign", keyPath,
+	if out, err := exec.Command(openssl, "dgst", dgst, "-sign", keyPath,
 		"-out", sigPath, messagePath).CombinedOutput(); err != nil {
 		t.Fatalf("openssl dgst -sign: %v: %s", err, out)
 	}

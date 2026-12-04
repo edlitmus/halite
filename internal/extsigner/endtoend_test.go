@@ -33,12 +33,22 @@ import (
 // DER, driven against `openssl dgst -verify`. Here the thing being
 // crossed is a process boundary rather than another program, and the
 // boundary is where a request or a response gets reshaped wrong.
+//
+// Both curves, because the digest the extension is handed depends on
+// the key it reports: 32 bytes of SHA-256 for P-256 and 48 of SHA-384
+// for P-384 (DIVERGENCE 5.783).
 func TestSignerExtensionSignsAndVerifiesForReal(t *testing.T) {
 	exe := buildSignerExtension(t)
+	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
+		t.Run(curve.Params().Name, func(t *testing.T) { signerRoundTrip(t, exe, curve) })
+	}
+}
+
+func signerRoundTrip(t *testing.T, exe string, curve elliptic.Curve) {
 
 	dir := t.TempDir()
 	keyPath := filepath.Join(dir, "signer.key")
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,13 +87,21 @@ func TestSignerExtensionSignsAndVerifiesForReal(t *testing.T) {
 
 	payload := jobsign.Payload{JID: "20260929000000000000", Target: "web*", TargetKind: "glob",
 		Fun: "test.ping", Env: "base", Expires: time.Now().Add(time.Minute)}
-	digest := jobsign.Digest(payload)
+	digest, err := jobsign.Digest(pub.Curve, payload)
+	if err != nil {
+		t.Fatal(err)
+	}
 
+	// 48 bytes for P-384 and 32 for P-256, counted here rather than taken
+	// from the helper that chose them.
+	if want := map[string]int{"P-256": 32, "P-384": 48}[curve.Params().Name]; len(digest) != want {
+		t.Errorf("a %s key is handed a %d-byte digest, want %d", curve.Params().Name, len(digest), want)
+	}
 	sig, err := signer.Sign(ctx, digest)
 	if err != nil {
 		t.Fatalf("sign: %v", err)
 	}
-	if !ecdsa.VerifyASN1(pub, digest[:], sig) {
+	if !ecdsa.VerifyASN1(pub, digest, sig) {
 		t.Error("the extension's signature does not verify against its own reported public key")
 	}
 

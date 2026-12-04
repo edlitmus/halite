@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/elliptic"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -617,7 +618,10 @@ func signJob(req *transport.SubmitRequest, path string, ttlSeconds int) {
 // hub or a node answering many calls, which this is not.
 func signJobWithExtension(ctx context.Context, req *transport.SubmitRequest, path string, ttlSeconds int) {
 	signed := prepareSigning(req, ttlSeconds)
-	der, err := signDigestWithExtension(ctx, path, jobsign.Digest(job.SigningPayload(signed)))
+	payload := job.SigningPayload(signed)
+	der, err := signDigestWithExtension(ctx, path, func(curve elliptic.Curve) ([]byte, error) {
+		return jobsign.Digest(curve, payload)
+	})
 	if err != nil {
 		cli.Fatalf("--sign-extension %s: %v", path, err)
 	}
@@ -627,12 +631,20 @@ func signJobWithExtension(ctx context.Context, req *transport.SubmitRequest, pat
 // encodeSignature is how both signatures travel: base64 of the DER.
 func encodeSignature(der []byte) string { return base64.StdEncoding.EncodeToString(der) }
 
-// signDigestWithExtension has a bridged signer sign 32 bytes. The job
+// signDigestWithExtension has a bridged signer sign one digest. The job
 // signature and the tree signature of `halite-hub tree sign` both come
 // through here, so a KMS signer that signs one signs the other, and the
 // two differ only in the digest they hand it.
-func signDigestWithExtension(ctx context.Context, path string, digest [32]byte) ([]byte, error) {
-	sigs, err := signDigestsWithExtension(ctx, path, [][32]byte{digest})
+//
+// The digest is a function of the curve rather than bytes, because what
+// a key signs depends on the key (pki.SignatureHash: SHA-384 for P-384),
+// and only the extension knows which key it holds. It was 32 bytes of
+// SHA-256 whatever the key (DIVERGENCE 5.783).
+func signDigestWithExtension(ctx context.Context, path string, digest func(elliptic.Curve) ([]byte, error)) ([]byte, error) {
+	sigs, err := signDigestsWithExtension(ctx, path, func(curve elliptic.Curve) ([][]byte, error) {
+		d, err := digest(curve)
+		return [][]byte{d}, err
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -642,7 +654,9 @@ func signDigestWithExtension(ctx context.Context, path string, digest [32]byte) 
 // signDigestsWithExtension is signDigestWithExtension for several digests
 // with one process, as `orch plan` signs every step of a plan: the same
 // "sign" call per digest, so a signer that signs one job signs a plan's.
-func signDigestsWithExtension(ctx context.Context, path string, digests [][32]byte) ([][]byte, error) {
+// It asks the extension for its public key first, and hands it the
+// digests for that key's curve.
+func signDigestsWithExtension(ctx context.Context, path string, digests func(elliptic.Curve) ([][]byte, error)) ([][]byte, error) {
 	dir, err := os.MkdirTemp("", "halite-sign-ext-*")
 	if err != nil {
 		return nil, err
@@ -668,8 +682,16 @@ func signDigestsWithExtension(ctx context.Context, path string, digests [][32]by
 	defer proc.Close()
 
 	signer := &extsigner.Bridged{Name: path, Ext: proc}
-	out := make([][]byte, 0, len(digests))
-	for _, digest := range digests {
+	pub, err := signer.PublicKey(ctx)
+	if err != nil {
+		return nil, err
+	}
+	list, err := digests(pub.Curve)
+	if err != nil {
+		return nil, fmt.Errorf("the %q signer extension's key: %w", path, err)
+	}
+	out := make([][]byte, 0, len(list))
+	for _, digest := range list {
 		der, err := signer.Sign(ctx, digest)
 		if err != nil {
 			return nil, err
