@@ -56315,8 +56315,8 @@ CPU profile of the hub during each says why: `sha256.blockGeneric` was 62% of
 the samples on the large tree and 38% on the small one. The hub hashed every
 file it served, in full, on every request, from the handle it was about to
 send (5.530), and on a CPU without AVX2 or the SHA extensions Go's SHA-256 is
-its portable code. Keeping each file's digest while the file is
-unchanged is a change of its own.
+its portable code. 5.785 keeps each file's digest while the file is
+unchanged.
 
 **Not covered.** Second-long drops in the payload rate: the slowest second of
 three of the five clean runs was 1.4 to 2.3 Gbit/s against medians of 7.4 to
@@ -56334,8 +56334,108 @@ same way; the large profile is unchanged, 32 files of 16 MiB. And the hub that
 ran predates 5.783, which changed the key-exchange groups to post-quantum
 hybrids. That changes the handshake, which `files` keeps out of its measured
 seconds by connecting every node first, and not the record cipher, so these
-figures are expected to hold; that is a reading, and no run under 5.783 has
-been made.
+figures were expected to hold, and a rerun under 5.783 found they do (5.785).
+
+### 5.785 The hub read and hashed every file it served, in full, on every request (2026-12-04)
+
+**What was assumed.** That hashing a file to publish its digest is cheap
+beside sending it. The hub's file route hashes the file from the handle it is
+about to send the body from, so that a file replaced between two opens is never
+served under the other file's digest (5.530). It did that for every request, so
+each fetch read the whole file twice, once to hash it and once to send it, and
+paid the hash in CPU.
+
+**What was found** (5.784): across a 10 Gb link, `sha256.blockGeneric` was 62%
+of a FreeBSD hub's CPU samples serving 16 MiB files and 38% serving a tree of
+small ones. The hub filled the link with the large files only with about 14 of
+its host's 20 threads busy, and did not fill it with the tree. That host's CPU,
+an Ivy Bridge Xeon without AVX2 or the SHA extensions, runs Go's portable
+SHA-256, so the share is larger there than it would be on a newer one; the cost
+grows with every byte served on any CPU.
+
+**What changed.** `fileserver.DigestCache` keeps each served file's digest. An
+entry is keyed by the open handle's device, inode and the digest type, and holds
+the size, modification time and change time the handle showed when it was
+hashed; a later fetch fstats its own handle and uses the entry only when all
+three are unchanged. That keeps 5.530: a file replaced by a rename is another
+inode, and a file rewritten in place moves its change time, which nothing but
+the kernel sets, even when its modification time is put back. Two cases
+timestamps cannot see are handled by not keeping the digest: a file whose times
+are within 2 s of the moment hashing began, since a second write in the same
+clock tick would leave them as they were (git's "racily clean" index entries are
+the same problem), and a file whose stamp moved while it was being hashed. The
+cache holds at most 65,536 entries and is emptied when full. Where the platform
+gives no inode and change time -- Windows, as written -- nothing is kept and
+every fetch is hashed as before. The manifest route, which also hashes every
+file it lists, is not changed.
+
+**Tests**, each broken on purpose and seen to fail: an unchanged file's second
+digest comes from the cache (cache never used: fails); a file rewritten in place
+to the same length, with its modification time put back, is hashed again, in
+the cache's own test and through the hub's file route, which otherwise served
+"version two" under version one's digest (change time left out of the stamp:
+both fail); a file replaced by a rename is hashed again; a file changed a moment
+ago is not kept (racy window removed: fails); and the digest type is part of the
+key. The existing test of a file replaced between two opens (5.530) passes.
+
+**Run** on the pair of 5.784, the same trees and node counts, the hub of this
+change, everything else as 5.784's clean runs:
+
+| Tree | Nodes | Payload | Median second | Slowest second | Hub CPU | Before |
+|---|---|---|---|---|---|---|
+| large | 16 | 9.64 Gbit/s, met | 9.80 | 8.46 | 5.8 cores | 7.53, 10.8 cores |
+| large | 32 | 9.76 Gbit/s, met | 9.93 | 8.86 | 5.7 cores | 9.75, 13.8 cores |
+| large | 64 | 9.72 Gbit/s, met | 9.93 | 9.13 | 5.7 cores | 8.95, 13.1 cores |
+| tree | 64 | 8.12 Gbit/s | 8.90 | 2.39 | 10.2 cores | 7.32, 15.2 cores |
+| tree | 256 | 9.52 Gbit/s, met | 9.55 | 9.26 | 11.1 cores | 6.68, 13.2 cores |
+
+A second run of the tree at 256 nodes, profiled, moved 8.83 Gbit/s, 89.6% of the
+link and so not met, with a median second of 9.70 and one second at 0.47.
+SHA-256 was gone from its profile; what was left was system calls, 33% (each
+fetch opens, stats, reads and closes its file), and AES-GCM, 9%. No fetch
+failed in any run.
+
+**So the large files now fill the link with under 6 of the hub's threads, and
+the state tree reaches it at 256 nodes in two runs of three.** What decides the
+third is the same as in 5.784: single seconds in which the payload rate falls
+to a fraction of the median, which this change did not cause or cure. In the
+64-node run of the large tree, one fetch had been in flight 17 s when the run
+ended, against a median of about 1 s; the clean runs before this change had
+none past 4.1 s, and one run each is not enough to say this change caused it.
+
+**Not covered.** The stalls and that tail, above. Windows keeps nothing. A file
+changed by something that restores its change time -- by setting the clock back,
+for instance -- would be served under its old digest, which the node would refuse,
+as a node refuses any mismatched body. Linux and a newer CPU were not run.
+These runs, like 5.784's, used its first tree generator and a hub from before
+5.783's key exchange; its "Since the run" says what that changes.
+
+**Rerun under 5.783's key exchange**, the same day, on the same pair and trees
+(the first generator's, kept so the rows compare), with three hubs in turn: this
+change's hub from before 5.783, as a control; this change with 5.783, a default
+build; and the same, a FIPS build (`GOFIPS140=v1.0.0`), each with a `simfleet`
+of the same build. An `openssl s_client` 3.5.9 probe from beastie, offering
+`halite/1`, saw the default hub negotiate X25519MLKEM768 and the FIPS hub
+SecP384r1MLKEM1024, and both refuse X25519 and P-256. Payload in Gbit/s, then
+the hub's CPU over the run in cores:
+
+| Tree | Nodes | Control | Default, 5.783 | FIPS, 5.783 |
+|---|---|---|---|---|
+| large | 16 | 9.70, 5.9 | 9.69, 5.6 | 9.73, 5.7 |
+| large | 32 | 9.77, 5.7 | 9.76, 5.7 | 9.78, 5.9 |
+| large | 64 | 9.74, 6.0 | 9.71, 5.8 | 9.71, 5.9 |
+| tree | 64 | 8.09, 10.4 | 7.90, 10.0 | 8.03, 10.6 |
+| tree | 256 | 8.58, 10.3 | 8.81, 10.2 | 9.57, 11.7 |
+
+No fetch failed in any of the fifteen. **The post-quantum groups cost this row
+nothing measurable**: the large files are within 0.1 Gbit/s of each other and
+of the table above, and the hub's CPU is within the spread between runs. The
+256-node tree ran from 8.58 to 9.57 across the three, and the lowest was the
+control; each of the two below 90% had seconds near 3.5 Gbit/s against a median
+above 9.3, the stalls above, so they decide that row and the key exchange does
+not. That holds for what `files` measures, connected nodes fetching: the
+handshake cost of a reconnect storm is 5.783's, measured for issue 937, and was
+not run here. One run a cell, FreeBSD only.
 
 ## 6. Everything else not started
 

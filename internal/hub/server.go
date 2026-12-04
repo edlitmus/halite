@@ -110,6 +110,10 @@ type Server struct {
 	// HashType is the digest the file server publishes, sha256 by
 	// default.
 	HashType string
+	// digests keeps each served file's digest while the file is
+	// unchanged, so that a fetch does not re-read and re-hash it
+	// (DIVERGENCE 5.785).
+	digests fileserver.DigestCache
 	// reservedWarned is the last `_halite/` problem logged per
 	// environment, so a refusal is said once rather than per file.
 	reservedWarned sync.Map
