@@ -31,7 +31,7 @@ func TestTheNextHandshakeGetsARenewedCertificate(t *testing.T) {
 	}
 	first, second := issue(), issue()
 	serving := NewServingCert(first)
-	ln, err := Listen("127.0.0.1:0", serving, ca.Cert, transport.NewDenylist())
+	ln, err := Listen("127.0.0.1:0", serving, FixedRoots(ca.Cert), transport.NewDenylist())
 	if err != nil {
 		t.Fatal(err)
 	}

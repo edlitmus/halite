@@ -281,7 +281,7 @@ func TestTheHubAllowsSPECsConcurrentStreamsPerConnection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), l.ca.Cert, l.denied)
+	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), FixedRoots(l.ca.Cert), l.denied)
 	if err != nil {
 		t.Fatal(err)
 	}

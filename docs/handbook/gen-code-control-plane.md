@@ -114,7 +114,7 @@ Package hub is the control plane of SPEC section 6: the endpoints a node talks t
 
 The rule the whole package follows is that a node's identity comes from the certificate the TLS layer verified and never from the request body. A body says what a node wants; the certificate says who is asking.
 
-**Files:** `anchors.go`, `batch.go`, `connlimit.go`, `delegation.go`, `dispatch.go`, `enrolllimit.go`, `eventreturn.go`, `events.go`, `files.go`, `fleet.go`, `grains.go`, `inflight.go`, `jobs.go`, `listen.go`, `metrics.go`, `metrics_endpoint.go`, `mine.go`, `nodes.go`, `orch.go`, `orch_plan.go`, `orch_steps.go`, `orchstore.go`, `pillar.go`, `queue.go`, `reaction.go`, `reactor.go`, `reactor_config.go`, `relay.go`, `returnscrub.go`, `runner.go`, `runners_fleet.go`, `runners_jobs.go`, `runners_mine.go`, `runners_orch.go`, `runners_pending.go`, `runners_reactor.go`, `runners_tree.go`, `server.go`, `servingcert.go`, `subscribe.go`; with tests.
+**Files:** `anchors.go`, `batch.go`, `carotation.go`, `connlimit.go`, `delegation.go`, `dispatch.go`, `enrolllimit.go`, `eventreturn.go`, `events.go`, `files.go`, `fleet.go`, `grains.go`, `inflight.go`, `jobs.go`, `listen.go`, `metrics.go`, `metrics_endpoint.go`, `mine.go`, `nodes.go`, `orch.go`, `orch_plan.go`, `orch_steps.go`, `orchstore.go`, `pillar.go`, `queue.go`, `reaction.go`, `reactor.go`, `reactor_config.go`, `relay.go`, `returnscrub.go`, `runner.go`, `runners_fleet.go`, `runners_jobs.go`, `runners_mine.go`, `runners_orch.go`, `runners_pending.go`, `runners_reactor.go`, `runners_tree.go`, `server.go`, `servingcert.go`, `subscribe.go`; with tests.
 
 **Exports.**
 
@@ -123,6 +123,7 @@ The rule the whole package follows is that a node's identity comes from the cert
 - `CompilePillar` (func): CompilePillar compiles one node's pillar with the hub's options, and answers with the values that are secret besides -- what the compile decrypted and what a secret external source returned -- which the node is told to redact.
 - `CompilePlanned` (func): CompilePlanned compiles an orchestration the way a plan is compiled: from loader, with the override, no grains, no `salt` dispatcher, strict undefined names, no nodegroups and no configuration.
 - `EventReturn` (type): EventReturn ships the whole event stream to a returner.
+- `FixedRoots` (func): FixedRoots is a cas for Listen that never changes: a test's, or a hub's that is not rotating.
 - `Fleet` (type): Fleet is the set of nodes with a live subscribe stream.
 - `Listen` (func): Listen opens the hub's one TCP port with the transport's TLS configuration.
 - `Matching` (func): Matching returns the entries whose glob matches a tag, in configuration order so that a reaction list reads the way it is written.
@@ -524,12 +525,13 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `cabundle.go`, `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
 - `AlgorithmOf` (func): AlgorithmOf names the algorithm of a key this package generated, so that a key can be replaced by one of the same kind.
 - `CA` (type): CA is an enrollment authority.
+- `CASet` (type): CASet is every CA the hub holds, as LoadCASet reads them.
 - `CheckCAs` (func): CheckCAs reports whether every certificate in certs is a CA: one with valid basic constraints that says so, and that may sign certificates.
 - `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-256 or P-384.
 - `DecodeCSR` (func): DecodeCSR reads a PEM certificate request, checks that its key is one this PKI issues, and checks its signature.
@@ -548,7 +550,10 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `FingerprintEqual` (func): FingerprintEqual compares two fingerprints written by different hands.
 - `FingerprintKey` (func): FingerprintKey is the same digest taken from a public key directly, for a node that wants to print what it is about to ask for.
 - `GenerateKey` (func): GenerateKey makes a private key of the named algorithm.
+- `IssuerID` (func): IssuerID is the KeyID of the CA that issued cert.
+- `IssuerIDOfPEM` (func): IssuerIDOfPEM is IssuerID for a certificate held as PEM, as a key store record holds one, or "" when it does not parse.
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
+- `KeyID` (func): KeyID names a CA by its subject key identifier, and IssuerID names the CA that issued cert by its authority key identifier: the two agree when one issued the other.
 - `Names` (func): Names is the common names of certs, for a message.
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.
@@ -564,6 +569,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `Principal` (func): Principal is the RBAC spelling of who is asking, per SPEC 23.5.
 - `RenewalCheckEvery` (func): RenewalCheckEvery is how often a renewer looks at a certificate: a twentieth of its life, between ten seconds and an hour.
 - `RevokedCert` (type): RevokedCert is one entry in a CRL.
+- `Rotation` (type): Rotation is the content of CARotationFile.
 - `SameCAs` (func): SameCAs reports whether a and b hold the same certificates, in any order.
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
@@ -578,11 +584,12 @@ Package keystore is the hub's record of who has asked to join and who has been l
 
 One JSON file per node, named for the node, written atomically. A directory rather than a database because the thing an operator does at three in the morning is read it, and because a key store that cannot be recovered with \`cat\` is a key store that gets recovered by guessing.
 
-**Files:** `authority.go`, `crl.go`, `deleted.go`, `keystore.go`, `lock_fcntl.go`, `lock_flock.go`, `lock_other.go`, `lock_windows.go`, `owner_other.go`, `owner_unix.go`, `pending.go`, `token.go`; with tests.
+**Files:** `authority.go`, `crl.go`, `deleted.go`, `keystore.go`, `lock_fcntl.go`, `lock_flock.go`, `lock_other.go`, `lock_windows.go`, `owner_other.go`, `owner_unix.go`, `pending.go`, `rotation.go`, `token.go`; with tests.
 
 **Exports.**
 
 - `Authority` (type)
+- `Behind` (func): Behind reports how a node's record stands against the hub's CAs: whether it has not been sent the bundle the hub trusts now (unsent), and whether its certificate is from a CA other than the one the hub issues from (oldIssuer).
 - `DeletedCert` (type): DeletedCert is a certificate whose record was deleted while it could still be presented.
 - `InheritOwner` (func): InheritOwner gives a file its directory's owner and group, when this process is root and the directory belongs to someone else.
 - `Mode` (type): Mode is the enrollment mode of SPEC 7.3.
@@ -593,6 +600,7 @@ One JSON file per node, named for the node, written atomically. A directory rath
 - `Request` (type): Request is what arrives at /v1/enroll.
 - `Result` (type): Result is what the hub answers with.
 - `Revoker` (type): Revoker is the handshake-time denylist of SPEC 7.4, as the authority needs it.
+- `RotationProgress` (type): RotationProgress is where every node with a live certificate stands in a CA rotation: what `keys rotate-ca status` prints and what `switch` and `finish` check.
 - `Source` (type): Source is how a node came to be enrolled, per SPEC 7.3.
 - `State` (type): State is a key's position in the lifecycle of SPEC 7.4.
 - `Store` (type): Store is a directory of records.

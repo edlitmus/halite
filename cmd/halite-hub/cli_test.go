@@ -91,15 +91,17 @@ func TestVersionAndUnknownSubcommand(t *testing.T) {
 			t.Errorf("%s = %+v", sub, got)
 		}
 	}
-	// `keys rotate-ca` is in SPEC 7.5's list and not built. It answered
-	// "unknown subcommand" while the CA's own refusal named it as the
-	// way to replace a CA (DIVERGENCE 5.739.1), so it says so by name,
-	// and before opening anything: the pki directory it was pointed at
-	// is not created.
+	// `keys rotate-ca` answered "unknown subcommand", then "not built"
+	// (DIVERGENCE 5.739.1). Built now, bare it describes its phases, and
+	// neither that nor a phase it does not have opens the hub: the pki
+	// directory it was pointed at is not created.
 	pkiDir := filepath.Join(t.TempDir(), "pki")
-	if got := run(t, "keys", "rotate-ca", "--pki-dir", pkiDir); got.code == 0 ||
-		!strings.Contains(got.stderr, "not built") || strings.Contains(got.stderr, "unknown subcommand") {
-		t.Errorf("keys rotate-ca = %+v", got)
+	for _, argv := range [][]string{{"keys", "rotate-ca"}, {"keys", "rotate-ca", "rewind"}} {
+		got := run(t, append(argv, "--pki-dir", pkiDir)...)
+		if got.code != cli.ExitUsage || !strings.Contains(got.stderr, "keys rotate-ca begin") ||
+			strings.Contains(got.stderr, "not built") {
+			t.Errorf("%v = %+v", argv, got)
+		}
 	}
 	if _, err := os.Stat(pkiDir); !os.IsNotExist(err) {
 		t.Errorf("keys rotate-ca opened the hub before refusing: %s exists (%v)", pkiDir, err)

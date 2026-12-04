@@ -792,6 +792,75 @@ halite-hub keys export-crl --out /var/db/halite/halite.crl
 a couple of seconds: the record on disk is the decision, and the running
 hub follows it.
 
+### Rotating the enrollment CA
+
+`halite-hub keys rotate-ca` replaces the hub's enrollment CA without any
+node enrolling again (SPEC 7.5). It is how an estate whose CA is P-256
+moves to P-384. Run each phase on the hub, as the account that owns the
+PKI directory, while the hub is serving. Each phase changes files there
+under the key store's lock, and the running hub reads them again within
+a couple of seconds.
+
+**1. Begin.** This makes the new CA and trusts it beside the old one.
+The hub still issues from the old CA.
+
+```sh
+halite-hub keys rotate-ca begin --key-algorithm ecdsa-p384
+```
+
+The running hub asks every node connected to it to renew. Each renewal
+sends the node both CAs. It asks at most 50 nodes every two seconds, and
+it asks a node that is not connected when that node connects. Copy the
+new `ca.crt` to every `halite-api` that verifies against the hub's CA.
+
+**2. Wait, then switch.** `status` counts the nodes that have not been
+sent the new CA:
+
+```sh
+halite-hub keys rotate-ca status
+halite-hub keys rotate-ca switch
+```
+
+`switch` is refused while that count is above zero. A node without the
+new CA would refuse the hub as soon as the hub's certificate comes from
+the new CA. It could not then reach the hub to be sent the new CA, so it
+would have to enroll again. Delete the records of nodes that are gone,
+or wait for them. `--force` switches anyway.
+
+After `switch` the hub issues from the new CA and renews its own
+certificate. It asks every node to renew again, on a new P-384 key. A
+node that enrolls from now on pins the new CA's fingerprint, which
+`keys fingerprint` prints.
+
+**3. Wait, then finish.** `status` counts what still holds a certificate
+from the old CA: nodes, the hub itself, and operator certificates in the
+PKI directory. Issue those operators again with `keys operator create`.
+
+```sh
+halite-hub keys rotate-ca status
+halite-hub keys rotate-ca finish
+```
+
+`finish` is refused while anything in that count remains; `--force`
+finishes anyway, and cuts off what remains. The old CA goes to
+`ca-retired.crt` and its key is deleted. The hub asks every node to
+renew once more. That renewal takes the old CA out of the node's
+`ca.crt` and into the node's own `ca-retired.crt`, where old evidence
+receipts are still checked against it. Copy `ca.crt` to the API servers
+again.
+
+`keys rotate-ca abort` abandons a rotation before `switch`. After
+`switch` it is refused, because nodes then hold the new CA's
+certificates.
+
+Through a rotation `keys export-crl` writes one revocation list for each
+CA, in the same file. Each list names what that CA issued.
+
+A relay has a CA of its own for the nodes behind it. A rotation on the
+upstream renews the relay's own upstream certificate and does not touch
+the nodes behind it. Rotate the relay's CA by running the same phases
+on the relay.
+
 ## FIPS builds
 
 `make fips` produces a parallel set of binaries — `halite-hub-fips`,

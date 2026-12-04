@@ -189,6 +189,9 @@ type Message struct {
 	// Depth is how many relays the connection a relay-depth message is
 	// sent on is behind, as the hub that accepted it worked it out.
 	Depth int `json:"depth,omitempty"`
+	// KeyAlgorithm is what a renew message asks the node's new key to be
+	// (pki.KeyAlgorithm); empty keeps the algorithm of the key it has.
+	KeyAlgorithm string `json:"key_algorithm,omitempty"`
 	// Revoke, quiesce, drain.
 	Reason string `json:"reason,omitempty"`
 	Final  bool   `json:"final,omitempty"`
@@ -225,6 +228,16 @@ const (
 	// how deep that upstream sits, so every relay subscribed at depth 0
 	// and the limit never refused a third tier (DIVERGENCE 5.780).
 	MsgRelayDepth = "relay_depth"
+	// MsgRenew asks a node to renew its certificate now, whether or not it
+	// is due: the hub's CAs have changed under a rotation (SPEC 7.5), and
+	// the node holds a bundle or a certificate from before. Without it a
+	// rotation waited for every node's next scheduled renewal, which is up
+	// to half a certificate's life -- 45 days at the default -- for each
+	// of the two steps. A node that does not know it says so at warn and
+	// renews on its own schedule, which is late but not wrong. A relay
+	// renews its own upstream identity and passes nothing down: the nodes
+	// behind it hold its CA's certificates, not this hub's.
+	MsgRenew = "renew"
 )
 
 // MaxRelayDepth is how many relays a connection may be behind by

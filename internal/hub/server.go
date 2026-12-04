@@ -78,7 +78,12 @@ type Server struct {
 	pillarCompiles atomic.Int64
 
 	Authority *keystore.Authority
-	Log       *log.Logger
+	// OnCAChange is told when the reconcile loop finds the hub's CAs have
+	// changed -- a phase of `keys rotate-ca` (SPEC 7.5) -- so that what is
+	// built from them outside this package, the hub's own serving
+	// certificate, follows. May be nil.
+	OnCAChange func(*pki.CASet)
+	Log        *log.Logger
 	// Now is the clock, for the tests.
 	Now func() time.Time
 	// Context bounds work the hub starts on its own -- a batch in
@@ -239,6 +244,9 @@ type Server struct {
 	settleAfterMissing func()
 	// keyWatch is what the reconcile loop last saw of each key record.
 	keyWatch keyWatch
+	// caRenew is which nodes the reconcile loop has asked to renew for a
+	// CA rotation, and when.
+	caRenew caRenew
 }
 
 // goBackground runs work that outlives the request that started it,

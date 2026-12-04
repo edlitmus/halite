@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 
+	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/transport"
 )
 
@@ -21,13 +23,37 @@ import (
 //
 // The certificate is served through cert, which the hub's renewal can
 // replace while the listener is open; see ServingCert.
-func Listen(addr string, cert *ServingCert, ca *x509.Certificate, denied *transport.Denylist) (net.Listener, error) {
+//
+// The CAs a client is verified against are cas(), asked at every
+// handshake, for the same reason: a CA rotation (SPEC 7.5) changes them
+// while the hub runs, and a listener built once with the CA of the day it
+// started refused every node the new CA issued until it was restarted.
+// The configuration is rebuilt only when the answer changes.
+func Listen(addr string, cert *ServingCert, cas func() transport.Roots, denied *transport.Denylist) (net.Listener, error) {
 	if addr == "" {
 		addr = fmt.Sprintf(":%d", transport.DefaultPort)
 	}
-	cfg := transport.ServerConfig(*cert.Load(), transport.Roots{ca}, denied)
-	cfg.Certificates = nil
-	cfg.GetCertificate = cert.GetCertificate
+	build := func(roots transport.Roots) *tls.Config {
+		cfg := transport.ServerConfig(*cert.Load(), roots, denied)
+		cfg.Certificates = nil
+		cfg.GetCertificate = cert.GetCertificate
+		return cfg
+	}
+	var (
+		mu      sync.Mutex
+		roots   = cas()
+		current = build(roots)
+	)
+	cfg := build(roots)
+	cfg.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+		now := cas()
+		mu.Lock()
+		defer mu.Unlock()
+		if !pki.SameCAs(now, roots) {
+			roots, current = now, build(now)
+		}
+		return current, nil
+	}
 	tcp, err := net.Listen("tcp", addr)
 	if err != nil {
 		return nil, fmt.Errorf("listening on %s: %w", addr, err)
@@ -35,6 +61,13 @@ func Listen(addr string, cert *ServingCert, ca *x509.Certificate, denied *transp
 	// Drained on close, so that a node whose certificate is refused reads
 	// the alert rather than a reset (issue 875, transport.DrainingListener).
 	return tls.NewListener(transport.DrainingListener(tcp), cfg), nil
+}
+
+// FixedRoots is a cas for Listen that never changes: a test's, or a hub's
+// that is not rotating.
+func FixedRoots(ca ...*x509.Certificate) func() transport.Roots {
+	roots := transport.Roots(ca)
+	return func() transport.Roots { return roots }
 }
 
 // Serve runs the control plane until the context ends.

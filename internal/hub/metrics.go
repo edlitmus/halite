@@ -347,11 +347,19 @@ func soonestExpiry(records []*keystore.Record, now time.Time) float64 {
 // caExpiry is how long the enrollment CA has left. A CA that expires
 // takes every node with it, and it is the one certificate nobody
 // renews on a timer.
+//
+// The CA is the one the hub issues from. Through a rotation the other is
+// either new, or on its way out, and the gauge is for the one the estate
+// depends on next.
 func (s *Server) caExpiry() float64 {
-	if s.Authority == nil || s.Authority.CA == nil || s.Authority.CA.Cert == nil {
+	if s.Authority == nil {
 		return 0
 	}
-	return s.Authority.CA.Cert.NotAfter.Sub(s.now()).Seconds()
+	set, err := s.Authority.CAs()
+	if err != nil {
+		return 0
+	}
+	return set.Issuer.Cert.NotAfter.Sub(s.now()).Seconds()
 }
 
 // keyRecords is the key store's contents, or nothing when it cannot be

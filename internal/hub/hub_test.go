@@ -140,7 +140,7 @@ func newLabWith(t *testing.T, configure func(*Server)) *lab {
 		configure(srv)
 	}
 
-	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), ca.Cert, denied)
+	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), FixedRoots(ca.Cert), denied)
 	if err != nil {
 		t.Fatal(err)
 	}

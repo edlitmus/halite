@@ -21,6 +21,16 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`halite-hub keys rotate-ca` replaces the enrollment CA without any node enrolling again.** It is how an estate on a P-256 CA moves to P-384. Run the phases beside the serving hub; the operations guide has the runbook ("Rotating the enrollment CA"):
+  - `begin` makes the new CA and trusts it beside the old one.
+  - `status` counts the nodes that have not yet been sent the new CA, and what still holds the old CA's certificates.
+  - `switch` issues from the new CA. It is refused while any node has not been sent the new CA.
+  - `finish` stops trusting the old CA. It is refused while anything still holds a live certificate from the old CA.
+  - `abort` abandons a rotation before `switch`.
+  - The running hub takes up each phase within seconds. It renews its own certificate and asks each connected node to renew, with a new `renew` message on the subscribe stream, at up to 50 nodes every two seconds. At `switch` the node's new key is on the new CA's algorithm.
+  - Through a rotation, `keys export-crl` writes one revocation list for each CA.
+  - **Upgrade nodes before rotating**: a node of an older build ignores `renew` and moves only at its own renewal, up to 45 days later.
+  - DIVERGENCE 5.788.
 - **A node no longer trusts whatever CA its hub sends with a renewal.** A renewal wrote the hub's CA over `ca.crt` unchecked. A node now adopts a CA bundle only if it shares a CA with what the node trusts; otherwise it keeps its CA, logs an error, and still installs the new certificate. This is the first half of CA rotation (`keys rotate-ca` comes next):
   - `ca.crt` may hold several CAs.
   - CAs a rotation drops go to `ca-retired.crt`, and evidence receipts are checked against both files.
