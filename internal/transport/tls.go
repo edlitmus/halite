@@ -121,18 +121,50 @@ func ServerConfig(cert tls.Certificate, ca *x509.Certificate, denied *Denylist) 
 	return approvedCurves(cfg)
 }
 
-// approvedCurves restricts key exchange to P-256 and P-384 in FIPS mode,
-// per SPEC 25.3 and 27.4.
+// approvedCurves sets the key exchange groups of SPEC 25.3 and 27.4.
 //
-// Applied here as well as by Go. This said that GODEBUG=fips140=on
-// "routes approved algorithms through the module without rejecting the
-// rest — X25519 stays reachable under it". Measured with go1.27.2, it does
-// not: a TLS 1.3 listener with no curve list refuses a client offering
-// only X25519 under fips140=on ("tls: no supported key exchange methods"),
-// and negotiates X25519 without it (issue 321, section 5). The explicit
-// preference stays, so that the restriction is this build's and does not
-// rest on what a toolchain's FIPS mode happens to do; it no longer claims
-// to be the only thing standing in the way.
+// The lists follow the NSA advisory "Immediate Actions to Push Toward
+// Post-Quantum" (PP-26-4956, December 2026) and the profile chosen from
+// it on 2026-12-04: CNSA 1.0 wherever halite chooses, which for key
+// exchange means P-384, plus the post-quantum hybrids of RFC 10024. The
+// advisory's step 2 asks for post-quantum settings where available and
+// the strongest approved classical option otherwise, and lets a hybrid
+// through if it is configured to RFC 10024; its step 1 flags every curve
+// but P-384 and P-521 for ECDH, X25519 included.
+//
+//   - Default build: X25519MLKEM768, SecP384r1MLKEM1024, MLKEM1024, P-384.
+//     Go and OpenSSL 3.5+ clients get X25519MLKEM768, as before; a client
+//     that offers ML-KEM-1024 alone (a CNSA 2.0 client) gets it; a client
+//     with no post-quantum group gets P-384 where it used to get X25519.
+//   - FIPS build: SecP384r1MLKEM1024, MLKEM1024, P-384. Both halves of
+//     every group are FIPS-approved (ML-KEM is FIPS 203, P-384 ECDH is SP
+//     800-56A). X25519MLKEM768 is left out although Go's FIPS mode allows
+//     it: its classical half is not approved, and the advisory flags it.
+//
+// X25519 and P-256 are gone as classical fallbacks in both builds, and
+// with them SecP256r1MLKEM768. Every client measured for issue 937
+// offers P-384, LibreSSL's curl and Ubuntu 24.04's OpenSSL 3.0 included,
+// so what this refuses is a client configured to offer nothing else.
+//
+// Two things about crypto/tls decide what this can and cannot say:
+//
+//   - The order of CurvePreferences is ignored. Go ranks groups itself
+//     (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024,
+//     X25519, P-256, P-384, P-521) and the list only removes some. So the
+//     list is a set, and a peer that allows a higher-ranked group gets it.
+//   - A Go client sends a key share for its highest-ranked group, plus
+//     the ECDH half of a hybrid when that curve is allowed on its own. A
+//     server that allows neither asks again, which costs a round trip on
+//     every connection, not once. In a FIPS estate that happens while the
+//     hub is upgraded and a node is not: the old node's share is P-256.
+//     The other way round the new node's P-384 share is taken at once.
+//     Either way they settle on P-384 until both sides are upgraded
+//     (TestRolloutKeyExchange).
+//
+// Setting the list also takes the choice away from GODEBUG tlsmlkem and
+// tlssecpmlkem, which only edit Go's default list: an explicit one is
+// used as it is. That is deliberate: a post-quantum group should not be
+// turned off by an environment variable on one machine.
 //
 // TLS 1.3 cipher suites are not part of this: Go selects them itself and
 // ignores tls.Config.CipherSuites for 1.3. The two SPEC 25.3 names are
@@ -141,15 +173,28 @@ func ServerConfig(cert tls.Certificate, ca *x509.Certificate, denied *Denylist) 
 // enforce and not this build's.
 func approvedCurves(cfg *tls.Config) *tls.Config { return ApprovedCurves(cfg) }
 
-// ApprovedCurves is approvedCurves for a listener outside this package:
-// the API's, which must hold to the same rule (SPEC 25.3, 27.4) and did
-// not (issue 321, section 5).
+// ApprovedCurves is approvedCurves for a configuration outside this
+// package: the API listener, the node's metrics listener, and anything
+// else that must hold to SPEC 25.3 and 27.4.
 func ApprovedCurves(cfg *tls.Config) *tls.Config {
-	if fips.Restricted() {
-		cfg.CurvePreferences = []tls.CurveID{tls.CurveP256, tls.CurveP384}
-	}
+	cfg.CurvePreferences = Groups()
 	return cfg
 }
+
+// Groups is the key exchange list this build allows; see approvedCurves.
+// A fresh slice each time, so a caller cannot edit the build's list.
+func Groups() []tls.CurveID {
+	if fips.Restricted() {
+		return []tls.CurveID{tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
+	}
+	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
+}
+
+// MLKEM1024 is tls.MLKEM1024, ML-KEM-1024 with no ECDH half, by number:
+// the constant arrived in Go 1.27, go.mod's language version is 1.26, and
+// vet refuses the name. The pinned toolchain implements it; one that does
+// not ignores the entry, which leaves the other groups working.
+const MLKEM1024 = tls.CurveID(0x0202)
 
 // requireProtocol refuses a ClientHello that does not offer halite/1.
 //

@@ -2,7 +2,11 @@ package main
 
 import (
 	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -10,7 +14,6 @@ import (
 	"io"
 	"io/fs"
 	"math"
-	"math/rand/v2"
 	"os"
 	"path/filepath"
 	"sort"
@@ -76,7 +79,6 @@ func fileSizes(profile string, seed uint64) ([]int64, error) {
 	if !ok {
 		return nil, fmt.Errorf("-profile %q: it is tree or large", profile)
 	}
-	rng := rand.New(rand.NewPCG(seed, 0x66696c6573))
 	sizes := make([]int64, p.count)
 	for i := range sizes {
 		switch {
@@ -84,9 +86,9 @@ func fileSizes(profile string, seed uint64) ([]int64, error) {
 			sizes[i] = p.min
 		case p.logSpread:
 			lo, hi := math.Log(float64(p.min)), math.Log(float64(p.max))
-			sizes[i] = int64(math.Exp(lo + rng.Float64()*(hi-lo)))
+			sizes[i] = int64(math.Exp(lo + seededUnit(seed, i)*(hi-lo)))
 		default:
-			sizes[i] = p.min + rng.Int64N(p.max-p.min+1)
+			sizes[i] = p.min + int64(seededUnit(seed, i)*float64(p.max-p.min+1))
 		}
 	}
 	return sizes, nil
@@ -123,6 +125,39 @@ func sizesFrom(dir string) ([]int64, error) {
 	return sizes, err
 }
 
+// The tree is fixed by its seed, so that two runs serve the same bytes,
+// and random-looking, so that compression would gain nothing were the hub
+// to compress. math/rand would do and is refused outside the template
+// package (SPEC 25.3, internal/buildpolicy's TestNoMathRand), so both come
+// from the standard crypto packages, keyed by the seed: SHA-256 for each
+// size and AES-CTR for each file's contents. Nothing here is a secret; the
+// ciphers are only deterministic generators.
+
+// seededUnit is a number in [0, 1) fixed by the seed and i.
+func seededUnit(seed uint64, i int) float64 {
+	var in [24]byte
+	copy(in[:8], "sizes\x00\x00\x00")
+	binary.BigEndian.PutUint64(in[8:], seed)
+	binary.BigEndian.PutUint64(in[16:], uint64(i))
+	sum := sha256.Sum256(in[:])
+	return float64(binary.BigEndian.Uint64(sum[:8])>>11) / (1 << 53)
+}
+
+// seededStream is file i's contents, as a keystream fixed by the seed.
+func seededStream(seed, i uint64) (cipher.Stream, error) {
+	var in [16]byte
+	copy(in[:8], "contents")
+	binary.BigEndian.PutUint64(in[8:], seed)
+	key := sha256.Sum256(in[:])
+	block, err := aes.NewCipher(key[:16])
+	if err != nil {
+		return nil, err
+	}
+	var iv [aes.BlockSize]byte
+	binary.BigEndian.PutUint64(iv[:8], i)
+	return cipher.NewCTR(block, iv[:]), nil
+}
+
 // writeTree writes one file per size under dir, in subdirectories of 50,
 // with contents from a seeded generator: random, so that compression
 // would gain nothing were the hub to compress, and fixed by the seed.
@@ -138,16 +173,16 @@ func writeTree(dir string, sizes []int64, seed uint64) (int64, error) {
 		if err != nil {
 			return total, err
 		}
-		rng := rand.New(rand.NewPCG(seed, uint64(i)))
+		stream, err := seededStream(seed, uint64(i))
+		if err != nil {
+			f.Close()
+			return total, err
+		}
+		clear(buf)
 		left := size
 		for left > 0 {
 			n := min(left, int64(len(buf)))
-			for j := int64(0); j < n; j += 8 {
-				v := rng.Uint64()
-				for k := int64(0); k < 8 && j+k < n; k++ {
-					buf[j+k] = byte(v >> (8 * k))
-				}
-			}
+			stream.XORKeyStream(buf[:n], buf[:n])
 			if _, err := f.Write(buf[:n]); err != nil {
 				f.Close()
 				return total, err

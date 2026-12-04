@@ -29,7 +29,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 
 **Exports.**
 
-- `ApprovedCurves` (func): ApprovedCurves is approvedCurves for a listener outside this package: the API's, which must hold to the same rule (SPEC 25.3, 27.4) and did not (issue 321, section 5).
+- `ApprovedCurves` (func): ApprovedCurves is approvedCurves for a configuration outside this package: the API listener, the node's metrics listener, and anything else that must hold to SPEC 25.3 and 27.4.
 - `AsyncRunners` (func): AsyncRunners names the runners that take `async`, which the callers wait for; it exists so that the hub's test can compare the list with the registry.
 - `CertificateRefused` (func): CertificateRefused reports whether the hub refused this node's certificate in a way no retry can change: the certificate is revoked, or is one the hub will never accept.
 - `Client` (type): Client is a node's connection to its hub.
@@ -50,6 +50,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `EvidenceAnchorResponse` (type): EvidenceAnchorResponse is the hub's receipt: the head it recorded, the identity it recorded it under, when, and a signature by the enrollment CA's key over nodeevidence.ReceiptPayload of those four.
 - `FetchCA` (func): FetchCA obtains the hub's enrollment CA from the hub itself, trusting it only if it matches a fingerprint the operator delivered by another route.
 - `GrainsRequest` (type): GrainsRequest is PUT /v1/grains: a node pushing a refreshed fact set, per SPEC 6.2.
+- `Groups` (func): Groups is the key exchange list this build allows; see approvedCurves.
 - `JobStatus` (type): JobStatus is the answer to GET /v1/jobs/{jid}.
 - `KillRequest` (type): KillRequest is the body of POST /v1/jobs/{jid}/kill.
 - `KillResponse` (type): KillResponse says what a kill reached.

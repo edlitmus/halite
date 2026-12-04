@@ -2180,7 +2180,7 @@ down to the machine or the link each one still wants.
     FreeBSD**; **relays** (100,000 per estate through two tiers, since
     met on AWS on 2026-12-04, 5.779.1) and the
     **file server** (10 Gb saturated, since given a harness and measured
-    on 2026-12-04, 5.783), neither started then, because
+    on 2026-12-04, 5.784), neither started then, because
     `tools/simfleet` had no file-server client and had never been
     pointed at a relay's identity handling; and three rows the harness
     cannot reach at all — node idle memory and node idle CPU want a
