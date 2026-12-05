@@ -78,14 +78,14 @@ func operatorClient(args *cli.Args) *transport.Client {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	ca, err := files.ReadCert(pki.CACertFile)
+	cas, err := files.ReadCAs(pki.CACertFile)
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
 
 	return &transport.Client{
 		HubURL:     url,
-		CA:         ca,
+		CAs:        cas,
 		Cert:       &pair,
 		ServerName: args.Flag("server-name", ""),
 		Timeout:    operatorTimeout,

@@ -56675,6 +56675,127 @@ commit cite it as 5.785 and mean this. Its citations were rewritten by
 citations of 5.785 alone: the by-hand, line-by-line repair 5.269 needed
 is not needed any more.
 
+### 5.787 Every reader of the enrollment CA trusted exactly one, so no rotation could begin (2026-12-04)
+
+SPEC 7.5 says the enrollment CA "supports overlapping generations":
+`keys rotate-ca` publishes the old and the new CA together, the fleet
+moves, and the old one is retired. Nothing could hold two. Moving a
+P-256 CA to P-384 without re-enrolling every node (item 4 of the
+cryptography plan, which the owner chose to do by building rotation
+first, 2026-12-04) needs both halves of the overlap to exist, and a map
+of every consumer of the CA found none:
+
+- `pki.DecodeCert` read the first PEM block of whatever it was given
+  and ignored the rest. A two-CA `ca.crt` would have been trusted as
+  its first CA by every reader, and nothing would have said so.
+- The hub's `ClientCAs` and a node's `RootCAs` were pools of exactly
+  one CA (`transport.ServerConfig`, `ClientConfig`, `EnrollConfig`).
+- **A renewal wrote whatever CA the hub sent over `ca.crt`, unchecked**
+  (`renewal.WriteIdentity`, `InstallIdentity`). Anything holding the
+  hub's serving key could replace the root a node verifies it against
+  with any certificate, and the node would trust it from the next
+  connection.
+- A node re-checked `hub_fingerprint` against `ca.crt` on every
+  connection and exited on a mismatch. A configuration-managed node
+  keeps the fingerprint in its configuration, so it would have refused
+  to start the moment its hub finished a rotation.
+- `hub_ca_file` is documented as "no longer read" once enrollment has
+  succeeded. It was read first, ahead of `ca.crt`, on every connection,
+  so a node configured with one would never have followed a rotation.
+  The code and the documentation disagreed from the day the setting was
+  added (f460b98f); this is the two-paths shape again.
+- Anchor receipts are signed with the CA key of their day and checked
+  against `ca.crt` alone (`nodeevidence.CheckAnchors`, the agent's
+  anchor, `verify-evidence`). After a rotation every receipt from
+  before it would have read as a break in the chain.
+- A relay's upstream CA, the API's CA and the node's
+  `metrics_client_ca` were read once at startup. A rotation changes
+  all three files under a running process.
+
+**What changed.** This is the half of rotation that holds two CAs; it
+changes nothing while there is one, and `keys rotate-ca` itself is the
+next change.
+- `pki.DecodeCerts` reads every block, refusing anything that is not a
+  certificate, trailing text, and more than `pki.MaxCABundle` (8).
+  `DecodeCert` now refuses a second block, so a reader that was missed
+  fails where it can be seen rather than truncating.
+- `transport.Roots` is the set a connection is verified against, and
+  `Client.CA` became `Client.CAs`. Renaming the field made every caller
+  fail to compile, so none could be skipped.
+- **The continuity rule** (`pki.Files.AdoptCABundle`). A node adopts a
+  CA bundle only if it holds at least one CA the node trusts now. A
+  rotation sends old and new together, then new alone, and both steps
+  continue what the node holds. A bundle that shares nothing is
+  refused: a node starts trusting a new CA only by the operator's
+  fingerprint at first contact (SPEC 7.3), never by a hub's say-so over
+  a session. The certificate is installed before the bundle is judged,
+  never instead of it, because the hub has revoked the old serial by
+  the time it answers; a refusal is `renewal.CARefusedError`, logged as
+  an error, and not a failed renewal that would be retried.
+- A CA the hub drops is kept in `ca-retired.crt` (`pki.CARetiredFile`),
+  written before `ca.crt` so that an interruption records a CA twice
+  rather than forgets it. It is never trusted for a connection.
+- `hub_fingerprint` is held to every CA the node has trusted: `ca.crt`
+  and `ca-retired.crt` (`pki.PinMatches`). `hub_ca_file` is read only
+  before a CA is pinned, as its documentation says.
+- Receipts are checked against `ca.crt` and `ca-retired.crt`
+  (`VerifyReceiptFrom`, `VerifyStoredReceiptFrom`, `CheckAnchors`). An
+  explicit `--ca-file` is read whole and nothing is added to it.
+- `certreload.CAs` re-reads a CA bundle when it changes, by the same
+  rules as the certificate reloader (5.254): at most every `Interval`,
+  a bad file leaves the previous set in place and is reported once.
+  The relay's upstream client and the API's hub client use it through
+  `Client.CAFiles`. `certreload.Pool` does the same for
+  `metrics_client_ca`, parsed as it was before (any number of
+  certificates, other blocks skipped), and the listener takes the pool
+  at each handshake.
+- `doctor` on the node and the API reports each CA in a bundle, so the
+  old CA running out is not hidden behind the new one.
+- Every CA file is held to being CAs (`pki.CheckCAs`). A `ca.crt` that
+  holds a leaf certificate was accepted by the API and the operator
+  commands while the file was read as one certificate; it is refused
+  now, at start and in `doctor`. No hub writes one: the case was a test
+  fixture, which now writes a CA.
+- `ca.crt` is read with `atomicfile.Read` wherever it is replaced under
+  a running reader, which the shared-reader audit
+  (`TestNothingReadsAReplacedFileWithoutSharingDelete`) caught on the
+  first run of the full gate.
+
+**Measured.** Each test below failed with its fix broken on purpose.
+- `pki`: a bundle through a whole rotation (begin, the same bundle
+  again, finish, a stranger), what is not a CA, a node that trusts
+  nothing, the pin found in `ca-retired.crt`, and what `DecodeCerts`
+  refuses.
+- `transport`: real handshakes with the hub on either CA and the node
+  on either. The test checks that the hub received the node's
+  certificate, because a Go client whose certificate is not from a CA
+  the server names sends none, and the handshake then succeeds
+  anonymously: the first version of this test passed for a hub that
+  trusted only one CA. A client follows its CA file.
+- `renewal`: both writers adopt a continuing bundle and refuse a
+  stranger, with the certificate installed and `ca.crt` unchanged.
+- `nodeevidence`: a receipt from a retired CA verifies against current
+  and retired, and not against the current CA alone.
+- `cmd/halite-node`: a pinned node with the pin in `ca-retired.crt`
+  and a `--ca-file` naming a stranger trusts its `ca.crt`;
+  `verify-evidence` reads both files; `doctor` names an expiring CA in
+  a bundle; `metrics_client_ca` is read again when it changes.
+
+**Not run.**
+- A real rotation: there is no `rotate-ca` yet, and nothing here
+  changes what a hub sends. That is the next change, and it is where a
+  real hub, relay and nodes will move from a P-256 CA to P-384.
+- The hub still has one CA, one CRL and one serving certificate. One
+  CRL per CA, each with its own number, comes with the second CA: a
+  serial from the old CA in a CRL the new one signs counts for nothing
+  under RFC 5280.
+- The node's refusal of a pin that matches nothing exits the process
+  (`cli.Fatalf`), so it is tested through `pki.PinMatches` and not
+  through `hubClient`.
+- The API's `doctor` change has no test of its own; it is the node's
+  logic with a different label.
+- Linux and FreeBSD: this ran on darwin/arm64 only.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -21,6 +21,13 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **A node no longer trusts whatever CA its hub sends with a renewal.** A renewal wrote the hub's CA over `ca.crt` unchecked. A node now adopts a CA bundle only if it shares a CA with what the node trusts; otherwise it keeps its CA, logs an error, and still installs the new certificate. This is the first half of CA rotation (`keys rotate-ca` comes next):
+  - `ca.crt` may hold several CAs.
+  - CAs a rotation drops go to `ca-retired.crt`, and evidence receipts are checked against both files.
+  - `hub_fingerprint` matches a CA in either file.
+  - `hub_ca_file` is no longer read once a CA is pinned, as documented. It used to be read ahead of `ca.crt` on every connection.
+  - A relay's upstream CA, the API's CA and `metrics_client_ca` are read again when they change.
+  - DIVERGENCE 5.787.
 - **The hub no longer reads and hashes a whole file for every node that fetches it.** It keeps each served file's digest while the file's inode, size, modification time and change time are unchanged, and hashes again when any of them moves. A file changed in the last two seconds is hashed every time. On a FreeBSD hub serving 16 MiB files across a 10 Gb link, the hub's CPU fell from about 14 threads to under 6 for the same rate. Windows hubs hash every fetch, as before. DIVERGENCE 5.785.
 - **`simfleet files -timeline FILE` and `-trace FILE`** say when inside a run the payload rate fell. `-timeline` writes one line every 100 ms of the run: its wall-clock start, the payload rate, the number of fetches that finished, and their bytes. The wall-clock time is what lines a slow second up with the hub host's own counters. `-trace` writes a Go execution trace of the driver over the same seconds. DIVERGENCE 5.785.1.
 - **`simfleet setup-files` and `simfleet files` measure SPEC 30's file server row.** `setup-files` writes a tree for a set-up hub to serve (`-profile tree`, 400 files of 512 B to 512 KiB, or `-profile large`, 32 of 16 MiB, or `-from DIR` for a real tree's sizes) and adds it to `file_roots`. `files` has simulated nodes fetch from it, cold, for a fixed time, checks every body against the manifest, and reports the payload rate, the hub's own byte count, and with `-link-gbps` a verdict against the link's measured rate. DIVERGENCE 5.784.

@@ -55,7 +55,7 @@ func TestEnrollReachesTheHubWhateverCertificateTheNodeStillHolds(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			presented.Store(0)
 			held := c.held
-			client := &Client{HubURL: hub.url, CA: hub.ca.Cert, ServerName: "localhost", Cert: &held}
+			client := &Client{HubURL: hub.url, CAs: Roots{hub.ca.Cert}, ServerName: "localhost", Cert: &held}
 			key, err := pki.GenerateKey(pki.ECDSAP256)
 			if err != nil {
 				t.Fatal(err)
@@ -96,7 +96,7 @@ func TestAClientThatEnrolledStillPresentsItsCertificateElsewhere(t *testing.T) {
 		}
 	}))
 	held := issueFrom(t, hub.ca, "fine.example", time.Hour)
-	client := &Client{HubURL: hub.url, CA: hub.ca.Cert, ServerName: "localhost", Cert: &held}
+	client := &Client{HubURL: hub.url, CAs: Roots{hub.ca.Cert}, ServerName: "localhost", Cert: &held}
 	key, err := pki.GenerateKey(pki.ECDSAP256)
 	if err != nil {
 		t.Fatal(err)

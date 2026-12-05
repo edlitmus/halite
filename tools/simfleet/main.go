@@ -515,7 +515,7 @@ func (f *fleet) serve(hold time.Duration, out string, file driverFile) error {
 }
 
 func (f *fleet) client(s *sim) *transport.Client {
-	return &transport.Client{HubURL: f.hubURL, CA: f.ca, Cert: &s.pair, ServerName: f.serverName,
+	return &transport.Client{HubURL: f.hubURL, CAs: transport.Roots{f.ca}, Cert: &s.pair, ServerName: f.serverName,
 		Timeout: 60 * time.Second}
 }
 
@@ -609,7 +609,7 @@ func (f *fleet) operator(root string) (*transport.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &transport.Client{HubURL: f.hubURL, CA: f.ca, Cert: &pair, ServerName: f.serverName,
+	return &transport.Client{HubURL: f.hubURL, CAs: transport.Roots{f.ca}, Cert: &pair, ServerName: f.serverName,
 		Timeout: 120 * time.Second}, nil
 }
 

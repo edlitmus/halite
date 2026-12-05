@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/doctor"
@@ -488,8 +489,8 @@ func runVerifyEvidence(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	caPath, ca, caErr := evidenceCA(n, args)
-	check, err := nodeevidence.CheckAnchors(dir, anchorsPath, anchors, ca)
+	caPath, cas, caErr := evidenceCA(n, args)
+	check, err := nodeevidence.CheckAnchors(dir, anchorsPath, anchors, cas)
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
@@ -576,28 +577,45 @@ func runVerifyEvidence(args *cli.Args) int {
 	return 1
 }
 
-// evidenceCA reads the certificate a receipt is checked against: the
+// evidenceCA reads the certificates a receipt is checked against: the
 // enrollment CA, found where hubClient finds it, so that verify-evidence
-// and the agent cannot be looking at two different files.
+// and the agent cannot be looking at two different files, and with it the
+// generations a CA rotation retired (pki.CARetiredFile), which signed the
+// receipts filed before it (DIVERGENCE 5.787).
 //
 // `--ca-file` rather than a flag of its own. It already means "the hub's
 // CA" on this program, and two flags naming one certificate, differing
-// by a suffix, is a pair somebody types the wrong half of.
-func evidenceCA(n *node, args *cli.Args) (string, *x509.Certificate, error) {
+// by a suffix, is a pair somebody types the wrong half of. A file named
+// that way is read whole, as a bundle, and the retired generations are
+// not added to it: an operator who names the CAs to check against has
+// named them.
+func evidenceCA(n *node, args *cli.Args) (string, []*x509.Certificate, error) {
 	path := args.Flag("ca-file", n.cfg.String("hub_ca_file", ""))
-	if path == "" || path == "true" {
-		files := pki.Files{Dir: args.Flag("pki-dir", n.cfg.PathUnderRoot("pki_dir", "pki"))}
-		path = files.Path(pki.CACertFile)
+	if path != "" && path != "true" {
+		// atomicfile.Read, not os.ReadFile: the file may be ca.crt
+		// itself, which AdoptCABundle replaces, and on Windows a plain
+		// read holds it against that replacement.
+		raw, err := atomicfile.Read(path)
+		if err != nil {
+			return path, nil, err
+		}
+		certs, err := pki.DecodeCerts(raw)
+		if err != nil {
+			return path, nil, fmt.Errorf("%s: %w", path, err)
+		}
+		return path, certs, nil
 	}
-	raw, err := os.ReadFile(path)
+	files := pki.Files{Dir: args.Flag("pki-dir", n.cfg.PathUnderRoot("pki_dir", "pki"))}
+	path = files.Path(pki.CACertFile)
+	current, err := files.ReadCAs(pki.CACertFile)
 	if err != nil {
 		return path, nil, err
 	}
-	cert, err := pki.DecodeCert(raw)
+	retired, err := files.ReadRetiredCAs()
 	if err != nil {
-		return path, nil, fmt.Errorf("%s: %w", path, err)
+		return path, nil, err
 	}
-	return path, cert, nil
+	return path, append(current, retired...), nil
 }
 
 // verifyValue renders a verification for `--out json` or `yaml`, so that

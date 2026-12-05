@@ -1,0 +1,117 @@
+package main
+
+import (
+	"context"
+	"crypto/x509"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/edlitmus/halite/internal/cli"
+	"github.com/edlitmus/halite/internal/doctor"
+	"github.com/edlitmus/halite/internal/pki"
+)
+
+// After a CA rotation a node's ca.crt holds the new CA and the one it
+// pinned at first contact is in ca-retired.crt (pki.AdoptCABundle). A
+// node that keeps `hub_fingerprint` in its configuration -- as a
+// configuration-managed one does -- has to go on starting: the pin is
+// held to every CA the node has trusted. And `hub_ca_file`, documented as
+// not read once enrollment has succeeded, is not: it was read ahead of
+// ca.crt on every connection, so a rotation would never have reached a
+// node configured with one (DIVERGENCE 5.787).
+func TestAPinnedNodeFollowsARotation(t *testing.T) {
+	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger, err := pki.NewCA(pki.ECDSAP384, "somebody else's CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := pki.Files{Dir: t.TempDir()}
+	if err := files.WriteCert(pki.CACertFile, next.Cert.Raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files.Path(pki.CARetiredFile), pki.EncodeCert(old.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	strangerFile := filepath.Join(t.TempDir(), "hub-ca.crt")
+	if err := os.WriteFile(strangerFile, pki.EncodeCert(stranger.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	pin, err := pki.FingerprintCert(old.Cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	n := nodeForEvidence(t, "")
+	args, err := cli.Parse([]string{"--hub", "hub.example:4510", "--pki-dir", files.Dir,
+		"--hub-fingerprint", pin, "--ca-file", strangerFile})
+	if err != nil {
+		t.Fatal(err)
+	}
+	client, _ := n.hubClient(args)
+	if !pki.SameCAs(client.CAs, []*x509.Certificate{next.Cert}) {
+		t.Fatalf("a pinned node trusts %s, want its ca.crt and not --ca-file", pki.Names(client.CAs))
+	}
+
+	// verify-evidence checks receipts against both.
+	_, cas, err := evidenceCA(n, mustParse(t, "--pki-dir", files.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !pki.SameCAs(cas, []*x509.Certificate{next.Cert, old.Cert}) {
+		t.Fatalf("verify-evidence checks against %s, want the current and the retired CA", pki.Names(cas))
+	}
+}
+
+func mustParse(t *testing.T, argv ...string) *cli.Args {
+	t.Helper()
+	args, err := cli.Parse(argv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return args
+}
+
+// During a rotation ca.crt holds two CAs, and doctor reports each: read
+// with ReadCert it would have been unreadable, now that a second block
+// is an error rather than ignored, and read as one it would have hidden
+// the old CA's expiry behind the new one's (DIVERGENCE 5.787).
+func TestNodeDoctorReportsEachCAInABundle(t *testing.T) {
+	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", 1000*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	bundle := append(pki.EncodeCert(old.Cert.Raw), pki.EncodeCert(next.Cert.Raw)...)
+	if err := os.WriteFile(filepath.Join(dir, pki.CACertFile), bundle, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := nodeCertificateCheck(mustParse(t, "--pki-dir", dir), nodeForEvidence(t, "")).Run(context.Background())
+	// The detail names what needs attention: the old CA, by name, with
+	// an hour left. The new one has a thousand and is not mentioned.
+	if !strings.Contains(res.Detail, fmt.Sprintf("%q", "halite enrollment CA")) {
+		t.Errorf("doctor does not name the expiring CA: %s %q", res.Status, res.Detail)
+	}
+	if strings.Contains(res.Detail, "could not be read") {
+		t.Errorf("doctor could not read a two-CA ca.crt: %q", res.Detail)
+	}
+	// The old CA has an hour left, inside the notice window: it is the
+	// one that must not be hidden.
+	if res.Status == doctor.Pass {
+		t.Errorf("a CA with an hour left passed: %q", res.Detail)
+	}
+}

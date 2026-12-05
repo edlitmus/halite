@@ -149,12 +149,28 @@ func nodeCertificateCheck(args *cli.Args, n *node) doctor.Check {
 	// unlike the hub they share a window.
 	const notice = 14 * 24 * time.Hour
 	certs := map[string]doctor.Expected{}
+	// ca.crt is a set during a CA rotation (SPEC 7.5), and each CA in it
+	// expires on its own: reported one by one, so that the old CA running
+	// out is not hidden behind the new one (DIVERGENCE 5.787).
+	if files.Exists(pki.CACertFile) {
+		cas, err := files.ReadCAs(pki.CACertFile)
+		switch {
+		case err != nil:
+			certs["the hub's CA"] = doctor.Expected{Kind: doctor.EnrollmentCA, Unreadable: err, WarnWithin: notice}
+		case len(cas) == 1:
+			certs["the hub's CA"] = doctor.Expected{Kind: doctor.EnrollmentCA, Cert: cas[0], WarnWithin: notice}
+		default:
+			for _, ca := range cas {
+				certs[fmt.Sprintf("the hub's CA %q", ca.Subject.CommonName)] =
+					doctor.Expected{Kind: doctor.EnrollmentCA, Cert: ca, WarnWithin: notice}
+			}
+		}
+	}
 	for label, held := range map[string]struct {
 		file string
 		kind doctor.CertificateKind
 	}{
 		"this node's certificate": {pki.NodeCertFile, doctor.NodeCertificate},
-		"the hub's CA":            {pki.CACertFile, doctor.EnrollmentCA},
 	} {
 		if !files.Exists(held.file) {
 			continue

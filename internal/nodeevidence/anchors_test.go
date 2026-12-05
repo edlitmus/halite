@@ -1,6 +1,7 @@
 package nodeevidence
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -134,7 +135,7 @@ func breaksText(c *AnchorCheck) string {
 func TestAChainAgreesWithTheHubThatAnchoredIt(t *testing.T) {
 	ca := testCA(t)
 	dir, anchors := anchoredChain(t, ca)
-	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, ca.Cert)
+	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -167,7 +168,7 @@ func TestARewrittenChainContradictsTheHub(t *testing.T) {
 	}
 	forge(t, dir, kept)
 
-	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, ca.Cert)
+	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +193,7 @@ func TestATruncatedChainContradictsTheHub(t *testing.T) {
 	dir, anchors := anchoredChain(t, ca)
 	forge(t, dir, readChain(t, dir)[:2])
 
-	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, ca.Cert)
+	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +219,7 @@ func TestATamperedReceiptIsABreak(t *testing.T) {
 	}
 	forge(t, dir, records)
 
-	check, err := CheckAnchors(dir, "", nil, ca.Cert)
+	check, err := CheckAnchors(dir, "", nil, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -236,7 +237,7 @@ func TestAReceiptForARecordTheChainNoLongerHasIsABreak(t *testing.T) {
 	records[0].Detail["fun"] = "cmd.run"
 	forge(t, dir, records)
 
-	check, err := CheckAnchors(dir, "", nil, ca.Cert)
+	check, err := CheckAnchors(dir, "", nil, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +251,7 @@ func TestAReceiptForARecordTheChainNoLongerHasIsABreak(t *testing.T) {
 func TestAHubThatDropsAnAnchorItSignedIsContradicted(t *testing.T) {
 	ca := testCA(t)
 	dir, anchors := anchoredChain(t, ca)
-	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors[1:], ca.Cert)
+	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors[1:], []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -268,7 +269,7 @@ func TestAConflictTheHubRecordedIsAFinding(t *testing.T) {
 		Seq: 1, Hash: otherHash, Received: ReceivedNow(time.Now()), Result: AnchorConflict,
 		PriorSeq: 1, PriorHash: someHash, Line: 3,
 	})
-	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, ca.Cert)
+	check, err := CheckAnchors(dir, "web1.example.jsonl", anchors, []*x509.Certificate{ca.Cert})
 	if err != nil {
 		t.Fatal(err)
 	}

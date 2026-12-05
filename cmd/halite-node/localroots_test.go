@@ -93,7 +93,7 @@ func enrolledNode(t *testing.T, nodeID string) (*fakeHub, string) {
 	hubCert := tls.Certificate{Certificate: [][]byte{hubDER}, PrivateKey: hubKey}
 
 	ln, err := tls.Listen("tcp", "127.0.0.1:0",
-		transport.ServerConfig(hubCert, ca.Cert, transport.NewDenylist()))
+		transport.ServerConfig(hubCert, transport.Roots{ca.Cert}, transport.NewDenylist()))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -143,7 +143,7 @@ func (n *node) reportHead(ctx context.Context, client *transport.Client) {
 	// Checked before it is filed. verify-evidence would find a bad one
 	// later, but a node that files what it has not checked is writing
 	// the hub's assertion into its own record as though it were a fact.
-	if err := nodeevidence.VerifyReceipt(client.CA, res.NodeID, res.Seq, res.Hash, res.Received, res.Signature); err != nil {
+	if err := nodeevidence.VerifyReceiptFrom(client.CAs, res.NodeID, res.Seq, res.Hash, res.Received, res.Signature); err != nil {
 		n.anchorProblem("receipt", "the hub's receipt does not verify against the CA this node pins; it is not filed",
 			"seq", seq, "error", err.Error())
 		return

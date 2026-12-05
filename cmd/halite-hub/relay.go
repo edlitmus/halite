@@ -165,6 +165,11 @@ func keepRelayRenewed(ctx context.Context, h *hubContext, client *transport.Clie
 			h.log.Info("renewed this relay's upstream certificate", "component", "relay",
 				"relay", id.nodeID, "expires", got.Cert.NotAfter.UTC().Format(time.RFC3339),
 				"previous_key", got.Aside)
+			if got.CAErr != nil {
+				h.log.Error("this relay renewed its upstream certificate and refused the CA bundle "+
+					"the upstream sent with it; it goes on trusting the CA it had",
+					"component", "relay", "error", got.CAErr.Error())
+			}
 			if got.PruneErr != nil {
 				h.log.Warn("could not remove a key an earlier renewal set aside",
 					"component", "relay", "error", got.PruneErr.Error())
@@ -204,7 +209,13 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 			"with `halite-node enroll`, using a configuration whose pki_dir is %s "+
 			"(docs/operations.md, \"Relays\"): %v", certPath, dir, err)
 	}
-	ca, err := files.ReadCert(pki.CACertFile)
+	// Read again when it changes, like the certificate: renewing this
+	// relay's upstream identity writes the upstream's CA bundle here,
+	// and during a rotation that bundle is how the relay comes to trust
+	// the upstream's new CA (5.787).
+	cas, err := certreload.NewCAs(files.Path(pki.CACertFile),
+		func(msg string, kv ...any) { h.log.Info(msg, append(kv, "component", "relay")...) },
+		func(msg string, kv ...any) { h.log.Warn(msg, append(kv, "component", "relay")...) })
 	if err != nil {
 		cli.Fatalf("relay: the upstream CA at %s: %v", files.Path(pki.CACertFile), err)
 	}
@@ -222,7 +233,7 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 		}
 	}
 	return &transport.Client{
-		HubURL: url, CA: ca, CertFiles: certs,
+		HubURL: url, CAs: cas.Load(), CAFiles: cas, CertFiles: certs,
 		ServerName: args.Flag("upstream-server-name", h.cfg.String("relay_server_name", "")),
 		Timeout:    h.cfg.Duration("relay_timeout", 60*time.Second),
 	}, id

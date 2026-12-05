@@ -172,7 +172,7 @@ func enrollOnce(ctx context.Context, ca *x509.Certificate, hubURL, serverName, i
 	if err != nil {
 		return "error", err
 	}
-	c := &transport.Client{HubURL: hubURL, CA: ca, ServerName: serverName, Timeout: 60 * time.Second}
+	c := &transport.Client{HubURL: hubURL, CAs: transport.Roots{ca}, ServerName: serverName, Timeout: 60 * time.Second}
 	defer c.CloseIdleConnections()
 	_, err = c.Enroll(ctx, key, id, token)
 	return enrollOutcome(err), err

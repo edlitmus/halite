@@ -137,7 +137,7 @@ A CA delivered by your own route rather than fetched from the hub. Optional: a n
 
 The hub CA's fingerprint. Required to enrol; the node fetches the CA and checks it against this.
 
-Required to enrol. The node fetches the hub's CA and trusts it only if it matches this, so the fingerprint is the whole of the trust decision at first contact — there is no mode that skips it. Deliver it by a route separate from the network the node enrols over; print it on the hub with `halite-hub keys fingerprint`, named with no node. A node that has already pinned a CA does not read this again, which is why `connect` and `renew` need none.
+Required to enrol. The node fetches the hub's CA and trusts it only if it matches this, so the fingerprint is the whole of the trust decision at first contact — there is no mode that skips it. Deliver it by a route separate from the network the node enrols over; print it on the hub with `halite-hub keys fingerprint`, named with no node. A node that has already pinned a CA needs none, which is why `connect` and `renew` work without it; when it is set, it must name a CA the node has trusted — one in `ca.crt` or, after a CA rotation, in `ca-retired.crt` — or the node refuses to connect (DIVERGENCE 5.787).
 
 ### `hub_port`
 

@@ -199,6 +199,11 @@ func (f Files) WriteCertPEM(name string, pemBytes []byte) error {
 	// Parsed before it is stored: a node that writes whatever arrived
 	// and discovers next boot that it is not a certificate has lost the
 	// only moment where the hub could have been asked again.
+	//
+	// One certificate. A CA bundle goes through AdoptCABundle, which
+	// holds it to the continuity rule; this wrote a bundle whole while
+	// checking only its first block, which is how a set could have
+	// reached ca.crt unchecked.
 	if _, err := DecodeCert(pemBytes); err != nil {
 		return fmt.Errorf("what the hub sent is not a certificate: %w", err)
 	}

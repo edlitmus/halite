@@ -12,7 +12,7 @@ import (
 // cache, so a node never offers a ticket. A different client, or a later
 // halite-node, could.
 func (f *fixture) resumingClient(pair tls.Certificate, cache tls.ClientSessionCache) *http.Client {
-	cfg := ClientConfig(pair, f.ca.Cert, "localhost")
+	cfg := ClientConfig(pair, Roots{f.ca.Cert}, "localhost")
 	cfg.ClientSessionCache = cache
 	return &http.Client{Transport: &http.Transport{
 		TLSClientConfig:   cfg,

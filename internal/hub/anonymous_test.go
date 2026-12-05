@@ -174,7 +174,7 @@ func TestOnlyTheNamedRoutesTakeACallerWithoutACertificate(t *testing.T) {
 func TestACallerWithoutACertificateOverTheWire(t *testing.T) {
 	l := newLab(t)
 	client := &http.Client{Transport: &http.Transport{
-		TLSClientConfig:   transport.EnrollConfig(l.ca.Cert, "127.0.0.1"),
+		TLSClientConfig:   transport.EnrollConfig(transport.Roots{l.ca.Cert}, "127.0.0.1"),
 		ForceAttemptHTTP2: true,
 	}}
 	t.Cleanup(client.CloseIdleConnections)

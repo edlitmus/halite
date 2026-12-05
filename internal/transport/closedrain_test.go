@@ -41,7 +41,7 @@ func TestAnAbandonedConnectionEndsInAFinNotAReset(t *testing.T) {
 
 	ends := map[string]int{}
 	for range 10 {
-		client := &Client{HubURL: f.url, CA: f.ca.Cert, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
+		client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
 		if _, err := client.Health(context.Background()); err != nil {
 			t.Fatal(err)
 		}
@@ -260,12 +260,12 @@ func TestAConnectionTheHubReapsEndsInAFinNotAReset(t *testing.T) {
 		// stays IdleStreamTimeout.
 		IdleTimeout: 50 * time.Millisecond,
 	}
-	go srv.Serve(tls.NewListener(ol, ServerConfig(cert, f.ca.Cert, NewDenylist())))
+	go srv.Serve(tls.NewListener(ol, ServerConfig(cert, Roots{f.ca.Cert}, NewDenylist())))
 	t.Cleanup(func() { srv.Close() })
 
 	counts := map[string]int{}
 	for range 10 {
-		client := &Client{HubURL: "https://" + tcp.Addr().String(), CA: f.ca.Cert, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
+		client := &Client{HubURL: "https://" + tcp.Addr().String(), CAs: Roots{f.ca.Cert}, Cert: &pair, ServerName: "localhost", Timeout: 5 * time.Second}
 		if _, err := client.Health(context.Background()); err != nil {
 			t.Fatal(err)
 		}

@@ -15,6 +15,7 @@ package renewal
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -36,6 +37,11 @@ type Renewed struct {
 	// renewal: the new identity is written and works.
 	Pruned   []string
 	PruneErr error
+	// CAErr is a CA bundle the hub sent and the node would not adopt
+	// (CARefusedError). Like PruneErr, not a failed renewal: the new
+	// identity is in place, and asking again would revoke it for a
+	// refusal no renewal can change.
+	CAErr error
 }
 
 // Identity renews the identity in files over client, which must be
@@ -70,7 +76,7 @@ func Identity(ctx context.Context, client *transport.Client, files pki.Files, no
 		return Renewed{}, err
 	}
 	var out Renewed
-	if err := InstallIdentity(files, got, func() error {
+	if err := InstallIdentity(files, got, client.CAs, func() error {
 		aside, err := SetKeyAside(files, time.Now())
 		if err != nil {
 			return err
@@ -78,7 +84,11 @@ func Identity(ctx context.Context, client *transport.Client, files pki.Files, no
 		out.Aside = aside
 		return files.WriteKey(pki.NodeKeyFile, key)
 	}); err != nil {
-		return out, err
+		var refused *CARefusedError
+		if !errors.As(err, &refused) {
+			return out, err
+		}
+		out.CAErr = err
 	}
 	if out.Cert, err = files.ReadCert(pki.NodeCertFile); err != nil {
 		return out, err
@@ -107,7 +117,10 @@ const NewCertFile = pki.NodeCertFile + ".new"
 // point, the files are either the old pair, or the new key with the new
 // certificate in node.crt.new, which Recover installs when the node next
 // loads its identity.
-func InstallIdentity(files pki.Files, got *transport.Enrollment, installKey func() error) error {
+//
+// trusted is the set of CAs the node trusts now, which the bundle the
+// hub sent is held to (adoptCA).
+func InstallIdentity(files pki.Files, got *transport.Enrollment, trusted []*x509.Certificate, installKey func() error) error {
 	if err := files.WriteCertPEM(NewCertFile, got.CertPEM); err != nil {
 		return err
 	}
@@ -117,10 +130,7 @@ func InstallIdentity(files pki.Files, got *transport.Enrollment, installKey func
 	if err := atomicfile.Rename(files.Path(NewCertFile), files.Path(pki.NodeCertFile)); err != nil {
 		return err
 	}
-	if len(got.CAPEM) > 0 {
-		return files.WriteCertPEM(pki.CACertFile, got.CAPEM)
-	}
-	return nil
+	return adoptCA(files, got, trusted)
 }
 
 // Recover finishes an InstallIdentity that was interrupted: when
@@ -142,13 +152,46 @@ func Recover(files pki.Files) (bool, error) {
 }
 
 // WriteIdentity writes the certificate an enrollment or a renewal
-// returned, and the CA with it when the hub sent one.
-func WriteIdentity(files pki.Files, got *transport.Enrollment) error {
+// returned, and the CA bundle with it when the hub sent one and it
+// continues one the node trusts (adoptCA).
+func WriteIdentity(files pki.Files, got *transport.Enrollment, trusted []*x509.Certificate) error {
 	if err := files.WriteCertPEM(pki.NodeCertFile, got.CertPEM); err != nil {
 		return err
 	}
-	if len(got.CAPEM) > 0 {
-		return files.WriteCertPEM(pki.CACertFile, got.CAPEM)
+	return adoptCA(files, got, trusted)
+}
+
+// CARefusedError is an identity installed with a CA bundle that was not:
+// the certificate and key are in place, and ca.crt is what it was,
+// because the hub's bundle shares no CA with what the node trusts
+// (pki.AdoptCABundle).
+//
+// Its own type because the identity is not what failed. The hub revoked
+// the old serial when it issued the new one, so a caller that treated
+// this as a failed renewal and asked again would be asking for another
+// certificate, and revoking another, for a refusal that is about the CA
+// and that no number of renewals will change. A caller says so loudly and
+// carries on with the identity it has.
+type CARefusedError struct{ Err error }
+
+func (e *CARefusedError) Error() string {
+	return "the certificate was installed, and the CA the hub sent with it was not: " + e.Err.Error()
+}
+
+func (e *CARefusedError) Unwrap() error { return e.Err }
+
+// adoptCA takes the CA bundle an enrollment or a renewal carried, if it
+// carried one, by the continuity rule. It runs after the certificate is
+// in place, never before: the hub has already revoked the old serial by
+// the time it answers, and a node that refused to install its new
+// certificate over a CA it would not adopt would be left holding a
+// revoked one (5.787).
+func adoptCA(files pki.Files, got *transport.Enrollment, trusted []*x509.Certificate) error {
+	if len(got.CAPEM) == 0 {
+		return nil
+	}
+	if _, err := files.AdoptCABundle(got.CAPEM, trusted); err != nil {
+		return &CARefusedError{Err: err}
 	}
 	return nil
 }

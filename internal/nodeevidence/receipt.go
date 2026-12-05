@@ -230,3 +230,43 @@ func VerifyStoredReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, 
 	}
 	return err
 }
+
+// VerifyReceiptFrom is VerifyReceipt against each CA in cas, and holds
+// when one of them signed the receipt: a fresh receipt comes from the
+// hub's current CA, and during a rotation the node trusts two (SPEC 7.5).
+// With no CA at all it fails, as VerifyReceipt does with none.
+func VerifyReceiptFrom(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	return fromAny(cas, func(ca *x509.Certificate) error {
+		return VerifyReceipt(ca, nodeID, seq, hash, received, signature)
+	})
+}
+
+// VerifyStoredReceiptFrom is VerifyStoredReceipt against each CA in cas:
+// a receipt filed in a node's chain was signed by the CA of its day,
+// which after a rotation is a retired one (pki.CARetiredFile).
+func VerifyStoredReceiptFrom(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	return fromAny(cas, func(ca *x509.Certificate) error {
+		return VerifyStoredReceipt(ca, nodeID, seq, hash, received, signature)
+	})
+}
+
+// fromAny answers nil when check passes for some CA in cas, and
+// otherwise the first CA's error: with one CA that is exactly what the
+// single-CA function would have said, and with several, the current CA
+// comes first, which is the one a reader expects to be told about.
+func fromAny(cas []*x509.Certificate, check func(*x509.Certificate) error) error {
+	if len(cas) == 0 {
+		return errors.New("checking an anchor receipt needs the enrollment CA certificate")
+	}
+	var first error
+	for _, ca := range cas {
+		err := check(ca)
+		if err == nil {
+			return nil
+		}
+		if first == nil {
+			first = err
+		}
+	}
+	return first
+}

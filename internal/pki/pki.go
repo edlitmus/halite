@@ -172,10 +172,22 @@ func EncodeCert(der []byte) []byte {
 }
 
 // DecodeCert reads a PEM certificate.
+//
+// Exactly one: a second PEM block is an error. This read only the first
+// block and ignored the rest, which was harmless while every file it read
+// held one certificate and stopped being harmless when ca.crt became a
+// set (SPEC 7.5): a two-CA bundle would have been trusted as its first CA
+// wherever this read it, and nothing would have said so. A CA file is
+// read with DecodeCerts; anything that reaches here with two blocks is a
+// reader somebody missed, and it should fail where it can be seen.
+// DIVERGENCE 5.787.
 func DecodeCert(data []byte) (*x509.Certificate, error) {
-	block, _ := pem.Decode(data)
+	block, rest := pem.Decode(data)
 	if block == nil {
 		return nil, fmt.Errorf("no PEM block found where a certificate was expected")
+	}
+	if next, _ := pem.Decode(rest); next != nil {
+		return nil, fmt.Errorf("more than one PEM block where one certificate was expected; a CA bundle is read with DecodeCerts")
 	}
 	return x509.ParseCertificate(block.Bytes)
 }

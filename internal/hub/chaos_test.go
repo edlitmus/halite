@@ -523,7 +523,7 @@ func clientWith(t *testing.T, l *lab, key crypto.Signer, der []byte) *transport.
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &transport.Client{HubURL: l.url, CA: l.ca.Cert, Cert: &pair, Timeout: 5 * time.Second}
+	return &transport.Client{HubURL: l.url, CAs: transport.Roots{l.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
 }
 
 // waitFor polls until a condition holds, and names what it was waiting

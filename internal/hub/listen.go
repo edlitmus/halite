@@ -25,7 +25,7 @@ func Listen(addr string, cert *ServingCert, ca *x509.Certificate, denied *transp
 	if addr == "" {
 		addr = fmt.Sprintf(":%d", transport.DefaultPort)
 	}
-	cfg := transport.ServerConfig(*cert.Load(), ca, denied)
+	cfg := transport.ServerConfig(*cert.Load(), transport.Roots{ca}, denied)
 	cfg.Certificates = nil
 	cfg.GetCertificate = cert.GetCertificate
 	tcp, err := net.Listen("tcp", addr)

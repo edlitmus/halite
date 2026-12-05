@@ -82,7 +82,7 @@ func (l *lab) operator(t *testing.T, name string) *transport.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &transport.Client{HubURL: l.url, CA: l.ca.Cert, Cert: &pair, Timeout: 5 * time.Second}
+	return &transport.Client{HubURL: l.url, CAs: transport.Roots{l.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
 }
 
 // connect opens a node's subscribe stream and answers jobs with a

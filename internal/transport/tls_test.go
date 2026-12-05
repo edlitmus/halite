@@ -62,7 +62,7 @@ func newFixtureOn(t *testing.T, handler http.Handler, wrap func(net.Listener) ne
 	}
 	// As hub.Listen does. A wrap that hands back its own connection type
 	// is left as it is: DrainingListener wraps only a *net.TCPConn.
-	ln := tls.NewListener(DrainingListener(tcp), ServerConfig(cert, ca.Cert, denied))
+	ln := tls.NewListener(DrainingListener(tcp), ServerConfig(cert, Roots{ca.Cert}, denied))
 	closed := make(chan struct{}, 64)
 	srv := &http.Server{Handler: handler, ConnState: func(_ net.Conn, state http.ConnState) {
 		if state == http.StateClosed {
@@ -106,7 +106,7 @@ func (f *fixture) enrolledPair(t *testing.T, nodeID string) (tls.Certificate, st
 
 func (f *fixture) clientFor(pair tls.Certificate) *http.Client {
 	return &http.Client{Transport: &http.Transport{
-		TLSClientConfig:   ClientConfig(pair, f.ca.Cert, "localhost"),
+		TLSClientConfig:   ClientConfig(pair, Roots{f.ca.Cert}, "localhost"),
 		ForceAttemptHTTP2: true,
 	}}
 }
@@ -225,7 +225,7 @@ func TestOlderTLSIsNotOffered(t *testing.T) {
 func TestAnAnonymousPeerIsIdentifiedAsSuch(t *testing.T) {
 	f := newFixture(t, http.HandlerFunc(echoIdentity))
 	client := &http.Client{Transport: &http.Transport{
-		TLSClientConfig:   EnrollConfig(f.ca.Cert, "localhost"),
+		TLSClientConfig:   EnrollConfig(Roots{f.ca.Cert}, "localhost"),
 		ForceAttemptHTTP2: true,
 	}}
 	res, err := client.Get(f.url)

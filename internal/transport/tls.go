@@ -105,9 +105,8 @@ func (d *Denylist) Serials() map[string]string {
 // This said health was the only one, and SPEC 25.1 that nothing parsed
 // before authentication, while enroll was parsing a CSR for anyone
 // (DIVERGENCE 5.399). internal/hub's anonymous_test holds the list.
-func ServerConfig(cert tls.Certificate, ca *x509.Certificate, denied *Denylist) *tls.Config {
-	pool := x509.NewCertPool()
-	pool.AddCert(ca)
+func ServerConfig(cert tls.Certificate, cas Roots, denied *Denylist) *tls.Config {
+	pool := cas.pool()
 	cfg := &tls.Config{
 		MinVersion:       tls.VersionTLS13,
 		MaxVersion:       tls.VersionTLS13,
@@ -119,6 +118,24 @@ func ServerConfig(cert tls.Certificate, ca *x509.Certificate, denied *Denylist) 
 	}
 	cfg.GetConfigForClient = requireProtocol
 	return approvedCurves(cfg)
+}
+
+// Roots is the set of enrollment CAs a connection is verified against:
+// the hub's ClientCAs, a node's RootCAs.
+//
+// A set because a CA rotation has two generations in flight (SPEC 7.5):
+// the hub accepts certificates from both while the fleet moves, and a
+// node trusts both until the hub has moved its own certificate. Every
+// one of these was a pool of exactly one CA, so there was no way to be in
+// the middle of a rotation at all (DIVERGENCE 5.787).
+type Roots []*x509.Certificate
+
+func (r Roots) pool() *x509.CertPool {
+	pool := x509.NewCertPool()
+	for _, c := range r {
+		pool.AddCert(c)
+	}
+	return pool
 }
 
 // approvedCurves sets the key exchange groups of SPEC 25.3 and 27.4.
@@ -210,9 +227,8 @@ func requireProtocol(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 }
 
 // ClientConfig builds a node's TLS configuration.
-func ClientConfig(cert tls.Certificate, ca *x509.Certificate, serverName string) *tls.Config {
-	pool := x509.NewCertPool()
-	pool.AddCert(ca)
+func ClientConfig(cert tls.Certificate, cas Roots, serverName string) *tls.Config {
+	pool := cas.pool()
 	return approvedCurves(&tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		MaxVersion:   tls.VersionTLS13,
@@ -229,9 +245,8 @@ func ClientConfig(cert tls.Certificate, ca *x509.Certificate, serverName string)
 // This is the one anonymous client, and it exists so that enrollment can
 // happen at all. It still verifies the hub against the CA the operator
 // pinned, so an unenrolled node cannot be talked to by anything else.
-func EnrollConfig(ca *x509.Certificate, serverName string) *tls.Config {
-	pool := x509.NewCertPool()
-	pool.AddCert(ca)
+func EnrollConfig(cas Roots, serverName string) *tls.Config {
+	pool := cas.pool()
 	return approvedCurves(&tls.Config{
 		MinVersion: tls.VersionTLS13,
 		MaxVersion: tls.VersionTLS13,

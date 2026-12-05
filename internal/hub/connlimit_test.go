@@ -299,7 +299,7 @@ func TestTheHubAllowsSPECsConcurrentStreamsPerConnection(t *testing.T) {
 	defer srv.Close()
 
 	client := &http.Client{Transport: &http.Transport{
-		TLSClientConfig:   transport.EnrollConfig(l.ca.Cert, "127.0.0.1"),
+		TLSClientConfig:   transport.EnrollConfig(transport.Roots{l.ca.Cert}, "127.0.0.1"),
 		ForceAttemptHTTP2: true,
 	}}
 	url := "https://" + ln.Addr().String() + "/"

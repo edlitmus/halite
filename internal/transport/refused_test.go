@@ -131,22 +131,22 @@ func TestOnlyARevokedOrUnacceptableCertificateIsRefusedForGood(t *testing.T) {
 		text    string
 		refused bool
 	}{
-		{"a revoked certificate", ClientConfig(revoked, hub.ca.Cert, "localhost"), hub.url,
+		{"a revoked certificate", ClientConfig(revoked, Roots{hub.ca.Cert}, "localhost"), hub.url,
 			"remote error: tls: bad certificate", true},
 		{"a certificate from a CA the hub does not hold",
-			ClientConfig(issueFrom(t, other.ca, "stranger.example", time.Hour), hub.ca.Cert, "localhost"), hub.url,
+			ClientConfig(issueFrom(t, other.ca, "stranger.example", time.Hour), Roots{hub.ca.Cert}, "localhost"), hub.url,
 			"remote error: tls: unknown certificate authority", false},
 		{"an expired certificate",
-			ClientConfig(issueFrom(t, hub.ca, "late.example", -30*time.Second), hub.ca.Cert, "localhost"), hub.url,
+			ClientConfig(issueFrom(t, hub.ca, "late.example", -30*time.Second), Roots{hub.ca.Cert}, "localhost"), hub.url,
 			"remote error: tls: expired certificate", false},
 		{"a hub whose CA is not the one this node pinned",
-			ClientConfig(issueFrom(t, other.ca, "moved.example", time.Hour), other.ca.Cert, "localhost"), hub.url,
+			ClientConfig(issueFrom(t, other.ca, "moved.example", time.Hour), Roots{other.ca.Cert}, "localhost"), hub.url,
 			"certificate signed by unknown authority", false},
 		// "refused", not "connection refused": Windows words the same
 		// failure "No connection could be made because the target machine
 		// actively refused it".
 		{"a hub that is down",
-			ClientConfig(issueFrom(t, hub.ca, "patient.example", time.Hour), hub.ca.Cert, "localhost"), stoppedURL,
+			ClientConfig(issueFrom(t, hub.ca, "patient.example", time.Hour), Roots{hub.ca.Cert}, "localhost"), stoppedURL,
 			"refused", false},
 	}
 	// The lost alert is not a refusal: it carries nothing that says which
@@ -185,7 +185,7 @@ func TestOnlyARevokedOrUnacceptableCertificateIsRefusedForGood(t *testing.T) {
 
 	// The control: the same hub accepts a certificate it issued, so the
 	// failures above are each case's and not the fixture's.
-	if err := getWith(ClientConfig(issueFrom(t, hub.ca, "fine.example", time.Hour), hub.ca.Cert, "localhost"), hub.url); err != nil {
+	if err := getWith(ClientConfig(issueFrom(t, hub.ca, "fine.example", time.Hour), Roots{hub.ca.Cert}, "localhost"), hub.url); err != nil {
 		t.Fatalf("a valid certificate was refused: %v", err)
 	}
 }
@@ -211,13 +211,13 @@ func TestEveryRefusedHandshakeReportsItsAlertTheFirstTime(t *testing.T) {
 		cfg  *tls.Config
 		text string
 	}{
-		{"a revoked certificate", ClientConfig(revoked, hub.ca.Cert, "localhost"),
+		{"a revoked certificate", ClientConfig(revoked, Roots{hub.ca.Cert}, "localhost"),
 			"remote error: tls: bad certificate"},
 		{"a certificate from a CA the hub does not hold",
-			ClientConfig(issueFrom(t, other.ca, "stranger.example", time.Hour), hub.ca.Cert, "localhost"),
+			ClientConfig(issueFrom(t, other.ca, "stranger.example", time.Hour), Roots{hub.ca.Cert}, "localhost"),
 			"remote error: tls: unknown certificate authority"},
 		{"an expired certificate",
-			ClientConfig(issueFrom(t, hub.ca, "late.example", -30*time.Second), hub.ca.Cert, "localhost"),
+			ClientConfig(issueFrom(t, hub.ca, "late.example", -30*time.Second), Roots{hub.ca.Cert}, "localhost"),
 			"remote error: tls: expired certificate"},
 	}
 	const attempts = 300
