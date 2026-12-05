@@ -252,10 +252,17 @@ func PruneKeysAside(files pki.Files, keep string) ([]string, error) {
 // "this relay's upstream" -- because a hub that is a relay logs about two
 // certificates and the operator needs to know which one is failing.
 // It returns when ctx ends.
+//
+// asked renews at once, due or not, with the key algorithm it carries
+// ("" keeps the key's): the hub's transport.MsgRenew, sent through a CA
+// rotation (SPEC 7.5) so that the estate is not waiting on every node's
+// own schedule. A nil channel is never asked. Scheduled renewals pass "".
 func Loop(ctx context.Context, whose string,
 	current func() (*x509.Certificate, error),
-	renew func() (*x509.Certificate, error),
+	renew func(alg pki.KeyAlgorithm) (*x509.Certificate, error),
+	asked <-chan pki.KeyAlgorithm,
 	warn func(msg string, kv ...any)) {
+	var forced *pki.KeyAlgorithm
 	for {
 		every := time.Hour
 		cert, err := current()
@@ -263,9 +270,13 @@ func Loop(ctx context.Context, whose string,
 		case err != nil:
 			warn(fmt.Sprintf("could not read %s certificate to see whether it is due for renewal", whose),
 				"component", "pki", "error", err.Error())
-		case pki.DueForRenewal(cert, time.Now()):
+		case forced != nil || pki.DueForRenewal(cert, time.Now()):
 			every = pki.RenewalCheckEvery(cert)
-			if fresh, err := renew(); err != nil {
+			var alg pki.KeyAlgorithm
+			if forced != nil {
+				alg, forced = *forced, nil
+			}
+			if fresh, err := renew(alg); err != nil {
 				warn(fmt.Sprintf("renewing %s certificate failed; trying again at the next check", whose),
 					"component", "pki", "expires", cert.NotAfter.UTC().Format(time.RFC3339),
 					"next_check", every.String(), "error", err.Error())
@@ -279,6 +290,8 @@ func Loop(ctx context.Context, whose string,
 		case <-ctx.Done():
 			return
 		case <-time.After(every):
+		case alg := <-asked:
+			forced = &alg
 		}
 	}
 }

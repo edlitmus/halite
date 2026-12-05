@@ -237,20 +237,15 @@ func (f Files) KeyPair(certName, keyName string) (tls.Certificate, error) {
 	return pair, nil
 }
 
-// LoadCA reads an existing enrollment CA.
+// LoadCA reads the enrollment CA the hub issues from: the one in ca.crt
+// whose key is ca.key, with ca.crt whole as its Bundle. See LoadCASet,
+// which this is the issuer of.
 func (f Files) LoadCA(now func() time.Time) (*CA, error) {
-	cert, err := f.ReadCert(CACertFile)
+	set, err := f.LoadCASet(now)
 	if err != nil {
 		return nil, err
 	}
-	key, err := f.ReadKey(CAKeyFile)
-	if err != nil {
-		return nil, err
-	}
-	if !cert.IsCA {
-		return nil, fmt.Errorf("%s is not a CA certificate", f.Path(CACertFile))
-	}
-	return &CA{Cert: cert, Key: key, Now: now}, nil
+	return set.Issuer, nil
 }
 
 // CreateCA generates an enrollment CA and stores it. It refuses to
@@ -270,14 +265,12 @@ func (f Files) LoadCA(now func() time.Time) (*CA, error) {
 // The algorithm is the key's, not alg: alg chose it the first time.
 func (f Files) CreateCA(alg KeyAlgorithm, commonName string, lifetime time.Duration) (*CA, error) {
 	if f.Exists(CACertFile) {
-		// It named `keys rotate-ca` as the way to replace one, and that
-		// command has never existed: SPEC 7.5 describes it, and it is not
-		// built (DIVERGENCE 6.1a). An operator following the message got
-		// "unknown subcommand". What it says now is what is true: there is
-		// no rotation, and a second CA means every node enrolls again, so
-		// this will not make one over the first. DIVERGENCE 5.739.1.
+		// It named `keys rotate-ca` before that command existed, and then
+		// said there was no rotation (DIVERGENCE 5.739.1). There is now,
+		// and it is how a CA is replaced without every node enrolling
+		// again: this still never writes a second CA over the first.
 		return nil, fmt.Errorf("%s already holds an enrollment CA (%s), and this will not make a second one over it: "+
-			"every node would have to enroll again. There is no CA rotation yet (SPEC 7.5, not built)", f.Dir, CACertFile)
+			"every node would have to enroll again. `halite-hub keys rotate-ca` replaces a CA (SPEC 7.5)", f.Dir, CACertFile)
 	}
 	if f.Exists(CAKeyFile) && !emptyRegularFile(f.Path(CAKeyFile)) {
 		key, err := f.ReadKey(CAKeyFile)
@@ -338,6 +331,10 @@ type RevokedCert struct {
 	// Reason is an RFC 5280 section 5.3.1 reason code; zero leaves the
 	// extension out, which a reader takes as unspecified.
 	Reason int
+	// Issuer is IssuerID of the certificate, which says whose list it
+	// belongs on; empty when that is not known. CA.CRL does not read it:
+	// the caller chooses which entries each CA signs.
+	Issuer string
 }
 
 // The RFC 5280 reason codes this hub gives.

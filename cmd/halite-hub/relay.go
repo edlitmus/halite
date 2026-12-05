@@ -61,6 +61,10 @@ func startRelay(ctx context.Context, h *hubContext, args *cli.Args, server *hub.
 		server.Fleet = hub.NewFleet()
 	}
 
+	// The upstream's requests to renew now (transport.MsgRenew), for the
+	// renewal loop of this relay's upstream identity. Buffered by one: a
+	// request already waiting is the same request.
+	renewAsked := make(chan pki.KeyAlgorithm, 1)
 	built, err := relay.New(relay.Options{
 		Server:    server,
 		Upstream:  upstreamClient,
@@ -68,6 +72,18 @@ func startRelay(ctx context.Context, h *hubContext, args *cli.Args, server *hub.
 		SpoolDir:  spoolDir,
 		SpoolMax:  h.cfg.Int("relay_spool_max_size", relay.DefaultSpoolMax),
 		EventTags: h.cfg.StringSlice("relay_event_tags"),
+		Renew: func(keyAlgorithm string) {
+			alg, err := pki.ParseKeyAlgorithm(keyAlgorithm)
+			if keyAlgorithm == "" || err != nil {
+				alg = ""
+			}
+			select {
+			case renewAsked <- alg:
+				h.log.Info("the upstream asked this relay to renew its upstream certificate",
+					"component", "relay", "key_algorithm", keyAlgorithm)
+			default:
+			}
+		},
 		Log: func(level, msg string, kv ...any) {
 			if level == "warn" || level == "error" {
 				h.log.Warn(msg, kv...)
@@ -97,7 +113,7 @@ func startRelay(ctx context.Context, h *hubContext, args *cli.Args, server *hub.
 			h.log.Error("the relay stopped", "error", err.Error())
 		}
 	}()
-	go keepRelayRenewed(ctx, h, upstreamClient, identity)
+	go keepRelayRenewed(ctx, h, upstreamClient, identity, renewAsked)
 	return built
 }
 
@@ -148,7 +164,7 @@ func relayIdentityFrom(files pki.Files, certPath, keyPath string) (relayIdentity
 // relay_pki_dir, the old key kept aside. The upstream revokes the old
 // serial and ends the relay's stream; the client reads the new pair from
 // disk on its next request (CertFiles, 5.254) and reconnects on it.
-func keepRelayRenewed(ctx context.Context, h *hubContext, client *transport.Client, id relayIdentity) {
+func keepRelayRenewed(ctx context.Context, h *hubContext, client *transport.Client, id relayIdentity, asked <-chan pki.KeyAlgorithm) {
 	if !id.renewable {
 		h.log.Warn("this relay's upstream certificate is not renewed automatically, because "+
 			"--upstream-cert or --upstream-key names a file outside relay_pki_dir; renew it there",
@@ -157,8 +173,8 @@ func keepRelayRenewed(ctx context.Context, h *hubContext, client *transport.Clie
 	}
 	renewal.Loop(ctx, "this relay's upstream",
 		func() (*x509.Certificate, error) { return id.files.ReadCert(pki.NodeCertFile) },
-		func() (*x509.Certificate, error) {
-			got, err := renewal.Identity(ctx, client, id.files, id.nodeID, "")
+		func(alg pki.KeyAlgorithm) (*x509.Certificate, error) {
+			got, err := renewal.Identity(ctx, client, id.files, id.nodeID, alg)
 			if err != nil {
 				return nil, err
 			}
@@ -176,6 +192,7 @@ func keepRelayRenewed(ctx context.Context, h *hubContext, client *transport.Clie
 			}
 			return got.Cert, nil
 		},
+		asked,
 		func(msg string, kv ...any) { h.log.Warn(msg, append(kv, "component", "relay")...) })
 }
 

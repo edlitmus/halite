@@ -318,6 +318,26 @@ func (f *Fleet) Send(nodeID string, msg transport.Message) bool {
 	}
 }
 
+// SendDirect is Send to a node connected to this hub itself, and never
+// down a relay's stream: a relayed node's certificate is its relay's
+// CA's, so a message about this hub's CAs is not for it.
+func (f *Fleet) SendDirect(nodeID string, msg transport.Message) bool {
+	f.mu.Lock()
+	st, ok := f.streams[nodeID]
+	f.mu.Unlock()
+	if !ok {
+		return false
+	}
+	select {
+	case st.out <- &msg:
+		return true
+	case <-st.done:
+		return false
+	default:
+		return false
+	}
+}
+
 // SendMany offers one message to many nodes and says which took it and
 // which did not, in the order given.
 //

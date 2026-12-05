@@ -97,6 +97,14 @@ type Record struct {
 	// them back. An entry is dropped once its certificate has expired,
 	// because the handshake refuses it from then on regardless.
 	Superseded []SupersededCert `json:"superseded,omitempty"`
+	// CABundle is the fingerprint of each CA in the bundle the hub sent
+	// with the certificate it last issued here: what the node was told to
+	// trust. A CA rotation (SPEC 7.5) asks it of every record, because a
+	// node that has not been sent the new CA will refuse the hub the
+	// moment the hub's own certificate comes from it. Empty on a record
+	// last issued to before rotations existed, which is read as "sent the
+	// one CA there was".
+	CABundle []string `json:"ca_bundle,omitempty"`
 }
 
 // SupersededCert is a certificate a renewal replaced before it expired.
@@ -105,6 +113,10 @@ type SupersededCert struct {
 	NotAfter time.Time `json:"not_after"`
 	// At is when it was replaced.
 	At time.Time `json:"at"`
+	// Issuer is pki.IssuerID of the certificate: which CA's revocation
+	// list names it. Empty for one replaced before CA rotations existed,
+	// when there was one CA (crlEntriesFor).
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // Live reports whether the certificate could still be presented at now:
@@ -202,6 +214,11 @@ const lockName = ".lock"
 // The lock covers the token directory as well as the records: it is
 // one store to an operator, and SpendToken and RevokeToken have the
 // same read-modify-write shape as Revoke and Renew.
+// Locked runs fn holding the store's lock, which every issuance holds: what
+// `keys rotate-ca` changes the hub's CA files under, so that no certificate
+// is issued from a CA half-way through being replaced.
+func (s *Store) Locked(fn func() error) error { return s.locked(fn) }
+
 func (s *Store) locked(fn func() error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()

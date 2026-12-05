@@ -31,6 +31,7 @@ import (
 	"github.com/edlitmus/halite/internal/jobsign"
 	hlog "github.com/edlitmus/halite/internal/log"
 	"github.com/edlitmus/halite/internal/pillar"
+	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/redact"
 	"github.com/edlitmus/halite/internal/render"
 	"github.com/edlitmus/halite/internal/returner"
@@ -199,6 +200,9 @@ type node struct {
 	// A pointer, because a job runs on a shallow copy of the node
 	// (forJob) and a copied mutex is a second, unrelated lock.
 	identityMu *sync.Mutex
+	// renewAsked carries the hub's requests to renew now (askRenewal) to
+	// the renewal loop. Made with the node, buffered by one.
+	renewAsked chan pki.KeyAlgorithm
 
 	// grainsMu guards `grains`, which the refresh loop and a runtime
 	// `grains` change replace while jobs start and read it. A pointer for
@@ -389,6 +393,7 @@ func setup(args *cli.Args) *node {
 
 	n := &node{
 		identityMu:    &sync.Mutex{},
+		renewAsked:    make(chan pki.KeyAlgorithm, 1),
 		grainsMu:      &sync.RWMutex{},
 		statesRunning: new(atomic.Int64),
 		evidence:      &evidenceState{},

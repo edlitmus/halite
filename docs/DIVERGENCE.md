@@ -56671,6 +56671,150 @@ next change.
   logic with a different label.
 - Linux and FreeBSD: this ran on darwin/arm64 only.
 
+### 5.788 `keys rotate-ca` is built: a running hub moves its estate to a new CA in three steps (2026-12-04)
+
+SPEC 7.5 has had a CA rotation since it was written. The command
+answered "unknown subcommand" and then "not built" (5.739.1, 6.1a). 5.787
+made every reader of the CA hold a set of CAs. This change adds the
+command that gives them two. It is item 4a of the cryptography plan: an
+estate on a P-256 CA moves to P-384 without any node enrolling again.
+
+**The rotation lives in the hub's PKI directory, not in the running
+hub.** `keys rotate-ca` runs as its own process, as every `keys`
+subcommand does. Each phase is a change to files, made under the key
+store's lock (`Store.Locked`). Issuance takes the same lock and reads
+the files again at every issue (`Authority.ReloadCAs`). So a node is
+never issued a certificate from a CA that a phase is changing at that
+moment, and a hub restarted mid-rotation resumes from the same files.
+The files:
+
+- `ca-next.key` and `ca-next.crt` hold the new CA between `begin` and
+  `switch`.
+- `ca-prev.key` holds the old CA's key from `switch` to `finish`, so the
+  hub can sign the old CA's revocation list.
+- `ca-rotation.json` records the phase.
+- `ca.crt` holds both CAs. The hub issues from the one whose key is
+  `ca.key`, not from the first in the file (`pki.LoadCASet`). That keeps
+  an interrupted `switch` consistent: it writes `ca.key` first.
+
+**The phases:**
+
+- **`begin`** makes the new CA and trusts it beside the old one. The hub
+  sends both CAs with every certificate it issues.
+- **`switch`** moves issuance to the new CA. It is refused while a node
+  with a live certificate has not been sent the new CA. Such a node
+  would refuse the hub's next certificate and could not reach the hub
+  to fix that.
+- **`finish`** stops trusting the old CA. It is refused while a node,
+  the hub itself, or an operator certificate in the PKI directory still
+  holds a live certificate from it.
+- **`abort`** works only before `switch`.
+
+`status` gives the counts. They come from `keystore.Behind`, which is
+also what the hub uses to decide whom to ask to renew. With one function
+answering both, the hub stops asking at the moment the command says the
+step is safe.
+
+**The running hub follows on its reconcile tick.** It notices that its
+CA set has changed. It renews its own serving certificate at once
+(`OnCAChange`), rather than at its next hourly check. Then it asks every
+directly connected node whose record is behind to renew: a new stream
+message, `renew`, which can carry the key algorithm to use. Without it,
+each phase waited for each node's own schedule, up to 45 days at the
+default. The pace is 50 nodes a tick with a 10-minute retry, which is
+about an hour for SPEC 30's 100,000. A node asked at `switch` gets a new
+key on the new CA's algorithm, so the node keys move to P-384 together
+with the CA.
+
+**The listener follows the CA set too.** `hub.Listen` took one CA and
+built its client pool once. It now asks for the set at every handshake
+and rebuilds its configuration when the set changes. Without that,
+every node the new CA issued would have been refused until the hub was
+restarted.
+
+**A record now says what it was sent and who issued it.** A record holds
+the fingerprints of the bundle its node was last sent (`ca_bundle`). A
+superseded or deleted serial holds the key ID of its issuer. A record
+written before this change has none of these; it is read as having been
+sent the one CA that issued its certificate.
+
+`export-crl` now signs one list for each CA whose key the hub holds,
+each naming only what that CA issued. A serial with no recorded issuer
+goes on every list. Such a serial predates rotations, its 128 random
+bits name nothing the other CA issued, and leaving it off the right
+list is the failure the per-CA lists exist to prevent. The lists share
+one CRL number, which still rises on each issuer's own sequence.
+
+**`ca.key` is replaced on purpose, once.** `WriteKey` refuses to
+overwrite a private key, as a rule. `switch` has to replace `ca.key`.
+At that moment both keys are also held under other names: `ca-prev.key`
+was just written and `ca-next.key` is not yet removed. `switch` run
+again after an interruption does not copy `ca.key`, which is the new key
+by then, over `ca-prev.key`.
+
+**The end-to-end test found a defect that no unit test showed.** The
+hub remembers whom it has asked to renew, so that it does not ask a node
+again for 10 minutes. With `begin` and `switch` seconds apart, the node
+asked at `begin` was not asked at `switch`. It went on holding the old
+CA's certificate until its own schedule came round, and `finish` was
+refused for all that time. The record of asks is now cleared whenever
+the CA set changes.
+
+**`--force` was refused before it was ever run.** The `rotate-ca`
+usage text was not in the table the hub judges flags against, so
+`keys rotate-ca switch --force` answered "--force is not a flag of
+`halite-hub keys`". The end-to-end test never forces anything.
+`TestEveryFlagIsDocumentedAndParsed` found the gap, by the same table.
+
+**Relays.** A relay's nodes enroll with the relay's own CA (operations
+guide, "Relays"), so an upstream's rotation does not concern them.
+`renew` goes only to nodes connected to this hub directly (`SendDirect`).
+A relay that receives it renews its own upstream certificate and passes
+nothing down. A relay's CA is rotated by running the phases on the
+relay.
+
+**Measured, on darwin/arm64:**
+
+- `TestARotationCarriesARunningNodeAcross` runs real `halite-hub` and
+  `halite-node` binaries over a socket. The node enrolls on a P-256 key
+  under a P-256 CA. Then `begin --key-algorithm ecdsa-p384`, `switch`
+  and `finish` run beside the serving hub. The node ends up trusting
+  only the new CA, with the old one in its `ca-retired.crt`, holding a
+  certificate from the new CA on a P-384 key. It renews once more after
+  `finish`, which needs each side to accept the other on the new CA
+  alone. The whole test takes 15 seconds.
+- That test failed on the ask defect above before the fix. It also
+  fails, at `finish`, when the listener is made to keep the CAs it
+  started with.
+- Unit tests, each broken on purpose and seen to fail:
+  - issuance from a cached CA set rather than the files;
+  - a CRL that lists every serial under every CA;
+  - a second `switch` that overwrites `ca-prev.key`;
+  - a relay that acts on a `renew` naming one of its nodes.
+
+**Not verified:**
+
+- **No real machine.** No FreeBSD or Linux hub, no lab host, and no
+  relay has run a rotation. The end-to-end test is one hub and one node
+  on one Mac.
+- **The pacing.** 50 asks a tick is a figure chosen, not measured. What
+  a hub does with thousands of nodes renewing in the same hour has not
+  been run.
+- **An offline node.** One that is away through `switch` blocks it
+  until it returns. One that is away through `finish` and forced past
+  has to enroll again. Both outcomes are by design, and neither has
+  been exercised beyond the refusal messages.
+- **New nodes after `switch`** pin the new CA's fingerprint. A node
+  configured with the old one is refused at enrollment, because the hub
+  presents the new CA. That is correct, but untested here.
+- **The API's CA file** is copied by hand after `begin` and after
+  `finish`. Nothing checks that it was.
+- **Operator certificates written elsewhere with `--out`** are not seen
+  by `status`, and `finish` does not wait for them.
+- **The CA key in a token or KMS**, which SPEC 7.5 also describes, is
+  not part of this change: the CA keys are files.
+- Windows.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
@@ -57294,6 +57438,7 @@ Two named pieces of section 7 are also absent:
 - **`keys rotate-ca`** (SPEC 7.5). There is one CA generation. Creating
   a second one in the same directory is refused, so the failure mode is
   a message rather than an estate that has to enrol again.
+  **Built since (5.788)**, in phases, on a running hub.
 
 A subcommand whose phase has not landed still reports that by name
 rather than failing obscurely, which is deliberate: the alternative is a

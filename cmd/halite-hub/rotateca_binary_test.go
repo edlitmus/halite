@@ -1,0 +1,241 @@
+package main
+
+import (
+	"bytes"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/edlitmus/halite/internal/pki"
+)
+
+// lockedBuffer is a buffer a child process writes while the test reads.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// A whole CA rotation, P-256 to P-384, with a running hub and a connected
+// node, driven by `keys rotate-ca` as an operator drives it: begin, wait
+// for status, switch, wait, finish, and the node is still connected and
+// trusts only the new CA (SPEC 7.5).
+//
+// Real binaries over a real socket, because the rotation is the join of
+// three processes -- the command line writing the CA files, the hub
+// reading them on its reconcile tick, and the node renewing when asked --
+// and each half of it passes alone. What it shows that no unit does: the
+// running hub takes up each phase without a restart, the node is asked to
+// renew rather than left to its 45-day schedule, its key becomes P-384 at
+// the switch, and after `finish` it can still reach the hub (it renews a
+// third time, which needs both sides to accept the new CA alone).
+func TestARotationCarriesARunningNodeAcross(t *testing.T) {
+	if testing.Short() {
+		t.Skip("builds and runs a hub and a node")
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("stops the hub with a signal")
+	}
+	dir := t.TempDir()
+	bin := filepath.Join(dir, "bin")
+	for _, cmd := range []string{"halite-hub", "halite-node"} {
+		out, err := exec.Command("go", "build", "-o", filepath.Join(bin, cmd),
+			"github.com/edlitmus/halite/cmd/"+cmd).CombinedOutput()
+		if err != nil {
+			t.Fatalf("building %s: %v\n%s", cmd, err, out)
+		}
+	}
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := l.Addr().String()
+	l.Close()
+
+	write := func(rel, body string) {
+		t.Helper()
+		p := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The CA and the node's key start on P-256, as every estate made
+	// before the CNSA 1.0 profile did.
+	write("hub/hub.yaml", fmt.Sprintf("listen: %s\nstate_dir: %[2]s/hub/state\ncache_dir: %[2]s/hub/cache\n"+
+		"enrollment_mode: manual\nkey_algorithm: ecdsa-p256\n", addr, dir))
+	write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: rotate1\npki_dir: %[2]s/node/pki\nstate_dir: %[2]s/node/state\n"+
+		"cache_dir: %[2]s/node/cache\n", addr, dir))
+	hubArgs := []string{"--config", dir + "/hub/hub.yaml", "--root", dir + "/hub", "--pki-dir", dir + "/hub/pki"}
+	nodeArgs := []string{"--config", dir + "/node/node.yaml", "--root", dir + "/node"}
+	hubBin, nodeBin := filepath.Join(bin, "halite-hub"), filepath.Join(bin, "halite-node")
+	nodePKI := pki.Files{Dir: dir + "/node/pki"}
+
+	var hubLog, nodeLog lockedBuffer
+	start := func(log *lockedBuffer, name string, args ...string) {
+		t.Helper()
+		cmd := exec.Command(name, args...)
+		cmd.Stdout, cmd.Stderr = log, log
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	}
+	hubCmd := func(args ...string) (string, error) {
+		out, err := exec.Command(hubBin, append(args, hubArgs...)...).CombinedOutput()
+		return string(out), err
+	}
+	waitFor := func(what string, ok func() bool) {
+		t.Helper()
+		deadline := time.Now().Add(90 * time.Second)
+		for time.Now().Before(deadline) {
+			if ok() {
+				return
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+		t.Fatalf("waited 90s for %s\n--- hub ---\n%s\n--- node ---\n%s", what, hubLog.String(), nodeLog.String())
+	}
+	status := func() rotationView {
+		t.Helper()
+		out, err := hubCmd("keys", "rotate-ca", "status", "--out", "json")
+		if err != nil {
+			t.Fatalf("status: %v\n%s", err, out)
+		}
+		var v rotationView
+		if err := json.Unmarshal([]byte(out), &v); err != nil {
+			t.Fatalf("status is not JSON: %v\n%s", err, out)
+		}
+		return v
+	}
+	nodeCAs := func() []string {
+		cas, err := nodePKI.ReadCAs(pki.CACertFile)
+		if err != nil {
+			return nil
+		}
+		var out []string
+		for _, c := range cas {
+			out = append(out, c.Subject.CommonName)
+		}
+		return out
+	}
+	nodeCurve := func() string {
+		key, err := nodePKI.ReadKey(pki.NodeKeyFile)
+		if err != nil {
+			return ""
+		}
+		if k, ok := key.Public().(*ecdsa.PublicKey); ok {
+			return k.Curve.Params().Name
+		}
+		return ""
+	}
+	nodeIssuer := func() string {
+		cert, err := nodePKI.ReadCert(pki.NodeCertFile)
+		if err != nil {
+			return ""
+		}
+		return cert.Issuer.CommonName
+	}
+
+	start(&hubLog, hubBin, append([]string{"serve", "--names", "127.0.0.1,localhost"}, hubArgs...)...)
+	var fingerprint string
+	waitFor("the hub's CA", func() bool {
+		out, err := hubCmd("keys", "fingerprint")
+		if f := strings.Fields(out); err == nil && len(f) > 0 {
+			fingerprint = f[len(f)-1]
+		}
+		return fingerprint != ""
+	})
+	waitFor("the hub to listen", func() bool {
+		c, err := net.DialTimeout("tcp", addr, time.Second)
+		if err == nil {
+			c.Close()
+		}
+		return err == nil
+	})
+	enroll := exec.Command(nodeBin, append([]string{"enroll", "--wait", "--key-algorithm", "ecdsa-p256", "--hub-fingerprint", fingerprint}, nodeArgs...)...)
+	var enrollLog lockedBuffer
+	enroll.Stdout, enroll.Stderr = &enrollLog, &enrollLog
+	if err := enroll.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = enroll.Process.Kill() })
+	enrolled := make(chan error, 1)
+	go func() { enrolled <- enroll.Wait() }()
+	waitFor("the node's request to be accepted", func() bool {
+		_, err := hubCmd("keys", "accept", "rotate1")
+		return err == nil
+	})
+	if err := <-enrolled; err != nil {
+		t.Fatalf("enroll: %v\n%s", err, enrollLog.String())
+	}
+	if got := nodeCurve(); got != elliptic.P256().Params().Name {
+		t.Fatalf("the node enrolled with a %s key, not P-256", got)
+	}
+	start(&nodeLog, nodeBin, append([]string{"connect"}, nodeArgs...)...)
+
+	// begin: the node is asked to renew, and is sent both CAs.
+	if out, err := hubCmd("keys", "rotate-ca", "begin", "--key-algorithm", "ecdsa-p384"); err != nil {
+		t.Fatalf("begin: %v\n%s", err, out)
+	}
+	waitFor("the node to be sent both CAs", func() bool {
+		v := status()
+		return v.Phase == pki.RotationTrust && v.Live == 1 && len(v.Unsent) == 0 && len(nodeCAs()) == 2
+	})
+	if out, err := hubCmd("keys", "rotate-ca", "finish"); err == nil {
+		t.Fatalf("finish before switch succeeded:\n%s", out)
+	}
+
+	// switch: the node is asked again, issued by the new CA, on a P-384 key.
+	if out, err := hubCmd("keys", "rotate-ca", "switch"); err != nil {
+		t.Fatalf("switch: %v\n%s", err, out)
+	}
+	newCA := status().Issuer
+	waitFor("the node and the hub to hold the new CA's certificates", func() bool {
+		v := status()
+		return v.Phase == pki.RotationSwitched && len(v.OldIssuer) == 0 && !v.HubCertFromOld &&
+			nodeIssuer() == newCA
+	})
+	if got := nodeCurve(); got != elliptic.P384().Params().Name {
+		t.Errorf("after the switch the node's key is %s, not P-384", got)
+	}
+
+	// finish: the hub trusts the new CA alone, and the node, asked once
+	// more, renews -- which it could not do unless each side accepted the
+	// other on the new CA alone -- and drops the old CA.
+	if out, err := hubCmd("keys", "rotate-ca", "finish"); err != nil {
+		t.Fatalf("finish: %v\n%s", err, out)
+	}
+	waitFor("the node to trust only the new CA", func() bool {
+		v := status()
+		cas := nodeCAs()
+		return v.Phase == "none" && len(v.Unsent) == 0 && len(cas) == 1 && cas[0] == newCA
+	})
+	retired, err := nodePKI.ReadRetiredCAs()
+	if err != nil || len(retired) != 1 || retired[0].Subject.CommonName == newCA {
+		t.Errorf("the node's retired CAs are %d (%v), not the old one", len(retired), err)
+	}
+}

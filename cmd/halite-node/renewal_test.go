@@ -62,7 +62,7 @@ func TestRenewalsRenewWhenDueAndRetryAFailure(t *testing.T) {
 			mu.Lock()
 			defer mu.Unlock()
 			return cert, nil
-		}, func() (*x509.Certificate, error) {
+		}, func(pki.KeyAlgorithm) (*x509.Certificate, error) {
 			mu.Lock()
 			defer mu.Unlock()
 			attempts++
@@ -93,7 +93,7 @@ func TestRenewalsLeaveACertificateThatIsNotDue(t *testing.T) {
 	renewed := false
 	n.runRenewals(ctx, func() (*x509.Certificate, error) {
 		return certLiving(time.Now(), 90*24*time.Hour), nil
-	}, func() (*x509.Certificate, error) {
+	}, func(pki.KeyAlgorithm) (*x509.Certificate, error) {
 		renewed = true
 		return nil, nil
 	})

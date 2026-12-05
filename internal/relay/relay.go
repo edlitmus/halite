@@ -60,6 +60,10 @@ type Options struct {
 	Now func() time.Time
 	// Log receives what the relay wants an operator to know.
 	Log func(level, msg string, kv ...any)
+	// Renew is told when the upstream asks this relay to renew its
+	// upstream certificate (transport.MsgRenew), with the key algorithm
+	// asked for. May be nil, and must not block.
+	Renew func(keyAlgorithm string)
 }
 
 func (o *Options) log(level, msg string, kv ...any) {
@@ -284,6 +288,16 @@ func (r *Relay) handle(msg transport.Message) error {
 		return r.dispatch(msg)
 	case transport.MsgRelayDepth:
 		r.learnDepth(msg.Depth)
+		return nil
+	case transport.MsgRenew:
+		// For this relay's own upstream certificate. The nodes behind it
+		// hold this relay's CA's certificates, which the upstream's
+		// rotation does not touch, so nothing passes down; and the
+		// upstream sends it to directly connected nodes only, so one
+		// naming a node is not for here at all.
+		if msg.Node == "" && len(msg.Nodes) == 0 && r.opts.Renew != nil {
+			r.opts.Renew(msg.KeyAlgorithm)
+		}
 		return nil
 	}
 	if passesDown(msg.T) {
