@@ -1707,7 +1707,7 @@ An extension here is a separate signed executable.
 | `_modules/`, `_states/` on the file server | a signed extension bundle | works |
 | no equivalent | `migrate --bridge-skeleton` generates one from the Python | works |
 | the agent imports it in process | a separate process, sandboxed | works |
-| no signature requirement | Ed25519 over a Merkle root, verified every load | works |
+| no signature requirement | ECDSA P-384 over a SHA-384 Merkle root, verified every load | works |
 | whatever the file server serves | pinned by version and digest | works |
 | no equivalent | `sys.list_extensions` | works |
 | `saltutil.sync_all` | fetch signed bundles from `_ext/` | works |

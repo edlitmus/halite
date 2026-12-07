@@ -2,8 +2,6 @@ package extension
 
 import (
 	"context"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/json"
 	"os"
 	"os/exec"
@@ -81,18 +79,15 @@ func installRealAs(t *testing.T, cache, name, version string) TrustKey {
 	}
 	writeManifest(t, dir, manifest)
 
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	private, trust := newTestKey(t, "release")
 	root, err := manifest.SigningRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, SignatureName), Sign(private, root), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, SignatureName), mustSign(t, private, root), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return TrustKey{Name: "release", Key: public}
+	return trust
 }
 
 func TestASignedExtensionIsLoadedAndCalled(t *testing.T) {
@@ -153,7 +148,7 @@ func TestASignedExtensionIsLoadedAndCalled(t *testing.T) {
 		t.Errorf("the sandbox is described as %v", sandbox)
 	}
 	// The root is there for an operator to copy into a pin.
-	if root, _ := described["root"].(string); len(root) != 64 {
+	if root, _ := described["root"].(string); len(root) != 96 {
 		t.Errorf("the root is %q", root)
 	}
 	functions, _ := described["functions"].([]string)

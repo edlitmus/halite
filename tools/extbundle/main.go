@@ -7,16 +7,13 @@
 package main
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
-	"encoding/base64"
+	"crypto/ecdsa"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/edlitmus/halite/internal/extension"
-	"github.com/edlitmus/halite/internal/fileperm"
 )
 
 func main() {
@@ -49,23 +46,32 @@ func main() {
 	})
 	check(err)
 
-	fmt.Println("trust_key:", extension.FormatTrustKey("lab", public))
+	line, err := extension.FormatTrustKey("lab", public)
+	check(err)
+	fmt.Println("trust_key:", line)
 	fmt.Printf("root: %x\n", root)
 }
 
-func loadOrCreateKey(path string) (ed25519.PrivateKey, ed25519.PublicKey) {
+func loadOrCreateKey(path string) (*ecdsa.PrivateKey, *ecdsa.PublicKey) {
 	if path != "" {
 		if private, err := extension.LoadSigningKey(path); err == nil {
-			return private, private.Public().(ed25519.PublicKey)
+			return private, &private.PublicKey
 		} else if !os.IsNotExist(err) {
 			check(err)
 		}
 	}
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	check(err)
-	if path != "" {
-		check(fileperm.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(private)), 0o600))
+	if path == "" {
+		// A key nobody keeps: the bundle it signs verifies only for
+		// whoever copies the trust_key line this prints.
+		dir, err := os.MkdirTemp("", "extbundle-key-")
+		check(err)
+		defer os.RemoveAll(dir)
+		path = filepath.Join(dir, "key")
 	}
+	public, err := extension.CreateSigningKey(path)
+	check(err)
+	private, err := extension.LoadSigningKey(path)
+	check(err)
 	return private, public
 }
 

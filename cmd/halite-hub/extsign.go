@@ -51,10 +51,14 @@ func extensionsKeyCreate(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	line, err := extension.FormatTrustKey(name, public)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
 	fmt.Printf("key       %s\n", path)
 	fmt.Println("\nTrust it on the hub and on every node that runs what it signs:")
 	fmt.Println("extension_trust_keys:")
-	fmt.Printf("  - '%s'\n", extension.FormatTrustKey(name, public))
+	fmt.Printf("  - '%s'\n", line)
 	return 0
 }
 

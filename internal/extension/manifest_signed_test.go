@@ -2,8 +2,6 @@ package extension
 
 import (
 	"bytes"
-	"crypto/ed25519"
-	"crypto/rand"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -194,61 +192,6 @@ func TestTheMetadataEncodingIsUnambiguous(t *testing.T) {
 	}
 }
 
-// A bundle signed in the old format is refused, and says why.
-//
-// Accepting both would leave the hole open: a v1 signature covers only
-// the files, so honouring one honours whatever its manifest now says.
-func TestAVersionOneSignatureIsRefusedByName(t *testing.T) {
-	dir, _, manifest := aBundle(t, nil)
-	files, err := MerkleRoot(manifest.Files)
-	if err != nil {
-		t.Fatal(err)
-	}
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	key := TrustKey{Name: "release", Key: public}
-	v1 := ed25519.Sign(private, append([]byte("halite-extension-bundle-v1\x00"), files...))
-	if err := os.WriteFile(filepath.Join(dir, SignatureName), v1, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	_, err = Load(dir, loadOpts(key))
-	if err == nil {
-		t.Fatal("a v1 signature was accepted")
-	}
-	for _, want := range []string{"v1", "re-sign"} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("the refusal does not say %q: %v", want, err)
-		}
-	}
-}
-
-// A pin that still holds a bundle's v1 root says so, and gives the new
-// one, rather than reporting a mismatch the operator cannot explain.
-func TestAPinOfTheVersionOneRootSaysSo(t *testing.T) {
-	dir, key, manifest := aBundle(t, nil)
-	files, err := MerkleRoot(manifest.Files)
-	if err != nil {
-		t.Fatal(err)
-	}
-	opts := loadOpts(key)
-	opts.Pin = Pin{Version: manifest.Version, Root: hex.EncodeToString(files)}
-	_, err = Load(dir, opts)
-	if err == nil {
-		t.Fatal("a pin of the v1 root matched the v2 bundle")
-	}
-	want, err2 := manifest.SigningRoot()
-	if err2 != nil {
-		t.Fatal(err2)
-	}
-	for _, s := range []string{"v1", hex.EncodeToString(want)} {
-		if !strings.Contains(err.Error(), s) {
-			t.Errorf("the refusal does not say %q: %v", s, err)
-		}
-	}
-}
-
 // Every field of Manifest but Files is in the signed metadata.
 //
 // Files is covered by the file tree; every other field has to be in
@@ -310,19 +253,23 @@ func TestTheSigningFormatIsPinned(t *testing.T) {
 		Executables: map[string]string{"linux/amd64": "echo", "freebsd/amd64": "echo"},
 		Declares:    []string{"network"},
 		Files: map[string]string{
-			"echo":   strings.Repeat("ab", 32),
-			"README": strings.Repeat("cd", 32),
+			"echo":   strings.Repeat("ab", 48),
+			"README": strings.Repeat("cd", 48),
 		},
 	}
 	root, err := m.SigningRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	const want = "a0b7294a8091988d47729fc978fa3b5c40b3a3797e27f97ccc17d73e41b5f64d"
+	// v3 (DIVERGENCE 5.791): SHA-384 throughout, digests of 96
+	// characters. Computed again by the separate Python implementation,
+	// which reproduced v2's answer (a0b7294a...f64d, SHA-256, 64-character
+	// digests) before it was trusted with this one.
+	const want = "3859baecbdb9c1241ccdc253d394d8b2acfd4b2055a174975fbdbe2e8005dcb5b98093313b7cca85668b9e90e7c31e0c"
 	if got := hex.EncodeToString(root); got != want {
 		t.Errorf("the signing root of the reference manifest is %s, want %s", got, want)
 	}
-	if msg := signedMessage(root); !bytes.HasPrefix(msg, []byte("halite-extension-bundle-v2\x00")) {
-		t.Errorf("the signed message begins %q", msg[:len("halite-extension-bundle-v2\x00")])
+	if bundleDomain != "halite-extension-bundle-v3\x00" {
+		t.Errorf("the signature's domain is %q", bundleDomain)
 	}
 }

@@ -97,11 +97,6 @@ func Load(dir string, opts LoadOptions) (*Bundle, error) {
 		return nil, err
 	}
 	rootHex := hex.EncodeToString(root)
-	filesRoot, err := MerkleRoot(manifest.Files)
-	if err != nil {
-		return nil, err
-	}
-
 	bundle := &Bundle{Dir: dir, Manifest: manifest}
 
 	signature, sigErr := os.ReadFile(filepath.Clean(filepath.Join(dir, SignatureName)))
@@ -113,15 +108,6 @@ func Load(dir string, opts LoadOptions) (*Bundle, error) {
 			// whatever `require_signature` says. The setting permits an
 			// *absent* signature for development; a wrong one is
 			// tampering or a key rotation nobody finished.
-			if v1Key, ok := signedAsV1(opts.TrustKeys, filesRoot, signature); ok {
-				// Said by name, because "does not verify" sends an
-				// operator to the keys, and the keys are fine.
-				return nil, fmt.Errorf("%s %s is signed by %s in the v1 bundle format, which covers "+
-					"only the files and not the manifest's declares, executables, name, version or "+
-					"kind, so this node refuses it; re-sign it with a current halite-hub "+
-					"(`extensions sign`) and move its pin to the root that prints (DIVERGENCE 5.333)",
-					manifest.Name, manifest.Version, v1Key.Name)
-			}
 			return nil, fmt.Errorf("%s %s: %w", manifest.Name, manifest.Version, err)
 		}
 		bundle.SignedBy = key.Name
@@ -140,7 +126,7 @@ func Load(dir string, opts LoadOptions) (*Bundle, error) {
 		return nil, err
 	}
 
-	if err := checkPin(manifest, rootHex, hex.EncodeToString(filesRoot), opts.Pin); err != nil {
+	if err := checkPin(manifest, rootHex, opts.Pin); err != nil {
 		return nil, err
 	}
 
@@ -185,19 +171,22 @@ func checkPlace(manifest *Manifest, name, version string, unsigned bool) error {
 
 // checkPin holds the bundle to what the estate fixed it at.
 //
-// filesRootHex is the root a pin held before DIVERGENCE 5.333. It is
-// never accepted, only recognised, so that a pin nobody moved after the
-// format change is reported as that rather than as a swapped bundle.
-func checkPin(manifest *Manifest, rootHex, filesRootHex string, pin Pin) error {
+// A pin of 64 hexadecimal characters is a SHA-256 root, which is what
+// every pin was before bundles moved to SHA-384 (DIVERGENCE 5.791). It is
+// never accepted, only recognised, so that a pin nobody moved is reported
+// as that rather than as a swapped bundle. (Before that, a pin could hold
+// the v1 root, which covered the files alone (5.333); that is a SHA-256
+// root too, and is reported the same way.)
+func checkPin(manifest *Manifest, rootHex string, pin Pin) error {
 	if pin.Version != "" && pin.Version != manifest.Version {
 		return fmt.Errorf("%s is pinned to %s and this bundle is %s",
 			manifest.Name, pin.Version, manifest.Version)
 	}
 	if pin.Root != "" && !EqualDigest(pin.Root, rootHex) {
-		if EqualDigest(pin.Root, filesRootHex) {
-			return fmt.Errorf("%s %s is pinned to %s, which is its v1 root: it covers the files "+
-				"and not the manifest. The bundle's root is now %s; move the pin to it "+
-				"(DIVERGENCE 5.333)", manifest.Name, manifest.Version, pin.Root, rootHex)
+		if len(pin.Root) == 64 {
+			return fmt.Errorf("%s %s is pinned to %s, which is a SHA-256 root from before bundles "+
+				"moved to SHA-384. The bundle's root is %s; move the pin to it (DIVERGENCE 5.791)",
+				manifest.Name, manifest.Version, pin.Root, rootHex)
 		}
 		// The version matched and the contents did not, which is
 		// exactly the swap the digest half of the pin exists to catch.

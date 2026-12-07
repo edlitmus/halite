@@ -244,9 +244,9 @@ Package jobsign is SPEC 25.6's detached job signing: an operator or a CI signer 
 
 It is the second half of the compromised-hub row of SPEC 25.1's threat model, the first being \`internal/nodeevidence\`. Evidence makes a hub's lying detectable afterwards; this makes it ineffective at the time. A hub that has been taken over can dispatch anything it likes, and a node with \`require\_job\_signature\` will run none of it, because the hub has nothing to sign with.
 
-### Why ECDSA here and Ed25519 for extensions
+### Why ECDSA
 
-\`internal/extension\` signs bundles with Ed25519 and gives good reasons: one key size, no parameters to get wrong. This is ECDSA anyway, for three reasons that are specific to signing jobs. SPEC 25.6 says ECDSA. It also says "signing keys may be held in a hardware token", and a PIV card or a cloud KMS will sign with ECDSA long before it will sign with Ed25519. And the estate's own PKI is already ECDSA, so this is the family an operator's key material is already in. The curve is P-384, and only P-384, since the crypto profile became CNSA 1.0 (5.789).
+\`internal/extension\` signed bundles with Ed25519 until DIVERGENCE 5.791, for good reasons: one key size, no parameters to get wrong. This was ECDSA anyway, for three reasons that are specific to signing jobs, and since the crypto profile became CNSA 1.0 extensions are ECDSA P-384 too. SPEC 25.6 says ECDSA. It also says "signing keys may be held in a hardware token", and a PIV card or a cloud KMS will sign with ECDSA long before it will sign with Ed25519. And the estate's own PKI is already ECDSA, so this is the family an operator's key material is already in. The curve is P-384, and only P-384, since the crypto profile became CNSA 1.0 (5.789).
 
 The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a test drives that, because a signature format checked only against the code that produced it is a format nobody else can produce.
 

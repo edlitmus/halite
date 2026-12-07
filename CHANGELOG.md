@@ -21,6 +21,11 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Extensions are signed with ECDSA P-384 over SHA-384, and bundles are hashed with SHA-384 (breaking).** Ed25519 and SHA-256 are gone from extension signing (DIVERGENCE 5.791). Before upgrading the hub and nodes:
+  - Make a P-384 signing key with `halite-hub extensions key create <name>`. An Ed25519 key file is refused by name.
+  - Sign every bundle again with it (`extensions sign`), and move each `extension_pins` root to the one that prints: roots are now 96 hexadecimal characters, and a 64-character pin is refused as a SHA-256 root.
+  - Replace each `extension_trust_keys` line with the one `key create` printed. An Ed25519 line is skipped with a warning, so the hub and nodes still start, but nothing it signed loads. A bundle signed before this is refused, saying it lists SHA-256 digests.
+  - Trust keys are DER SubjectPublicKeyInfo in base64, so `openssl pkey -pubout -outform DER` makes one from a key held elsewhere.
 - **The release signing key is now P-384** (`contrib/keys/halite-release.pub`, fingerprint `SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150`). Releases signed from now on verify with `openssl dgst -sha384` and that key. Releases signed before verify with `openssl dgst -sha256` and `contrib/keys/halite-release-p256.pub` (DIVERGENCE 5.789.1).
 - **P-256 is no longer made, certified, or signed with (breaking).** Every new key is P-384, and the hub refuses a P-256 key in a node's request. A node moves to P-384 at its next renewal. Before upgrading, or with it, see "Moving an estate off P-256" in the operations guide (DIVERGENCE 5.789):
   - Upgrade nodes before their next renewal. An older node renews on its P-256 key and is refused; its certificate works until it expires.

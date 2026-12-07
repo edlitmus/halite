@@ -1,7 +1,8 @@
 package extpillar
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"fmt"
 	"net/http"
@@ -111,7 +112,7 @@ func installBundle(t *testing.T, exePath string) (string, extension.TrustKey) {
 		t.Fatal(err)
 	}
 
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	private, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,11 +120,14 @@ func installBundle(t *testing.T, exePath string) (string, extension.TrustKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, extension.SignatureName),
-		extension.Sign(private, root), 0o644); err != nil {
+	signature, err := extension.Sign(private, root)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return cache, extension.TrustKey{Name: "test", Key: public}
+	if err := os.WriteFile(filepath.Join(dir, extension.SignatureName), signature, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return cache, extension.TrustKey{Name: "test", Key: &private.PublicKey}
 }
 
 // fakeAWS answers GetSecretValue, so the extension has something real

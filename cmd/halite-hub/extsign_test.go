@@ -54,7 +54,7 @@ func TestASignedBundleIsAcceptedOnlyByTheKeyItWasSignedWith(t *testing.T) {
 	if got.code != 0 {
 		t.Fatalf("sign: %+v", got)
 	}
-	root := regexp.MustCompile(`(?m)^root +([0-9a-f]{64})$`).FindStringSubmatch(got.stdout)
+	root := regexp.MustCompile(`(?m)^root +([0-9a-f]{96})$`).FindStringSubmatch(got.stdout)
 	if root == nil {
 		t.Fatalf("sign printed no root:\n%s", got.stdout)
 	}

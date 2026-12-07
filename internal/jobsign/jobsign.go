@@ -11,11 +11,13 @@
 // with `require_job_signature` will run none of it, because the hub has
 // nothing to sign with.
 //
-// # Why ECDSA here and Ed25519 for extensions
+// # Why ECDSA
 //
-// `internal/extension` signs bundles with Ed25519 and gives good reasons:
-// one key size, no parameters to get wrong. This is ECDSA anyway, for
-// three reasons that are specific to signing jobs. SPEC 25.6 says ECDSA.
+// `internal/extension` signed bundles with Ed25519 until DIVERGENCE
+// 5.791, for good reasons: one key size, no parameters to get wrong.
+// This was ECDSA anyway, for three reasons that are specific to signing
+// jobs, and since the crypto profile became CNSA 1.0 extensions are
+// ECDSA P-384 too. SPEC 25.6 says ECDSA.
 // It also says "signing keys may be held in a hardware token", and a PIV
 // card or a cloud KMS will sign with ECDSA long before it will sign with
 // Ed25519. And the estate's own PKI is already ECDSA, so this is the
