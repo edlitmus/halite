@@ -56437,6 +56437,131 @@ not. That holds for what `files` measures, connected nodes fetching: the
 handshake cost of a reconnect storm is 5.783's, measured for issue 937, and was
 not run here. One run a cell, FreeBSD only.
 
+#### 5.785.1 The single slow seconds were the hub host's ZFS flushes, not the hub (2026-12-04)
+
+5.784 and 5.785 left one thing open: single seconds in which the state tree's
+payload fell to a third of the median, which decided whether its 256-node run
+met the row. Nothing in a run's summary said when inside a second the rate
+fell, so nothing could be lined up with what the hub's host was doing then.
+
+`simfleet files` now has `-timeline FILE`, one line every 100 ms of the run
+with its wall-clock start, payload rate, fetches and bytes, and `-trace FILE`,
+a Go execution trace of the driver. `TestFilesFetchesTheTreeAndTheHubAgrees`
+holds the timeline to the run: one line a tick and none past it, stamped
+inside the run, adding up exactly to the result's fetches and bytes. Broken
+four ways (a tick past the end, one fetcher's bytes left out, no trace, ticks
+stamped when the file was written), it failed each time.
+
+**What the stalls were.** Fifteen runs of the 256-node tree on 5.784's pair,
+each with the timeline and, on the hub's host, a per-second sample of TCP
+retransmits, the NIC's drops, both directions of its traffic, the pool's
+writes and the CPU split by thread. The hub's host is also a Samba server, and
+its clients wrote to it at 1 to 3.6 Gbit/s throughout. ZFS there was tuned to
+gather writes for a long time: `txg.timeout` 75 s, `dirty_data_max` 16 GiB,
+`dirty_data_sync_percent` 95, the write throttle at 98%, and the pool
+checksummed with SHA-256.
+
+- Every stall inside a run began within a second of the pool starting a
+  flush: seven of seven in the ten runs that sampled the pool, with flushes
+  about 45 s apart.
+- For the flush's first 3 to 4 s the kernel took the machine: system CPU
+  82%, idle 0, all sixteen of the pool's write-issue threads (`z_wr_iss`) at
+  about 92%, and the hub's threads at 18% each, against about 53% outside a
+  flush. The payload fell to 3.7 to 4.7 Gbit/s. The rest of each flush, 15
+  to 20 s at 1.0 to 1.6 GB/s, cost about 30% system CPU and the hub nothing.
+- Not TCP: no data packet was retransmitted and the NIC dropped nothing in
+  any run. The traffic the driver host received fell with what the hub's
+  host sent, and both directions of the hub's host fell together.
+- The three of those ten runs that began a second or two after a flush had
+  started, and so had none start inside them, had no stall: slowest seconds
+  9.35 to 9.67 Gbit/s.
+
+The checksum is most of the cost. The host's own benchmark
+(`kstat.zfs.misc.chksum_bench`, Ivy Bridge, no SHA instructions) gives
+SHA-256 about 300 MB/s a core and BLAKE3 about 1,440, so a flush at 1.5 GB/s
+needed five cores of SHA-256 alone; holding 15 GiB until the flush put all of
+it in the same few seconds.
+
+**After the host's owner retuned it**: the checksum to BLAKE3, the flush
+settings to OpenZFS's defaults (`txg.timeout` 5 s, `dirty_data_sync_percent`
+20, the throttle at 60%; `dirty_data_max` left at 16 GiB). Six runs, the same
+way, and six more after a reboot put `zio.taskq_batch_pct` 50 in effect, which
+cut each pool's write-issue threads from sixteen to ten:
+
+| | Before (runs 12 to 14) | Retuned (runs 21 to 26) | And ten threads (runs 31 to 36) |
+|---|---|---|---|
+| Runs with a slow second under 7 Gbit/s | 3 of 3 | 0 of 6 | 1 of 6 |
+| Slowest second | 3.71 to 4.55 Gbit/s | 8.67 to 9.62 Gbit/s | 6.27; the others 9.15 to 9.64 |
+| Payload | 8.98 to 9.26 Gbit/s | 9.39 to 9.74 Gbit/s, all met | 9.25 to 9.76 Gbit/s, all met |
+| System CPU, highest second | 82.8 to 82.9% | 24.1 to 44.3% | 22.2 to 42.6% (five runs) |
+| Pool writes, highest second | 1.60 to 1.68 GB/s | 0.20 to 1.77 GB/s | 0.66 to 1.76 GB/s (five runs) |
+
+The Samba load was not the same in every run: in one of the six the pool
+barely wrote (0.2 GB/s at most) and in one it wrote for 11 seconds of 36, so
+those two show less than the others. The other four flushed at up to 1.4 to
+1.8 GB/s, as heavily as the runs before, without a stall. After the reboot
+(the host's Plex jail, which came up with it, stopped before the runs),
+three of the five sampled runs flushed at up to 1.3 to 1.8 GB/s without a
+stall. The sixth, run 32, had one second at 6.27 Gbit/s, its slow ticks
+spread over 5 s as a flush start's are, but the path to the host's samplers
+dropped during it, so nothing says what that second was. Ten threads did
+not measurably change the system CPU of a flush from sixteen.
+
+**So the file server row's tree reaches 9.4 to 9.7 Gbit/s at 256 nodes, six
+runs of six, once the hub's host is not taking every core for a few seconds at
+a time.** That is a fact about the host, not about halite, and an estate whose
+hub shares a machine with a busy file share would see the same: the hub runs
+in user space, and a filesystem's flush runs in the kernel ahead of it.
+
+**Not covered.** The checksum and the flush settings were changed together,
+so this does not say how much each did. Run 32's slow second. The hub's own execution
+trace of a stall was captured and not analysed. The 64-node tree, below the
+row in 5.785 at about 8 Gbit/s, was not rerun. One host, FreeBSD only.
+
+#### 5.785.2 Sixty-four nodes fall short by having too few fetches in flight, not by the hub (2026-12-04)
+
+5.785 measured the state tree at 64 nodes at 8.12 Gbit/s, under the row, and
+5.785.1 explained the 256-node runs' slow seconds but did not rerun 64. Rerun
+on the same pair, with the hub's host retuned as 5.785.1 says, Plex stopped,
+and its Samba clients idle this time (about 0.1 Gbit/s in, the pool writing 8
+MB/s), so these runs say nothing about flushes:
+
+- Six runs of 64 nodes, one fetch in flight each: 8.86 to 9.36 Gbit/s, five
+  meeting the row and one at 89.86% of the link. No stall: each run's slowest
+  second was within 0.3 Gbit/s of its median. Fetch p50 3 ms, p95 12 to 13
+  ms. The hub's host was 44 to 48% idle and the hub used about 10 cores.
+- The same 64 nodes' connections with more fetches in flight
+  (`-concurrency`), against 256 nodes, interleaved:
+
+| Nodes | In flight | Payload | Fetch p50 |
+|---|---|---|---|
+| 64 | 64 | 9.39, 9.46 Gbit/s | 3 ms |
+| 64 | 128 | 9.69 | 7 ms |
+| 64 | 256 | 9.75, 9.75 | 14 ms |
+| 256 | 256 | 9.74, 9.76 | 15 to 16 ms |
+
+**So the shortfall is the number of fetches in flight, not the hub and not
+the number of connections.** `files` is a closed loop: a fetcher starts its
+next fetch when its last ends, so with 64 small fetches of about 3 ms the link
+idles in the gaps between one fetch's end and the next's first bytes. With
+four in flight a connection it reaches what 256 nodes do.
+
+What a real fleet does is the closed loop's case, or less. A node fetches one
+file at a time: `fileserver.Remote` fetches each file in a plain call that
+waits for the body, and the state engine starts no goroutine outside its tests,
+so a job's states, and their files, are one after another. Sixty-four nodes in
+one highstate keep at most 64 fetches in flight, and fewer while they render
+and apply between fetches. So on this pair a fleet of 64 fetching small files
+would move about 9.4 Gbit/s at best; the hub could send more, and the row,
+which asks what the hub can send, is met where the fleet is large enough to
+ask for it.
+
+**Not covered.** The driver host was 7 to 9% idle in every run, so 9.75 is
+near what it can drive, not necessarily the hub's limit. These runs used the
+current tree generator's 30.5 MiB tree; 5.785's 64-node run used the first
+one's 24.0 MiB. Whether a node could usefully fetch a state's files in
+parallel was not looked at. One host pair, FreeBSD only.
+
 ### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256

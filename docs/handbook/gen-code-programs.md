@@ -306,6 +306,8 @@ A fleet larger than one machine can hold is several drivers, each running its ow
 	simfleet setup-files -root DIR -profile large   (then restart the hub)
 	simfleet files -root DIR -hub H -n 64 -duration 60s -link-gbps 9.8
 
+files -timeline FILE writes the payload of each 100 ms with its wall-clock time, to line slow seconds up with the hub host's own counters, and -trace FILE a Go execution trace of the driver.
+
 \-json appends each result as one JSON line, for a run's archive.
 
 **Files:** `batch.go`, `cpu_other.go`, `cpu_unix.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.

@@ -86,6 +86,10 @@
 //	simfleet setup-files -root DIR -profile large   (then restart the hub)
 //	simfleet files -root DIR -hub H -n 64 -duration 60s -link-gbps 9.8
 //
+// files -timeline FILE writes the payload of each 100 ms with its
+// wall-clock time, to line slow seconds up with the hub host's own
+// counters, and -trace FILE a Go execution trace of the driver.
+//
 // -json appends each result as one JSON line, for a run's archive.
 package main
 
@@ -165,7 +169,7 @@ func usage() {
 		"  simfleet enroll-storm -root DIR -hub ADDR -n N [-token-file F]   N enrolment requests over the wire\n"+
 		"  simfleet events -root DIR -hub ADDR -n N -rate R -duration D [-reaction noop|ping]   events through the reactor\n"+
 		"  simfleet setup-files -root DIR [-profile tree|large] [-from DIR]   a tree for the hub to serve\n"+
-		"  simfleet files -root DIR -hub ADDR -n N -duration D [-link-gbps G]   nodes fetching it (SPEC 30's file server row)\n")
+		"  simfleet files -root DIR -hub ADDR -n N -duration D [-link-gbps G] [-timeline F] [-trace F]   nodes fetching it (SPEC 30's file server row)\n")
 	os.Exit(2)
 }
 
