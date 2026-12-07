@@ -55340,6 +55340,134 @@ had already fixed those.
   time. It is not built.
 - **Grains stability on a real Linux or FreeBSD node**, as above.
 
+#### 5.770.1 A node's first write on ZFS: one directory's writers wait on each other, and sharding it was measured and not kept (2026-12-07)
+
+The first of the "does not fix" items above, a connect that has to write,
+is every node's first connection to a hub, and the spike on ZFS was
+recorded as not explained. It was looked at again after one of the two
+FreeBSD runs at the 25,000 cap (5.279, run A) used about 8 minutes of hub
+CPU by the time the nodes were connected, against about 1 minute 26 s in
+the other.
+
+**In isolation, it is the directory, not the syncs.** A node's file is
+`cache_dir/nodes/<node>.json`, and a write is a temporary file created in
+that directory, written, synced, closed, renamed over the node's file, and
+the directory synced (`internal/atomicfile`), by up to
+`MaxConcurrentWrites` (256) writers at once. A standalone Go program made
+exactly those calls for 25,000 files of 4 KiB, creating them and then
+replacing them, with flags to drop either sync, change the number of
+writers, or spread the files over subdirectories. It ran on beastie,
+FreeBSD 15.1, ZFS `/tmp` with the pool's defaults (`sync=standard`, lz4,
+128K records), the CPU held at 1200 MHz by `powerd`, so the ratios are
+what count. The program is not in the repository.
+
+| Writers | Directories | Syncs | Create: wall, CPU | Replace: wall, CPU |
+|---|---|---|---|---|
+| 256 | 1 | both | 12.2 and 12.4 s, 106.5 and 109 s | 14.2 and 23.4 s, 123 and 126 s |
+| 256 | 1 | neither | 9.8 s, 99 s | |
+| 1 | 1 | neither | 4,560 ms, 4,850 ms | |
+| 4 | 1 | neither | 2.9 s, 8.6 s | |
+| 16 | 1 | both | 7.8 s, 21 s | |
+| 256 | 16 | both | 2.65 s, 24 s | 3.0 s, 31 s |
+| 256 | 256 | both | 1.86 s, 19 s | 3.0 s, 29 s |
+
+One writer did the work in under 5 s of CPU, and 256 writers in one directory
+spent 99 s on it without a single sync. So on ZFS, concurrent creates and
+renames in one directory cost CPU roughly in proportion to how many
+writers are waiting on it. Spreading the same writers over 256
+directories removed most of that and kept both syncs.
+
+**In the hub, much less of it shows.** The cache was sharded as the
+returns of a job were from 5.660 to 5.769:
+`cache_dir/nodes/<two hex digits of FNV-1a>/<node>.json`. Each shard got
+its own mtime in `NodeView`'s memo, and opening the cache moved the flat
+layout into the shards. That build and `main` at `05f13f54` were each run
+three times, alternated, as a hub on beastie (the same host and volume,
+unprivileged, `kern.maxfiles` raised to 100,000 for the runs and restored
+after). 25,000 simulated nodes connected from r720 over the LAN at 5,000 a
+second, every phase with an empty node cache, so every node's connection
+wrote its file. The first `test.ping` was sent when the hub's `netstat`
+counted 25,000 established, and the second 30 s later:
+
+| Phase | Build | All connected, by the driver | Hub CPU, whole phase | First ping p95 | Second ping p95 |
+|---|---|---|---|---|---|
+| 1 | `main` | 33.2 s | 6:18 | 27.4 s (see below) | 2.47 s |
+| 2 | sharded | 45.1 s | 5:31 | 3.53 s | 2.45 s |
+| 3 | `main` | 30.5 s | 6:01 | 3.72 s | 2.66 s |
+| 4 | sharded | 29.6 s | 5:19 | 3.79 s | 2.27 s |
+| 5 | `main` | 31.2 s | 5:56 | 3.39 s | 2.36 s |
+| 6 | sharded | 29.7 s | 5:18 | 3.06 s | 2.22 s |
+
+Every job reached all 25,000 with 0 return errors, every phase left 25,000
+node files, and neither hub logged a warning. **The sharded hub used 40 to
+60 s less CPU per phase, about a tenth**, below `main` in all three pairs
+(exact one-sided Mann-Whitney p = 0.05, the least three against three can
+give). **Nothing a user waits on moved**: the time for all 25,000 to
+connect and both pings overlap between the builds, and phase 2's 45 s
+connect is not explained. The spike was not reproduced either: `main` used
+5:56 to 6:18 in every phase, with nothing like 5.770's 5 m 22 s outlier or
+run A's 8 minutes, so that is still not explained.
+
+The likely reason the hub shows so much less than the program: in the
+program every write is queued at once, while in the hub the writes arrive
+as the TLS handshakes finish, over about 30 s, so far fewer writers are
+waiting on the directory at any moment. Most of the hub's 5 to 6 minutes of
+CPU is then the handshakes and the jobs, which no layout of the cache
+changes. That was not profiled.
+
+**Not kept.** A change of the on-disk layout, an upgrade step that moves
+every node's file, and a reworked `NodeView` memo, for a tenth of the CPU
+of a first contact and no measured gain in time, was judged not worth it.
+The program's figures stand for anybody who finds a case where the writers
+do arrive together: on UFS, where 5.770 measured the first job waiting 65
+to 85 s, that may well be true, and it was not run here.
+
+**What sharding cost the returns, and why it was not the reason.** The
+returns of a job were sharded once before, and the layout brought its own
+synced writes. A one-node job made eleven of them, five for the shards: the
+record rewritten and stamped, a marker file, and the shard made and its
+parent synced (5.763). A large job made and synced its 256 shards one at a
+time under the lock every one of its returns took, which was 32 to 49
+percent of the time those returns spent blocked (5.766). And sharding was
+not where the returns ended: 5.769 replaced the files with one append-only
+log and one sync per batch, because the cost was the number of synced
+writes, not the directory they went into.
+
+The node-cache layout measured here does not pay those costs as built. They
+were paid again by every job, and a node cache's layout is made once per
+hub: no record or marker is written for it, and each of the 256 shards is
+made, and the cache directory synced, at most once in the cache's life. A
+write syncs its shard where it synced the one directory, so the count of
+synced writes per node is unchanged. That is from the code, not measured:
+the hub runs above recorded the hub's CPU and not the disk's IO, so they do
+not show that the IO was no higher. The lesson of 5.769 applies all the
+same: the cheaper first contact is likely fewer synced writes before
+admission rather than more directories. 5.770 named attaching the stream
+first only for refreshing the time of unchanged grains; doing it for a
+node's first write would also have to answer why `subscribe` records first
+-- so that a job dispatched in the same second as a node connects does not
+miss it -- and nobody has built or measured it.
+
+**A trap in the method.** Phase 1's first ping took 27.4 s at p95, and its
+submit waited 26.1 s for a job identifier. It was sent 17 s after the
+driver started, when `netstat` already counted 25,000 established, while
+the driver counted all of them connected only at 33.2 s. In the later
+phases `netstat` reached 25,000 only after 38 to 40 s (53 s in phase 2), and
+admission had caught up by then. A connection is `ESTABLISHED` once the TCP handshake completes,
+before TLS and before `subscribe` has written the node's file and attached
+its stream. So "wait for N established, then submit" times a job against
+however much admission is still pending. The FreeBSD kit for 5.279's runs
+at the cap waited for 25,000 established and then 20 s more, so this is
+less likely to explain run A's 3.95 s first ping, but nothing here rules it
+out. A run that means to time a job against a connected fleet should wait
+for the driver's count of connected nodes, not for `netstat`.
+
+**Not covered.** UFS; Linux (ext4 or XFS); a CPU at full speed; more than
+three phases a build; a profile of the hub during the connect, which would
+say how much of its CPU the writes are. Neither the hub's
+`MaxConcurrentWrites` nor the order of the write and the stream's
+attachment was changed and measured.
+
 ### 5.771 A hub sent a relay one message per node, and the relay's queue held 64 (2026-12-02)
 
 SPEC 5.3 has a relay present itself upstream as a single client, and it
