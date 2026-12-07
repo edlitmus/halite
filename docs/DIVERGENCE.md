@@ -56611,6 +56611,58 @@ fetches. The hosts' idle time: `mpstat` ran after each run rather than during it
 so it is not used. A warm node (If-None-Match) and the manifest route, as in
 5.784. The run kit and its raw results are outside the repository.
 
+#### 5.785.4 On Linux arm64 the row is met too, and 64 nodes show no gap (2026-12-07)
+
+5.785.3 left arm64 on Linux. The same sweep, the same day: the hub and
+simfleet of `main` at `98b382ef`, built for linux/arm64 with `-trimpath`, each
+on a c7g.8xlarge (Graviton3, Neoverse-V1, 32 vCPUs) running Ubuntu 24.04.5,
+kernel `7.0.0-1021-aws`, in one cluster placement group in us-west-2a, raised
+by `contrib/tofu/aws-simfleet` and destroyed the same session. iperf3 with 4,
+8 and 16 streams measured **14.89 Gbit/s** each way, with no retransmission,
+the instance type's allowance (15 Gbit/s); 14.89 is `-link-gbps`. Otherwise as
+5.785.3: three runs a case, 30 s each, the tree read before each hub start.
+
+| Tree | Nodes | In flight | Payload | Slowest second | Hub CPU | Hub host idle |
+|---|---|---|---|---|---|---|
+| large | 16 | 16 | 14.80 to 14.81 Gbit/s | 14.23 to 14.50 | 2.8 vCPUs | 91% |
+| large | 32 | 32 | 14.78 to 14.79 | 13.42 to 14.09 | 2.8 | 91% |
+| large | 64 | 64 | 14.69 to 14.76 | 12.08 to 13.82 | 2.9 | 91% |
+| tree | 64 | 64 | 14.77 | 14.74 to 14.75 | 10.7 to 11.1 | 64 to 65% |
+| tree | 256 | 256 | 14.76 to 14.77 | 14.70 to 14.74 | 9.7 | 68% |
+| tree | 64 | 256 | 14.79 | 14.77 to 14.78 | 9.9 to 10.0 | 67% |
+
+**All eighteen runs met, at 99% of the link, with no failed fetch**, and the
+hub's byte count matched the driver's within the bodies cut at the end. Hub
+CPU is `pidstat` and host idle `mpstat`, both averaged over each run's inner
+seconds; every run's samples covered all of them. 5.785.3's sampler ran
+`mpstat` after each run, which is why it has no idle column; here the two ran
+together.
+
+**Again the instance's allowance was the limit, not the hub**, and this time
+the counters say so for the sweep alone: they were read after iperf3 and
+before the first run, and again after the last. Over the sweep the hub's
+`bw_out_allowance_exceeded` rose from 9,345,837 to 146,840,378 and the
+driver's `bw_in_allowance_exceeded` from 1,167,407 to 9,994,922;
+`pps_allowance_exceeded` stayed 0 on both. The hub's host was at least 64%
+idle throughout.
+
+**Sixty-four nodes with one fetch in flight each moved 14.77, as much as 256
+did.** On FreeBSD (5.785.2) and on amd64 (5.785.3) they fell short of 256
+in flight, by 3 to 9% and by about 2%. Here the median small fetch took 2 ms, against
+3 ms on both of those, so the gap between one fetch's end and the next's first
+bytes is the likely difference. That is an inference: the round-trip time
+between these hosts was not measured, on this pair or the others.
+
+The small-file tree cost the hub 3.4 to 3.9 times the CPU of the large files at
+the same rate: 0.66 to 0.75 vCPUs a Gbit/s against 0.19 to 0.20.
+
+**Not covered.** A Linux host on a physical 10 Gb NIC; what the hub can send
+past 14.9 Gbit/s; the round-trip time named above. The first attempt at the
+large runs sent no fetches, because the driver's command was given
+`-link-gbps` unexpanded; the samplers it queued were cancelled and its empty
+results removed before the runs above. The run kit and its raw results are
+outside the repository.
+
 ### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
