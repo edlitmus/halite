@@ -66,6 +66,10 @@ type hubContext struct {
 	agentlessOpts    *hub.PillarOptions
 	agentlessErr     error
 	agentlessRuntime *extension.Runtime
+
+	// trustSkipped is halite_hub_trust_keys_skipped, on the serving hub's
+	// registry. Nil in every other command, where setting it is a no-op.
+	trustSkipped *metrics.Gauge
 }
 
 // openHub loads configuration and key material. create says whether an
@@ -376,6 +380,11 @@ func runServe(args *cli.Args) int {
 	// because an external pillar source is one of these, and a hub
 	// whose configuration names a source it does not have must not
 	// reach the point of serving pillar without it.
+	// The registry is made before the extensions open, rather than where
+	// the server is built, so that the trust keys skipped as they load
+	// are on it (DIVERGENCE 5.793).
+	registry := metricsRegistry(h.cfg)
+	h.declareTrustKeysSkipped(registry)
 	extensions := h.openExtensions()
 	defer extensions.Close()
 
@@ -442,7 +451,7 @@ func runServe(args *cli.Args) int {
 		Policy:             loaded,
 		Events:             bus,
 		EventTagCompat:     h.cfg.Bool("event_tag_compat", false),
-		Metrics:            metricsRegistry(h.cfg),
+		Metrics:            registry,
 		AcceptRelays:       h.cfg.Bool("accept_relays", false),
 		RelaySubordinates:  relaySubordinates,
 		MaxRelayDepth:      int(h.cfg.Int("relay_max_depth", transport.MaxRelayDepth)),

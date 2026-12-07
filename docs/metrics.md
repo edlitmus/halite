@@ -743,6 +743,7 @@ themselves, under whatever you call that job.
 | `halite_hub_evidence_anchors_total` | counter | `result` | Evidence heads nodes reported: `accepted`, `conflict`, `rate_limited`, `failed`. A conflict is a node whose chain was rewritten, reset or rolled back since it last reported, and is worth an alert; `rate_limited` is a report refused because the node was over `evidence_anchor_rate`, which a node running many short jobs reaches in passing; `failed` is this hub not managing to record one. |
 | `halite_hub_requests_total` | counter | `route` `code` | Requests the hub answered. |
 | `halite_hub_request_duration_seconds` | histogram | `route` | How long it took to answer one. |
+| `halite_hub_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys` that are not a usable key — malformed, or on a retired algorithm — and were skipped with a warning instead of stopping the hub. Nothing such a line names is trusted. Set each time the setting is read and exported at 0 from the start, so anything above 0 is a line to correct; the hub's log names it (DIVERGENCE 5.792, 5.793). |
 | `halite_jobs_dispatched_total` | counter | `fun` | Jobs sent, by function. A name that is not a dotted identifier is counted as `other`. |
 | `halite_job_returns_total` | counter | `result` | Returns filed, by outcome. |
 | `halite_job_duration_seconds` | histogram | `fun` | How long jobs take, dispatch to return. The function is the one the job was submitted with, from the hub's record, not the one a node wrote in its return; `other` for a name that is not a dotted identifier or a job the hub has no record of. |
@@ -815,6 +816,7 @@ In the scrape of the nodes, not in the scrape of `halite-api`.
 | `halite_node_jobs_accepted_total` | counter | — | Jobs this node accepted to run: past the replay guard and the signature check, counted where the evidence record for the acceptance is written. A job refused afterwards, because the queue is full, was accepted first. Unlabelled, so it is exported at 0 and `increase()` sees the first job; `halite_node_jobs_total` is the finished jobs, by function and outcome. |
 | `halite_node_tree_refusals_total` | counter | `reason` | Signed state content this node refused under `require_state_signature: true`, or under `warn` would have refused (SPEC 25.8). The values of `reason` are `no_keys`, `missing`, `signature`, `malformed`, `env`, `expired`, `age`, `future`, `rollback`, `equivocation`, `record`, `not_in_manifest`, `digest` and `offline`. A name that a state searches for among candidates, such as `web.sls` before `web/init.sls`, is not counted when it is missing. Each value is exported at 0 from the start when `require_state_signature` is not `false`, and none when it is. |
 | `halite_node_tree_revision_issued_timestamp_seconds` | gauge | `env` | When the signed manifest this node last accepted for an environment was issued, as a Unix time. Set at every run that reads the environment. Alert on its age, which is a node frozen on an old revision, and on its absence. |
+| `halite_node_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys`, `job_signer_keys` or `state_signer_keys` that are not a usable key and were skipped with a warning instead of stopping the node. Nothing such a line names is trusted, so a job, a tree or an extension it signed is refused. Each setting is exported at 0 from the start and set each time it is read, so anything above 0 is a line to correct; the node's log names it (DIVERGENCE 5.792, 5.793). |
 | `halite_state_compile_duration_seconds` | histogram | — | Time to turn the tree into a low state. |
 | `halite_state_run_duration_seconds` | histogram | — | Time to apply it, not counting the line above. |
 | `halite_ext_invocations_total` | counter | `name` `result` | Extension calls: `succeeded`, `failed`, `timed_out`. |
@@ -1049,9 +1051,9 @@ starting point.
 
 Every metric in the rules below exists in this build, which is checked
 by a test, and the block is accepted by `promtool check rules`.
-`HaliteDescriptorsNearLimit` is the exception: it was added
-(DIVERGENCE 5.676) on a machine without `promtool`, and has not been
-through it. None of the rules has been evaluated against live data, so
+`HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped` are the
+exceptions: they were added (DIVERGENCE 5.676, 5.793) on machines without
+`promtool`, and have not been through it. None of the rules has been evaluated against live data, so
 the thresholds are a starting point rather than tuned figures.
 
 ```yaml
@@ -1390,6 +1392,20 @@ hub to be counted there, and neither did a record it failed to write:
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} is configured to keep an evidence record and is keeping none"
+
+      # A line of a trusted-key setting that is not a usable key. It was
+      # skipped with a warning instead of stopping the program, so that a
+      # node can still be sent the highstate that corrects it; nothing
+      # that line names is trusted. A gauge on both programs, at 0 from
+      # the start, so no increase() and no absent() is needed. Warning
+      # and not critical: what the key signed is refused, which fails
+      # closed, and the refusals have alerts of their own.
+      - alert: HaliteTrustKeySkipped
+        expr: max by (instance, setting) (halite_node_trust_keys_skipped or halite_hub_trust_keys_skipped) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.instance }} skipped {{ $value }} line(s) of {{ $labels.setting }} that are not a usable key; its log says which"
 ```
 
 The second evidence alert is the shape that matters, and it is the one

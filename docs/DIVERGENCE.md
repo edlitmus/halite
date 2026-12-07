@@ -57429,6 +57429,84 @@ is", was changed, so that it no longer says that.
 from CI's unit legs; the `ext_pillar` path above; and an estate in which
 the highstate that corrects the line is actually sent.
 
+### 5.793 A bad signer-key line stopped the node, and nothing counted a skipped key (2026-12-07)
+
+5.792 left two things open. `job_signer_keys` and `state_signer_keys`
+still stopped the node at startup on a line that did not parse. And a
+skipped extension trust key was visible only as a log line. The
+operator decided on 2026-12-07 that a bad or malformed line in any of
+the three lists warns and is skipped, and that skipping is counted for
+monitoring.
+
+**What changed.**
+- `jobsign.ParseSignerKeys` keeps the lines that parse and returns the
+  rest as errors. `signerKeys` and `buildTreeGuard` now warn about each
+  error (`a job signer key was skipped`, `a state signer key was
+  skipped`) and no longer call `cli.Fatalf`. "Bad" covers every line
+  `ParseSignerKey` refuses: a wrong field count, invalid base64, a key
+  that is not DER SubjectPublicKeyInfo, a key that is not ECDSA, and a
+  curve other than P-384.
+- `halite_node_trust_keys_skipped{setting}` is a gauge for
+  `extension_trust_keys`, `job_signer_keys` and `state_signer_keys`.
+  `halite_hub_trust_keys_skipped{setting}` is the same gauge for the
+  hub's `extension_trust_keys`. Each setting is exported at 0 from the
+  start and set again each time it is read, so `> 0` is the whole
+  alert. The alert is `HaliteTrustKeySkipped` in docs/metrics.md, at
+  warning severity: what the skipped key signed is refused, which fails
+  closed, and the refusals already have alerts. It is a gauge, not a
+  counter, because it describes the configuration this process read,
+  not events. The extension list is read again at every sync, so a
+  counter would rise with each sync and say nothing more.
+- A node left with no usable key no longer says the list "is empty". A
+  job refusal says "none of the N lines in `job_signer_keys` is a usable
+  key". A tree refusal says the same of `state_signer_keys`, from the
+  new `fileserver.TreeGuard.Skipped`. An operator told "is empty"
+  looks at a list with lines in it and decides the message is wrong.
+- The hub creates its metrics registry before `openExtensions` instead
+  of where the server is built, so the keys skipped as extensions load
+  are recorded on it.
+- Both gauges have a panel on the example dashboard.
+
+**What it does not do.** If every job signer key is skipped and
+`require_job_signature` is on, the node refuses every signed job,
+including the highstate that would fix the lines. Skipping does not
+end that lock-out. It keeps the node connected and visible from the
+hub and from a scrape, where before it would not have started. The same
+holds for `state_signer_keys` and tree reads. `halite-hub tree verify
+--keys` still stops on a bad line in the file it is given; it is a
+command an operator runs and watches, not a process that has to keep
+running. The node's gauge exists only where `metrics_listen` is set,
+like every node family.
+
+**What was measured** (macOS, Go 1.27.4):
+- `TestAMalformedSignerKeyDoesNotStopTheNode` runs the real `halite-node
+  call test.ping --local`. Its configuration has a malformed line beside
+  a good one in `job_signer_keys`, and two malformed lines in
+  `state_signer_keys` under `require_state_signature: warn`, which is
+  the lowest setting that reads that list. It exits 0 and warns once
+  and twice. It fails when either path stops on a skipped line again.
+- `TestSkippedTrustKeysAreOnTheGauge` checks that a clean node exports
+  all three settings at 0, and that each of the three paths sets its
+  count. It fails when any of the three calls is removed, and when the
+  zero declaration is removed. `TestSkippedTrustKeysAreOnTheHubsGauge`
+  does the same for the hub, and fails without the declaration or
+  without the set.
+- `TestEveryUnusableJobSignerKeyIsSaidSoInTheRefusal` and
+  `TestAGuardWhoseKeysWereAllSkippedSaysSo` check that the job and the
+  tree are refused, and that each refusal names the skipped lines. Both
+  fail with the new message removed.
+- `TestParseSignerKeysKeepsWhatParsesAndReportsTheRest` checks which
+  lines are kept, and the order and reasons for the ones skipped.
+
+**Not run:**
+- `promtool check rules` on `HaliteTrustKeySkipped`; there is no
+  `promtool` on the machine this was written on. docs/metrics.md says
+  so beside `HaliteDescriptorsNearLimit`.
+- The alert against a live Prometheus, and the dashboard panels in a
+  live Grafana.
+- A node on Linux or FreeBSD with a bad signer line, apart from CI's
+  unit legs.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

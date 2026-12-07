@@ -17,6 +17,7 @@ import (
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/extension"
 	hlog "github.com/edlitmus/halite/internal/log"
+	"github.com/edlitmus/halite/internal/metrics"
 )
 
 // The hub's half of the node's TestARetiredTrustKeyIsSkippedNotFatal: an
@@ -134,5 +135,40 @@ func TestAMalformedTrustKeyIsSkippedByTheHub(t *testing.T) {
 	out = sync(mangled)
 	if !strings.Contains(out.stdout, "refused   hello 2.1.0") {
 		t.Errorf("a hub whose only line for the signing key is mangled did not refuse the bundle: %+v", out)
+	}
+}
+
+// halite_hub_trust_keys_skipped is exported at 0 from the start, and set
+// to the number of extension_trust_keys lines skipped when they are read.
+func TestSkippedTrustKeysAreOnTheHubsGauge(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hub.yaml")
+	if err := os.WriteFile(path, []byte("extension_trust_keys:\n  - 'typo'\n  - 'typo not-base64!!'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(config.Hub, config.LoadOptions{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	logger, err := hlog.New(hlog.Options{Level: hlog.Info, Format: hlog.JSON, Stderr: &logged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &hubContext{cfg: cfg, log: logger}
+	registry := metrics.NewRegistry()
+	h.declareTrustKeysSkipped(registry)
+	exposition := func() string {
+		var b strings.Builder
+		if err := registry.Write(&b); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	if body := exposition(); !strings.Contains(body, `halite_hub_trust_keys_skipped{setting="extension_trust_keys"} 0`) {
+		t.Errorf("the gauge is not exported at 0 before the keys are read:\n%s", body)
+	}
+	h.extensionLoadOptions()
+	if body := exposition(); !strings.Contains(body, `halite_hub_trust_keys_skipped{setting="extension_trust_keys"} 2`) {
+		t.Errorf("the gauge does not count the two skipped lines:\n%s", body)
 	}
 }

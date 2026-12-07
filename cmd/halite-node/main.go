@@ -323,6 +323,9 @@ type node struct {
 	// rather than incidental.
 	signatureRequired signatureRequirement
 	signerKeyList     []jobsign.SignerKey
+	// signerKeysSkipped is how many `job_signer_keys` lines were not a
+	// usable key, so that a refusal can say the list is not empty.
+	signerKeysSkipped int
 	// treeGuard is issue 764's check of signed state content, nil where
 	// `require_state_signature` is false. Read once at startup for the
 	// reason signatureRequired is, and shared by every copy of the node
