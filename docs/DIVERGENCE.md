@@ -24519,6 +24519,81 @@ placement group and the artifacts bucket gone. The placement group's
 first delete failed while the FreeBSD hub was still shutting down inside
 it. About 40 minutes of lab time, about $1.
 
+#### A FreeBSD hub at the 25,000 cap, on ZFS (2026-12-07): every row met
+
+The 2026-12-01 runs left "FreeBSD at 25,000" and "ZFS with 5.768" not
+covered (issue 718). Both, in one lab: us-west-2a, one cluster placement
+group, five c7g.xlarge drivers of 5,000 simulated nodes and a c7g.xlarge
+observer from `contrib/tofu/aws-simfleet`, and beside them a FreeBSD
+15.1-RELEASE-p8 arm64 hub from the **base ZFS** image
+(`ami-0228d240a7c89c2ae`) on a c7g.4xlarge, launched by `RunInstances`
+with the module's settings. Its root was a default 50 GB gp3 volume (3,000
+IOPS), the pool `zroot` with checksum on and compression off. Its user data
+installed the SSM agent and set `kern.maxfiles` and `kern.maxfilesperproc`
+to 262,144 and `kern.ipc.soacceptqueue` to 65,535; the hub ran under
+`limits -n 262144`. Binaries from `main` at `e0734279`, built with
+`-trimpath`, Go 1.27.4, vendored, which includes 5.766 to 5.770. One lab of
+25,001 identities (`simfleet setup`, 6 min 57 s) was copied to every host,
+and the FreeBSD hub issued its own serving certificate. No profiling.
+
+Two runs, each on a hub with the lab's node records and its jobs and events
+removed, as the Linux runs above. Each: start the hub and the five drivers,
+wait for 25,000 established, three `test.ping`s from the observer, a stream
+as `sim-25001`, a clean restart, and one more `test.ping`. `simfleet merge`
+timed each job across the drivers. Every job reached all 25,000 with 0
+return errors (25,001 matched; the one absent is the node held back for the
+cap):
+
+| | Run A | Run B |
+|---|---|---|
+| 25,000 established, after the drivers started | within 6 s of the wait beginning | within 10 s |
+| First `test.ping`, returned | p95 **3.95 s**, last 3.96 s | p95 **0.81 s**, last 0.82 s |
+| Second | p95 0.91 s | p95 0.46 s |
+| Third | p95 0.75 s | p95 0.44 s |
+| Node 25,001 | refused; the 25,000 stayed established | the same |
+| Clean restart | all 25,000 back 5 s after the stop returned | 3 s |
+| First `test.ping` after the restart | p95 0.98 s | p95 0.97 s |
+| Hub resident, peak | 3,386 MiB | 3,173 MiB |
+| Hub resident, 15 s after the restart | 2,393 MiB | 2,487 MiB |
+
+The refusal was the same log line as on Linux: `refused a node connection:
+the hub holds max_node_connections streams`, for `sim-25001.simfleet`.
+The restart times are each from the old process's exit to 25,000
+established, counted by `netstat` on the hub every 0.1 s plus the time
+`netstat` took, and include the start script's 1 s sleep.
+
+**So the 25,000 cap holds on FreeBSD with ZFS, and the ping and memory rows
+are met there**: p95 under 4 s on every job, under 1 s on every warm one
+and on the first after a restart, and peak resident 3.1 to 3.3 GiB against
+the 4 GiB row (that row is stated at 20,000). The Linux hub at the cap on
+2026-12-01, before the return log of 5.769, took 2.71 to 2.81 s on a first
+job and 2.11 to 2.23 s warm on a 16,000-IOPS volume; it was not rerun here,
+so the two are not a comparison of platforms.
+
+**Run A's first job, at 3.95 s, is not explained.** It ran directly after
+the hub's lab was restored from the tarball (below), and the hub had used
+about 8 minutes of CPU by the time the 25,000 were connected, against about
+1 minute 26 s in run B. First-contact work for each node is the obvious
+candidate; nothing here shows it.
+
+**Not covered.** UFS (the 2026-12-01 runs cover it at 20,000); one ZFS
+layout, on a default volume; FIPS (the FIPS builds are Linux-only); more
+than two runs. The hub's CPU was sampled only as cumulative time, so there
+are no per-job CPU figures. Clock offsets were not recorded with `chronyc
+tracking`; `merge` printed the last receipt up to 0.42 s before the
+observer's record of the hub accepting the job, which on 2026-12-01, with
+the clocks within about 1 us, was not skew.
+
+**A pass that did not count.** The first pass wiped the hub's whole state
+directory to start it fresh, which also removed the node keys `simfleet
+setup` had accepted. The hub then held 25,000 streams and every ping matched
+0 nodes. Its connect, cap and restart figures looked like those above, but
+they are not counted; the lab was restored on the hub before run A.
+
+**Teardown,** checked with read-only calls: the FreeBSD hub terminated, the
+module's six instances and its placement group destroyed, no volume with the
+project tag, the run's bucket deleted. About 30 minutes of lab time.
+
 ### 5.280 The Handbook, built from the code and shipped in every release
 
 Until now the documentation was a dozen hand-written guides and four
