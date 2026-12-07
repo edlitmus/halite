@@ -1357,7 +1357,7 @@ func caCurve(ca *pki.CA) string {
 // "the nodes the hub has heard of", read it under state_dir -- a
 // directory nothing wrote, so on every install whose two directories
 // differ, which is every default one, the roster was empty, and it made
-// that empty directory as it looked (DIVERGENCE 5.792).
+// that empty directory as it looked (DIVERGENCE 5.794).
 func nodeCacheDir(cfg *config.Config) string {
 	return filepath.Join(cfg.String("cache_dir", config.DefaultCacheDir), "nodes")
 }

@@ -57507,7 +57507,7 @@ like every node family.
 - A node on Linux or FreeBSD with a bad signer line, apart from CI's
   unit legs.
 
-### 5.792 `halite-hub ssh --roster cache` read the node cache from `state_dir`, where the hub never wrote it (2026-12-07)
+### 5.794 `halite-hub ssh --roster cache` read the node cache from `state_dir`, where the hub never wrote it (2026-12-07)
 
 **What was assumed.** That the `cache` roster backend, "the nodes the hub
 has heard of, with the grains they reported" (handbook chapter 17; SPEC
@@ -57550,7 +57550,6 @@ creates `state_dir/nodes`, and that the node's grains arrive with it.
 hub's cache, on any platform; the test calls `rosterFromCache`, which is
 what that command calls. An install that ran the roster before keeps the
 empty `state_dir/nodes` it made; nothing removes it, and it is harmless.
-
 
 ## 6. Everything else not started
 
