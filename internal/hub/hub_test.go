@@ -84,11 +84,11 @@ func newLabWith(t *testing.T, configure func(*Server)) *lab {
 	t.Helper()
 	dir := t.TempDir()
 	files := pki.Files{Dir: dir}
-	ca, err := files.CreateCA(pki.ECDSAP256, "halite test CA", 365*24*time.Hour)
+	ca, err := files.CreateCA(pki.ECDSAP384, "halite test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hubKey, err := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,7 +217,7 @@ func port(t *testing.T, addr string) string {
 // have delivered it.
 func (l *lab) node(t *testing.T) (*transport.Client, crypto.Signer) {
 	t.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -512,7 +512,7 @@ func TestTheServerFollowsTheStoreForSupersededSerials(t *testing.T) {
 	}
 
 	other := &keystore.Authority{Store: l.server.Authority.Store, CA: l.ca, Mode: keystore.ModeManual}
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -668,7 +668,7 @@ func TestRenewalEndsTheStreamSoTheNodeReloads(t *testing.T) {
 		t.Fatal("the node never connected")
 	}
 
-	newKey, err := pki.GenerateKey(pki.ECDSAP256)
+	newKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -701,7 +701,7 @@ func TestRenewalOverTheWire(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	newKey, err := pki.GenerateKey(pki.ECDSAP256)
+	newKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

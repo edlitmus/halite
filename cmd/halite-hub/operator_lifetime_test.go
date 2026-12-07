@@ -23,7 +23,7 @@ import (
 func TestOperatorLifetimeIsChecked(t *testing.T) {
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	if _, err := (pki.Files{Dir: pkiDir}).CreateCA(pki.ECDSAP256, "test CA", 10*365*24*time.Hour); err != nil {
+	if _, err := (pki.Files{Dir: pkiDir}).CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(root, "hub.yaml")

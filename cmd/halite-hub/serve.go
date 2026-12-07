@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
@@ -16,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/builtin"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
@@ -141,13 +144,25 @@ func openHub(args *cli.Args, create bool) *hubContext {
 		if err == nil {
 			fingerprint, _ := pki.FingerprintCert(ca.Cert)
 			logger.Warn("created a new enrollment CA",
-				"dir", files.Dir, "algorithm", string(alg), "fingerprint", fingerprint)
+				"dir", files.Dir, "algorithm", caCurve(ca), "fingerprint", fingerprint)
 		}
 	default:
 		cli.Fatalf("there is no enrollment CA in %s; `halite-hub serve` creates one on first run", files.Dir)
 	}
 	if err != nil {
 		cli.Fatalf("%v", err)
+	}
+	// A P-256 CA still loads and issues, because `keys rotate-ca` is the
+	// way off it and needs it working (5.789). Said at every start of the
+	// hub, as a warning, because nothing else in a running estate would
+	// say it: every certificate it issues is P-384 over a P-256
+	// signature. Only by `serve` (create): said by every `keys` command
+	// too, it went to the stderr of `rotate-ca status --out json`, which
+	// a script reads with its stdout, and broke the end-to-end test.
+	if _, err := pki.AlgorithmOf(ca.Key); err != nil && create {
+		logger.Warn("this hub's enrollment CA is not P-384; move the estate to a P-384 CA with "+
+			"`halite-hub keys rotate-ca begin`, which no node has to enroll again for (SPEC 7.5)",
+			"dir", files.Dir, "algorithm", caCurve(ca))
 	}
 
 	store, err := keystore.Open(keysDir(cfg))
@@ -935,12 +950,21 @@ func servingCertificate(h *hubContext, names []string, now time.Time) (tls.Certi
 			return tls.Certificate{}, err
 		}
 		stale := h.servingStale(cert)
-		if !pki.DueForRenewal(cert, now) && !stale {
-			return h.withCA(h.files.KeyPair(pki.HubCertFile, pki.HubKeyFile))
+		// A certificate that is not for the key beside it is what a hub
+		// stopped between issueServingCertificate's two writes leaves:
+		// the new key, the old certificate. The hub holds its own CA, so
+		// it can always issue itself another, and does, rather than
+		// failing to start on a pair it wrote itself.
+		pair, pairErr := h.files.KeyPair(pki.HubCertFile, pki.HubKeyFile)
+		if !pki.DueForRenewal(cert, now) && !stale && pairErr == nil {
+			return h.withCA(pair, nil)
 		}
 		switch {
+		case pairErr != nil:
+			h.log.Warn("the hub's certificate and key do not make a pair; issuing a certificate for the key",
+				"error", pairErr.Error())
 		case stale:
-			h.log.Info("the hub's certificate is from a CA it no longer issues from; renewing it",
+			h.log.Info("the hub's certificate is from a CA it no longer issues from, or over a key this build no longer makes; renewing it",
 				"issuer", cert.Issuer.CommonName)
 		case now.Before(cert.NotAfter):
 			h.log.Info("the hub's certificate is past half its life; renewing it",
@@ -959,12 +983,38 @@ func servingCertificate(h *hubContext, names []string, now time.Time) (tls.Certi
 // The key is kept across renewals, as it was across the re-issue that
 // followed an expiry. A node rotates its key at every renewal; the hub
 // does not, because hub.key and hub.crt are two files written one after
-// the other, and a new key written beside an old certificate is a pair
-// the next start cannot load.
+// the other, and a new key written beside an old certificate was a pair
+// the next start could not load.
+//
+// Except a key this build no longer makes: a P-256 one (5.789). Kept, it
+// was kept for ever -- `keys rotate-ca` moved the CA and every node to
+// P-384 and the hub went on serving TLS on the P-256 key it was first
+// given, which the lab rotation of 2026-12-07 found on both an upstream
+// hub and a relay. It is replaced here, at the next renewal, which a
+// P-256 key makes due at once (servingStale). The old key is moved aside
+// rather than overwritten, the new one written, the certificate issued
+// for it, and only then the old one removed; a hub stopped anywhere in
+// that is mended at its next start by servingCertificate, which issues a
+// certificate for whatever key it finds when the two do not pair.
 func issueServingCertificate(h *hubContext, names []string) (tls.Certificate, error) {
 	key, err := h.files.ReadKey(pki.HubKeyFile)
+	var aside string
+	if err == nil {
+		if _, algErr := pki.AlgorithmOf(key); algErr != nil {
+			aside = h.files.Path(pki.HubKeyFile + ".replaced." + time.Now().UTC().Format("20060102T150405"))
+			if err := atomicfile.Rename(h.files.Path(pki.HubKeyFile), aside); err != nil {
+				return tls.Certificate{}, fmt.Errorf("moving aside the hub's key, which this build no longer makes: %w", err)
+			}
+			h.log.Info("replacing the hub's serving key, which this build no longer makes",
+				"reason", algErr.Error())
+			err = algErr
+		}
+	}
 	if err != nil {
-		alg, _ := pki.ParseKeyAlgorithm(h.cfg.String("key_algorithm", string(pki.ECDSAP384)))
+		alg, perr := pki.ParseKeyAlgorithm(h.cfg.String("key_algorithm", string(pki.ECDSAP384)))
+		if perr != nil {
+			return tls.Certificate{}, perr
+		}
 		key, err = pki.GenerateKey(alg)
 		if err != nil {
 			return tls.Certificate{}, err
@@ -987,6 +1037,13 @@ func issueServingCertificate(h *hubContext, names []string) (tls.Certificate, er
 		return tls.Certificate{}, err
 	}
 	h.log.Info("issued the hub's serving certificate", "names", strings.Join(names, ","))
+	if aside != "" {
+		// Nothing pairs with it now: the certificate it served is
+		// superseded, and the key protected nothing but TLS.
+		if err := os.Remove(aside); err != nil {
+			h.log.Warn("could not remove the hub's replaced key", "path", aside, "error", err.Error())
+		}
+	}
 	return h.withCA(h.files.KeyPair(pki.HubCertFile, pki.HubKeyFile))
 }
 
@@ -1087,8 +1144,13 @@ func (h *hubContext) issuingCA() *pki.CA {
 }
 
 // servingStale reports whether the hub's certificate is from a CA other
-// than the one it issues from: after `keys rotate-ca switch`.
+// than the one it issues from -- after `keys rotate-ca switch` -- or over
+// a key this build no longer makes, which issueServingCertificate then
+// replaces (5.789).
 func (h *hubContext) servingStale(leaf *x509.Certificate) bool {
+	if k, ok := leaf.PublicKey.(*ecdsa.PublicKey); !ok || k.Curve != elliptic.P384() {
+		return true
+	}
 	set, err := h.auth.CAs()
 	if err != nil {
 		return false
@@ -1268,4 +1330,12 @@ func fetchInterval(h *hubContext) time.Duration {
 		return s3
 	}
 	return git
+}
+
+// caCurve names a CA's key for a log line: "ECDSA P-384".
+func caCurve(ca *pki.CA) string {
+	if k, ok := ca.Key.Public().(*ecdsa.PublicKey); ok {
+		return "ECDSA " + k.Curve.Params().Name
+	}
+	return fmt.Sprintf("%T", ca.Key.Public())
 }

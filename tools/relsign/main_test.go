@@ -7,6 +7,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"fmt"
 	"os"
@@ -27,11 +28,13 @@ type localSigner struct {
 	calls int
 	// lie, when set, returns a signature from a different key.
 	lie *ecdsa.PrivateKey
+	// signed is every digest Sign was asked for, in order.
+	signed []awskms.Digest
 }
 
 func newLocalSigner(t *testing.T) *localSigner {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,12 +46,13 @@ func (s *localSigner) PublicKey(context.Context) (*awskms.PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &awskms.PublicKey{ARN: "arn:aws:kms:us-east-1:111122223333:key/local", Spec: "ECC_NIST_P256",
+	return &awskms.PublicKey{ARN: "arn:aws:kms:us-east-1:111122223333:key/local", Spec: "ECC_NIST_P384",
 		Usage: "SIGN_VERIFY", Key: &s.key.PublicKey, DER: der}, nil
 }
 
-func (s *localSigner) Sign(_ context.Context, digest [sha256.Size]byte) ([]byte, error) {
+func (s *localSigner) Sign(_ context.Context, digest awskms.Digest) ([]byte, error) {
 	s.calls++
+	s.signed = append(s.signed, digest)
 	key := s.key
 	if s.lie != nil {
 		key = s.lie
@@ -148,16 +152,99 @@ func TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts(t 
 		t.Log("no openssl on the path; the openssl verification of the manifest signature was NOT run")
 		return
 	}
-	cmd := exec.Command(openssl, "dgst", "-sha256", "-verify", pub,
+	ver, _ := exec.Command(openssl, "version").Output()
+	t.Logf("checking the signatures with %s", strings.TrimSpace(string(ver)))
+	cmd := exec.Command(openssl, "dgst", "-sha384", "-verify", pub,
 		"-signature", filepath.Join(dist, "SHA256SUMS.sig"), filepath.Join(dist, "SHA256SUMS"))
 	if res, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("openssl refused SHA256SUMS.sig: %v\n%s", err, res)
 	}
-	cmd = exec.Command(openssl, "dgst", "-sha256", "-verify", pub,
+	cmd = exec.Command(openssl, "dgst", "-sha384", "-verify", pub,
 		"-signature", filepath.Join(dist, "halite-node-linux-amd64.sig"), filepath.Join(dist, "halite-node-linux-amd64"))
 	if res, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("openssl refused an artifact's .sig: %v\n%s", err, res)
 	}
+	// And the old command no longer does: a release note still saying
+	// -sha256 would tell every operator their download is bad. Checked
+	// so that this test fails if the signatures quietly went back to
+	// SHA-256, which the -sha384 check alone would also catch, and so
+	// that the note's flag is shown to matter rather than assumed to.
+	cmd = exec.Command(openssl, "dgst", "-sha256", "-verify", pub,
+		"-signature", filepath.Join(dist, "SHA256SUMS.sig"), filepath.Join(dist, "SHA256SUMS"))
+	if res, err := cmd.CombinedOutput(); err == nil {
+		t.Fatalf("openssl dgst -sha256 accepted a signature that should be over SHA-384:\n%s", res)
+	}
+}
+
+// What is signed is the SHA-384 of each artifact's bytes and of the
+// manifest's -- not the SHA-256 on the manifest line, which is what was
+// signed while the key was P-256. Checked against digests computed here
+// rather than through verify, which shares fileDigests with sign and
+// would agree with it whatever the two hashed.
+func TestTheSignaturesAreOverEachFilesSHA384(t *testing.T) {
+	s := newLocalSigner(t)
+	dist := makeDist(t, threeFiles)
+	pub := s.pubFile(t, dist)
+	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	entries, manifest, err := readManifest(dist)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []awskms.Digest
+	for _, e := range entries {
+		want = append(want, sha512.Sum384([]byte(threeFiles[e.name])))
+	}
+	want = append(want, sha512.Sum384(manifest))
+	if len(s.signed) != len(want) {
+		t.Fatalf("%d digests signed, want %d", len(s.signed), len(want))
+	}
+	for i := range want {
+		if s.signed[i] != want[i] {
+			t.Errorf("signature %d is over %x, want the SHA-384 %x", i, s.signed[i], want[i])
+		}
+	}
+	for _, e := range entries {
+		der, _ := os.ReadFile(filepath.Join(dist, e.name+".sig"))
+		d := sha512.Sum384([]byte(threeFiles[e.name]))
+		if !ecdsa.VerifyASN1(&s.key.PublicKey, d[:], der) {
+			t.Errorf("%s.sig does not verify over the file's SHA-384", e.name)
+		}
+	}
+}
+
+// The P-256 public key the project used before the flag day is refused
+// by name, by sign before any KMS call and by verify, and the refusal
+// says what to do. Generated here rather than read from
+// contrib/keys/halite-release.pub, so the test does not change meaning
+// when that file is replaced with the P-384 key.
+func TestAP256PublicKeyFileIsRefusedByName(t *testing.T) {
+	s := newLocalSigner(t)
+	dist := makeDist(t, threeFiles)
+	old, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	der, _ := x509.MarshalPKIXPublicKey(&old.PublicKey)
+	pub := filepath.Join(t.TempDir(), "halite-release.pub")
+	if err := os.WriteFile(pub, (&awskms.PublicKey{DER: der}).PEM(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	check := func(what string, err error) {
+		t.Helper()
+		if err == nil {
+			t.Fatalf("%s accepted a P-256 public key", what)
+		}
+		for _, want := range []string{pub, "P-256", "ECC_NIST_P384", "make release-pubkey", "contrib/keys/halite-release.pub"} {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%s: the refusal does not mention %q:\n%v", what, want, err)
+			}
+		}
+	}
+	check("sign", sign(context.Background(), dist, pub, s, &bytes.Buffer{}))
+	if s.calls != 0 {
+		t.Error("a signature was requested with a P-256 public key named")
+	}
+	check("verify", verify(dist, pub, &bytes.Buffer{}))
+	check("verify -published", verifyPublished(dist, pub, &bytes.Buffer{}))
 }
 
 func TestVerifyReportsEveryProblemNotTheFirst(t *testing.T) {

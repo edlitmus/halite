@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 	"github.com/edlitmus/halite/internal/transport"
 )
 
@@ -19,10 +20,7 @@ import (
 // instead of it, because the hub has already revoked the old serial by the
 // time it answers (DIVERGENCE 5.787).
 func TestAnIdentityInstallHoldsTheCABundleToContinuity(t *testing.T) {
-	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := pkitest.P256CA(t, "halite enrollment CA", time.Hour)
 	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", time.Hour)
 	if err != nil {
 		t.Fatal(err)

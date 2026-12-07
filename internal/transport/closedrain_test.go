@@ -239,7 +239,7 @@ func TestAConnectionTheHubReapsEndsInAFinNotAReset(t *testing.T) {
 	skipWhereTheObserverIsBlind(t)
 	f := newFixture(t, nil) // for its CA and a node certificate only
 	pair, _ := f.enrolledPair(t, "web1.example")
-	hubKey, _ := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, _ := pki.GenerateKey(pki.ECDSAP384)
 	hubDER, err := f.ca.IssueHub(hubKey, []string{"localhost"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)

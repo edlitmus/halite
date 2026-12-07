@@ -9,7 +9,7 @@
 //
 //   - The hub is the real `halite-hub serve`, with its real key store,
 //     enrollment CA, policy, dispatch, fleet and job cache.
-//   - Each simulated node holds a real identity: a P-256 key and a
+//   - Each simulated node holds a real identity: a P-384 key and a
 //     certificate the hub's own CA issued through keystore.Authority's
 //     Enroll and Accept -- what `halite-node enroll` and `keys accept`
 //     do, in process, because 20,000 interactive enrolments measure an
@@ -231,7 +231,7 @@ func setupCmd(args []string) error {
 	files := pki.Files{Dir: filepath.Join(abs, "pki")}
 	ca, err := files.LoadCA(time.Now)
 	if err != nil {
-		if ca, err = files.CreateCA(pki.ECDSAP256, "simfleet enrollment CA", 10*365*24*time.Hour); err != nil {
+		if ca, err = files.CreateCA(pki.ECDSAP384, "simfleet enrollment CA", 10*365*24*time.Hour); err != nil {
 			return err
 		}
 	}
@@ -250,7 +250,7 @@ func setupCmd(args []string) error {
 
 	// The harness's own operator certificate, which the policy above
 	// binds: it submits the jobs the measurements time.
-	opKey, err := pki.GenerateKey(pki.ECDSAP256)
+	opKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		return err
 	}
@@ -307,7 +307,7 @@ func setupCmd(args []string) error {
 // request the hub records as pending, an accept that issues, and the
 // certificate collected by enrolling again.
 func issueNode(auth *keystore.Authority, dir, id string) error {
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		return err
 	}

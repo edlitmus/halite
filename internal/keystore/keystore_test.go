@@ -25,7 +25,7 @@ func newAuthority(t *testing.T) (*Authority, *fakeRevoker) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", 365*24*time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -35,7 +35,7 @@ func newAuthority(t *testing.T) (*Authority, *fakeRevoker) {
 
 func request(t *testing.T, nodeID string) ([]byte, crypto.Signer) {
 	t.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

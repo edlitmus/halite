@@ -35,11 +35,11 @@ func newFixture(t *testing.T, handler http.Handler) *fixture {
 // connection ends is a TCP property, and tls.Listen hides it.
 func newFixtureOn(t *testing.T, handler http.Handler, wrap func(net.Listener) net.Listener) *fixture {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	hubKey, _ := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, _ := pki.GenerateKey(pki.ECDSAP384)
 	hubDER, err := ca.IssueHub(hubKey, []string{"hub.test", "127.0.0.1", "localhost"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -85,7 +85,7 @@ func newFixtureOn(t *testing.T, handler http.Handler, wrap func(net.Listener) ne
 // that sometimes passes.
 func (f *fixture) enrolledPair(t *testing.T, nodeID string) (tls.Certificate, string) {
 	t.Helper()
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	csrDER, _ := pki.NewNodeCSR(key, nodeID)
 	csr, err := pki.DecodeCSR(pki.EncodeCSR(csrDER))
 	if err != nil {

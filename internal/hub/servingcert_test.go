@@ -14,12 +14,12 @@ import (
 // handshake gets: the hub renews its own certificate without a restart.
 // DIVERGENCE 5.259.
 func TestTheNextHandshakeGetsARenewedCertificate(t *testing.T) {
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	issue := func() tls.Certificate {
-		key, err := pki.GenerateKey(pki.ECDSAP256)
+		key, err := pki.GenerateKey(pki.ECDSAP384)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -10,15 +10,16 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 )
 
+// testCA is a P-256 CA, as an estate not yet rotated still has, and
+// whose receipts -- signed over SHA-256 -- every node already holds. A
+// P-384 CA's are receipt_sha384_test.go's. This build makes no P-256 CA
+// (5.789), and still signs and verifies with one it finds.
 func testCA(t *testing.T) *pki.CA {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "receipt test CA", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return ca
+	return pkitest.P256CA(t, "receipt test CA", time.Hour)
 }
 
 const (

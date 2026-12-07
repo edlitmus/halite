@@ -34663,7 +34663,8 @@ other.
 with the KMS signer's message. It is now 1.0.1, since a request it used
 to answer it now refuses; its digest is recorded.
 
-**Demonstrated.** `TestHandleSignRefusesADigestThatIsNotSHA256` fails
+**Demonstrated.** `TestHandleSignRefusesADigestThatIsNotSHA384` (named
+`...NotSHA256` until 5.789 made the digest SHA-384) fails
 on `main`, every one of the six lengths signed, and
 passes with the change. `internal/extsigner`'s end-to-end test, which
 builds and runs the real binary, still passes.
@@ -57040,6 +57041,99 @@ relay.
 - **The CA key in a token or KMS**, which SPEC 7.5 also describes, is
   not part of this change: the CA keys are files.
 - Windows.
+
+### 5.789 P-256 is no longer made, certified, or signed with; the hub's own key was the one that never moved (2026-12-07)
+
+Item 4b of the cryptography plan, the last part of item 4. P-384 had
+been the default since 5.724 and P-256 was still everywhere a choice:
+`key_algorithm: ecdsa-p256`, `--key-algorithm ecdsa-p256` on `enroll`,
+`keys signer create` and `rotate-ca begin`, a node's request, a renewal
+that kept whatever curve the key had, a job- or tree-signing key, and the
+whole KMS path -- `internal/awskms`, `tools/relsign` and
+`halite-ext-signer-kms` signed P-256 over SHA-256 and refused P-384. The
+profile is CNSA 1.0 (P-384 with SHA-384) wherever halite chooses.
+
+**What changed:**
+
+- **Nothing makes a P-256 key.** `pki.GenerateKey` and
+  `jobsign.GenerateKey` make P-384 and refuse the old names;
+  `pki.ECDSAP256` is gone, so no caller can ask. `key_algorithm:
+  ecdsa-p256` stops the hub at start, by name, rather than being read as
+  P-384: a configuration that asks for P-256 was written by somebody who
+  wanted it. Every refusal names `keys rotate-ca`.
+- **A renewal makes a P-384 key whatever the node held.** "Keep the
+  key's algorithm" (5.724) was there so a P-384 node did not become
+  P-256; with one curve it would have kept a P-256 node P-256 for ever.
+- **The hub certifies only P-384** (`pki.CheckIssuableKey`, 5.782's
+  gate). A node of an older build renews on its P-256 key and is
+  refused; its certificate keeps working until it expires, so the
+  deadline is its next renewal. The owner chose this flag day over
+  accepting P-256 requests until 1.0 (2026-12-07), as for 5.786.
+- **Job and tree signing accept only P-384** -- as a trusted key in a
+  node's configuration, a key file, or a key about to sign -- and the
+  reference signer extension refuses a P-256 key at start.
+  `halite-ext-signer-local` and `halite-ext-signer-kms` are 2.0.0.
+- **KMS is `ECC_NIST_P384` signing `ECDSA_SHA_384` only.** Release
+  artifacts are signed over their SHA-384 (each file's SHA-256 is still
+  checked against `SHA256SUMS` first) and verified with `openssl dgst
+  -sha384`. The committed `contrib/keys/halite-release.pub` is the P-256
+  key, which `relsign` now refuses by name: **no release can be signed
+  until the owner makes an `ECC_NIST_P384` key and commits its public
+  half**, the owner's choice of 2026-12-04 ("P-384 only now"). Releases
+  signed before this verify only with `openssl dgst -sha256` and the old
+  key; `relsign` and `verify-release.yml` no longer verify them.
+- **simfleet's nodes are P-384.** Its rates measured before this were on
+  P-256 keys, and P-384 signs and verifies more slowly; comparisons
+  across the change are not like for like.
+
+**What is still read on P-256, deliberately.** An enrollment CA on P-256
+loads and issues P-384 certificates under its P-256 signature, because
+`keys rotate-ca` (5.788) is the way off it and needs it working; the hub
+warns at every start until it is rotated. Its evidence receipts are
+still signed over SHA-256 by that key, and stored ones still verify
+(`pki.SignatureHash` keeps the P-256 row). `internal/pki/pkitest` makes
+a P-256 key or CA for tests, so production code has no way to.
+
+**The hub's own serving key never moved.** A lab rotation on beastie
+(FreeBSD 15.1, three jails: an upstream hub, a relay, five nodes, all
+P-256) on 2026-12-07 ran `begin`, `switch` and `finish` on the upstream
+in 68 seconds and on the relay's own CA in 9. Every node and the relay's
+upstream identity ended on P-384 keys under P-384 CAs, and jobs reached
+every node through both tiers after each phase and after restarting both
+hubs. But both hubs still served TLS on their P-256 keys:
+`issueServingCertificate` keeps `hub.key` across renewals on purpose,
+because writing a new key beside the old certificate made a pair the
+next start could not load. So a rotation moved everything except the
+key the hub authenticates itself with.
+
+Now a certificate over a key that is not P-384 is due at once
+(`servingStale`), and its renewal moves the old key aside, writes a new
+one, issues the certificate, and then removes the old key. The window
+that made the hub keep its key is closed from the other side: at start,
+a `hub.crt` that does not pair with `hub.key` is reissued for the key,
+since the hub holds its own CA. `TestAP256ServingKeyIsReplacedAtStart`
+and `TestAKeyAndCertificateThatDoNotPairAreMendedAtStart` hold both;
+each fails with its half taken out. The first version of the second
+test passed with the mismatch check removed, because its old certificate
+was over a P-256 key and so was due anyway; it is now two P-384 keys.
+
+The end-to-end rotation test (`TestARotationCarriesARunningNodeAcross`)
+now starts from a P-256 CA and a P-256 hub key written before the hub
+first starts, as an old estate's are, and enrolls its node on P-384. It
+found one more thing: the start-time warning about a P-256 CA was
+printed by every `keys` command, into the stderr that a script reading
+`rotate-ca status --out json` collects with stdout. Only `serve` says
+it now.
+
+Nothing in this has run against real KMS: the ECDSA_SHA_384 request
+shape and the service's refusals are from the API reference, held by a
+fake written from it. `openssl dgst -sha384` (OpenSSL 4.1.1 on macOS)
+verifies what `relsign` signs and `relsign` verifies what openssl signs.
+The beastie lab ran the build before this change, which is where the
+hub-key defect was found; the fix has run only in the tests above, not
+on that lab. Still on P-256 and out of this item: encrypted pillar's
+ECDH recipients (SPEC 23's table) and the x509 module's defaults (item
+7).
 
 ### 5.790 SPEC 31 had the scale harness run on each release candidate, and none ever did (2026-12-07)
 

@@ -4,7 +4,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +17,7 @@ import (
 // shapes in this package match the service rather than the reference
 // they were written from.
 //
-// It needs a real asymmetric key -- ECC_NIST_P256, SIGN_VERIFY -- that
+// It needs a real asymmetric key -- ECC_NIST_P384, SIGN_VERIFY -- that
 // the credentials in the environment may call GetPublicKey and Sign on,
 // named by HALITE_KMS_KEY (an id, an alias or an ARN) in AWS_REGION. Each
 // run makes one Sign call, which the account is billed for and
@@ -27,7 +27,7 @@ import (
 //
 // Two things are checked. First, that what KMS signs verifies against
 // what KMS says the public key is, in this process. Second, when an
-// `openssl` is on the path, that `openssl dgst -sha256 -verify` accepts
+// `openssl` is on the path, that `openssl dgst -sha384 -verify` accepts
 // the same signature over the original bytes -- because that command is
 // what the release notes will tell an operator to run, and a claim in a
 // release note is held to the same standard as one in code.
@@ -53,7 +53,7 @@ func TestLiveKMSSignsADigestThisBuildVerifies(t *testing.T) {
 	if _, err := rand.Read(artifact[:]); err != nil {
 		t.Fatal(err)
 	}
-	digest := sha256.Sum256(artifact[:])
+	digest := sha512.Sum384(artifact[:])
 	der, err := c.Sign(ctx, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -63,11 +63,11 @@ func TestLiveKMSSignsADigestThisBuildVerifies(t *testing.T) {
 	if !ecdsa.VerifyASN1(pub.Key, digest[:], der) {
 		t.Fatal("the signature does not verify against the public key the service returned")
 	}
-	t.Logf("KMS signed a 32-byte digest and the %d-byte DER signature verifies", len(der))
+	t.Logf("KMS signed a 48-byte SHA-384 digest and the %d-byte DER signature verifies", len(der))
 
 	openssl, err := exec.LookPath("openssl")
 	if err != nil {
-		t.Log("no openssl on the path: the claim that `openssl dgst -sha256 -verify` accepts these signatures is NOT checked by this run")
+		t.Log("no openssl on the path: the claim that `openssl dgst -sha384 -verify` accepts these signatures is NOT checked by this run")
 		return
 	}
 	dir := t.TempDir()
@@ -80,7 +80,7 @@ func TestLiveKMSSignsADigestThisBuildVerifies(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	out, err := exec.CommandContext(ctx, openssl, "dgst", "-sha256", "-verify", pubFile, "-signature", sigFile, dataFile).CombinedOutput()
+	out, err := exec.CommandContext(ctx, openssl, "dgst", "-sha384", "-verify", pubFile, "-signature", sigFile, dataFile).CombinedOutput()
 	if err != nil {
 		t.Fatalf("openssl refused the signature: %v\n%s", err, out)
 	}

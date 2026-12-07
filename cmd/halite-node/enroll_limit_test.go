@@ -68,7 +68,7 @@ func TestEnrollWaitRetriesWhenTheHubLimitsIt(t *testing.T) {
 	// name, left pending. The clock does not move after this until the
 	// test moves it, so the budget stays full however long the node
 	// takes to start.
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

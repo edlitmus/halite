@@ -6,6 +6,7 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -30,7 +31,7 @@ import (
 // localKey stands in for KMS in the handler's unit tests.
 type localKey struct{ key *ecdsa.PrivateKey }
 
-func (l localKey) Sign(_ context.Context, digest [sha256.Size]byte) ([]byte, error) {
+func (l localKey) Sign(_ context.Context, digest awskms.Digest) ([]byte, error) {
 	return ecdsa.SignASN1(rand.Reader, l.key, digest[:])
 }
 
@@ -55,9 +56,9 @@ func call(t *testing.T, h *handler, function string, kwargs any) (map[string]any
 // The handler answers in the protocol halite-ext-signer-local does, and
 // a signature it returns verifies against the public key it reports.
 func TestTheHandlerSignsAndReportsItsKey(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	h := &handler{key: localKey{key}}
-	digest := sha256.Sum256([]byte("a job"))
+	digest := sha512.Sum384([]byte("a job"))
 
 	got, err := call(t, h, "sign", map[string]string{"digest": base64.StdEncoding.EncodeToString(digest[:])})
 	if err != nil {
@@ -78,14 +79,22 @@ func TestTheHandlerSignsAndReportsItsKey(t *testing.T) {
 	}
 }
 
-// A digest that is not 32 bytes is refused before it reaches KMS, and so
-// is an unknown function.
+// A digest that is not 48 bytes is refused before it reaches KMS, and so
+// is an unknown function. 32 bytes -- a SHA-256 digest, what this took
+// before the P-384 flag day -- is refused with a word about why.
 func TestTheHandlerRefusesWhatItCannotSign(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	h := &handler{key: localKey{key}}
-	if _, err := call(t, h, "sign", map[string]string{"digest": base64.StdEncoding.EncodeToString(make([]byte, 48))}); err == nil ||
-		!strings.Contains(err.Error(), "48 bytes") {
-		t.Errorf("a 48-byte digest gave %v", err)
+	for _, n := range []int{1, 31, 33, 47, 49, 64} {
+		if _, err := call(t, h, "sign", map[string]string{"digest": base64.StdEncoding.EncodeToString(make([]byte, n))}); err == nil ||
+			!strings.Contains(err.Error(), fmt.Sprintf("%d bytes", n)) || !strings.Contains(err.Error(), "48-byte SHA-384") {
+			t.Errorf("a %d-byte digest gave %v", n, err)
+		}
+	}
+	old := sha256.Sum256([]byte("a job"))
+	if _, err := call(t, h, "sign", map[string]string{"digest": base64.StdEncoding.EncodeToString(old[:])}); err == nil ||
+		!strings.Contains(err.Error(), "SHA-256") || !strings.Contains(err.Error(), "P-256") {
+		t.Errorf("a SHA-256 digest gave %v", err)
 	}
 	if _, err := call(t, h, "sign", map[string]string{}); err == nil {
 		t.Error("a sign with no digest was answered")
@@ -102,9 +111,9 @@ func TestTheHandlerRefusesWhatItCannotSign(t *testing.T) {
 func fakeKMS(t *testing.T, curve elliptic.Curve) (*httptest.Server, *ecdsa.PrivateKey) {
 	t.Helper()
 	key, _ := ecdsa.GenerateKey(curve, rand.Reader)
-	spec, algo := "ECC_NIST_P256", "ECDSA_SHA_256"
-	if curve == elliptic.P384() {
-		spec, algo = "ECC_NIST_P384", "ECDSA_SHA_384"
+	spec, algo := "ECC_NIST_P384", "ECDSA_SHA_384"
+	if curve == elliptic.P256() {
+		spec, algo = "ECC_NIST_P256", "ECDSA_SHA_256"
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct{ Message string }
@@ -162,7 +171,7 @@ func TestTheExtensionSignsAJobThroughTheBridge(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a binary")
 	}
-	srv, key := fakeKMS(t, elliptic.P256())
+	srv, key := fakeKMS(t, elliptic.P384())
 	ctx := context.Background()
 	proc, err := bridge.Start(ctx, bridge.Options{
 		Path: buildExtension(t), Kind: ext.KindSigner, WorkDir: t.TempDir(), Env: kmsEnv(srv.URL),
@@ -186,6 +195,12 @@ func TestTheExtensionSignsAJobThroughTheBridge(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The length the hub hands a bridged signer for this key is the one
+	// the extension takes: jobsign.Digest picks the hash from the curve
+	// the extension reported, so a P-384 key gets a SHA-384 digest.
+	if len(digest) != awskms.DigestSize {
+		t.Fatalf("the hub hashed a P-384 job to %d bytes; the extension signs %d", len(digest), awskms.DigestSize)
+	}
 	sig, err := signer.Sign(ctx, digest)
 	if err != nil {
 		t.Fatal(err)
@@ -197,20 +212,24 @@ func TestTheExtensionSignsAJobThroughTheBridge(t *testing.T) {
 	}
 }
 
-// A key that cannot sign a SHA-256 digest, and no key at all, stop the
-// extension at startup, naming why, rather than at the first job.
+// A P-256 key -- the curve this extension took before the P-384 flag
+// day -- and no key at all stop the extension at startup, naming why,
+// rather than at the first job.
 func TestTheExtensionRefusesAtStartup(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds a binary")
 	}
 	exe := buildExtension(t)
-	srv, _ := fakeKMS(t, elliptic.P384())
-	for name, env := range map[string][]string{
-		"a P-384 key": kmsEnv(srv.URL),
-		"no key":      append(kmsEnv(srv.URL), "HALITE_EXT_SIGNER_KMS_KEY="),
+	srv, _ := fakeKMS(t, elliptic.P256())
+	for name, c := range map[string]struct {
+		env  []string
+		want string
+	}{
+		"a P-256 key": {kmsEnv(srv.URL), "P-256"},
+		"no key":      {append(kmsEnv(srv.URL), "HALITE_EXT_SIGNER_KMS_KEY="), "HALITE_EXT_SIGNER_KMS_KEY is not set"},
 	} {
 		cmd := exec.Command(exe)
-		cmd.Env = env
+		cmd.Env = c.env
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			t.Errorf("%s: the extension started", name)
@@ -218,6 +237,9 @@ func TestTheExtensionRefusesAtStartup(t *testing.T) {
 		}
 		if !strings.Contains(string(out), "halite-ext-signer-kms:") {
 			t.Errorf("%s: the refusal does not say who refused: %s", name, out)
+		}
+		if !strings.Contains(string(out), c.want) {
+			t.Errorf("%s: the refusal does not mention %q: %s", name, c.want, out)
 		}
 		t.Logf("%s: %s", name, strings.TrimSpace(string(out)))
 	}

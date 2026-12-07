@@ -21,7 +21,9 @@ import (
 //	HALITE_KMS_LIVE=1 HALITE_EXT_SIGNER_KMS_KEY=<key> AWS_REGION=<region> \
 //	    go test -count=1 -v -run TestLiveKMSJobSignature ./cmd/halite-ext-signer-kms
 //
-// It makes one billed Sign call, with credentials from the environment.
+// The key must be ECC_NIST_P384, SIGN_VERIFY; a P-256 key stops the
+// extension at startup. It makes one billed Sign call, with credentials
+// from the environment.
 func TestLiveKMSJobSignature(t *testing.T) {
 	if os.Getenv("HALITE_KMS_LIVE") != "1" || os.Getenv("HALITE_EXT_SIGNER_KMS_KEY") == "" {
 		t.Skip("set HALITE_KMS_LIVE=1, HALITE_EXT_SIGNER_KMS_KEY and AWS_REGION, with credentials, to sign with a real KMS key")

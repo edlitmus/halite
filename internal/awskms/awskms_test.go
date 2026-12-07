@@ -5,7 +5,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
@@ -53,12 +53,12 @@ func newFakeKMS(t *testing.T, curve elliptic.Curve) *fakeKMS {
 	f := &fakeKMS{
 		key:   key,
 		arn:   "arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab",
-		spec:  "ECC_NIST_P256",
+		spec:  "ECC_NIST_P384",
 		usage: "SIGN_VERIFY",
-		algos: []string{"ECDSA_SHA_256"},
+		algos: []string{"ECDSA_SHA_384"},
 	}
-	if curve == elliptic.P384() {
-		f.spec, f.algos = "ECC_NIST_P384", []string{"ECDSA_SHA_384"}
+	if curve == elliptic.P256() {
+		f.spec, f.algos = "ECC_NIST_P256", []string{"ECDSA_SHA_256"}
 	}
 	f.server = httptest.NewServer(http.HandlerFunc(f.serve))
 	t.Cleanup(f.server.Close)
@@ -104,6 +104,20 @@ func (f *fakeKMS) serve(w http.ResponseWriter, r *http.Request) {
 	case "TrentService.Sign":
 		msg, _ := base64.StdEncoding.DecodeString(req.Message)
 		f.message, f.msgType, f.algo = msg, req.MessageType, req.SigningAlgorithm
+		// The reference says a DIGEST must be the length the algorithm
+		// names and the algorithm must be one the key lists; held here
+		// so a client that sent the wrong one fails in the tests and not
+		// first at the service. From the reference, not a capture.
+		listed := false
+		for _, a := range f.algos {
+			listed = listed || a == req.SigningAlgorithm
+		}
+		want := map[string]int{"ECDSA_SHA_256": 32, "ECDSA_SHA_384": 48, "ECDSA_SHA_512": 64}[req.SigningAlgorithm]
+		if !listed || len(msg) != want {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = w.Write([]byte(`{"__type":"ValidationException","message":"Digest is invalid length for algorithm ` + req.SigningAlgorithm + `."}`))
+			return
+		}
 		f.signs++
 		sig, err := ecdsa.SignASN1(rand.Reader, f.key, msg)
 		if err != nil {
@@ -132,9 +146,9 @@ func (f *fakeKMS) client(t *testing.T) *Client {
 }
 
 func TestSignProducesADERSignatureOverTheDigestItWasGiven(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P256())
+	f := newFakeKMS(t, elliptic.P384())
 	c := f.client(t)
-	digest := sha256.Sum256([]byte("an artifact"))
+	digest := sha512.Sum384([]byte("an artifact"))
 
 	der, err := c.Sign(context.Background(), digest)
 	if err != nil {
@@ -146,8 +160,8 @@ func TestSignProducesADERSignatureOverTheDigestItWasGiven(t *testing.T) {
 	if f.unsigned {
 		t.Error("a request reached the service without a SigV4 signature")
 	}
-	if string(f.message) != string(digest[:]) || f.msgType != "DIGEST" || f.algo != "ECDSA_SHA_256" {
-		t.Errorf("the service was asked to sign %x as %s with %s; want the digest as DIGEST with ECDSA_SHA_256",
+	if string(f.message) != string(digest[:]) || f.msgType != "DIGEST" || f.algo != "ECDSA_SHA_384" {
+		t.Errorf("the service was asked to sign %x as %s with %s; want the digest as DIGEST with ECDSA_SHA_384",
 			f.message, f.msgType, f.algo)
 	}
 	// The public key is fetched once and the signature once; a second
@@ -164,7 +178,7 @@ func TestSignProducesADERSignatureOverTheDigestItWasGiven(t *testing.T) {
 // returns is checked before it is handed back, so a wrong answer is an
 // error here and not a .sig file that nothing verifies.
 func TestSignRefusesASignatureThatDoesNotVerify(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P256())
+	f := newFakeKMS(t, elliptic.P384())
 	f.tamper = func(sig []byte) []byte {
 		// Flip a bit in the middle of the DER, which stays well-formed
 		// often enough to reach the verification rather than the parse.
@@ -173,7 +187,7 @@ func TestSignRefusesASignatureThatDoesNotVerify(t *testing.T) {
 		return out
 	}
 	c := f.client(t)
-	digest := sha256.Sum256([]byte("an artifact"))
+	digest := sha512.Sum384([]byte("an artifact"))
 	_, err := c.Sign(context.Background(), digest)
 	if err == nil || !strings.Contains(err.Error(), "does not verify") {
 		t.Fatalf("a tampered signature was returned; err = %v", err)
@@ -181,13 +195,13 @@ func TestSignRefusesASignatureThatDoesNotVerify(t *testing.T) {
 }
 
 func TestPublicKeyCarriesTheARNSpecAndDER(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P256())
+	f := newFakeKMS(t, elliptic.P384())
 	c := f.client(t)
 	pub, err := c.PublicKey(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pub.ARN != f.arn || pub.Spec != "ECC_NIST_P256" || pub.Usage != "SIGN_VERIFY" {
+	if pub.ARN != f.arn || pub.Spec != "ECC_NIST_P384" || pub.Usage != "SIGN_VERIFY" {
 		t.Errorf("got %+v", pub)
 	}
 	want, _ := x509.MarshalPKIXPublicKey(&f.key.PublicKey)
@@ -213,26 +227,46 @@ func TestPublicKeyCarriesTheARNSpecAndDER(t *testing.T) {
 	}
 }
 
-// A P-384 key signs only SHA-384 digests at KMS, and everything this
-// package signs is SHA-256. Refused by name, up front, rather than by
-// the service's message about message length.
-func TestAP384KeyIsRefusedByName(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P384())
+// A P-256 key signs only SHA-256 digests at KMS, and everything this
+// package signs is SHA-384. It is the key every installation held
+// before the P-384 flag day, so it is refused by name, up front, and the
+// refusal says what to do -- rather than the service's message about
+// message length, or worse, a signature at the weaker strength.
+func TestAP256KeyIsRefusedByNameWithTheRemedy(t *testing.T) {
+	f := newFakeKMS(t, elliptic.P256())
 	c := f.client(t)
-	_, err := c.PublicKey(context.Background())
-	if err == nil || !strings.Contains(err.Error(), "P-384") || !strings.Contains(err.Error(), "P-256 only") {
-		t.Fatalf("err = %v", err)
+	_, err := c.Sign(context.Background(), sha512.Sum384([]byte("an artifact")))
+	if err == nil {
+		t.Fatal("a P-256 key was accepted")
+	}
+	for _, want := range []string{"P-256", "ECC_NIST_P256", "ECC_NIST_P384", "SIGN_VERIFY",
+		"make release-pubkey", "relsign pubkey", "contrib/keys/halite-release.pub"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("the refusal does not mention %q:\n%v", want, err)
+		}
 	}
 	if f.signs != 0 {
 		t.Error("a signature was requested from a key that cannot produce the right one")
 	}
 }
 
+// Any other curve is refused by its own name too. P-521 is the one KMS
+// also offers (ECC_NIST_P521, ECDSA_SHA_512).
+func TestAP521KeyIsRefusedByName(t *testing.T) {
+	f := newFakeKMS(t, elliptic.P521())
+	f.spec, f.algos = "ECC_NIST_P521", []string{"ECDSA_SHA_512"}
+	c := f.client(t)
+	_, err := c.PublicKey(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "P-521") || !strings.Contains(err.Error(), "ECC_NIST_P384") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestAKeyThatCannotSignIsRefusedUpFront(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P256())
+	f := newFakeKMS(t, elliptic.P384())
 	f.usage = "ENCRYPT_DECRYPT"
 	c := f.client(t)
-	_, err := c.Sign(context.Background(), sha256.Sum256(nil))
+	_, err := c.Sign(context.Background(), sha512.Sum384(nil))
 	if err == nil || !strings.Contains(err.Error(), "ENCRYPT_DECRYPT") {
 		t.Fatalf("err = %v", err)
 	}
@@ -245,7 +279,7 @@ func TestAKeyThatCannotSignIsRefusedUpFront(t *testing.T) {
 // alias, a wrong account or a missing permission needs, so it is
 // carried through rather than flattened to a status code.
 func TestTheServicesErrorMessageIsReported(t *testing.T) {
-	f := newFakeKMS(t, elliptic.P256())
+	f := newFakeKMS(t, elliptic.P384())
 	c := f.client(t)
 	c.KeyID = "alias/no-such-key"
 	_, err := c.PublicKey(context.Background())
@@ -288,8 +322,8 @@ func TestAMissingRegionOrKeyIsRefusedBeforeAnyRequest(t *testing.T) {
 	}
 }
 
-func TestParsePEMRefusesWhatIsNotOneP256PublicKey(t *testing.T) {
-	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+func TestParsePEMRefusesWhatIsNotOneP384PublicKey(t *testing.T) {
+	key, _ := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	der, _ := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	good := (&PublicKey{DER: der}).PEM()
 
@@ -303,7 +337,19 @@ func TestParsePEMRefusesWhatIsNotOneP256PublicKey(t *testing.T) {
 	if _, err := ParsePEM((&PublicKey{DER: priv}).PEM()); err == nil {
 		t.Error("accepted a private key labelled as public")
 	}
-	if _, err := ParsePEM(good); err != nil {
+	if got, err := ParsePEM(good); err != nil {
 		t.Errorf("refused a good key: %v", err)
+	} else if got.Spec != "ECC_NIST_P384" {
+		t.Errorf("a P-384 key read as %q", got.Spec)
+	}
+
+	// A P-256 public key file -- what contrib/keys/halite-release.pub
+	// held before the flag day -- is refused by name, with the remedy,
+	// so `relsign verify` against the old file says why and what next.
+	old, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	oldDER, _ := x509.MarshalPKIXPublicKey(&old.PublicKey)
+	_, err := ParsePEM((&PublicKey{DER: oldDER}).PEM())
+	if err == nil || !strings.Contains(err.Error(), "P-256") || !strings.Contains(err.Error(), "make release-pubkey") {
+		t.Errorf("a P-256 public key file gave %v", err)
 	}
 }

@@ -59,14 +59,14 @@ func (l countingListener) Accept() (net.Conn, error) {
 
 func newAnchorLab(t *testing.T, nodeID string) *anchorLab {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "anchor test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "anchor test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	pkiDir := t.TempDir()
 	files := pki.Files{Dir: pkiDir}
-	nodeKey, err := pki.GenerateKey(pki.ECDSAP256)
+	nodeKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func newAnchorLab(t *testing.T, nodeID string) *anchorLab {
 		t.Fatal(err)
 	}
 
-	hubKey, err := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestAnOldHubIsSaidOnceAndNothingIsFiled(t *testing.T) {
 // was swapped looks like from the node.
 func TestAReceiptThatDoesNotVerifyIsNotFiled(t *testing.T) {
 	lab := newAnchorLab(t, "web1.example")
-	impostor, err := pki.NewCA(pki.ECDSAP256, "not the enrollment CA", time.Hour)
+	impostor, err := pki.NewCA(pki.ECDSAP384, "not the enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

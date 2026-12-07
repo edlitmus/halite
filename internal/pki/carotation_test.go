@@ -1,6 +1,9 @@
 package pki
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/x509"
 	"os"
 	"strings"
@@ -13,7 +16,16 @@ import (
 func newHubCA(t *testing.T) (Files, *CA) {
 	t.Helper()
 	f := Files{Dir: t.TempDir()}
-	ca, err := f.CreateCA(ECDSAP256, "halite enrollment CA", 24*time.Hour)
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.WriteKey(CAKeyFile, key); err != nil {
+		t.Fatal(err)
+	}
+	// Finished over the P-256 key, as a hub finds a CA key without its
+	// certificate: the one way left to make a P-256 CA (5.789).
+	ca, err := f.CreateCA(ECDSAP384, "halite enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

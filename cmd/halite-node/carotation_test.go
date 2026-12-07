@@ -13,6 +13,7 @@ import (
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/doctor"
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 )
 
 // After a CA rotation a node's ca.crt holds the new CA and the one it
@@ -24,10 +25,7 @@ import (
 // ca.crt on every connection, so a rotation would never have reached a
 // node configured with one (DIVERGENCE 5.787).
 func TestAPinnedNodeFollowsARotation(t *testing.T) {
-	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := pkitest.P256CA(t, "halite enrollment CA", time.Hour)
 	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -87,10 +85,7 @@ func mustParse(t *testing.T, argv ...string) *cli.Args {
 // is an error rather than ignored, and read as one it would have hidden
 // the old CA's expiry behind the new one's (DIVERGENCE 5.787).
 func TestNodeDoctorReportsEachCAInABundle(t *testing.T) {
-	old, err := pki.NewCA(pki.ECDSAP256, "halite enrollment CA", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := pkitest.P256CA(t, "halite enrollment CA", time.Hour)
 	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", 1000*time.Hour)
 	if err != nil {
 		t.Fatal(err)

@@ -11,10 +11,7 @@ import (
 
 func twoCAs(t *testing.T) (*CA, *CA) {
 	t.Helper()
-	old, err := NewCA(ECDSAP256, "halite enrollment CA", time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	old := legacyP256CA(t, "halite enrollment CA", time.Hour)
 	next, err := NewCA(ECDSAP384, "halite enrollment CA G2", time.Hour)
 	if err != nil {
 		t.Fatal(err)

@@ -38,7 +38,9 @@ func TestTheSignerExtensionIsHandedItsCurvesDigest(t *testing.T) {
 	if err := build.Run(); err != nil {
 		t.Fatalf("building the reference extension: %v", err)
 	}
-	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
+	// P-384 alone since 5.789: the reference extension refuses a P-256
+	// key at start (internal/extsigner holds that).
+	for _, curve := range []elliptic.Curve{elliptic.P384()} {
 		t.Run(curve.Params().Name, func(t *testing.T) {
 			key, err := ecdsa.GenerateKey(curve, rand.Reader)
 			if err != nil {
