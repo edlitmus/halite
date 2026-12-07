@@ -45,9 +45,11 @@
 // would have meant a verifier choosing the hash from the key, and a
 // release key is one key, so there is nothing for a second curve to be
 // kept for but a release signed at the weaker strength. The cost is
-// paid once and on purpose: until an ECC_NIST_P384 key exists and its
-// public half is committed, `make release-sign` refuses, and so does
-// `release-verify` against the old P-256 contrib/keys/halite-release.pub.
+// paid once and on purpose: until an ECC_NIST_P384 key existed and its
+// public half was committed, `make release-sign` refused, and so did
+// `release-verify` against the old P-256 key. The P-384 key was made on
+// 2026-12-07 and is contrib/keys/halite-release.pub; the P-256 one is
+// kept as halite-release-p256.pub for the releases it signed (5.789.1).
 //
 // Refusing a P-256 key here, rather than letting the request reach the
 // service, is also what keeps the message about the key: by its API
@@ -62,9 +64,14 @@
 // The unit tests drive a fake that was written from the same reference,
 // so they hold this code to the documentation and not to the service.
 // TestLiveKMS* in live_test.go is what holds it to the service, and it
-// needs a real key; until somebody has run it, this package is in the
-// state CLAUDE.md calls "assumed", and says so here rather than in a
-// note nobody reads.
+// needs a real key. TestLiveKMSSignsADigestThisBuildVerifies has run on
+// the P-384 path: 2026-12-07, on beastie (FreeBSD 15.1), against the
+// release key in us-west-2. KMS signed a 48-byte SHA-384 digest, the
+// 103-byte DER signature verified here, and OpenSSL 3.5.9 said
+// "Verified OK" (DIVERGENCE 5.789.1). What that did not cover: a refusal
+// from the service (the P-256 and digest-length ones are the fake's,
+// from the reference), and halite-ext-signer-kms's own live test, which
+// was skipped for want of its key variable.
 package awskms
 
 import (

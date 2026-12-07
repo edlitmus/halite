@@ -57135,6 +57135,36 @@ on that lab. Still on P-256 and out of this item: encrypted pillar's
 ECDH recipients (SPEC 23's table) and the x509 module's defaults (item
 7).
 
+#### 5.789.1 The release key is P-384, and real KMS signed with it (2026-12-07)
+
+5.789 left releases unsignable until a P-384 key existed. The owner made
+it the same day, in the release account (499819560179, us-west-2), from
+beastie: `create-key --key-spec ECC_NIST_P384 --key-usage SIGN_VERIFY`
+with the P-256 key's own policy, read with `get-key-policy` (which takes
+a key id, not an alias). `alias/halite-release` now names
+`key/10fa242f-c458-41bc-a8d8-833ada09abd6`; the P-256 key,
+`key/2f79ba8e-…`, keeps a name as `alias/halite-release-p256` and is
+still enabled. Neither was deleted: old releases verify from the public
+key alone, so the old key is not needed for them, and disabling it is a
+separate decision.
+
+The public half is `contrib/keys/halite-release.pub`, fingerprint
+`SHA256:cc909f72…2150`. Taken with `make release-pubkey` on beastie, it
+was checked here to be `secp384r1`, its DER digest matched the
+fingerprint `relsign` printed, and `awskms.ParsePEM` accepted it and
+refused the P-256 file, now `contrib/keys/halite-release-p256.pub`.
+
+**The first P-384 signature from real KMS.**
+`TestLiveKMSSignsADigestThisBuildVerifies` ran on beastie (FreeBSD 15.1)
+against the new alias: KMS signed a 48-byte SHA-384 digest with
+`ECDSA_SHA_384`, the 103-byte DER signature verified in halite, and
+OpenSSL 3.5.9 answered "Verified OK". That is the request shape 5.789
+wrote from the API reference, now seen to work. Not seen: any refusal
+from the service, since the P-256 and digest-length refusals are still
+the fake's; `TestLiveKMSJobSignature` in `halite-ext-signer-kms`, which
+skipped because it reads `HALITE_EXT_SIGNER_KMS_KEY`, not
+`HALITE_KMS_KEY`; and a release signed with the key, which none yet is.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

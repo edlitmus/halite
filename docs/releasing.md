@@ -77,8 +77,10 @@ flags hold it to the release workflow, run for that tag.
 And, once a release carries them, the detached signatures, which need
 nothing but the public key and an `openssl`. The public key is
 [`contrib/keys/halite-release.pub`](../contrib/keys/halite-release.pub)
-in this repository; its fingerprint is the SHA-256 of its DER form,
-`openssl pkey -pubin -in halite-release.pub -outform DER | sha256sum`.
+in this repository, fingerprint
+`SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150`
+(the SHA-256 of its DER form,
+`openssl pkey -pubin -in halite-release.pub -outform DER | sha256sum`).
 A signature is ECDSA P-384 over the file's SHA-384 (DIVERGENCE 5.789):
 
 ```sh
@@ -87,9 +89,16 @@ openssl dgst -sha384 -verify halite-release.pub -signature halite-0.1.0-linux-am
 ```
 
 **Releases signed before 5.789** -- v0.1.0 onwards, until the new key
-signs one -- are P-256 over SHA-256, by the key whose fingerprint is
+signs one -- are P-256 over SHA-256, by the key in
+[`contrib/keys/halite-release-p256.pub`](../contrib/keys/halite-release-p256.pub),
+fingerprint
 `SHA256:7d7ba7ce8588637565d3c76770e3ff3f51f106b029f1b901287b4c8c16000a2b`.
-Check those with `openssl dgst -sha256` and that key. `tools/relsign`
+Check those with `openssl dgst -sha256` and that key:
+
+```sh
+openssl dgst -sha256 -verify halite-release-p256.pub -signature SHA256SUMS.sig SHA256SUMS
+```
+ `tools/relsign`
 refuses a P-256 key outright and no longer verifies them, and nor does
 `verify-release.yml` dispatched for one of those tags.
 
@@ -115,13 +124,13 @@ jq -r '.components[] | select(.type == "library") | .purl' halite-0.1.0-linux-am
 is in AWS KMS as `alias/halite-release`, and its public half is committed
 as `contrib/keys/halite-release.pub`.
 
-**No release can be signed until a P-384 key replaces it.** The key
-committed today is the P-256 one, and since DIVERGENCE 5.789 the tool
-refuses a P-256 key by name, from the file or from KMS -- the owner's
-choice, a flag day rather than a window in which both are accepted. The
-replacement is the setup below, done once more: a new `ECC_NIST_P384`
-key, its public half committed in place of this one, and the P-256 one
-kept, renamed, for the releases it signed.
+**The key is P-384 since 2026-12-07** (DIVERGENCE 5.789.1):
+`arn:aws:kms:us-west-2:499819560179:key/10fa242f-c458-41bc-a8d8-833ada09abd6`,
+`ECC_NIST_P384`, made by the setup below with the old key's policy, and
+`alias/halite-release` moved to it. The P-256 key it replaced is
+`alias/halite-release-p256`, still enabled, and its public half is
+`contrib/keys/halite-release-p256.pub`. No release has been signed with
+the new key yet.
 
 Everything here works with any key: `RELEASE_KEY` names the KMS key (an
 id, `alias/<name>`, or an ARN) and `RELEASE_PUB` the public key file it

@@ -21,10 +21,9 @@
 #
 # The signatures are ECDSA P-384 over SHA-384 and the public key must be
 # P-384: relsign refuses a P-256 key by name. So a release signed before
-# the P-384 flag day, with the P-256 key, does not verify here, and
-# nothing does until the P-384 public key is committed as
-# contrib/keys/halite-release.pub (internal/awskms says why there is no
-# transition).
+# the P-384 flag day, with the P-256 key, does not verify here; check one
+# with `openssl dgst -sha256` and contrib/keys/halite-release-p256.pub
+# (docs/releasing.md). internal/awskms says why there is no transition.
 #
 # Needs `gh` (signed in, or GH_TOKEN) and Go; reads no AWS credentials.
 set -u

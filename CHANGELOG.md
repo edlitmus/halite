@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The release signing key is now P-384** (`contrib/keys/halite-release.pub`, fingerprint `SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150`). Releases signed from now on verify with `openssl dgst -sha384` and that key. Releases signed before verify with `openssl dgst -sha256` and `contrib/keys/halite-release-p256.pub` (DIVERGENCE 5.789.1).
 - **P-256 is no longer made, certified, or signed with (breaking).** Every new key is P-384, and the hub refuses a P-256 key in a node's request. A node moves to P-384 at its next renewal. Before upgrading, or with it, see "Moving an estate off P-256" in the operations guide (DIVERGENCE 5.789):
   - Upgrade nodes before their next renewal. An older node renews on its P-256 key and is refused; its certificate works until it expires.
   - Remove `key_algorithm: ecdsa-p256` from the hub's configuration: the hub refuses to start with it. `--key-algorithm` takes only `ecdsa-p384`.
