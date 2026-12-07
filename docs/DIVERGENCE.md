@@ -56562,6 +56562,55 @@ current tree generator's 30.5 MiB tree; 5.785's 64-node run used the first
 one's 24.0 MiB. Whether a node could usefully fetch a state's files in
 parallel was not looked at. One host pair, FreeBSD only.
 
+#### 5.785.3 On Linux the row is met, and the instance's bandwidth allowance is the limit (2026-12-07)
+
+5.784 to 5.785.2 ran on one FreeBSD pair. This is the same sweep on Linux, on
+amd64: the hub and simfleet of `main` at `3185e5ea`, built for linux/amd64 with
+`-trimpath`, each on a c7i.8xlarge (Xeon Platinum 8488C, 32 vCPUs) running
+Ubuntu 24.04.5, kernel `7.0.0-1021-aws`, in one cluster placement group in
+us-west-2a, raised by `contrib/tofu/aws-simfleet` and destroyed the same
+session. Both ran as root. iperf3 with 4, 8 and 16 streams measured **12.41
+Gbit/s** each way, with no retransmission, whatever the stream count: the
+instance type's sustained allowance (12.5 Gbit/s), not a NIC's line rate.
+12.41 is `-link-gbps`, so the verdict asks 11.17 Gbit/s, more than the row's
+10 Gb. The tree was read once before each hub start; 30 s a run, three runs a
+case, interleaved within each tree.
+
+| Tree | Nodes | In flight | Payload | Slowest second | Hub CPU |
+|---|---|---|---|---|---|
+| large | 16 | 16 | 12.33 to 12.34 Gbit/s | 11.81 to 11.95 | 2.1 to 2.3 vCPUs |
+| large | 32 | 32 | 12.29 to 12.31 | 11.68 to 11.95 | 2.4 to 2.5 |
+| large | 64 | 64 | 12.23 to 12.25 | 11.01 to 11.41 | 2.6 |
+| tree | 64 | 64 | 12.02 to 12.06 | 11.83 to 11.93 | 9.0 |
+| tree | 256 | 256 | 12.30 | 12.25 to 12.26 | 8.1 |
+| tree | 64 | 256 | 12.32 | 12.25 to 12.32 | 8.4 to 8.6 |
+
+**All eighteen runs met, at 97 to 99% of the link, with no failed fetch**, and
+the hub's byte count matched the driver's within the bodies cut at the end.
+Hub CPU is `pidstat` of the hub, averaged over each run's inner seconds as its
+timeline stamps them. No second of the small-file runs fell more than 0.25
+Gbit/s under its run's median, and the large runs' worst second was 11.01.
+
+**The hub was not the limit here; the instance's allowance was.** The hub used
+at most about 9 of its 32 vCPUs, and after the sweep its ENA counters read
+`bw_out_allowance_exceeded` 119,446,619, the driver's `bw_in_allowance_exceeded`
+10,268,645, and `pps_allowance_exceeded` 0 on both: packets queued or dropped
+because the instance was over its bandwidth allowance, not its packet rate. The
+counters run from boot and include the iperf3 runs, so they say the shaper was
+working during the sweep's time, not how much of it was the sweep.
+
+At 64 nodes with one fetch in flight each the tree moved 12.02 to 12.06, short
+of the 12.32 that 256 in flight moved over the same 64 connections, as 5.785.2
+found on FreeBSD; with fetches of 3 ms the gap here is about 2%.
+
+**Not covered.** arm64 on Linux, and a Linux host on a physical 10 Gb NIC. What
+the hub can send past 12.4 Gbit/s: nothing here reached its CPU limit. One
+run's hub CPU (the first 64-node tree run): its sampler started after the run,
+queued behind samplers from a failed attempt of the run script that sent no
+fetches. The hosts' idle time: `mpstat` ran after each run rather than during it,
+so it is not used. A warm node (If-None-Match) and the manifest route, as in
+5.784. The run kit and its raw results are outside the repository.
+
 ### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
