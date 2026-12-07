@@ -268,7 +268,7 @@ func runServe(args *cli.Args) int {
 	jobs.Retention = h.cfg.Duration("job_cache_retention", 30*24*time.Hour)
 	jobs.MaxBytes = h.cfg.Int("job_cache_max_size", 10<<30)
 
-	nodes, err := hub.OpenNodeCache(filepath.Join(h.cfg.String("cache_dir", config.DefaultCacheDir), "nodes"))
+	nodes, err := hub.OpenNodeCache(nodeCacheDir(h.cfg))
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
@@ -1338,4 +1338,17 @@ func caCurve(ca *pki.CA) string {
 		return "ECDSA " + k.Curve.Params().Name
 	}
 	return fmt.Sprintf("%T", ca.Key.Public())
+}
+
+// nodeCacheDir is where the hub keeps what its nodes reported
+// (hub.NodeCache): cache_dir/nodes.
+//
+// One function because two paths named it and disagreed. serve wrote the
+// cache under cache_dir, and `halite-hub ssh --roster cache`, which lists
+// "the nodes the hub has heard of", read it under state_dir -- a
+// directory nothing wrote, so on every install whose two directories
+// differ, which is every default one, the roster was empty, and it made
+// that empty directory as it looked (DIVERGENCE 5.792).
+func nodeCacheDir(cfg *config.Config) string {
+	return filepath.Join(cfg.String("cache_dir", config.DefaultCacheDir), "nodes")
 }

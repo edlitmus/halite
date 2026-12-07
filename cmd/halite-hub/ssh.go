@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/edlitmus/halite/internal/cli"
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/hub"
 	"github.com/edlitmus/halite/internal/job"
@@ -618,8 +617,7 @@ func newSSHJobID() job.ID { return sshClock.Next() }
 // The use is a fleet where most machines run the agent and a few
 // cannot: the same names, targeted the same way, reached over ssh.
 func rosterFromCache(h *hubContext) (*roster.Roster, error) {
-	cache, err := hub.OpenNodeCache(filepath.Join(
-		h.cfg.String("state_dir", config.DefaultStateDir), "nodes"))
+	cache, err := hub.OpenNodeCache(nodeCacheDir(h.cfg))
 	if err != nil {
 		return nil, fmt.Errorf("reading the node cache: %w", err)
 	}

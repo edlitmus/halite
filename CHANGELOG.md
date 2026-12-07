@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`halite-hub ssh --roster cache` lists the nodes the hub has heard of.** It read them from `state_dir/nodes`, but the hub records them in `cache_dir/nodes`, so on every install whose two directories differ, which includes every default one, the roster was empty and every target matched nothing. It also created an empty `state_dir/nodes`, which can be removed. Broken since the backend was added, in v0.1.0. DIVERGENCE 5.792.
 - **Extensions are signed with ECDSA P-384 over SHA-384, and bundles are hashed with SHA-384 (breaking).** Ed25519 and SHA-256 are gone from extension signing (DIVERGENCE 5.791). Before upgrading the hub and nodes:
   - Make a P-384 signing key with `halite-hub extensions key create <name>`. An Ed25519 key file is refused by name.
   - Sign every bundle again with it (`extensions sign`), and move each `extension_pins` root to the one that prints: roots are now 96 hexadecimal characters, and a 64-character pin is refused as a SHA-256 root.
