@@ -3140,7 +3140,7 @@ one, because the transport and the compiler are being rewritten anyway.
 | Property | Path containment never escapes a root; the compiler's topological sort is stable; requisite resolution terminates; the YAML parser never panics; targeting is monotonic under grain addition. |
 | Fuzz | Continuous fuzzing of the YAML parser, the template lexer and parser, the compound target parser, the wire message decoder, the cron parser, the roster parser, and the bridge protocol decoder. A panic is a release blocker. |
 | Integration | Containerized hub plus nodes across every tier 1 platform, exercising enrollment, highstate, pillar, beacons, reactors, orchestration, agentless mode, and the API. |
-| Scale | The simulated node harness for section 30, run on each release candidate. |
+| Scale | The simulated node harness for section 30, run on hosts raised for it rather than in the release pipeline, after any change that could move one of its rows. Each run is recorded in `docs/DIVERGENCE.md` with the commit, the hosts, and what it did not cover, and a row counts as met only as far as a recorded run shows. A release does not wait on it. |
 | Upgrade | Hub at version N with nodes at N-1 and N+1; state and job cache format migration; certificate rotation across an upgrade. |
 | Chaos | Hub restart mid-job, network partition, disk full, clock skew, certificate expiry mid-run, extension hang, event bus at retention limit, reactor queue overflow. Each has a defined, tested, documented behaviour. |
 | Security | Static analysis, `govulncheck`, the import checks of section 25.3, a build-time assertion that the dependency graph matches section 4.2, and an external review of the transport, the enrollment flow, the RBAC evaluator, and the sandbox before 1.0. |
