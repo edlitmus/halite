@@ -57582,7 +57582,7 @@ hub's cache, on any platform; the test calls `rosterFromCache`, which is
 what that command calls. An install that ran the roster before keeps the
 empty `state_dir/nodes` it made; nothing removes it, and it is harmless.
 
-### 5.794 docs/metrics.md said "nine more" node rules, and there were eleven (2026-12-07)
+### 5.795 docs/metrics.md said "nine more" node rules, and there were eleven (2026-12-07)
 
 The prose before the node rules block in docs/metrics.md said "nine
 more", two for the node scrape and "the other seven" for the nodes' own
@@ -57606,7 +57606,6 @@ This sentence is in neither. What it counts is `- alert:` entries in the
 next YAML block, and neither check reads code blocks. Not done: adding
 that case to the counted-list audit. Until then, a rule added to that
 block needs an edit to the sentence in the same change.
-
 
 ## 6. Everything else not started
 
