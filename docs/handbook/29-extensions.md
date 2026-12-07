@@ -175,7 +175,7 @@ sandbox is built from.
 
 ```yaml
 extension_trust_keys:
-  - 'release rK7XI/MZuaShviflQHZDgrzWtKPQDLACL8gILM4+6u4='
+  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY'
 extension_require_signature: true
 extension_pins:
   aws_secrets_manager:

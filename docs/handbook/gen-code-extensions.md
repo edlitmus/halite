@@ -108,14 +108,15 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `Bundle` (type): Bundle is an unpacked extension on disk.
 - `Change` (type): Change is what happened to one bundle.
 - `CreateSigningKey` (func): CreateSigningKey makes a signing key at path, readable by its owner alone, and refuses to replace one: every extension signed with the old key would stop verifying the moment a node trusted only the new one.
-- `DigestFile` (func): DigestFile is the SHA-256 of a file, hexadecimal.
+- `DigestFile` (func): DigestFile is the SHA-384 of a file, hexadecimal: 96 characters.
+- `EncodeSigningKey` (func): EncodeSigningKey is the file LoadSigningKey reads.
 - `EqualDigest` (func): EqualDigest compares two hex digests without a timing signal.
 - `ExecutablePlatform` (func): ExecutablePlatform answers with the `<goos>/<goarch>` key the manifest should file the executable under, read from the executable itself.
 - `FormatTrustKey` (func): FormatTrustKey renders one for the configuration.
 - `Installed` (type): Installed is one bundle in the cache, loaded or refused.
 - `Load` (func): Load verifies a bundle directory and answers with what it is.
 - `LoadOptions` (type): LoadOptions is how a bundle is verified.
-- `LoadSigningKey` (func): LoadSigningKey reads a key CreateSigningKey wrote: the 64-byte Ed25519 private key in base64.
+- `LoadSigningKey` (func): LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384 private key, PKCS #8 in PEM.
 - `Loaded` (type): Loaded is one extension the runtime knows about.
 - `Manifest` (type): Manifest describes a bundle.
 - `MerkleRoot` (func): MerkleRoot is the root of a bundle's file tree: the file half of what the signature covers.
@@ -126,7 +127,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `Platform` (func): Platform is the `<goos>/<goarch>` key for this build.
 - `Report` (type): Report is what a synchronization did.
 - `Runtime` (type): Runtime holds the extensions a node has loaded and running.
-- `Sign` (func): Sign produces the detached signature over a bundle's signing root (Manifest.SigningRoot).
+- `Sign` (func): Sign produces the detached signature over a bundle's signing root (Manifest.SigningRoot): ECDSA P-384 over SHA-384 of the domain and the root, ASN.1 DER.
 - `SignBundle` (func): SignBundle writes the manifest of everything in Dir and its signature, and answers with the Merkle root a node pins.
 - `SignOptions` (type): SignOptions is one bundle to sign.
 - `Source` (type): Source is the file server, as much of it as synchronization needs.

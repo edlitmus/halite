@@ -10,7 +10,7 @@ package extension
 
 import (
 	"bytes"
-	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -120,8 +120,18 @@ func (m *Manifest) Check() error {
 		if err := checkPath(rel); err != nil {
 			return fmt.Errorf("%s: %w", m.Name, err)
 		}
-		if len(digest) != 64 {
-			return fmt.Errorf("%s: %q has a digest that is not a SHA-256", m.Name, rel)
+		switch len(digest) {
+		case 96:
+		case 64:
+			// Said by name: this is the first thing a node that has
+			// been upgraded reports about every bundle signed before
+			// the crypto profile became CNSA 1.0, and "not a digest"
+			// would send an operator looking for corruption.
+			return fmt.Errorf("%s %s lists SHA-256 digests, so it was made before bundles moved to "+
+				"SHA-384 and P-384: sign it again with a current halite-hub (`extensions sign`) "+
+				"and move its pin to the root that prints (DIVERGENCE 5.791)", m.Name, m.Version)
+		default:
+			return fmt.Errorf("%s: %q has a digest that is not a SHA-384", m.Name, rel)
 		}
 	}
 	for _, declared := range m.Declares {
@@ -234,7 +244,7 @@ func ParseManifest(raw []byte) (*Manifest, error) {
 // fixes: the Merkle root of the files and a digest of every other field,
 // combined under a domain of their own.
 //
-//	SHA-256("halite-extension-root-v2\x00" || MerkleRoot(files) || SHA-256(metadata))
+//	SHA-384("halite-extension-root-v3\x00" || MerkleRoot(files) || SHA-384(metadata))
 //
 // It used to be MerkleRoot(files) alone. That signed the bytes of every
 // file and nothing the manifest said about them: `declares`, which is
@@ -248,14 +258,18 @@ func ParseManifest(raw []byte) (*Manifest, error) {
 // still share subtrees (SPEC 24.4), and the metadata is one more node
 // above it rather than a leaf among the files: no file path can be
 // spelled so that its leaf collides with it.
+//
+// v3 and SHA-384 since DIVERGENCE 5.791; v2 was the same construction
+// over SHA-256. The metadata encoding did not change, so it keeps its
+// own v2 tag: only the hash over it did, and the root's tag says that.
 func (m *Manifest) SigningRoot() ([]byte, error) {
 	files, err := MerkleRoot(m.Files)
 	if err != nil {
 		return nil, err
 	}
-	meta := sha256.Sum256(m.metadata())
-	h := sha256.New()
-	h.Write([]byte("halite-extension-root-v2\x00"))
+	meta := sha512.Sum384(m.metadata())
+	h := sha512.New384()
+	h.Write([]byte("halite-extension-root-v3\x00"))
 	h.Write(files)
 	h.Write(meta[:])
 	return h.Sum(nil), nil

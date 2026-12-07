@@ -1,17 +1,26 @@
 package extension
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/sha256"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/sha512"
 	"crypto/subtle"
+	"crypto/x509"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"math/big"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
+
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // MerkleRoot is the root of a bundle's file tree: the file half of
@@ -23,7 +32,12 @@ import (
 // share files share subtrees, and a diff of what changed between two
 // versions is computable without either signature being involved.
 //
-// Leaves are `SHA-256(path + "\x00" + file digest)`, sorted by path.
+// Leaves are `SHA-384(path + "\x00" + file digest)`, sorted by path,
+// and every node above them is SHA-384 too. It was SHA-256 throughout
+// until the crypto profile became CNSA 1.0 (DIVERGENCE 5.791): the tree
+// is what a pin fixes and what the signature covers, so it is held to
+// the same hash as the signature over it, and a bundle made before that
+// has a different root and must be signed again.
 // The path is inside the leaf so that renaming a file changes the root
 // even when its contents did not — otherwise a bundle could swap which
 // file is the executable without changing what it is signed as.
@@ -43,7 +57,7 @@ func MerkleRoot(files map[string]string) ([]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s has a digest that is not hexadecimal", rel)
 		}
-		leaf := sha256.New()
+		leaf := sha512.New384()
 		leaf.Write([]byte(rel))
 		leaf.Write([]byte{0})
 		leaf.Write(digest)
@@ -60,7 +74,7 @@ func MerkleRoot(files map[string]string) ([]byte, error) {
 				next = append(next, level[i])
 				continue
 			}
-			node := sha256.New()
+			node := sha512.New384()
 			node.Write(level[i])
 			node.Write(level[i+1])
 			next = append(next, node.Sum(nil))
@@ -74,16 +88,32 @@ func MerkleRoot(files map[string]string) ([]byte, error) {
 type TrustKey struct {
 	// Name is how an operator refers to it.
 	Name string
-	// Key is the Ed25519 public key.
-	Key ed25519.PublicKey
+	// Key is the ECDSA P-384 public key.
+	Key *ecdsa.PublicKey
 }
 
-// ParseTrustKey reads `<name> <base64 public key>`, the form
-// `extension_trust_keys` takes.
+// ErrRetiredKey marks a trust key on an algorithm this build no longer
+// accepts: Ed25519, which extensions were signed with until DIVERGENCE
+// 5.791, or ECDSA on a curve other than P-384.
 //
-// Ed25519 because it is in the standard library, has one key size, and
-// has no parameters to get wrong — there is no curve to choose, no
-// padding mode, and no way to configure it into being weak.
+// It is its own error so that the node and the hub can skip such a key
+// with a warning instead of refusing to start. A node that will not
+// start because of a line in its own configuration cannot be sent the
+// highstate that corrects the line; skipping the key fails closed all
+// the same, because nothing it signed verifies against the keys left.
+var ErrRetiredKey = errors.New("a retired extension signing algorithm")
+
+// ParseTrustKey reads `<name> <base64 public key>`, the form
+// `extension_trust_keys` takes. The key is DER SubjectPublicKeyInfo, as
+// `halite-hub keys signer create` prints a job signer's, and must be
+// ECDSA on P-384.
+//
+// It was Ed25519, a raw 32-byte key, chosen because it has one key size
+// and no parameters to get wrong. The crypto profile is CNSA 1.0
+// (P-384 and SHA-384 wherever halite chooses), Ed25519 is not in it, and
+// a curve check is a parameter this package can get right once. An
+// Ed25519 key is refused by name, with ErrRetiredKey, so the message says
+// what to do rather than that a signature failed (DIVERGENCE 5.791).
 func ParseTrustKey(line string) (TrustKey, error) {
 	fields := strings.Fields(strings.TrimSpace(line))
 	if len(fields) != 2 {
@@ -93,22 +123,67 @@ func ParseTrustKey(line string) (TrustKey, error) {
 	if err != nil {
 		return TrustKey{}, fmt.Errorf("the key for %s is not base64: %w", fields[0], err)
 	}
-	if len(raw) != ed25519.PublicKeySize {
-		return TrustKey{}, fmt.Errorf("the key for %s is %d bytes and an Ed25519 public key is %d",
-			fields[0], len(raw), ed25519.PublicKeySize)
+	if len(raw) == ed25519.PublicKeySize {
+		return TrustKey{}, retiredEd25519(fields[0])
 	}
-	return TrustKey{Name: fields[0], Key: ed25519.PublicKey(raw)}, nil
+	parsed, err := x509.ParsePKIXPublicKey(raw)
+	if err != nil {
+		return TrustKey{}, fmt.Errorf("the key for %s is not a public key in DER SubjectPublicKeyInfo form: %w",
+			fields[0], err)
+	}
+	switch pub := parsed.(type) {
+	case ed25519.PublicKey:
+		return TrustKey{}, retiredEd25519(fields[0])
+	case *ecdsa.PublicKey:
+		if pub.Curve != elliptic.P384() {
+			return TrustKey{}, fmt.Errorf("the key for %s is ECDSA on %s, and extensions are signed "+
+				"on P-384 only (DIVERGENCE 5.791): %w", fields[0], pub.Curve.Params().Name, ErrRetiredKey)
+		}
+		return TrustKey{Name: fields[0], Key: pub}, nil
+	default:
+		return TrustKey{}, fmt.Errorf("the key for %s is %T, and extensions are signed with ECDSA P-384",
+			fields[0], parsed)
+	}
+}
+
+func retiredEd25519(name string) error {
+	return fmt.Errorf("the key for %s is Ed25519, which extensions are no longer signed with: make a "+
+		"P-384 key with `halite-hub extensions key create`, sign every bundle again with it, and "+
+		"trust it in place of this one (DIVERGENCE 5.791): %w", name, ErrRetiredKey)
 }
 
 // FormatTrustKey renders one for the configuration.
-func FormatTrustKey(name string, key ed25519.PublicKey) string {
-	return name + " " + base64.StdEncoding.EncodeToString(key)
+func FormatTrustKey(name string, key *ecdsa.PublicKey) (string, error) {
+	der, err := x509.MarshalPKIXPublicKey(key)
+	if err != nil {
+		return "", err
+	}
+	return name + " " + base64.StdEncoding.EncodeToString(der), nil
 }
 
 // Sign produces the detached signature over a bundle's signing root
-// (Manifest.SigningRoot).
-func Sign(key ed25519.PrivateKey, root []byte) []byte {
-	return ed25519.Sign(key, signedMessage(root))
+// (Manifest.SigningRoot): ECDSA P-384 over SHA-384 of the domain and
+// the root, ASN.1 DER.
+func Sign(key *ecdsa.PrivateKey, root []byte) ([]byte, error) {
+	if err := checkSigningKey(key); err != nil {
+		return nil, err
+	}
+	digest, err := pki.SignatureDigest(key.Curve, []byte(bundleDomain), root)
+	if err != nil {
+		return nil, err
+	}
+	return ecdsa.SignASN1(rand.Reader, key, digest)
+}
+
+func checkSigningKey(key *ecdsa.PrivateKey) error {
+	if key == nil {
+		return fmt.Errorf("there is no signing key")
+	}
+	if key.Curve != elliptic.P384() {
+		return fmt.Errorf("the signing key is ECDSA on %s, and extensions are signed on P-384 only "+
+			"(DIVERGENCE 5.791)", key.Curve.Params().Name)
+	}
+	return nil
 }
 
 // Verify checks a signature against every trusted key and answers with
@@ -116,71 +191,67 @@ func Sign(key ed25519.PrivateKey, root []byte) []byte {
 //
 // Every key is tried rather than the signature naming which to use: a
 // signature that says which key signed it is a signature that can ask
-// to be checked against a key the attacker chose. The cost is a few
-// microseconds per key.
+// to be checked against a key the attacker chose. The cost is well under
+// a millisecond per key.
 func Verify(keys []TrustKey, root, signature []byte) (TrustKey, error) {
 	if len(keys) == 0 {
 		return TrustKey{}, fmt.Errorf("this node trusts no extension keys; set extension_trust_keys")
 	}
-	message := signedMessage(root)
+	digest, err := pki.SignatureDigest(elliptic.P384(), []byte(bundleDomain), root)
+	if err != nil {
+		return TrustKey{}, err
+	}
 	for _, key := range keys {
-		if ed25519.Verify(key.Key, message, signature) {
+		if key.Key != nil && ecdsa.VerifyASN1(key.Key, digest, signature) {
 			return key, nil
 		}
+	}
+	if signedWithEd25519(signature) {
+		// Said by name, because "does not verify" sends an operator to
+		// the keys, and the keys may be the new ones already.
+		return TrustKey{}, fmt.Errorf("the signature is Ed25519, which extensions are no longer " +
+			"signed with: sign the bundle again with a P-384 key (`halite-hub extensions sign`) and " +
+			"move its pin to the root that prints (DIVERGENCE 5.791)")
 	}
 	return TrustKey{}, fmt.Errorf("the signature does not verify against any of this node's %d trusted keys",
 		len(keys))
 }
 
-// signedMessage is what is actually signed: a domain separator and the
-// root.
-//
-// The separator exists so that a signature over an extension bundle can
-// never be replayed as a signature over anything else this project
-// signs — a job, a state tree, a token. That costs one string and
-// removes a whole class of confusion.
-//
-// v2 since DIVERGENCE 5.333, when the root began to cover the manifest's
-// fields. The domain is not what stops a v1 signature verifying: the
-// signing root is a different hash from the file root a v1 signature
-// covers, so one cannot verify as the other short of a SHA-256 collision,
-// and the tests found nothing that depended on the domain changing. It
-// changed so that the bytes signed say which format they are, for anybody
-// writing a signer of their own. TestTheSigningFormatIsPinned holds the
-// domain, the encoding and the root construction to one known answer.
-func signedMessage(root []byte) []byte {
-	return append([]byte(bundleDomain), root...)
-}
-
-const (
-	bundleDomain   = "halite-extension-bundle-v2\x00"
-	bundleDomainV1 = "halite-extension-bundle-v1\x00"
-)
-
-// signedAsV1 reports whether a signature is a valid v1 signature over
-// the bundle's file root, by any trusted key.
-//
-// Used only to explain a refusal. A v1 signature is never accepted: it
-// covers the files and nothing the manifest says about them, so honouring
-// one would honour whatever `declares` and `executables` now say.
-func signedAsV1(keys []TrustKey, filesRoot, signature []byte) (TrustKey, bool) {
-	message := append([]byte(bundleDomainV1), filesRoot...)
-	for _, key := range keys {
-		if ed25519.Verify(key.Key, message, signature) {
-			return key, true
-		}
+// signedWithEd25519 reports whether a signature that did not verify has
+// the shape of an Ed25519 one: 64 bytes that are not an ASN.1 ECDSA
+// signature. Used only to explain a refusal; nothing is accepted on it.
+func signedWithEd25519(signature []byte) bool {
+	if len(signature) != ed25519.SignatureSize {
+		return false
 	}
-	return TrustKey{}, false
+	var sig struct{ R, S *big.Int }
+	rest, err := asn1.Unmarshal(signature, &sig)
+	return err != nil || len(rest) != 0
 }
 
-// DigestFile is the SHA-256 of a file, hexadecimal.
+// signedMessage was the bytes an Ed25519 key signed; an ECDSA key signs
+// their SHA-384 (Sign). The domain separator exists so that a signature
+// over an extension bundle can never be replayed as a signature over
+// anything else this project signs -- a job, a state tree, a token.
+//
+// v3 since DIVERGENCE 5.791, when the signature became ECDSA P-384 over
+// SHA-384 and the root it covers became SHA-384. v2 (5.333) was the
+// first root to cover the manifest's fields; v1 covered the files alone.
+// Neither can verify now: the key types differ and so does the root. The
+// domain changed so that the bytes signed say which format they are, for
+// anybody writing a signer of their own. TestTheSigningFormatIsPinned
+// holds the domain, the encoding and the root construction to one known
+// answer.
+const bundleDomain = "halite-extension-bundle-v3\x00"
+
+// DigestFile is the SHA-384 of a file, hexadecimal: 96 characters.
 func DigestFile(path string) (string, error) {
 	f, err := os.Open(filepath.Clean(path))
 	if err != nil {
 		return "", err
 	}
 	defer f.Close()
-	h := sha256.New()
+	h := sha512.New384()
 	if _, err := io.Copy(h, f); err != nil {
 		return "", err
 	}

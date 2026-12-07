@@ -1,8 +1,6 @@
 package extension
 
 import (
-	"crypto/ed25519"
-	"crypto/rand"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -76,10 +74,7 @@ func publish(t *testing.T, server *fileServer, name, version string, tamper func
 	if err != nil {
 		t.Fatal(err)
 	}
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	private, trust := newTestKey(t, "release")
 	root, err := manifest.SigningRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -88,7 +83,7 @@ func publish(t *testing.T, server *fileServer, name, version string, tamper func
 	published := map[string][]byte{
 		"run":         []byte("#!/bin/sh\nexit 0\n"),
 		ManifestName:  raw,
-		SignatureName: Sign(private, root),
+		SignatureName: mustSign(t, private, root),
 	}
 	if tamper != nil {
 		tamper(published)
@@ -96,7 +91,7 @@ func publish(t *testing.T, server *fileServer, name, version string, tamper func
 	for rel, body := range published {
 		server.files[ExtPrefix+name+"/"+version+"/"+rel] = body
 	}
-	return TrustKey{Name: "release", Key: public}
+	return trust
 }
 
 func syncerFor(t *testing.T, server *fileServer, key TrustKey) (*Syncer, string) {
@@ -129,7 +124,7 @@ func TestSyncFetchesASignedBundle(t *testing.T) {
 	if !report.Changed() {
 		t.Error("the report does not say anything changed")
 	}
-	if len(report.Changes[0].Root) != 64 {
+	if len(report.Changes[0].Root) != 96 {
 		t.Errorf("no root was reported: %q", report.Changes[0].Root)
 	}
 

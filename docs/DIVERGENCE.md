@@ -57202,6 +57202,76 @@ judgement, and nothing checks it.
 `internal/perf`'s comment that it can be run on a release candidate is about
 that target, not the harness.
 
+### 5.791 Extension bundles were still Ed25519 over a SHA-256 root (2026-12-07)
+
+After 5.786 and 5.789, jobs, tree manifests, receipts and releases were
+ECDSA P-384 over SHA-384, and extension bundles were still Ed25519 over a
+SHA-256 Merkle root, with SHA-256 file digests (SPEC 24.4). That was item
+5 of the CNSA 1.0 profile, and 5.786 named it as the gap it left.
+
+**What changed.**
+- The signature is ECDSA P-384, ASN.1 DER, over
+  SHA-384("halite-extension-bundle-v3\x00" || root). Trust keys are DER
+  SubjectPublicKeyInfo in base64, as `job_signer_keys` are; signing key
+  files are PKCS #8 PEM.
+- The file digests, the Merkle tree and the signing root are SHA-384
+  (`halite-extension-root-v3`). That was a choice, and the operator's:
+  keeping the tree on SHA-256 would have let a re-signed bundle keep its
+  pin, the way a tree manifest's file digests follow the file server's
+  `hash_type` (`internal/treesign`) rather than its signature's hash. It
+  was moved so the tree is held to the same hash as the signature over
+  it, knowing every pin's root changes.
+- A flag day, as items 3 and 4 were: nothing from before verifies. Each
+  old thing is refused by name rather than as a bad signature, because
+  "does not verify" sends an operator to the keys: a manifest of SHA-256
+  digests, an Ed25519 signature (64 bytes that are not DER), an Ed25519
+  or P-256 trust key, an Ed25519 key file, and a 64-character pin. The
+  v1 recognition of 5.333 went with them; a v1 pin is a SHA-256 root
+  and is reported as one.
+
+**A retired trust key is skipped, not fatal.** The hub and the node
+parse `extension_trust_keys` as they start (`openExtensions`), and any
+line that would not parse was `cli.Fatalf`. After this change every
+trust line written before it would not parse, so the first node upgraded
+with its configuration unchanged would have stopped, and could not then
+be sent the highstate that changes the line: the lock-out the comment on
+`openExtensions` says it exists to avoid. A key on a retired algorithm
+(`extension.ErrRetiredKey`) is now skipped with a warning; nothing it
+signed verifies against the keys left, so it fails closed all the same.
+A malformed line is still fatal, and that is the same lock-out for a
+typo. It predates this change and is not fixed here.
+
+**What was measured** (macOS, Go 1.27.4, OpenSSL 4.1.1):
+- `TestOpenSSLAndThisPackageAgreeOnTheBundleFormat`: OpenSSL verifies a
+  bundle `SignBundle` signed, given only the message docs/extensions.md
+  documents and `-sha384`, and refuses it over the v2 domain. A
+  signature OpenSSL made the same way verifies here. The trust-key line
+  is the base64 of OpenSSL's DER public key.
+- `go run ./tools/extbundle` signed a linux/amd64 bundle. `openssl dgst
+  -sha384 -verify` said "Verified OK" over the domain and the 96-character
+  root it printed, and the key is secp384r1. docs/extensions.md and
+  handbook chapter 29 quote that run's trust key and root.
+- `TestTheSigningFormatIsPinned` holds a new known answer. It came from
+  the separate Python implementation, which was first made to reproduce
+  v2's answer (SHA-256, 64-character digests) before its v3 answer was
+  used.
+- Each refusal was broken on purpose and its test failed, except one.
+  `TestAnEd25519SigningKeyFileIsRefusedByName` still passed with the
+  recognition removed: it looked for "Ed25519" in an error that holds
+  the key's path, and `t.TempDir` names that path after the test. It now
+  asserts the phrase the recognition adds, and fails without it.
+- With the skip removed, the node and hub tests (`TestARetiredTrustKey…`)
+  fail when the process exits on the Ed25519 line.
+
+**Not run:**
+- A real hub or node loading a P-384 bundle on Linux or FreeBSD. CI's
+  unit legs run these tests there; no live leg covers extensions.
+- An upgrade with old trust lines in a running estate. The skip is shown
+  by the two unit tests only.
+- A bundle signed by a key in an HSM or KMS. The format allows it, and
+  OpenSSL signing one is the evidence; `extensions sign` reads only a
+  key file.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -1,9 +1,13 @@
 package extension
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"encoding/base64"
+	"encoding/pem"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,7 +35,7 @@ type SignOptions struct {
 	// than believed; empty reads it from the executable.
 	Platform string
 	Declares []string
-	Key      ed25519.PrivateKey
+	Key      *ecdsa.PrivateKey
 }
 
 // SignBundle writes the manifest of everything in Dir and its signature,
@@ -43,8 +47,8 @@ func SignBundle(o SignOptions) ([]byte, error) {
 	if o.Dir == "" || o.Name == "" || o.Exe == "" {
 		return nil, fmt.Errorf("a bundle needs a directory, a name and an executable")
 	}
-	if len(o.Key) != ed25519.PrivateKeySize {
-		return nil, fmt.Errorf("the signing key is not an Ed25519 private key")
+	if err := checkSigningKey(o.Key); err != nil {
+		return nil, err
 	}
 	if o.Version == "" {
 		o.Version = "1.0.0"
@@ -75,46 +79,84 @@ func SignBundle(o SignOptions) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := fileperm.WriteFile(filepath.Join(o.Dir, SignatureName), Sign(o.Key, root), 0o644); err != nil {
+	signature, err := Sign(o.Key, root)
+	if err != nil {
+		return nil, err
+	}
+	if err := fileperm.WriteFile(filepath.Join(o.Dir, SignatureName), signature, 0o644); err != nil {
 		return nil, err
 	}
 	return root, nil
 }
 
-// LoadSigningKey reads a key CreateSigningKey wrote: the 64-byte Ed25519
-// private key in base64.
-func LoadSigningKey(path string) (ed25519.PrivateKey, error) {
+// LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384
+// private key, PKCS #8 in PEM.
+//
+// A key file from before DIVERGENCE 5.791 holds a 64-byte Ed25519 key in
+// base64. It is recognised and refused by name, because the remedy is a
+// new key and a new trust line on every node, not a repaired file.
+func LoadSigningKey(path string) (*ecdsa.PrivateKey, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw))); err == nil &&
+			len(decoded) == ed25519.PrivateKeySize {
+			return nil, fmt.Errorf("%s is an Ed25519 signing key, which extensions are no longer signed "+
+				"with: make a P-384 one with `halite-hub extensions key create`, trust it on every node, "+
+				"and sign each bundle again (DIVERGENCE 5.791)", path)
+		}
+		return nil, fmt.Errorf("%s is not a signing key: it holds no PEM block", path)
+	}
+	if block.Type != "PRIVATE KEY" {
+		return nil, fmt.Errorf("%s holds a %q block and a signing key is a PRIVATE KEY", path, block.Type)
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
 	if err != nil {
 		return nil, fmt.Errorf("%s is not a signing key: %w", path, err)
 	}
-	if len(decoded) != ed25519.PrivateKeySize {
-		return nil, fmt.Errorf("%s is not an Ed25519 signing key: %d bytes", path, len(decoded))
+	key, ok := parsed.(*ecdsa.PrivateKey)
+	if !ok {
+		return nil, fmt.Errorf("%s holds a %T, and extensions are signed with ECDSA P-384", path, parsed)
 	}
-	return ed25519.PrivateKey(decoded), nil
+	if err := checkSigningKey(key); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
+	}
+	return key, nil
+}
+
+// EncodeSigningKey is the file LoadSigningKey reads.
+func EncodeSigningKey(key *ecdsa.PrivateKey) ([]byte, error) {
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return nil, err
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
 }
 
 // CreateSigningKey makes a signing key at path, readable by its owner
 // alone, and refuses to replace one: every extension signed with the old
 // key would stop verifying the moment a node trusted only the new one.
-func CreateSigningKey(path string) (ed25519.PublicKey, error) {
+func CreateSigningKey(path string) (*ecdsa.PublicKey, error) {
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("%s already exists; a signing key is never replaced", path)
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	public, private, err := ed25519.GenerateKey(rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	if err := fileperm.WriteFile(path, []byte(base64.StdEncoding.EncodeToString(private)), 0o600); err != nil {
+	encoded, err := EncodeSigningKey(key)
+	if err != nil {
 		return nil, err
 	}
-	return public, nil
+	if err := fileperm.WriteFile(path, encoded, 0o600); err != nil {
+		return nil, err
+	}
+	return &key.PublicKey, nil
 }
 
 // SplitDeclares reads `network,root`, on a comma.

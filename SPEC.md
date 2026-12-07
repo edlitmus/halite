@@ -2494,6 +2494,9 @@ declare it, and the declaration is visible in `halite-node call sys.list_extensi
   and a detached signature over a root that covers both the Merkle root of the contents and every
   other field of the manifest (name, version, kind, executables, declares, description). The
   declarations the sandbox is built from are therefore signed, and a pin's root fixes them too.
+  The signature is ECDSA P-384 over SHA-384, and the file digests, the Merkle tree and the root are
+  SHA-384. Until DIVERGENCE 5.791 they were Ed25519 and SHA-256; a bundle, a pin, a trust key or a
+  signing key from before then is refused by name and must be made again.
 - `extension_trust_keys` lists the keys a node will accept. An unsigned or badly-signed extension is
   refused. `extension_require_signature: false` exists for development and logs a warning on every
   load.
@@ -2614,7 +2617,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
+| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, the only use of SHA-1 apart from the `source_hash` verification below, and only where the RFC requires it |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |

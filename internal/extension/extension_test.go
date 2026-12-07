@@ -1,8 +1,9 @@
 package extension
 
 import (
-	"crypto/ed25519"
+	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/sha512"
 	"encoding/hex"
 	"os"
 	"path/filepath"
@@ -33,18 +34,15 @@ func aBundle(t *testing.T, adjust func(*Manifest)) (string, TrustKey, *Manifest)
 	}
 	writeManifest(t, dir, manifest)
 
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	private, trust := newTestKey(t, "release")
 	root, err := manifest.SigningRoot()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, SignatureName), Sign(private, root), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, SignatureName), mustSign(t, private, root), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	return dir, TrustKey{Name: "release", Key: public}, manifest
+	return dir, trust, manifest
 }
 
 func writeManifest(t *testing.T, dir string, m *Manifest) {
@@ -90,12 +88,9 @@ func TestASignedBundleLoads(t *testing.T) {
 // Code delivered to a node must be signed by a key the node trusts.
 func TestABundleSignedByAnotherKeyIsRefused(t *testing.T) {
 	dir, _, _ := aBundle(t, nil)
-	other, _, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, other := newTestKey(t, "someone-else")
 
-	_, err = Load(dir, loadOpts(TrustKey{Name: "someone-else", Key: other}))
+	_, err := Load(dir, loadOpts(other))
 	if err == nil {
 		t.Fatal("a bundle signed by an untrusted key loaded")
 	}
@@ -162,7 +157,7 @@ func TestThePinHoldsBothVersionAndDigest(t *testing.T) {
 
 	// The version matches and the contents do not: the swap the digest
 	// half exists to catch.
-	opts.Pin = Pin{Version: "1.0.0", Root: strings.Repeat("ab", 32)}
+	opts.Pin = Pin{Version: "1.0.0", Root: strings.Repeat("ab", 48)}
 	_, err = Load(dir, opts)
 	if err == nil {
 		t.Fatal("a bundle with the pinned version and different contents loaded")
@@ -197,7 +192,7 @@ func TestAnAbsentSignatureIsPermittedAndAWrongOneIsNot(t *testing.T) {
 
 	// A signature that is present and wrong.
 	if err := os.WriteFile(filepath.Join(dir, SignatureName),
-		make([]byte, ed25519.SignatureSize), 0o644); err != nil {
+		make([]byte, 103), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := Load(dir, opts); err == nil {
@@ -236,7 +231,7 @@ func TestABundleForAnotherPlatformIsRefused(t *testing.T) {
 // or a bundle could swap which file is the executable without changing
 // what it is signed as.
 func TestTheRootCoversPathsAsWellAsContents(t *testing.T) {
-	same := strings.Repeat("00", 32)
+	same := strings.Repeat("00", 48)
 	a, err := MerkleRoot(map[string]string{"one": same})
 	if err != nil {
 		t.Fatal(err)
@@ -253,9 +248,9 @@ func TestTheRootCoversPathsAsWellAsContents(t *testing.T) {
 // The order files are listed in must not change the root.
 func TestTheRootIsStable(t *testing.T) {
 	files := map[string]string{
-		"a": strings.Repeat("11", 32),
-		"b": strings.Repeat("22", 32),
-		"c": strings.Repeat("33", 32),
+		"a": strings.Repeat("11", 48),
+		"b": strings.Repeat("22", 48),
+		"c": strings.Repeat("33", 48),
 	}
 	first, err := MerkleRoot(files)
 	if err != nil {
@@ -275,20 +270,21 @@ func TestTheRootIsStable(t *testing.T) {
 // A signature over an extension bundle must never be replayable as a
 // signature over anything else this project signs.
 func TestASignatureIsDomainSeparated(t *testing.T) {
-	public, private, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := make([]byte, 32)
-	signature := Sign(private, root)
+	private, trust := newTestKey(t, "k")
+	root := make([]byte, sha512.Size384)
+	signature := mustSign(t, private, root)
 
 	// The same bytes, signed without the separator, must not verify as
 	// a bundle signature.
-	bare := ed25519.Sign(private, root)
-	if _, err := Verify([]TrustKey{{Name: "k", Key: public}}, root, bare); err == nil {
+	digest := sha512.Sum384(root)
+	bare, err := ecdsa.SignASN1(rand.Reader, private, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Verify([]TrustKey{trust}, root, bare); err == nil {
 		t.Error("a signature over the bare root verified as a bundle signature")
 	}
-	if _, err := Verify([]TrustKey{{Name: "k", Key: public}}, root, signature); err != nil {
+	if _, err := Verify([]TrustKey{trust}, root, signature); err != nil {
 		t.Errorf("the real signature did not verify: %v", err)
 	}
 }
@@ -306,10 +302,10 @@ func TestAManifestIsCheckedBeforeAnythingIsTrusted(t *testing.T) {
 		{"no version", func(m *Manifest) { m.Version = "" }, "names no version"},
 		{"an unknown kind", func(m *Manifest) { m.Kind = "wheel" }, "not an extension kind"},
 		{"an absolute path", func(m *Manifest) {
-			m.Files["/etc/passwd"] = strings.Repeat("00", 32)
+			m.Files["/etc/passwd"] = strings.Repeat("00", 48)
 		}, "absolute"},
 		{"a traversing path", func(m *Manifest) {
-			m.Files["../../etc/passwd"] = strings.Repeat("00", 32)
+			m.Files["../../etc/passwd"] = strings.Repeat("00", 48)
 		}, "leaves the bundle"},
 		{"an unsigned executable", func(m *Manifest) {
 			m.Executables["freebsd/amd64"] = "not-in-the-list"
@@ -338,16 +334,16 @@ func TestAManifestIsCheckedBeforeAnythingIsTrusted(t *testing.T) {
 }
 
 func TestATrustKeyRoundTrips(t *testing.T) {
-	public, _, err := ed25519.GenerateKey(rand.Reader)
+	_, trust := newTestKey(t, "release")
+	line, err := FormatTrustKey("release", trust.Key)
 	if err != nil {
 		t.Fatal(err)
 	}
-	line := FormatTrustKey("release", public)
 	key, err := ParseTrustKey(line)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if key.Name != "release" || !key.Key.Equal(public) {
+	if key.Name != "release" || !key.Key.Equal(trust.Key) {
 		t.Errorf("the key came back as %+v", key)
 	}
 	for _, bad := range []string{"", "release", "release not-base64!!", "release " + line} {

@@ -89,7 +89,7 @@ in the tree into the cache.
 Synchronization fetches and does not load, so publishing an extension
 cannot change a running hub: restart it to pick one up.
 .Cm key create Ar name
-makes an Ed25519 signing key in
+makes an ECDSA P-384 signing key in
 .Pa pki_dir
 and prints the
 .Ic extension_trust_keys

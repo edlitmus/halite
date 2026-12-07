@@ -33,7 +33,7 @@ halite:
         base: [/srv/halite/pillar]
       extension_require_signature: true
       extension_trust_keys:
-        - 'release AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='
+        - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAErqsBTQbTq2Y12H2VeByER/pQCHJbeg3GatdxcHn0Ccmv1+hokz36d/iYRppYalfBFxg+R0LcfAalg2gKzxuxZwQuhUy8kOm/V+Rzx4BfnZlB3fthujmrrUWl0Ednp8dh'
       extension_pins: {}
       log_level: info
       log_format: json

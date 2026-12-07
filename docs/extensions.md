@@ -305,17 +305,19 @@ go run ./tools/extbundle \
 ```
 
 That writes `manifest.json` — the digest of every file — and
-`manifest.sig`, an Ed25519 signature over a root that covers those files
+`manifest.sig`, an ECDSA P-384 signature over a root that covers those files
 and every other field of the manifest. It prints the trust key to put in
 `hub.yaml` and the root to pin:
 
 ```
-trust_key: lab rK7XI/MZuaShviflQHZDgrzWtKPQDLACL8gILM4+6u4=
-root: 6f471a1645d8691962c05a6a62786b7786fb55d583c909267e99df63396ad000
+trust_key: lab MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY
+root: ea85c30e6620270f310c9ac172a9b9cb24b6b8a9ab5897f9c84e41eaf858df08a09d97fc42d144b46dea42d9c247015f
 ```
 
-The key is a raw 32-byte Ed25519 public key in base64, not an OpenSSH
-`ssh-ed25519` line, and `lab` is only the name `extbundle` always
+The key is an ECDSA P-384 public key, DER SubjectPublicKeyInfo in
+base64 -- what `openssl pkey -pubout -outform DER` prints, so a key held
+in an HSM or a KMS can be trusted without this binary -- and the key file
+is PKCS #8 PEM. `lab` is only the name `extbundle` always
 prints; the name in `hub.yaml` is yours to choose. Keep `ext-signing.key` off the hub: a machine holding both the
 signing key and the extensions it verifies is verifying its own
 signature.
@@ -340,27 +342,36 @@ know is refused too, because it would be outside the signature. For
 anybody writing a signer of their own, the bytes are:
 
 ```
-files    = the Merkle root of the files, as before
-           (leaves SHA-256(path || 0x00 || digest), sorted by path,
-            an odd node carried up)
+digest   = SHA-384 of each file, 96 hexadecimal characters in the manifest
+files    = the Merkle root of the files
+           (leaves SHA-384(path || 0x00 || digest), sorted by path,
+            each node above SHA-384(left || right), an odd node carried up)
 metadata = "halite-extension-manifest-v2\x00", then for each of
            name, version, kind, description: the field's name and its
            value; then "declares", a count and each value sorted; then
            "executables", a count and each platform and path, sorted by
            platform. Every string is preceded by its length as a
            uvarint, and every count is a uvarint.
-root     = SHA-256("halite-extension-root-v2\x00" || files || SHA-256(metadata))
-signed   = Ed25519 over "halite-extension-bundle-v2\x00" || root
+root     = SHA-384("halite-extension-root-v3\x00" || files || SHA-384(metadata))
+signed   = ECDSA P-384 over SHA-384("halite-extension-bundle-v3\x00" || root),
+           ASN.1 DER, which `openssl dgst -sha384 -verify` reads
 ```
 
 `root` is also what a pin's `root` holds. `TestTheSigningFormatIsPinned`
 in `internal/extension` fixes one reference manifest's root, and it
 agrees with a separate implementation written from this description.
 
-Before DIVERGENCE 5.333 the signature covered only the files, and a
-bundle signed that way (`halite-extension-bundle-v1`) is now refused,
-saying so by name. Re-sign it and move its pin; a pin still holding the
-old root is reported as exactly that, with the new root to move it to.
+Until DIVERGENCE 5.791 bundles were Ed25519 over the same construction in
+SHA-256 (`-v2`), with SHA-256 file digests; before 5.333 the signature
+covered only the files (`-v1`). Neither verifies now, and each is refused
+by name rather than as a bad signature: a manifest of SHA-256 digests, an
+Ed25519 signature, an Ed25519 trust key or signing key file, and a pin of
+a 64-character root all say what they are. The remedy is the same for all
+of them: make a P-384 key (`halite-hub extensions key create`), trust it
+in place of the old one, sign every bundle again, and move each pin to the
+root that prints. A node that still lists an Ed25519 trust key skips it
+with a warning rather than refusing to start, so the highstate that
+replaces the line can still reach it.
 
 **4. Publish it into the tree** under `_ext/<name>/<version>/`, where the
 file server already serves everything else:
@@ -377,7 +388,7 @@ Then tell the hub which key to trust and pin what may run:
 ```yaml
 # hub.yaml
 extension_trust_keys:
-  - 'release rK7XI/MZuaShviflQHZDgrzWtKPQDLACL8gILM4+6u4='   # from extbundle's trust_key line
+  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY'   # from extbundle's trust_key line
 extension_require_signature: true
 extension_pins:
   aws_secrets_manager:
