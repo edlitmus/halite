@@ -57635,6 +57635,37 @@ like every node family.
 - A node on Linux or FreeBSD with a bad signer line, apart from CI's
   unit legs.
 
+#### 5.793.1 promtool accepts HaliteTrustKeySkipped, and it fires as described (2026-12-07)
+
+5.793 recorded `promtool check rules` as not run, because the Mac it was
+written on has no promtool. It has now been run on beastie (FreeBSD
+15.1-RELEASE-p8, promtool 2.55.1), which has promtool installed, against
+docs/metrics.md as merged in e11d3d18.
+
+- **`promtool check rules`.** The page's alerting rules are in three YAML
+  blocks: the group, the relay's rule, and the node rules. The second
+  and third are fragments indented to append to the first. Appended in
+  that order they made one file of 36 rules, and promtool printed
+  "SUCCESS: 36 rules found". That includes `HaliteDescriptorsNearLimit`,
+  which the page had listed since 5.676 as never checked, so the page
+  now lists no exception.
+- **`promtool test rules`.** The input was made-up series: a node with
+  one skipped `job_signer_keys` line, the same node's
+  `extension_trust_keys` at 0, a hub with two skipped lines, and a
+  second node at 0. At 3 minutes no alert fired, because the rule has
+  `for: 5m`. At 6 minutes it fired exactly twice: for the node's
+  `job_signer_keys` (value 1) and for the hub's `extension_trust_keys`
+  (value 2), with the summary as written. The zero series did not fire.
+  The test failed both ways it was broken on purpose: with the
+  threshold raised to `> 5`, nothing fired, and with the hub family
+  removed from the expression, the hub alert was missing.
+
+**Not run:** the rules against a live Prometheus scraping a real node
+and hub, and the dashboard panels in Grafana. The test file is not in
+the repository, because CI has no promtool to run it. Nothing
+mechanical holds the page's rules to promtool, so a rule added later
+is unchecked until somebody runs it again; the page now says so.
+
 ### 5.794 `halite-hub ssh --roster cache` read the node cache from `state_dir`, where the hub never wrote it (2026-12-07)
 
 **What was assumed.** That the `cache` roster backend, "the nodes the hub
@@ -57678,6 +57709,31 @@ creates `state_dir/nodes`, and that the node's grains arrive with it.
 hub's cache, on any platform; the test calls `rosterFromCache`, which is
 what that command calls. An install that ran the roster before keeps the
 empty `state_dir/nodes` it made; nothing removes it, and it is harmless.
+
+### 5.795 docs/metrics.md said "nine more" node rules, and there were eleven (2026-12-07)
+
+The prose before the node rules block in docs/metrics.md said "nine
+more", two for the node scrape and "the other seven" for the nodes' own
+job. The count was right when written (#322, 2026-10-14). The evidence
+rules were added to that block later and the sentence was not updated,
+so on e11d3d18 the block held eleven node rules and, with
+`HaliteTrustKeySkipped` from 5.793, twelve rules in all. That
+`HaliteTrustKeySkipped` reads the hub's gauge as well as the node's,
+which the sentence did not allow for either.
+
+It was found while assembling the blocks for promtool (5.793.1): the
+assembler counted 23, 1 and 12 rules, and the text said 9. The sentence
+now says twelve: two scrape rules, nine that read the node's job, and
+the one that reads both.
+
+No test holds this count. `internal/docsaudit` has two count checks:
+`TestCountsInProseMatchTheBuild`, for function counts written in one
+fixed shape, and `TestACountedListHasThatManyItems` (5.145), for the
+counted lists named in it, which count `###` subsections or list items.
+This sentence is in neither. What it counts is `- alert:` entries in the
+next YAML block, and neither check reads code blocks. Not done: adding
+that case to the counted-list audit. Until then, a rule added to that
+block needs an edit to the sentence in the same change.
 
 ## 6. Everything else not started
 

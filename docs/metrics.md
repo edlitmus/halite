@@ -1050,11 +1050,14 @@ starting point.
 ## Alerting
 
 Every metric in the rules below exists in this build, which is checked
-by a test, and the block is accepted by `promtool check rules`.
-`HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped` are the
-exceptions: they were added (DIVERGENCE 5.676, 5.793) on machines without
-`promtool`, and have not been through it. None of the rules has been evaluated against live data, so
-the thresholds are a starting point rather than tuned figures.
+by a test. The three blocks in this section, appended in order into one
+group, are accepted by `promtool check rules`: every rule on the page on
+2026-12-07, `HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped`
+included, with promtool 2.55.1 (DIVERGENCE 5.793.1). No test holds that,
+so run it again after changing a rule. `HaliteTrustKeySkipped` has also
+been through `promtool test rules` against made-up series. None of the
+rules has been evaluated against live data, so the thresholds are a
+starting point rather than tuned figures.
 
 ```yaml
 groups:
@@ -1289,14 +1292,16 @@ you want to know about before the cap is reached:
           summary: "The relay is connected upstream and its spool is not draining"
 ```
 
-On an estate scraping its nodes, nine more. The first two are the
+On an estate scraping its nodes, twelve more. The first two are the
 node scrape itself, for the reason given under
 [What is not fatal](#what-is-not-fatal): a node whose metrics
 certificate is missing or unreadable keeps running and serves nothing,
-so its target is down or never exists. The other seven read the nodes'
+so its target is down or never exists. The next nine read the nodes'
 own job rather than the hub's, and they are the only place their
 subject appears at all — a return a node discarded never reached the
-hub to be counted there, and neither did a record it failed to write:
+hub to be counted there, and neither did a record it failed to write.
+The last, `HaliteTrustKeySkipped`, reads the node's gauge and the hub's
+together, so one rule covers a skipped key on either:
 
 ```yaml
       - alert: HaliteNodeScrapeMissing
