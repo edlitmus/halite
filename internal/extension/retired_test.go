@@ -63,8 +63,10 @@ func TestAP256TrustKeyIsRetired(t *testing.T) {
 	}
 }
 
-// Malformed is not retired: the callers skip a retired key and stop on a
-// malformed one, so the two must not be confused.
+// Malformed is not retired. Both are skipped since DIVERGENCE 5.792, so
+// this no longer decides whether a node starts, but the retired error is
+// the one that tells the operator what to do instead -- make a P-384 key
+// -- and a typo told that would go and replace a key that was fine.
 func TestAMalformedTrustKeyIsNotRetired(t *testing.T) {
 	for _, line := range []string{"release", "release not-base64!!", "release " + base64.StdEncoding.EncodeToString([]byte("seventeen bytes!!"))} {
 		if _, err := ParseTrustKey(line); err == nil || errors.Is(err, ErrRetiredKey) {
@@ -212,5 +214,36 @@ func TestTheRootAndTheDigestsAreSHA384(t *testing.T) {
 		if len(digest) != 96 {
 			t.Errorf("%s has a %d-character digest", rel, len(digest))
 		}
+	}
+}
+
+// ParseTrustKeys keeps what parses and hands back the rest, in order, so
+// that the node and the hub skip the same lines and warn about each one.
+// Malformed and retired lines alike: neither stops the program that reads
+// them (DIVERGENCE 5.791, 5.792).
+func TestParseTrustKeysKeepsWhatParsesAndReportsTheRest(t *testing.T) {
+	current, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := FormatTrustKey("current", &current.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := []string{"typo", good, "old " + base64.StdEncoding.EncodeToString(old), "typo not-base64!!"}
+	keys, skipped := ParseTrustKeys(lines)
+	if len(keys) != 1 || keys[0].Name != "current" {
+		t.Errorf("kept %+v, want only the P-384 key", keys)
+	}
+	if len(skipped) != 3 {
+		t.Fatalf("skipped %d lines, want 3: %v", len(skipped), skipped)
+	}
+	if !strings.Contains(skipped[0].Error(), `"typo"`) || !errors.Is(skipped[1], ErrRetiredKey) ||
+		!strings.Contains(skipped[2].Error(), "not base64") {
+		t.Errorf("the skipped lines are not reported in order, each with its own reason: %v", skipped)
 	}
 }

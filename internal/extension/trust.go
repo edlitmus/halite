@@ -146,6 +146,44 @@ func ParseTrustKey(line string) (TrustKey, error) {
 	}
 }
 
+// ParseTrustKeys reads every `extension_trust_keys` line and keeps the
+// ones that parse. The rest come back as errors for the caller to warn
+// about, and are never fatal.
+//
+// The node and the hub both call this, at startup and when they sync.
+// Each used to have its own loop, and those loops stopped the program
+// over a line that did not parse. A node stopped by a line in its own
+// configuration cannot be sent the highstate that corrects it, and the
+// openExtensions comment already gave that as the reason extension
+// trouble is a warning. A typo did what a bad signature was not allowed
+// to do (DIVERGENCE 5.792).
+//
+// Skipping a line fails closed. A bundle that carries a signature is
+// refused when no loaded key verifies it, whatever
+// `extension_require_signature` says (Load, in bundle.go), so a skipped key
+// gives nothing that key signed a way in. What it costs is when the
+// operator finds out: from a warning and a refused bundle, and no
+// longer from a node that would not start. A retired key (ErrRetiredKey)
+// is the same case with a better message, and was skipped first, in
+// 5.791.
+//
+// One function, so the node and the hub cannot disagree about which
+// lines they trust. An extension trusted by one program and not the
+// other is what the hub's half of SPEC 24 was written to prevent.
+func ParseTrustKeys(lines []string) ([]TrustKey, []error) {
+	var keys []TrustKey
+	var skipped []error
+	for _, line := range lines {
+		key, err := ParseTrustKey(line)
+		if err != nil {
+			skipped = append(skipped, err)
+			continue
+		}
+		keys = append(keys, key)
+	}
+	return keys, skipped
+}
+
 func retiredEd25519(name string) error {
 	return fmt.Errorf("the key for %s is Ed25519, which extensions are no longer signed with: make a "+
 		"P-384 key with `halite-hub extensions key create`, sign every bundle again with it, and "+
