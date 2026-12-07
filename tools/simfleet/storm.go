@@ -32,7 +32,7 @@ import (
 // limiter and a bound on pending records in front of it.
 //
 // enroll-storm makes those calls over the wire, as `halite-node enroll`
-// does: a new P-256 key and a certificate request per name, on a
+// does: a new P-384 key and a certificate request per name, on a
 // connection of its own with no client certificate, through the same
 // transport.Client.Enroll. It asks once per name and does not wait or
 // retry, which is `halite-node enroll` without --wait: what is measured
@@ -168,7 +168,7 @@ func storm(ctx context.Context, ca *x509.Certificate, hubURL, serverName, prefix
 // connection of its own, one request, and the connection closed, since a
 // machine that has enrolled holds no enrolment connection open.
 func enrollOnce(ctx context.Context, ca *x509.Certificate, hubURL, serverName, id, token string) (string, error) {
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		return "error", err
 	}

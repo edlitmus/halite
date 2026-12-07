@@ -684,6 +684,14 @@ dist: cross fips-cross handbook
 # release-pubkey prints the key's public half, which is how RELEASE_PUB
 # is made once, when the key is; release-verify needs no credentials
 # and is what to run on a downloaded set.
+#
+# The key is ECC_NIST_P384 with usage SIGN_VERIFY, and every signature
+# is ECDSA_SHA_384 over a file's SHA-384 (internal/awskms says why P-384
+# only, with no transition). A P-256 key, and a P-256 RELEASE_PUB, are
+# refused by name: make the P-384 key in KMS, then
+#   make release-pubkey RELEASE_KEY=<key> > contrib/keys/halite-release.pub
+# and commit that file. Until it is committed, release-sign and
+# release-verify refuse, and so does release-publish.
 RELEASE_KEY ?= alias/halite-release
 RELEASE_PUB ?= contrib/keys/halite-release.pub
 

@@ -102,18 +102,22 @@ func TestRenewalsLeaveACertificateThatIsNotDue(t *testing.T) {
 	}
 }
 
-// A renewal keeps the node's key algorithm.
+// AlgorithmOf names the one curve this build makes, and refuses P-256,
+// which it made until 5.789: a renewal now makes a P-384 key whatever the
+// node held, and nothing asks AlgorithmOf to keep a P-256 one.
 func TestAlgorithmOfNamesTheCurve(t *testing.T) {
-	for curve, want := range map[elliptic.Curve]pki.KeyAlgorithm{
-		elliptic.P256(): pki.ECDSAP256,
-		elliptic.P384(): pki.ECDSAP384,
-	} {
-		key, err := ecdsa.GenerateKey(curve, rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got, err := pki.AlgorithmOf(key); err != nil || got != want {
-			t.Errorf("%s: %q, %v", curve.Params().Name, got, err)
-		}
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pki.AlgorithmOf(key); err != nil || got != pki.ECDSAP384 {
+		t.Errorf("P-384: %q, %v", got, err)
+	}
+	key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := pki.AlgorithmOf(key); err == nil {
+		t.Errorf("P-256: %q; it should be refused", got)
 	}
 }

@@ -77,7 +77,7 @@ sha256sum --ignore-missing -c SHA256SUMS
 gh attestation verify halite-$v-$p.tar.gz --repo edlitmus/halite \
     --signer-workflow edlitmus/halite/.github/workflows/release.yml \
     --source-ref refs/tags/v$v
-openssl dgst -sha256 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
 ```
 
 The first checks the digest, the second the build provenance, the third the

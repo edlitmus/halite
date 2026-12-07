@@ -17,9 +17,10 @@
 // one key size, no parameters to get wrong. This is ECDSA anyway, for
 // three reasons that are specific to signing jobs. SPEC 25.6 says ECDSA.
 // It also says "signing keys may be held in a hardware token", and a PIV
-// card or a cloud KMS will sign with P-256 long before it will sign with
-// Ed25519. And the estate's own PKI is already ECDSA P-256 and P-384, so
-// this is the curve an operator's key material is already on.
+// card or a cloud KMS will sign with ECDSA long before it will sign with
+// Ed25519. And the estate's own PKI is already ECDSA, so this is the
+// family an operator's key material is already in. The curve is P-384,
+// and only P-384, since the crypto profile became CNSA 1.0 (5.789).
 //
 // The signature is ASN.1 DER, which is what `openssl dgst -verify` reads
 // — a test drives that, because a signature format checked only against
@@ -354,24 +355,32 @@ func ParseSignerKey(line string) (SignerKey, error) {
 	return SignerKey{Name: fields[0], Key: pub}, nil
 }
 
-// checkCurve refuses a curve this project does not issue on.
+// checkCurve refuses a curve this project does not issue on: anything
+// but P-384.
 //
 // P-224 is in the standard library and is below the strength everything
-// else here is held to; P-521 is fine cryptographically and is not one of
-// the two the PKI offers, so accepting it would mean a key an operator
-// cannot generate with `halite-hub keys signer create`. Both are refused
-// by name rather than silently, because "the signature does not verify"
-// is the wrong message for "this key is not one we accept".
+// else here is held to; P-521 is fine cryptographically and is not the
+// one the PKI offers, so accepting it would mean a key an operator cannot
+// generate with `halite-hub keys signer create`. P-256 was accepted until
+// the crypto profile became CNSA 1.0 (DIVERGENCE 5.789), and is refused
+// everywhere a key is read -- a node's trusted signer keys, a signing key
+// file, a key about to sign -- so that a job or a tree manifest signed on
+// P-256 is refused by every node rather than by some. All are refused by
+// name rather than silently, because "the signature does not verify" is
+// the wrong message for "this key is not one we accept".
 func checkCurve(curve elliptic.Curve) error {
-	switch curve {
-	case elliptic.P256(), elliptic.P384():
+	if curve == elliptic.P384() {
 		return nil
 	}
 	name := "an unnamed curve"
 	if curve != nil && curve.Params() != nil {
 		name = curve.Params().Name
 	}
-	return fmt.Errorf("the curve is %s and job signing accepts P-256 and P-384", name)
+	if curve == elliptic.P256() {
+		return fmt.Errorf("the curve is %s, and job and tree signing accept only P-384 (CNSA 1.0, DIVERGENCE 5.789); "+
+			"make a P-384 key with `halite-hub keys signer create` and give nodes its public half", name)
+	}
+	return fmt.Errorf("the curve is %s and job signing accepts only P-384", name)
 }
 
 // FormatSignerKey renders a public key as the configuration line for it.
@@ -383,17 +392,17 @@ func FormatSignerKey(name string, pub *ecdsa.PublicKey) (string, error) {
 	return name + " " + base64.StdEncoding.EncodeToString(der), nil
 }
 
-// GenerateKey makes a signing key. `algorithm` is "ecdsa-p384" (the
-// default, 5.724) or "ecdsa-p256", the same spellings `--key-algorithm`
-// takes.
+// GenerateKey makes a signing key. `algorithm` is "ecdsa-p384" or "",
+// the spellings `--key-algorithm` takes; "ecdsa-p256" was the other
+// until 5.789.
 func GenerateKey(algorithm string) (*ecdsa.PrivateKey, error) {
 	switch algorithm {
 	case "", "ecdsa-p384":
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	case "ecdsa-p256":
-		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+		return nil, fmt.Errorf("%q is no longer a signing algorithm: job and tree signing accept only ecdsa-p384 (CNSA 1.0, DIVERGENCE 5.789)", algorithm)
 	}
-	return nil, fmt.Errorf("%q is not a signing algorithm; use ecdsa-p384 or ecdsa-p256", algorithm)
+	return nil, fmt.Errorf("%q is not a signing algorithm; use ecdsa-p384", algorithm)
 }
 
 // EncodePrivateKey writes a PKCS#8 PEM block, which is what the rest of
@@ -434,8 +443,9 @@ func DecodePrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
 }
 
 // Digest is what a key on curve signs for a payload: the canonical
-// encoding hashed with pki.SignatureHash, so SHA-256 for P-256 and
-// SHA-384 for P-384. It was SHA-256 whatever the key (DIVERGENCE 5.786).
+// encoding hashed with pki.SignatureHash, so SHA-384 for P-384, the one
+// curve job signing takes. It was SHA-256 whatever the key (DIVERGENCE
+// 5.786).
 //
 // Exported for a signer that does not speak Payload at all: a hardware
 // token or a KMS behind the bridged `signer` extension of SPEC 24.2/25.6

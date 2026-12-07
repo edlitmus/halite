@@ -19,6 +19,13 @@
 # release published unsigned turns that run red. One script, so that the
 # check before and the check after cannot drift apart.
 #
+# The signatures are ECDSA P-384 over SHA-384 and the public key must be
+# P-384: relsign refuses a P-256 key by name. So a release signed before
+# the P-384 flag day, with the P-256 key, does not verify here, and
+# nothing does until the P-384 public key is committed as
+# contrib/keys/halite-release.pub (internal/awskms says why there is no
+# transition).
+#
 # Needs `gh` (signed in, or GH_TOKEN) and Go; reads no AWS credentials.
 set -u
 tag=${1:?usage: verify-signatures.sh TAG [REPO]}

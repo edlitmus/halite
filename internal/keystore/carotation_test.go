@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 )
 
 // rotatingAuthority is an authority that reads its CAs from a PKI
@@ -15,10 +16,7 @@ func rotatingAuthority(t *testing.T) (*Authority, pki.Files) {
 	t.Helper()
 	a, _ := newAuthority(t)
 	files := pki.Files{Dir: t.TempDir()}
-	ca, err := files.CreateCA(pki.ECDSAP256, "halite enrollment CA", 365*24*time.Hour)
-	if err != nil {
-		t.Fatal(err)
-	}
+	ca := pkitest.CreateP256CA(t, files, "halite enrollment CA", 365*24*time.Hour)
 	a.CA, a.CAFiles = ca, &files
 	return a, files
 }

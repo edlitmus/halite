@@ -19,7 +19,7 @@ import (
 func signedLocalNode(t *testing.T, extra string) (*node, string, func(dir string)) {
 	t.Helper()
 	dir := t.TempDir()
-	key, err := jobsign.GenerateKey("ecdsa-p256")
+	key, err := jobsign.GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}

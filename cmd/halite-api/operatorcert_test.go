@@ -23,7 +23,7 @@ import (
 // serial.
 func issueOperatorFiles(t *testing.T, ca *pki.CA, files pki.Files, name string) string {
 	t.Helper()
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	der, err := ca.IssueOperator(key, name, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -48,13 +48,13 @@ func TestAReissuedOperatorCertificateIsPresentedWithoutARestart(t *testing.T) {
 	old := certreload.Interval
 	certreload.Interval = 0 // a renewal must show on the next connection
 	t.Cleanup(func() { certreload.Interval = old })
-	ca, err := pki.NewCA(pki.ECDSAP256, "hub CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "hub CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A hub endpoint whose health answer is the serial of the client
 	// certificate the request arrived with.
-	hubKey, _ := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, _ := pki.GenerateKey(pki.ECDSAP384)
 	hubDER, err := ca.IssueHub(hubKey, []string{"127.0.0.1", "localhost"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)

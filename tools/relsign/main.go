@@ -15,17 +15,32 @@
 //
 // # What is signed
 //
-// Each artifact's SHA-256 digest, as the manifest lists it, and the
-// digest of the manifest itself. A signature goes beside its file as
-// `<name>.sig`, ASN.1 DER, which is the form a tool an operator already
-// has reads:
+// Each artifact's SHA-384 digest, and the SHA-384 digest of the manifest
+// itself. A signature goes beside its file as `<name>.sig`, ASN.1 DER,
+// which is the form a tool an operator already has reads:
 //
-//	openssl dgst -sha256 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+//	openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
 //
 // KMS signs the digest and never sees the artifact, and openssl hashes
 // the artifact and checks the digest, so the two agree by construction
 // -- which is why `verify` here is for the operator and the tests, and an
 // air-gapped site needs nothing from this repository but the public key.
+// TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts
+// runs that openssl command over what `sign` wrote, wherever an openssl
+// is on the path, because a command in a release note is a claim.
+//
+// SHA-384 because the key is ECC_NIST_P384 and KMS signs ECDSA_SHA_384
+// with it and nothing else (internal/awskms says why the key is P-384
+// only). The manifest is still SHA256SUMS, and still checked line by
+// line with SHA-256: it is what `sha256sum -c` reads and what
+// release.yml's two builders compare, and changing it is a separate
+// question from the signature. So an artifact is read once and hashed
+// both ways -- the SHA-256 held to its line, the SHA-384 of the very
+// same bytes signed -- which means the digest that is signed is never
+// taken from a second read that could see a different file. Before
+// December 2026 the signature was over the manifest line's SHA-256
+// itself; a signature made that way does not verify here, and the
+// P-256 public key that made them is refused by name.
 //
 // # It signs what it verified and nothing else
 //
@@ -49,6 +64,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -172,7 +188,7 @@ func pubkeyCmd(ctx context.Context, args []string, out, log io.Writer) error {
 // other without a service in the way.
 type signer interface {
 	PublicKey(context.Context) (*awskms.PublicKey, error)
-	Sign(context.Context, [sha256.Size]byte) ([]byte, error)
+	Sign(context.Context, awskms.Digest) ([]byte, error)
 }
 
 func signCmd(ctx context.Context, args []string, out io.Writer) error {
@@ -205,7 +221,8 @@ func sign(ctx context.Context, dist, pubFile string, s signer, out io.Writer) er
 	}
 	// Everything that can be checked without the key is checked before
 	// the first call that costs money or leaves a CloudTrail record.
-	if err := checkFiles(dist, entries); err != nil {
+	signed, err := checkFiles(dist, entries)
+	if err != nil {
 		return err
 	}
 	for _, e := range entries {
@@ -227,13 +244,13 @@ func sign(ctx context.Context, dist, pubFile string, s signer, out io.Writer) er
 	}
 	fmt.Fprintf(out, "signing %d artifacts and %s with %s (%s)\n", len(entries), manifestName, pub.ARN, pub.Fingerprint())
 
-	for _, e := range entries {
-		if err := signOne(ctx, dist, e.name, e.digest, s, pub.Key); err != nil {
+	for i, e := range entries {
+		if err := signOne(ctx, dist, e.name, signed[i], s, pub.Key); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "  %s.sig\n", e.name)
 	}
-	if err := signOne(ctx, dist, manifestName, sha256.Sum256(manifest), s, pub.Key); err != nil {
+	if err := signOne(ctx, dist, manifestName, sha512.Sum384(manifest), s, pub.Key); err != nil {
 		return err
 	}
 	fmt.Fprintf(out, "  %s.sig\n", manifestName)
@@ -244,7 +261,7 @@ func sign(ctx context.Context, dist, pubFile string, s signer, out io.Writer) er
 // against the public key a second time. awskms.Client already does, but
 // `sign` takes any signer and the file on disk is the claim; a test
 // signer that lies must not produce one.
-func signOne(ctx context.Context, dist, name string, digest [sha256.Size]byte, s signer, pub *ecdsa.PublicKey) error {
+func signOne(ctx context.Context, dist, name string, digest awskms.Digest, s signer, pub *ecdsa.PublicKey) error {
 	der, err := s.Sign(ctx, digest)
 	if err != nil {
 		return fmt.Errorf("signing %s: %w", name, err)
@@ -303,7 +320,7 @@ func verifyPublished(dist, pubFile string, out io.Writer) error {
 		return err
 	}
 	var problems []string
-	if err := verifyOne(dist, manifestName, sha256.Sum256(manifest), pub.Key); err != nil {
+	if err := verifyOne(dist, manifestName, sha512.Sum384(manifest), pub.Key); err != nil {
 		problems = append(problems, err.Error())
 	}
 	listed := map[string]bool{}
@@ -314,7 +331,7 @@ func verifyPublished(dist, pubFile string, out io.Writer) error {
 			continue
 		}
 		checked++
-		sum, err := fileDigest(filepath.Join(dist, e.name))
+		sum, sum384, err := fileDigests(filepath.Join(dist, e.name))
 		if err != nil {
 			problems = append(problems, fmt.Sprintf("%s: in the manifest and not in the release: %v", e.name, err))
 			continue
@@ -323,7 +340,7 @@ func verifyPublished(dist, pubFile string, out io.Writer) error {
 			problems = append(problems, fmt.Sprintf("%s: digest %x, manifest says %x", e.name, sum, e.digest))
 			continue
 		}
-		if err := verifyOne(dist, e.name, e.digest, pub.Key); err != nil {
+		if err := verifyOne(dist, e.name, sum384, pub.Key); err != nil {
 			problems = append(problems, err.Error())
 		}
 	}
@@ -364,11 +381,11 @@ func verify(dist, pubFile string, out io.Writer) error {
 		return err
 	}
 	var problems []string
-	if err := verifyOne(dist, manifestName, sha256.Sum256(manifest), pub.Key); err != nil {
+	if err := verifyOne(dist, manifestName, sha512.Sum384(manifest), pub.Key); err != nil {
 		problems = append(problems, err.Error())
 	}
 	for _, e := range entries {
-		sum, err := fileDigest(filepath.Join(dist, e.name))
+		sum, sum384, err := fileDigests(filepath.Join(dist, e.name))
 		if err != nil {
 			problems = append(problems, err.Error())
 			continue
@@ -377,7 +394,7 @@ func verify(dist, pubFile string, out io.Writer) error {
 			problems = append(problems, fmt.Sprintf("%s: digest %x, manifest says %x", e.name, sum, e.digest))
 			continue
 		}
-		if err := verifyOne(dist, e.name, e.digest, pub.Key); err != nil {
+		if err := verifyOne(dist, e.name, sum384, pub.Key); err != nil {
 			problems = append(problems, err.Error())
 		}
 	}
@@ -389,7 +406,7 @@ func verify(dist, pubFile string, out io.Writer) error {
 	return nil
 }
 
-func verifyOne(dist, name string, digest [sha256.Size]byte, pub *ecdsa.PublicKey) error {
+func verifyOne(dist, name string, digest awskms.Digest, pub *ecdsa.PublicKey) error {
 	der, err := os.ReadFile(filepath.Join(dist, name+".sig"))
 	if err != nil {
 		return fmt.Errorf("%s: no signature: %v", name, err)
@@ -473,38 +490,50 @@ func readManifest(dist string) ([]entry, []byte, error) {
 }
 
 // checkFiles holds every file to its line before anything is signed,
-// and reports all of the mismatches rather than the first.
-func checkFiles(dist string, entries []entry) error {
+// and reports all of the mismatches rather than the first. It answers
+// with each file's SHA-384, in the entries' order, from the same read
+// whose SHA-256 matched the line: that is the digest `sign` signs, so
+// what is signed is exactly what was checked.
+func checkFiles(dist string, entries []entry) ([]awskms.Digest, error) {
 	var problems []string
-	for _, e := range entries {
-		sum, err := fileDigest(filepath.Join(dist, e.name))
+	signed := make([]awskms.Digest, len(entries))
+	for i, e := range entries {
+		sum, sum384, err := fileDigests(filepath.Join(dist, e.name))
 		if err != nil {
 			problems = append(problems, err.Error())
 			continue
 		}
 		if sum != e.digest {
 			problems = append(problems, fmt.Sprintf("%s: digest %x, manifest says %x", e.name, sum, e.digest))
+			continue
 		}
+		signed[i] = sum384
 	}
 	if len(problems) > 0 {
 		sort.Strings(problems)
-		return fmt.Errorf("refusing to sign: %d file(s) do not match %s:\n  %s",
+		return nil, fmt.Errorf("refusing to sign: %d file(s) do not match %s:\n  %s",
 			len(problems), manifestName, strings.Join(problems, "\n  "))
 	}
-	return nil
+	return signed, nil
 }
 
-func fileDigest(path string) ([sha256.Size]byte, error) {
+// fileDigests reads a file once and answers with its SHA-256, which the
+// manifest line is checked against, and its SHA-384, which the
+// signature is over. One read for both, so the two can never be of
+// different contents.
+func fileDigests(path string) ([sha256.Size]byte, awskms.Digest, error) {
 	var sum [sha256.Size]byte
+	var sum384 awskms.Digest
 	f, err := os.Open(path)
 	if err != nil {
-		return sum, err
+		return sum, sum384, err
 	}
 	defer f.Close()
-	h := sha256.New()
-	if _, err := io.Copy(h, f); err != nil {
-		return sum, fmt.Errorf("%s: %w", path, err)
+	h256, h384 := sha256.New(), sha512.New384()
+	if _, err := io.Copy(io.MultiWriter(h256, h384), f); err != nil {
+		return sum, sum384, fmt.Errorf("%s: %w", path, err)
 	}
-	copy(sum[:], h.Sum(nil))
-	return sum, nil
+	copy(sum[:], h256.Sum(nil))
+	copy(sum384[:], h384.Sum(nil))
+	return sum, sum384, nil
 }

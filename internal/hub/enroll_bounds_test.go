@@ -31,7 +31,7 @@ func enrollClient(l *lab, timeout time.Duration) *http.Client {
 // a pending record for the name.
 func TestAnEnrollmentBodyPastTheBoundIsRefusedAndKeepsNothing(t *testing.T) {
 	l := newLab(t)
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

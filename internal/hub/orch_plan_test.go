@@ -63,7 +63,7 @@ type planSigner struct {
 
 func newPlanSigner(t *testing.T) *planSigner {
 	t.Helper()
-	key, err := jobsign.GenerateKey("ecdsa-p256")
+	key, err := jobsign.GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}

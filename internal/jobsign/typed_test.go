@@ -53,7 +53,7 @@ func TestValuesOfDifferentTypesEncodeDifferently(t *testing.T) {
 // The attack itself, end to end through Sign and Verify: a signed dry run
 // with its `test` turned into a string does not verify.
 func TestADryRunTamperedToAStringDoesNotVerify(t *testing.T) {
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestTheEncodingIsTheDocumentedOne(t *testing.T) {
 // because during an upgrade the cause is a signer older than the node,
 // and "does not verify" would send an operator looking at the key.
 func TestAVersionOneSignatureIsRefusedByName(t *testing.T) {
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestAVersionOneSignatureIsRefusedByName(t *testing.T) {
 
 // Neither end deals in a signature without an expiry.
 func TestASignatureWithoutAnExpiryIsRefused(t *testing.T) {
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}

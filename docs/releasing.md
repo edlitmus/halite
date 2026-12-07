@@ -77,15 +77,21 @@ flags hold it to the release workflow, run for that tag.
 And, once a release carries them, the detached signatures, which need
 nothing but the public key and an `openssl`. The public key is
 [`contrib/keys/halite-release.pub`](../contrib/keys/halite-release.pub)
-in this repository, fingerprint
-`SHA256:7d7ba7ce8588637565d3c76770e3ff3f51f106b029f1b901287b4c8c16000a2b`
-(the SHA-256 of its DER form,
-`openssl pkey -pubin -in halite-release.pub -outform DER | sha256sum`):
+in this repository; its fingerprint is the SHA-256 of its DER form,
+`openssl pkey -pubin -in halite-release.pub -outform DER | sha256sum`.
+A signature is ECDSA P-384 over the file's SHA-384 (DIVERGENCE 5.789):
 
 ```sh
-openssl dgst -sha256 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
-openssl dgst -sha256 -verify halite-release.pub -signature halite-0.1.0-linux-amd64.tar.gz.sig halite-0.1.0-linux-amd64.tar.gz
+openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha384 -verify halite-release.pub -signature halite-0.1.0-linux-amd64.tar.gz.sig halite-0.1.0-linux-amd64.tar.gz
 ```
+
+**Releases signed before 5.789** -- v0.1.0 onwards, until the new key
+signs one -- are P-256 over SHA-256, by the key whose fingerprint is
+`SHA256:7d7ba7ce8588637565d3c76770e3ff3f51f106b029f1b901287b4c8c16000a2b`.
+Check those with `openssl dgst -sha256` and that key. `tools/relsign`
+refuses a P-256 key outright and no longer verifies them, and nor does
+`verify-release.yml` dispatched for one of those tags.
 
 The manifest's signature covers every line in it, so checking it and
 then running `sha256sum -c` checks every file; the per-file signatures
@@ -107,7 +113,15 @@ jq -r '.components[] | select(.type == "library") | .purl' halite-0.1.0-linux-am
 
 **v0.1.0 is the first signed release** (2026-10-10). This project's key
 is in AWS KMS as `alias/halite-release`, and its public half is committed
-as `contrib/keys/halite-release.pub` (P-256, fingerprint above).
+as `contrib/keys/halite-release.pub`.
+
+**No release can be signed until a P-384 key replaces it.** The key
+committed today is the P-256 one, and since DIVERGENCE 5.789 the tool
+refuses a P-256 key by name, from the file or from KMS -- the owner's
+choice, a flag day rather than a window in which both are accepted. The
+replacement is the setup below, done once more: a new `ECC_NIST_P384`
+key, its public half committed in place of this one, and the P-256 one
+kept, renamed, for the releases it signed.
 
 Everything here works with any key: `RELEASE_KEY` names the KMS key (an
 id, `alias/<name>`, or an ARN) and `RELEASE_PUB` the public key file it
@@ -136,12 +150,15 @@ sign anything it has not checked.
 
 ### Setting up the key, once
 
-An `ECC_NIST_P256` key with usage `SIGN_VERIFY`. KMS pairs that curve
-with `ECDSA_SHA_256`, which is what a SHA-256 manifest needs; a P-384
-key signs only SHA-384 digests and the tool refuses one by name.
+An `ECC_NIST_P384` key with usage `SIGN_VERIFY`. KMS pairs that curve
+with `ECDSA_SHA_384` and nothing else, so the tool hashes each file with
+SHA-384 and signs that; the manifest is still `SHA256SUMS`, and each
+file's SHA-256 is checked against it before its SHA-384 is signed. A
+P-256 key -- what this was until 5.789 -- is refused by name, as is any
+other curve.
 
 ```sh
-aws kms create-key --key-spec ECC_NIST_P256 --key-usage SIGN_VERIFY \
+aws kms create-key --key-spec ECC_NIST_P384 --key-usage SIGN_VERIFY \
     --description 'halite release signing' --tags TagKey=project,TagValue=halite
 aws kms create-alias --alias-name alias/halite-release --target-key-id <the KeyId it printed>
 ```

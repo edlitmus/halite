@@ -23,12 +23,12 @@ func TestOperatorCreateReplacesOnlyThatOperatorsPair(t *testing.T) {
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
 	files := pki.Files{Dir: pkiDir}
-	ca, err := files.CreateCA(pki.ECDSAP256, "test CA", 10*365*24*time.Hour)
+	ca, err := files.CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// The hub's own pair, as serve would leave it.
-	hubKey, err := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

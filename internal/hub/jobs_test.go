@@ -66,7 +66,7 @@ bindings:
 // it.
 func (l *lab) operator(t *testing.T, name string) *transport.Client {
 	t.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

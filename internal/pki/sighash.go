@@ -9,7 +9,7 @@ import (
 )
 
 // SignatureHash is the hash an ECDSA signature made by this build is
-// taken over: SHA-256 for a P-256 key and SHA-384 for a P-384 key, the
+// taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the
 // pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires
 // (P-384 with SHA-384).
 //
@@ -31,7 +31,7 @@ func SignatureHash(curve elliptic.Curve) (crypto.Hash, error) {
 	if curve != nil && curve.Params() != nil {
 		name = curve.Params().Name
 	}
-	return 0, fmt.Errorf("the key is on %s, and halite signs with %s or %s", name, ECDSAP256, ECDSAP384)
+	return 0, fmt.Errorf("the key is on %s, and halite signs with %s (and still verifies P-256 records)", name, ECDSAP384)
 }
 
 // SignatureDigest hashes parts, in order, with SignatureHash(curve).

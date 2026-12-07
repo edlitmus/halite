@@ -38,7 +38,7 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
 signer create flags:
   --out <path>         where to write the key, default
                        <pki_dir>/signer-<name>.key and .pub
-  --key-algorithm <a>  ecdsa-p384 (default) or ecdsa-p256
+  --key-algorithm <a>  ecdsa-p384, the only one (P-256 is no longer issued)
 
 operator create flags:
   --out <path>         where to write the certificate and key, default

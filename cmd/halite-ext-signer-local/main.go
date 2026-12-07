@@ -26,8 +26,10 @@
 //	HALITE_EXT_SIGNER_KEY_FILE=/path/to/signer.key halite-hub run \
 //	    --sign-extension ./halite-ext-signer-local 'web*' test.ping
 //
-// The key is PKCS#8 or SEC 1 PEM, P-256 or P-384 -- the same file
-// `halite-hub keys signer create` writes and `--sign-key` reads.
+// The key is PKCS#8 or SEC 1 PEM, P-384 -- the same file `halite-hub
+// keys signer create` writes and `--sign-key` reads. A P-256 key, which
+// it took until 5.789, is refused at start, by the same decoder nodes
+// use, so that it never signs a job every node would refuse.
 package main
 
 import (
@@ -47,7 +49,7 @@ import (
 )
 
 // Version is what the handshake and `sys.list_extensions` report.
-const Version = "1.0.4"
+const Version = "2.0.0"
 
 func main() {
 	// SPEC 24.3's self-applied limits, the way every extension in this
@@ -121,7 +123,7 @@ func functions() []ext.Signature {
 	return []ext.Signature{
 		{
 			Module: "signer_local", Function: "sign",
-			Doc: "Sign a base64 SHA-256 digest, answering with the base64 ASN.1 DER signature.",
+			Doc: "Sign a base64 SHA-384 digest, answering with the base64 ASN.1 DER signature.",
 			Params: []ext.Param{
 				{Name: "digest", Type: ext.TypeString, Required: true,
 					Doc: "The base64-encoded digest to sign."},
@@ -164,8 +166,8 @@ func (h *handler) handle(call ext.Call) (any, error) {
 			return nil, fmt.Errorf("the digest is not base64: %w", err)
 		}
 		// The digest of the hash this key's curve takes and nothing
-		// else: SHA-256 for P-256 and SHA-384 for P-384 (pki.SignatureHash,
-		// DIVERGENCE 5.786). ECDSA itself signs any length, truncating a
+		// else: SHA-384, for the P-384 key it holds (pki.SignatureHash,
+		// DIVERGENCE 5.786, 5.789). ECDSA itself signs any length, truncating a
 		// long one to the curve's size, so without this check the signer
 		// and halite-ext-signer-kms disagreed on what a valid request is
 		// (DIVERGENCE 5.412). It was a 32-byte SHA-256 digest whatever the

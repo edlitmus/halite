@@ -49,14 +49,14 @@ func (h *fakeHub) reset() {
 // it. It returns the hub and the directory holding the node's pki.
 func enrolledNode(t *testing.T, nodeID string) (*fakeHub, string) {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	pkiDir := t.TempDir()
 	files := pki.Files{Dir: pkiDir}
-	nodeKey, err := pki.GenerateKey(pki.ECDSAP256)
+	nodeKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func enrolledNode(t *testing.T, nodeID string) (*fakeHub, string) {
 		t.Fatal(err)
 	}
 
-	hubKey, err := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

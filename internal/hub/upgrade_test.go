@@ -217,7 +217,7 @@ func TestUpgradeACertificateRotatesWithoutLosingTheNode(t *testing.T) {
 		t.Fatalf("the node could not reach the hub before renewing: %v", err)
 	}
 
-	newKey, err := pki.GenerateKey(pki.ECDSAP256)
+	newKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

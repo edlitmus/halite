@@ -36,7 +36,7 @@ func rotationCAs(t *testing.T) (old, next, stranger *pki.CA) {
 		ca   **pki.CA
 		alg  pki.KeyAlgorithm
 		name string
-	}{{&old, pki.ECDSAP256, "halite enrollment CA"}, {&next, pki.ECDSAP384, "halite enrollment CA G2"},
+	}{{&old, pki.ECDSAP384, "halite enrollment CA"}, {&next, pki.ECDSAP384, "halite enrollment CA G2"},
 		{&stranger, pki.ECDSAP384, "somebody else's CA"}} {
 		ca, err := pki.NewCA(p.alg, p.name, time.Hour)
 		if err != nil {

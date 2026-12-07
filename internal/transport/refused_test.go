@@ -19,7 +19,7 @@ import (
 // may be negative, for a certificate that has already expired.
 func issueFrom(t *testing.T, ca *pki.CA, nodeID string, lifetime time.Duration) tls.Certificate {
 	t.Helper()
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	csrDER, _ := pki.NewNodeCSR(key, nodeID)
 	csr, err := pki.DecodeCSR(pki.EncodeCSR(csrDER))
 	if err != nil {

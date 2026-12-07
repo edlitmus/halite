@@ -21,7 +21,7 @@ import (
 
 func testKey(t *testing.T) *ecdsa.PrivateKey {
 	t.Helper()
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,8 +31,8 @@ func testKey(t *testing.T) *ecdsa.PrivateKey {
 func TestHandleSignsADigest(t *testing.T) {
 	key := testKey(t)
 	h := &handler{key: key}
-	digest := []byte("0123456789012345678901234567890x") // 32 bytes' worth of anything
-	digest = digest[:32]
+	digest := make([]byte, 48) // 48 bytes' worth of anything: a SHA-384 digest's length
+	copy(digest, "0123456789012345678901234567890x0123456789abcdef")
 	kwargs, _ := json.Marshal(signRequest{Digest: base64.StdEncoding.EncodeToString(digest)})
 
 	out, err := h.handle(ext.Call{Function: "sign", Kwargs: kwargs})
@@ -64,18 +64,18 @@ func TestHandleSignRejectsAMissingDigest(t *testing.T) {
 	}
 }
 
-// The signature declares a SHA-256 digest, and halite-ext-signer-kms
-// refuses anything but 32 bytes. This one signed whatever it was given,
+// The signature declares the digest its key takes -- SHA-384 now -- and
+// halite-ext-signer-kms refuses any other length. This one signed whatever it was given,
 // so the two signers the host can be pointed at disagreed on what a
 // valid request is, and a host bug that sent the wrong bytes would have
 // been signed here and refused there.
-func TestHandleSignRefusesADigestThatIsNotSHA256(t *testing.T) {
+func TestHandleSignRefusesADigestThatIsNotSHA384(t *testing.T) {
 	h := &handler{key: testKey(t)}
-	for _, n := range []int{1, 20, 31, 33, 48, 64} {
+	for _, n := range []int{1, 20, 32, 47, 49, 64} {
 		kwargs, _ := json.Marshal(signRequest{Digest: base64.StdEncoding.EncodeToString(make([]byte, n))})
 		if _, err := h.handle(ext.Call{Function: "sign", Kwargs: kwargs}); err == nil {
 			t.Errorf("a %d-byte digest was signed", n)
-		} else if !strings.Contains(err.Error(), "32-byte") {
+		} else if !strings.Contains(err.Error(), "48-byte") {
 			t.Errorf("a %d-byte digest: %v", n, err)
 		}
 	}

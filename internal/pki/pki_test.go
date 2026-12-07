@@ -9,7 +9,7 @@ import (
 
 func testCA(t *testing.T) *CA {
 	t.Helper()
-	ca, err := NewCA(ECDSAP256, "halite test CA", 365*24*time.Hour)
+	ca, err := NewCA(ECDSAP384, "halite test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,7 +18,7 @@ func testCA(t *testing.T) *CA {
 
 func TestIssueAndVerifyANodeCertificate(t *testing.T) {
 	ca := testCA(t)
-	key, err := GenerateKey(ECDSAP256)
+	key, err := GenerateKey(ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestIssueAndVerifyANodeCertificate(t *testing.T) {
 // operator accepts "web1" and the node has asked to be "hub".
 func TestTheRequestCannotChooseItsOwnIdentity(t *testing.T) {
 	ca := testCA(t)
-	key, _ := GenerateKey(ECDSAP256)
+	key, _ := GenerateKey(ECDSAP384)
 	csrDER, _ := NewNodeCSR(key, "attacker-chosen")
 	csr, err := DecodeCSR(EncodeCSR(csrDER))
 	if err != nil {
@@ -108,7 +108,7 @@ func TestACommonNameIsNotAnIdentity(t *testing.T) {
 // A request whose signature does not verify proves nothing about who
 // holds the key, and the proof is the whole point of the request.
 func TestAnUnsignedRequestIsRefused(t *testing.T) {
-	key, _ := GenerateKey(ECDSAP256)
+	key, _ := GenerateKey(ECDSAP384)
 	csrDER, _ := NewNodeCSR(key, "web1")
 	pemBytes := EncodeCSR(csrDER)
 
@@ -129,7 +129,7 @@ func TestAnUnsignedRequestIsRefused(t *testing.T) {
 // same, and a fingerprint that changes when nothing changed is one
 // nobody checks.
 func TestFingerprintFollowsTheKeyNotTheRequest(t *testing.T) {
-	key, _ := GenerateKey(ECDSAP256)
+	key, _ := GenerateKey(ECDSAP384)
 	first, _ := NewNodeCSR(key, "web1")
 	second, _ := NewNodeCSR(key, "web1")
 
@@ -145,7 +145,7 @@ func TestFingerprintFollowsTheKeyNotTheRequest(t *testing.T) {
 		t.Errorf("a fingerprint should be 32 colon-separated pairs, for reading aloud: %s", a)
 	}
 
-	other, _ := GenerateKey(ECDSAP256)
+	other, _ := GenerateKey(ECDSAP384)
 	otherCSR, _ := NewNodeCSR(other, "web1")
 	c, _ := fingerprintOf(t, otherCSR)
 	if c == a {
@@ -166,11 +166,21 @@ func TestKeyAlgorithmNames(t *testing.T) {
 	for name, want := range map[string]KeyAlgorithm{
 		// The default, unnamed or named only "ecdsa", is P-384 (5.724).
 		"": ECDSAP384, "ecdsa": ECDSAP384, "p384": ECDSAP384, "ECDSA-P384": ECDSAP384,
-		"p256": ECDSAP256, "ecdsa-p256": ECDSAP256,
 	} {
 		got, err := ParseKeyAlgorithm(name)
 		if err != nil || got != want {
 			t.Errorf("%q = %v, %v; want %v", name, got, err, want)
+		}
+	}
+	// P-256 is no longer issued (5.789), and asking for it is refused
+	// rather than answered with P-384: a configuration that names P-256
+	// was written by somebody who wanted it. The refusal names the way
+	// off a P-256 estate, which is the thing the operator needs next.
+	for _, name := range []string{"p256", "ecdsa-p256", "ECDSA-P256"} {
+		if got, err := ParseKeyAlgorithm(name); err == nil {
+			t.Errorf("%q = %v; P-256 should be refused", name, got)
+		} else if !strings.Contains(err.Error(), "rotate-ca") {
+			t.Errorf("%q: the refusal should name `keys rotate-ca`: %v", name, err)
 		}
 	}
 	// The hub's PKI issues ECDSA only (5.722); asking for Ed25519 should
@@ -185,11 +195,11 @@ func TestKeyAlgorithmNames(t *testing.T) {
 // verified for nothing, and the tests did not see it because they all
 // dialled by name.
 func TestAHubCertificateCoversAddressesAndNames(t *testing.T) {
-	ca, err := NewCA(ECDSAP256, "test CA", time.Hour)
+	ca, err := NewCA(ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, err := GenerateKey(ECDSAP256)
+	key, err := GenerateKey(ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -219,7 +229,7 @@ func TestAHubCertificateCoversAddressesAndNames(t *testing.T) {
 // or a ticket may carry bare hex or a `sha256:` prefix, and all three
 // are the same digest.
 func TestAFingerprintIsRecognisedInEverySpelling(t *testing.T) {
-	ca, err := NewCA(ECDSAP256, "test CA", time.Hour)
+	ca, err := NewCA(ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +265,7 @@ func TestTheDefaultKeyIsP384(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, a := range []KeyAlgorithm{alg, ECDSAP384, ECDSAP256} {
+	for _, a := range []KeyAlgorithm{alg, ECDSAP384} {
 		key, err := GenerateKey(a)
 		if err != nil {
 			t.Fatal(err)
@@ -283,5 +293,11 @@ func TestTheDefaultKeyIsP384(t *testing.T) {
 	}
 	if got, _ := AlgorithmOf(key); got != ECDSAP384 {
 		t.Errorf("GenerateKey(\"\") made a %s key; want %s", got, ECDSAP384)
+	}
+	// And nothing makes a P-256 key, by any name it used to have (5.789).
+	for _, a := range []KeyAlgorithm{"ecdsa-p256", "p256"} {
+		if key, err := GenerateKey(a); err == nil {
+			t.Errorf("GenerateKey(%q) made a key (%T); it should be refused", a, key.Public())
+		}
 	}
 }

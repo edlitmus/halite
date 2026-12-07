@@ -322,9 +322,9 @@ manual or token. `attested` is named and refused; it is not built. There is no a
 
 *`halite-hub` · `ecdsa-p384` · SPEC section 7.1*
 
-ecdsa-p384 or ecdsa-p256.
+ecdsa-p384, the only one; P-256 is refused.
 
-The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. These are the only two: the hub's PKI issues ECDSA and nothing else, and any other value is refused at start. ECDSA P-384 is the default: it works everywhere P-256 does, FIPS hosts included, at the 192-bit security level. `ecdsa-p256` is still accepted. The setting chooses new keys only; a key that exists keeps its algorithm, renewal included.
+The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. There is one: ECDSA P-384, CNSA 1.0's curve, at the 192-bit security level, FIPS hosts included, and any other value is refused at start. `ecdsa-p256` was accepted until DIVERGENCE 5.789 and is refused now, by name, because a configuration that asks for P-256 was written by somebody who wanted it. A P-256 key that exists is not replaced by this setting: an enrollment CA on P-256 moves with `halite-hub keys rotate-ca` (SPEC 7.5), a node's key moves at its next renewal, and the hub's own serving key at the hub's next renewal, which a P-256 key makes due at once.
 
 ## The tree: states and pillar
 

@@ -31,7 +31,7 @@ type enrollLab struct {
 
 func newEnrollLab(t *testing.T, configure ...func(*hub.Server)) *enrollLab {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "enroll test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "enroll test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func newEnrollLab(t *testing.T, configure ...func(*hub.Server)) *enrollLab {
 	}
 	denied := transport.NewDenylist()
 	auth := &keystore.Authority{Store: store, CA: ca, Mode: keystore.ModeManual, Revoker: denied, Lifetime: time.Hour}
-	hubKey, err := pki.GenerateKey(pki.ECDSAP256)
+	hubKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

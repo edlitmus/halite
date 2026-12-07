@@ -12,7 +12,7 @@ import (
 // issued makes a node key and a certificate for it, as PEM.
 func issued(t *testing.T, ca *pki.CA) ([]byte, func(pki.Files) error) {
 	t.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +38,7 @@ func issued(t *testing.T, ca *pki.CA) ([]byte, func(pki.Files) error) {
 // one. Now the certificate is on disk first, as node.crt.new, and Recover
 // finishes the install the next time the node loads its identity.
 func TestAnInterruptedInstallIsFinishedByRecover(t *testing.T) {
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
