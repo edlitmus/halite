@@ -57165,6 +57165,43 @@ the fake's; `TestLiveKMSJobSignature` in `halite-ext-signer-kms`, which
 skipped because it reads `HALITE_EXT_SIGNER_KMS_KEY`, not
 `HALITE_KMS_KEY`; and a release signed with the key, which none yet is.
 
+### 5.790 SPEC 31 had the scale harness run on each release candidate, and none ever did (2026-12-07)
+
+SPEC 31's Scale row said: "The simulated node harness for section 30, run
+on each release candidate." Nothing ever did that. No workflow in
+`.github/workflows` names `simfleet`, `release.yml` builds, compares and
+attests without it, and `make release-gate` asks about evidence levels, not
+runs. The sentence was a claim nobody had demonstrated, of the kind this
+ledger exists to catch, and issue 718 carried it as an open item.
+
+**What the runs have actually needed.** Every recorded run of the harness
+has been on hosts raised for it and torn down after it: the AWS lab of
+`contrib/tofu/aws-simfleet`, billed by the hour, for the runs in 5.279's subsections and
+5.778.1, 5.779.1, 5.785.3 and 5.785.4, and two machines on one 10 Gb link
+for 5.784 to 5.785.2. Each needed judgement a gate cannot supply. The file
+server's slow seconds were the hub host's ZFS flushes, not the hub
+(5.785.1). Two cloud runs were held by the instance's bandwidth allowance,
+which the ENA counters showed and the verdict did not (5.785.3). A relay
+run that matched no node was a size limit, not a slow relay (5.777).
+
+**Why not wire it in.** Running it per release candidate would put
+credentials that can launch instances into the release workflow, whose
+`attest` job already holds `id-token: write` for the release's provenance.
+It would also gate every release on a lab that has, more than once, been
+the thing measured. Neither looked like the better trade.
+
+**What SPEC now says.** The harness runs on hosts raised for it, after any
+change that could move one of section 30's rows. Each run is recorded here
+with the commit, the hosts and what it did not cover, and a row counts as
+met only as far as a recorded run shows. A release does not wait on it.
+That describes what has been done since the harness existed, rather than
+promising something new. Whether a change "could move a row" is a
+judgement, and nothing checks it.
+
+`make perf`, which repeats the two benchmarked rows, is unchanged.
+`internal/perf`'s comment that it can be run on a release candidate is about
+that target, not the harness.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
