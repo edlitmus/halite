@@ -57538,6 +57538,31 @@ the repository, because CI has no promtool to run it. Nothing
 mechanical holds the page's rules to promtool, so a rule added later
 is unchecked until somebody runs it again; the page now says so.
 
+### 5.794 docs/metrics.md said "nine more" node rules, and there were eleven (2026-12-07)
+
+The prose before the node rules block in docs/metrics.md said "nine
+more", two for the node scrape and "the other seven" for the nodes' own
+job. The count was right when written (#322, 2026-10-14). The evidence
+rules were added to that block later and the sentence was not updated,
+so on e11d3d18 the block held eleven node rules and, with
+`HaliteTrustKeySkipped` from 5.793, twelve rules in all. That
+`HaliteTrustKeySkipped` reads the hub's gauge as well as the node's,
+which the sentence did not allow for either.
+
+It was found while assembling the blocks for promtool (5.793.1): the
+assembler counted 23, 1 and 12 rules, and the text said 9. The sentence
+now says twelve: two scrape rules, nine that read the node's job, and
+the one that reads both.
+
+No test holds this count. `internal/docsaudit` has two count checks:
+`TestCountsInProseMatchTheBuild`, for function counts written in one
+fixed shape, and `TestACountedListHasThatManyItems` (5.145), for the
+counted lists named in it, which count `###` subsections or list items.
+This sentence is in neither. What it counts is `- alert:` entries in the
+next YAML block, and neither check reads code blocks. Not done: adding
+that case to the counted-list audit. Until then, a rule added to that
+block needs an edit to the sentence in the same change.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
