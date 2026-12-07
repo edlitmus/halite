@@ -48,7 +48,8 @@ func TestTheExtensionCacheDoesNotFollowRoot(t *testing.T) {
 // before -- skips that key with a warning and starts. extensionLoadOptions
 // runs as the node starts (openExtensions), and a node that stopped there
 // is one the highstate that removes the line can never reach. The P-384
-// key beside it is still trusted. A malformed key is fatal, as it was.
+// key beside it is still trusted. A malformed key is skipped too, since
+// 5.792: TestAMalformedTrustKeyDoesNotStopTheNode.
 func TestARetiredTrustKeyIsSkippedNotFatal(t *testing.T) {
 	old, _, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
@@ -84,5 +85,63 @@ func TestARetiredTrustKeyIsSkippedNotFatal(t *testing.T) {
 		if !strings.Contains(logged.String(), want) {
 			t.Errorf("the warning does not say %q: %s", want, logged.String())
 		}
+	}
+}
+
+// A trust line that does not parse at all -- a word missing, a key
+// pasted with a character lost, a key truncated in the copy -- is skipped
+// with a warning, and the node starts. It stopped the node until
+// DIVERGENCE 5.792: openExtensions runs as the node starts, so a typo in
+// one line took the node off the estate, where the highstate that
+// corrects the line cannot reach it.
+//
+// The real program, run as an operator runs it, because the claim is
+// that the node does not exit and cli.Fatalf is an os.Exit: an in-process
+// call would take the test binary down with it rather than fail. The
+// P-384 line beside the bad ones is still trusted; extensionLoadOptions,
+// which syncExtensions also calls, is checked in-process for that.
+func TestAMalformedTrustKeyDoesNotStopTheNode(t *testing.T) {
+	current, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := extension.FormatTrustKey("current", &current.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	malformed := []string{
+		"typo",                      // the key itself missing
+		"typo not-base64!!",         // a character that is not base64
+		line[:len(line)-8] + "AAAA", // a key cut short in the copy: base64, and not a key
+	}
+	dir := t.TempDir()
+	body := "state_dir: " + filepath.Join(dir, "state") + "\n" +
+		"cache_dir: " + filepath.Join(dir, "cache") + "\n" +
+		"extension_trust_keys:\n"
+	for _, l := range append(malformed, line) {
+		body += "  - '" + l + "'\n"
+	}
+	cfg := writeConfig(t, dir, body)
+
+	empty := t.TempDir()
+	got := run(t, "call", "test.ping", "--out", "json", "--local",
+		"--file-root", empty, "--pillar-root", empty, "--root", empty, "--config", cfg)
+	if got.code != 0 || !strings.Contains(got.stdout, "true") {
+		t.Fatalf("a node with a malformed extension trust key did not run test.ping: %+v", got)
+	}
+	if n := strings.Count(got.stderr, "an extension trust key was skipped"); n != len(malformed) {
+		t.Errorf("%d skipped-key warnings, want one for each of the %d malformed lines:\n%s",
+			n, len(malformed), got.stderr)
+	}
+
+	loaded, err := config.Load(config.Node, config.LoadOptions{Path: cfg})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var logged bytes.Buffer
+	n := &node{cfg: loaded, log: testLogger(t, &logged)}
+	opts := n.extensionLoadOptions()
+	if len(opts.TrustKeys) != 1 || opts.TrustKeys[0].Name != "current" {
+		t.Errorf("the node trusts %+v, want only the well-formed P-384 key", opts.TrustKeys)
 	}
 }

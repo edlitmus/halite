@@ -57347,6 +57347,166 @@ typo. It predates this change and is not fixed here.
   OpenSSL signing one is the evidence; `extensions sign` reads only a
   key file.
 
+### 5.792 A typo in an extension trust line stopped the node (2026-12-07)
+
+5.791 left this open. `extension_trust_keys` is parsed as the node and
+the hub start (`openExtensions`), and a line that would not parse was
+`cli.Fatalf`. The comment on `openExtensions` says extension trouble is
+a warning because a node that refuses to start cannot be sent the
+highstate that would fix it. A bad signature was held to that and a
+typo was not: a word missing, a character that is not base64, or a key
+cut short in the copy took the node off the estate until somebody
+reached its console. 5.791 skipped a retired key and left the malformed
+case fatal, because the defect was older than that change.
+
+**What changed.** Every line that does not parse is now skipped with a
+warning, `an extension trust key was skipped`, naming the setting and
+the reason. That covers malformed and retired lines both. The two loops
+in `cmd/halite-node` and `cmd/halite-hub` are now one function,
+`extension.ParseTrustKeys`, so the node and the hub cannot disagree
+about which lines they trust.
+
+Skipping fails closed. `extension.Load` refuses a bundle whose
+signature does not verify against a loaded key, whatever
+`extension_require_signature` says, so a skipped key lets nothing in.
+What is lost is when the operator finds out. Before, the node would not
+start. Now there is a warning, and a refused bundle that says it "does
+not verify against any of this node's N trusted keys". `doctor` has no
+trust-key check, so the log line is the only place that names the line.
+
+**The sync path.** `syncExtensions` (node, from a job) and the hub's
+`extensions sync` read the lines through the same `extensionLoadOptions`.
+On the node this was not yet reachable as a separate fault: the
+configuration is not reloaded at runtime, so a node that got past
+startup had lines that parsed. On the hub, `extensions sync` is a
+command of its own, so it exited on a bad line too. Both now warn and go
+on.
+
+**Not every lock-out is gone, on the hub.** If the skipped line was the
+only key for a `pillar`-kind extension named in `ext_pillar`, that
+extension does not load. `extPillarSources` then stops the hub on
+purpose, because serving pillar without that source is the partial
+pillar SPEC 12.7 refuses (unless `ext_pillar_fail: ignore`). That was
+read in `cmd/halite-hub/extpillar.go` and not run. It is a different
+refusal with its own message and its own reason, and this change does
+not touch it.
+
+**Left open, for a decision: `job_signer_keys` and `state_signer_keys`.**
+Both still stop the node on a line that does not parse (`signerKeys`,
+`buildTreeGuard`), and `docs/configuration.md` says so as a choice: a
+node trusting fewer keys than written refuses jobs it should run. The
+lock-out argument above applies to them as well. A signer-key line is
+typically managed by the tree, and a node stopped over one cannot be
+sent the highstate that corrects it. `state_signer_keys` already gives
+way to that argument for an *empty* list ("a fatal setting could be
+repaired only at the console") and not for a malformed line. There is a
+difference. With every job signer key skipped and
+`require_job_signature` on, the node starts and refuses every signed
+job, including the one that would fix it, so skipping alone does not
+end that lock-out. It only makes the node visible while it is locked
+out. This needs the operator's decision. Only the comment on
+`signerKeys`, which said it was fatal "exactly as `extension_trust_keys`
+is", was changed, so that it no longer says that.
+
+**What was measured** (macOS, Go 1.27.4):
+- `TestAMalformedTrustKeyDoesNotStopTheNode` runs the real `halite-node
+  call test.ping --local` with three malformed lines and one P-384 line.
+  It exits 0, warns three times, and trusts the P-384 key. Against the
+  old loop it fails: the process exits 1 on the first line, saying it
+  is not `<name> <base64 key>`.
+- `TestAMalformedTrustKeyIsSkippedByTheHub` signs a real bundle with
+  `extensions key create` and `extensions sign`, then runs `extensions
+  sync`. With the malformed lines beside the signing key, the bundle is
+  fetched. With only the mangled copy of that key, it is refused.
+  Against the old loop the sync exits 1 on the first bad line. With
+  `Load`'s refusal of an unverified signature disabled, the second half
+  fails ("fetched"). So the test shows that skipping fails closed, and
+  does not just assume it.
+- `TestParseTrustKeysKeepsWhatParsesAndReportsTheRest` checks the order
+  and the reasons of what was skipped.
+
+**Not run:** a node or a hub on Linux or FreeBSD with a bad line, apart
+from CI's unit legs; the `ext_pillar` path above; and an estate in which
+the highstate that corrects the line is actually sent.
+
+### 5.793 A bad signer-key line stopped the node, and nothing counted a skipped key (2026-12-07)
+
+5.792 left two things open. `job_signer_keys` and `state_signer_keys`
+still stopped the node at startup on a line that did not parse. And a
+skipped extension trust key was visible only as a log line. The
+operator decided on 2026-12-07 that a bad or malformed line in any of
+the three lists warns and is skipped, and that skipping is counted for
+monitoring.
+
+**What changed.**
+- `jobsign.ParseSignerKeys` keeps the lines that parse and returns the
+  rest as errors. `signerKeys` and `buildTreeGuard` now warn about each
+  error (`a job signer key was skipped`, `a state signer key was
+  skipped`) and no longer call `cli.Fatalf`. "Bad" covers every line
+  `ParseSignerKey` refuses: a wrong field count, invalid base64, a key
+  that is not DER SubjectPublicKeyInfo, a key that is not ECDSA, and a
+  curve other than P-384.
+- `halite_node_trust_keys_skipped{setting}` is a gauge for
+  `extension_trust_keys`, `job_signer_keys` and `state_signer_keys`.
+  `halite_hub_trust_keys_skipped{setting}` is the same gauge for the
+  hub's `extension_trust_keys`. Each setting is exported at 0 from the
+  start and set again each time it is read, so `> 0` is the whole
+  alert. The alert is `HaliteTrustKeySkipped` in docs/metrics.md, at
+  warning severity: what the skipped key signed is refused, which fails
+  closed, and the refusals already have alerts. It is a gauge, not a
+  counter, because it describes the configuration this process read,
+  not events. The extension list is read again at every sync, so a
+  counter would rise with each sync and say nothing more.
+- A node left with no usable key no longer says the list "is empty". A
+  job refusal says "none of the N lines in `job_signer_keys` is a usable
+  key". A tree refusal says the same of `state_signer_keys`, from the
+  new `fileserver.TreeGuard.Skipped`. An operator told "is empty"
+  looks at a list with lines in it and decides the message is wrong.
+- The hub creates its metrics registry before `openExtensions` instead
+  of where the server is built, so the keys skipped as extensions load
+  are recorded on it.
+- Both gauges have a panel on the example dashboard.
+
+**What it does not do.** If every job signer key is skipped and
+`require_job_signature` is on, the node refuses every signed job,
+including the highstate that would fix the lines. Skipping does not
+end that lock-out. It keeps the node connected and visible from the
+hub and from a scrape, where before it would not have started. The same
+holds for `state_signer_keys` and tree reads. `halite-hub tree verify
+--keys` still stops on a bad line in the file it is given; it is a
+command an operator runs and watches, not a process that has to keep
+running. The node's gauge exists only where `metrics_listen` is set,
+like every node family.
+
+**What was measured** (macOS, Go 1.27.4):
+- `TestAMalformedSignerKeyDoesNotStopTheNode` runs the real `halite-node
+  call test.ping --local`. Its configuration has a malformed line beside
+  a good one in `job_signer_keys`, and two malformed lines in
+  `state_signer_keys` under `require_state_signature: warn`, which is
+  the lowest setting that reads that list. It exits 0 and warns once
+  and twice. It fails when either path stops on a skipped line again.
+- `TestSkippedTrustKeysAreOnTheGauge` checks that a clean node exports
+  all three settings at 0, and that each of the three paths sets its
+  count. It fails when any of the three calls is removed, and when the
+  zero declaration is removed. `TestSkippedTrustKeysAreOnTheHubsGauge`
+  does the same for the hub, and fails without the declaration or
+  without the set.
+- `TestEveryUnusableJobSignerKeyIsSaidSoInTheRefusal` and
+  `TestAGuardWhoseKeysWereAllSkippedSaysSo` check that the job and the
+  tree are refused, and that each refusal names the skipped lines. Both
+  fail with the new message removed.
+- `TestParseSignerKeysKeepsWhatParsesAndReportsTheRest` checks which
+  lines are kept, and the order and reasons for the ones skipped.
+
+**Not run:**
+- `promtool check rules` on `HaliteTrustKeySkipped`; there is no
+  `promtool` on the machine this was written on. docs/metrics.md says
+  so beside `HaliteDescriptorsNearLimit`.
+- The alert against a live Prometheus, and the dashboard panels in a
+  live Grafana.
+- A node on Linux or FreeBSD with a bad signer line, apart from CI's
+  unit legs.
+
 ### 5.792 `halite-hub ssh --roster cache` read the node cache from `state_dir`, where the hub never wrote it (2026-12-07)
 
 **What was assumed.** That the `cache` roster backend, "the nodes the hub
@@ -57390,6 +57550,7 @@ creates `state_dir/nodes`, and that the node's grains arrive with it.
 hub's cache, on any platform; the test calls `rosterFromCache`, which is
 what that command calls. An install that ran the roster before keeps the
 empty `state_dir/nodes` it made; nothing removes it, and it is harmless.
+
 
 ## 6. Everything else not started
 

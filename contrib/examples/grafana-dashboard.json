@@ -3999,6 +3999,72 @@
       "type": "timeseries"
     },
     {
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "description": "Lines of extension_trust_keys that are not a usable key on the hub. Each was skipped with a warning rather than stopping the hub, so no extension it signed loads. Anything above 0 is a configuration to correct; the hub's log names the line and why (DIVERGENCE 5.793).",
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 150
+      },
+      "id": 107,
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "auto",
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "textMode": "auto"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "editorMode": "code",
+          "expr": "sum by (setting) (halite_hub_trust_keys_skipped{job=\"$job\", instance=~\"$instance\"})",
+          "refId": "A",
+          "range": true,
+          "legendFormat": "{{setting}}"
+        }
+      ],
+      "title": "Trusted-key lines skipped",
+      "type": "stat"
+    },
+    {
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -7535,6 +7601,72 @@
           ],
           "title": "Accepted tree revision age",
           "type": "timeseries"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "description": "Lines of extension_trust_keys, job_signer_keys or state_signer_keys that are not a usable key, by setting. Each was skipped with a warning rather than stopping the node, so nothing it signed is accepted. Anything above 0 is a configuration to correct; the node's log names the line and why (DIVERGENCE 5.793).",
+          "fieldConfig": {
+            "defaults": {
+              "color": {
+                "mode": "thresholds"
+              },
+              "mappings": [],
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "red",
+                    "value": 1
+                  }
+                ]
+              },
+              "unit": "short"
+            },
+            "overrides": []
+          },
+          "gridPos": {
+            "h": 4,
+            "w": 24,
+            "x": 0,
+            "y": 100
+          },
+          "id": 106,
+          "options": {
+            "colorMode": "background",
+            "graphMode": "none",
+            "justifyMode": "auto",
+            "orientation": "auto",
+            "reduceOptions": {
+              "calcs": [
+                "lastNotNull"
+              ],
+              "fields": "",
+              "values": false
+            },
+            "textMode": "auto"
+          },
+          "targets": [
+            {
+              "datasource": {
+                "type": "prometheus",
+                "uid": "${DS_PROMETHEUS}"
+              },
+              "editorMode": "code",
+              "expr": "sum by (setting) (halite_node_trust_keys_skipped{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "refId": "A",
+              "range": true,
+              "legendFormat": "{{setting}}"
+            }
+          ],
+          "title": "Trusted-key lines skipped",
+          "type": "stat"
         }
       ],
       "title": "Node agents",
