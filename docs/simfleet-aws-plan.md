@@ -709,3 +709,13 @@ first job, p95 2.71-2.81 s, refused node 25,001 and had all 25,000 back
 2.7 s after a restart. A UFS hub still missed it at 20,000, p95 33.5-40.3 s
 warm, and its time went to `open` and `rename`, not `fsync`. Torn down and
 checked; about $1. DIVERGENCE 5.279 has the tables and what was not covered.
+
+### 11.10 A FreeBSD hub at the 25,000 cap (2026-12-07)
+
+The module's layout with five drivers and an observer, and a FreeBSD
+15.1-p8 hub from the base ZFS image beside it on the step 3 instance type,
+on a default gp3 volume, with 5.766 to 5.770. In two runs every job to all
+25,000 returned at p95 0.44 to 3.95 s, node 25,001 was refused, all 25,000
+were back 3 to 5 s after a clean restart, and the hub peaked at 3,173 to
+3,386 MiB. Torn down and checked; about 30 minutes of lab time. DIVERGENCE
+5.279 has the table and what was not covered.
