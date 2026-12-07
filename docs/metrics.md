@@ -1050,11 +1050,14 @@ starting point.
 ## Alerting
 
 Every metric in the rules below exists in this build, which is checked
-by a test, and the block is accepted by `promtool check rules`.
-`HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped` are the
-exceptions: they were added (DIVERGENCE 5.676, 5.793) on machines without
-`promtool`, and have not been through it. None of the rules has been evaluated against live data, so
-the thresholds are a starting point rather than tuned figures.
+by a test. The three blocks in this section, appended in order into one
+group, are accepted by `promtool check rules`: every rule on the page on
+2026-12-07, `HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped`
+included, with promtool 2.55.1 (DIVERGENCE 5.793.1). No test holds that,
+so run it again after changing a rule. `HaliteTrustKeySkipped` has also
+been through `promtool test rules` against made-up series. None of the
+rules has been evaluated against live data, so the thresholds are a
+starting point rather than tuned figures.
 
 ```yaml
 groups:

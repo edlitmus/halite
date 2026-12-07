@@ -57507,6 +57507,37 @@ like every node family.
 - A node on Linux or FreeBSD with a bad signer line, apart from CI's
   unit legs.
 
+#### 5.793.1 promtool accepts HaliteTrustKeySkipped, and it fires as described (2026-12-07)
+
+5.793 recorded `promtool check rules` as not run, because the Mac it was
+written on has no promtool. It has now been run on beastie (FreeBSD
+15.1-RELEASE-p8, promtool 2.55.1), which has promtool installed, against
+docs/metrics.md as merged in e11d3d18.
+
+- **`promtool check rules`.** The page's alerting rules are in three YAML
+  blocks: the group, the relay's rule, and the node rules. The second
+  and third are fragments indented to append to the first. Appended in
+  that order they made one file of 36 rules, and promtool printed
+  "SUCCESS: 36 rules found". That includes `HaliteDescriptorsNearLimit`,
+  which the page had listed since 5.676 as never checked, so the page
+  now lists no exception.
+- **`promtool test rules`.** The input was made-up series: a node with
+  one skipped `job_signer_keys` line, the same node's
+  `extension_trust_keys` at 0, a hub with two skipped lines, and a
+  second node at 0. At 3 minutes no alert fired, because the rule has
+  `for: 5m`. At 6 minutes it fired exactly twice: for the node's
+  `job_signer_keys` (value 1) and for the hub's `extension_trust_keys`
+  (value 2), with the summary as written. The zero series did not fire.
+  The test failed both ways it was broken on purpose: with the
+  threshold raised to `> 5`, nothing fired, and with the hub family
+  removed from the expression, the hub alert was missing.
+
+**Not run:** the rules against a live Prometheus scraping a real node
+and hub, and the dashboard panels in Grafana. The test file is not in
+the repository, because CI has no promtool to run it. Nothing
+mechanical holds the page's rules to promtool, so a rule added later
+is unchecked until somebody runs it again; the page now says so.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
