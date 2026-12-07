@@ -406,6 +406,7 @@ func (s *Server) reconcileOnce() error {
 	if err != nil {
 		return err
 	}
+	s.reconcileCAs(records)
 	// What was decided in another process, announced as the runners announce
 	// theirs. After the stream-ending work below would be as good; before it
 	// is what keeps the event ahead of the node's own `stop`.

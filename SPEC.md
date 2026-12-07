@@ -396,7 +396,8 @@ a truncated stream is unambiguous.
 {"t":"revoke","reason":"enrollment revoked","final":true}
 ```
 
-Message types on the subscribe stream: `job`, `ping`, `event`, `revoke`, `reload`. Nodes reply
+Message types on the subscribe stream: `job`, `ping`, `event`, `revoke`, `reload`, and `renew`,
+which asks a node to renew its certificate now during a CA rotation (7.5). Nodes reply
 to `ping` on `/v1/return` with a `pong`; a missed ping budget triggers a reconnect from the node
 side.
 
@@ -574,7 +575,18 @@ A node trusts a set of CAs, its `ca.crt`, and adopts a new set only when it cont
 already trusts; a set that shares none is refused, so a hub cannot hand a node a root it never
 pinned. CAs a rotation drops are kept in `ca-retired.crt`, which old evidence receipts are checked
 against and which never authenticates a connection, and `hub_fingerprint` is satisfied by a CA in
-either file. `keys rotate-ca` itself is not built yet (DIVERGENCE 5.787, 6.1a).
+either file.
+
+`keys rotate-ca` runs in phases (DIVERGENCE 5.788). `begin` makes the new CA and trusts it beside
+the old one. The hub then asks each node connected to it to renew, with `renew` on the subscribe
+stream, so that the node is sent both CAs. `switch` makes the new CA the issuer. It is refused
+while a node with a live certificate has not been sent the new CA, because that node would refuse
+the hub's next certificate. The hub then renews its own certificate and asks every node to renew
+again, on the new CA's key algorithm. `finish` stops trusting the old CA. It is refused while a
+node, the hub, or an operator certificate in the PKI directory still holds a live certificate from
+the old CA. `abort` abandons a rotation before `switch`. Through a rotation `export-crl` signs one
+list for each CA, each naming what that CA issued. A relay's CA is its own, and is rotated on the
+relay.
 
 ## 8. Targeting
 

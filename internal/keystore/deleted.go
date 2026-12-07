@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // DeletedCert is a certificate whose record was deleted while it could
@@ -37,6 +39,8 @@ type DeletedCert struct {
 	// CRL can say when the revocation happened rather than when the
 	// record was tidied away. Zero for a record deleted without one.
 	Revoked time.Time `json:"revoked,omitempty"`
+	// Issuer is as SupersededCert's.
+	Issuer string `json:"issuer,omitempty"`
 }
 
 // Live reports whether the certificate could still be presented at now,
@@ -76,7 +80,8 @@ func tombstones(rec *Record, now time.Time) []DeletedCert {
 	var out []DeletedCert
 	if rec.Serial != "" {
 		d := DeletedCert{Serial: rec.Serial, NodeID: rec.NodeID,
-			NotAfter: rec.NotAfter, Reason: ReasonDeleted, Deleted: now}
+			NotAfter: rec.NotAfter, Reason: ReasonDeleted, Deleted: now,
+			Issuer: pki.IssuerIDOfPEM(rec.Cert)}
 		if rec.State == Revoked {
 			d.Reason = reasonOr(rec.Reason, "revoked")
 			d.Revoked = rec.Updated
@@ -85,7 +90,7 @@ func tombstones(rec *Record, now time.Time) []DeletedCert {
 	}
 	for _, sup := range rec.Superseded {
 		out = append(out, DeletedCert{Serial: sup.Serial, NodeID: rec.NodeID,
-			NotAfter: sup.NotAfter, Reason: ReasonSuperseded, Deleted: now})
+			NotAfter: sup.NotAfter, Reason: ReasonSuperseded, Deleted: now, Issuer: sup.Issuer})
 	}
 	return out
 }

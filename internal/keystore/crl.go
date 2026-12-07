@@ -59,11 +59,11 @@ func (a *Authority) crlEntries() ([]pki.RevokedCert, error) {
 	}
 	for _, rec := range records {
 		if rec.State == Revoked && rec.Serial != "" {
-			add(pki.RevokedCert{Serial: rec.Serial, At: rec.Updated})
+			add(pki.RevokedCert{Serial: rec.Serial, At: rec.Updated, Issuer: pki.IssuerIDOfPEM(rec.Cert)})
 		}
 		for _, sup := range rec.Superseded {
 			if sup.Live(now) {
-				add(pki.RevokedCert{Serial: sup.Serial, At: sup.At, Reason: pki.ReasonSuperseded})
+				add(pki.RevokedCert{Serial: sup.Serial, At: sup.At, Reason: pki.ReasonSuperseded, Issuer: sup.Issuer})
 			}
 		}
 	}
@@ -73,19 +73,45 @@ func (a *Authority) crlEntries() ([]pki.RevokedCert, error) {
 		}
 		switch {
 		case d.Reason == ReasonSuperseded:
-			add(pki.RevokedCert{Serial: d.Serial, At: d.Deleted, Reason: pki.ReasonSuperseded})
+			add(pki.RevokedCert{Serial: d.Serial, At: d.Deleted, Reason: pki.ReasonSuperseded, Issuer: d.Issuer})
 		case !d.Revoked.IsZero():
-			add(pki.RevokedCert{Serial: d.Serial, At: d.Revoked})
+			add(pki.RevokedCert{Serial: d.Serial, At: d.Revoked, Issuer: d.Issuer})
 		default:
-			add(pki.RevokedCert{Serial: d.Serial, At: d.Deleted, Reason: pki.ReasonCessationOfOperation})
+			add(pki.RevokedCert{Serial: d.Serial, At: d.Deleted, Reason: pki.ReasonCessationOfOperation, Issuer: d.Issuer})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Serial < out[j].Serial })
 	return out, nil
 }
 
+// crlEntriesFor is the entries of all that belong on signer's list: those
+// it issued, and those whose issuer is not known.
+//
+// A revocation list speaks for one issuer (RFC 5280 section 5.1.2.3): a
+// reader takes a certificate's serial to the list its issuer signed, so
+// through a CA rotation (SPEC 7.5) there are two lists, each naming what
+// its own CA issued. An entry with no issuer recorded predates rotations,
+// when there was one CA, and goes on every list rather than on a guess:
+// its serial is 128 random bits, so on the other CA's list it names
+// nothing that CA issued, and leaving it off the right one would be the
+// failure this is here to prevent.
+func crlEntriesFor(signer *pki.CA, all []pki.RevokedCert) []pki.RevokedCert {
+	id := pki.KeyID(signer.Cert)
+	var out []pki.RevokedCert
+	for _, e := range all {
+		if e.Issuer == "" || e.Issuer == id {
+			out = append(out, e)
+		}
+	}
+	return out
+}
+
 // CRL signs a revocation list of CRLEntries, and returns it with the
 // number of entries and the CRL number it was given.
+//
+// Through a CA rotation it is one list per CA whose key the hub holds,
+// in one PEM file, each naming what that CA issued (crlEntriesFor), and
+// all given the same number. The entry count is of distinct serials.
 //
 // The number was the count of revoked records plus one. Its comment said
 // that rises whenever the list changes and never falls, and it fell: a
@@ -118,9 +144,16 @@ func (a *Authority) CRL(lifetime time.Duration) ([]byte, int, int64, error) {
 			return err
 		}
 		number = max(last+1, a.now().Unix())
-		pem, err = a.CA.CRL(entries, number, lifetime)
+		set, _, err := a.ReloadCAs()
 		if err != nil {
 			return err
+		}
+		for _, signer := range set.Signers {
+			one, err := signer.CRL(crlEntriesFor(signer, entries), number, lifetime)
+			if err != nil {
+				return err
+			}
+			pem = append(pem, one...)
 		}
 		n = len(entries)
 		return a.Store.putCRLNumber(number)

@@ -31,3 +31,25 @@ func TestARelayKeepsAPingAndAnUnknownTypeToItself(t *testing.T) {
 		}
 	}
 }
+
+// A renew from the upstream is for the relay's own upstream certificate:
+// the upstream's CA rotation (SPEC 7.5) does not concern the nodes behind
+// the relay, which hold its own CA's certificates. So it is acted on here,
+// with the key algorithm asked for, and never passed down. One naming a
+// node is not for the relay either, and is dropped (DIVERGENCE 5.788).
+func TestARelayRenewsItselfWhenAskedAndPassesNothingDown(t *testing.T) {
+	if passesDown(transport.MsgRenew) {
+		t.Error("a relay passes renew down to nodes the upstream's CA never issued")
+	}
+	var asked []string
+	r := &Relay{opts: Options{Renew: func(alg string) { asked = append(asked, alg) }}}
+	if err := r.handle(transport.Message{T: transport.MsgRenew, KeyAlgorithm: "ecdsa-p384"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.handle(transport.Message{T: transport.MsgRenew, Node: "web1.example"}); err != nil {
+		t.Fatal(err)
+	}
+	if len(asked) != 1 || asked[0] != "ecdsa-p384" {
+		t.Errorf("the relay was asked to renew %v, want once, for ecdsa-p384", asked)
+	}
+}

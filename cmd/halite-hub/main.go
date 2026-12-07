@@ -160,7 +160,7 @@ migrate flags:
 // so an unknown flag is judged against the command actually asked for
 // rather than against everything the program can do.
 var subUsage = map[string][]string{
-	"keys":   {keysUsage},
+	"keys":   {keysUsage, rotateCAUsage},
 	"jobs":   {jobsUsage},
 	"policy": {policyUsage},
 	"event":  {eventUsage},

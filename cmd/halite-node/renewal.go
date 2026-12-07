@@ -9,6 +9,7 @@ import (
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/renewal"
+	"github.com/edlitmus/halite/internal/transport"
 )
 
 // lockIdentity takes identityMu and returns its release. A node built
@@ -83,8 +84,8 @@ func (n *node) keepRenewed(ctx context.Context, args *cli.Args) {
 		release := n.lockIdentity()
 		defer release()
 		return files.ReadCert(pki.NodeCertFile)
-	}, func() (*x509.Certificate, error) {
-		fresh, aside, err := n.renewIdentity(args, "")
+	}, func(alg pki.KeyAlgorithm) (*x509.Certificate, error) {
+		fresh, aside, err := n.renewIdentity(args, alg)
 		if err == nil {
 			n.log.Info("renewed this node's certificate", "component", "pki",
 				"expires", fresh.NotAfter.UTC().Format(time.RFC3339), "previous_key", aside)
@@ -103,6 +104,28 @@ func (n *node) keepRenewed(ctx context.Context, args *cli.Args) {
 // renewal.Loop, which a relay's upstream identity runs too.
 func (n *node) runRenewals(ctx context.Context,
 	current func() (*x509.Certificate, error),
-	renew func() (*x509.Certificate, error)) {
-	renewal.Loop(ctx, "this node's", current, renew, n.log.Warn)
+	renew func(alg pki.KeyAlgorithm) (*x509.Certificate, error)) {
+	renewal.Loop(ctx, "this node's", current, renew, n.renewAsked, n.log.Warn)
+}
+
+// askRenewal is what the hub's transport.MsgRenew does: the renewal loop
+// renews at once rather than when due. Never blocks the stream: a request
+// already waiting is the same request, and a node with no loop (a
+// one-shot run, a test's node) has a nil channel and renews on its own
+// schedule.
+func (n *node) askRenewal(msg transport.Message) {
+	alg, err := pki.ParseKeyAlgorithm(msg.KeyAlgorithm)
+	if msg.KeyAlgorithm == "" || err != nil {
+		if err != nil {
+			n.log.Warn("the hub asked for a renewal with a key algorithm this node does not know; "+
+				"renewing with the key's own", "key_algorithm", msg.KeyAlgorithm)
+		}
+		alg = ""
+	}
+	select {
+	case n.renewAsked <- alg:
+		n.log.Info("the hub asked this node to renew its certificate", "reason", msg.Reason,
+			"key_algorithm", string(alg))
+	default:
+	}
 }

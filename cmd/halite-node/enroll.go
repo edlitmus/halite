@@ -1394,6 +1394,8 @@ func (n *node) handle(msg transport.Message) error {
 		return errRevoked
 	case transport.MsgReload:
 		n.log.Info("the hub asked this node to reconnect", "reason", msg.Reason)
+	case transport.MsgRenew:
+		n.askRenewal(msg)
 	case transport.MsgKill:
 		// A job the executor has not started yet is dropped. One
 		// already running finishes: a state run interrupted halfway

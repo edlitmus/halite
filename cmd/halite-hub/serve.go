@@ -169,6 +169,7 @@ func openHub(args *cli.Args, create bool) *hubContext {
 		auth: &keystore.Authority{
 			Store:    store,
 			CA:       ca,
+			CAFiles:  &files,
 			Mode:     mode,
 			Lifetime: cfg.Duration("certificate_lifetime", keystore.DefaultLifetime),
 			Revoker:  denied,
@@ -474,7 +475,7 @@ func runServe(args *cli.Args) int {
 		}
 	}
 
-	ln, err := hub.Listen(listen, serving, h.auth.CA.Cert, h.denied)
+	ln, err := hub.Listen(listen, serving, h.trustedCAs, h.denied)
 	if err != nil {
 		if cli.ListenMayRecover(err) {
 			cli.Exitf(1, "%v", err)
@@ -486,7 +487,7 @@ func runServe(args *cli.Args) int {
 	if files != nil {
 		envs = strings.Join(files.Envs(), ",")
 	}
-	fingerprint, _ := pki.FingerprintCert(h.auth.CA.Cert)
+	fingerprint, _ := pki.FingerprintCert(h.issuingCA().Cert)
 	h.log.Info("hub listening",
 		"file_roots", envs,
 		"address", ln.Addr().String(),
@@ -530,7 +531,16 @@ func runServe(args *cli.Args) int {
 	var loops sync.WaitGroup
 	// The hub's own certificate, renewed at half its life and served
 	// without a restart, as a node's is. DIVERGENCE 5.259.
-	loops.Go(func() { h.keepServingRenewed(ctx, serving, names) })
+	// A CA rotation's switch, found by the reconcile loop, renews the
+	// hub's certificate at once rather than at its next check.
+	caChanged := make(chan struct{}, 1)
+	server.OnCAChange = func(*pki.CASet) {
+		select {
+		case caChanged <- struct{}{}:
+		default:
+		}
+	}
+	loops.Go(func() { h.keepServingRenewed(ctx, serving, names, caChanged) })
 	// The operator command line is a separate process, so the running
 	// hub follows the key store rather than being told.
 	loops.Go(func() { server.Reconcile(ctx, 2*time.Second) })
@@ -924,13 +934,18 @@ func servingCertificate(h *hubContext, names []string, now time.Time) (tls.Certi
 		if err != nil {
 			return tls.Certificate{}, err
 		}
-		if !pki.DueForRenewal(cert, now) {
+		stale := h.servingStale(cert)
+		if !pki.DueForRenewal(cert, now) && !stale {
 			return h.withCA(h.files.KeyPair(pki.HubCertFile, pki.HubKeyFile))
 		}
-		if now.Before(cert.NotAfter) {
+		switch {
+		case stale:
+			h.log.Info("the hub's certificate is from a CA it no longer issues from; renewing it",
+				"issuer", cert.Issuer.CommonName)
+		case now.Before(cert.NotAfter):
 			h.log.Info("the hub's certificate is past half its life; renewing it",
 				"not_after", cert.NotAfter.UTC().Format(time.RFC3339))
-		} else {
+		default:
 			h.log.Warn("the hub's certificate has expired; issuing another",
 				"not_after", cert.NotAfter.UTC().Format(time.RFC3339))
 		}
@@ -958,7 +973,13 @@ func issueServingCertificate(h *hubContext, names []string) (tls.Certificate, er
 			return tls.Certificate{}, err
 		}
 	}
-	der, err := h.auth.CA.IssueHub(key, names, h.cfg.Duration("certificate_lifetime", keystore.DefaultLifetime))
+	// Read again rather than cached: this runs when the reconcile loop has
+	// just found the CAs changed, and must issue from what changed.
+	cas, _, err := h.auth.ReloadCAs()
+	if err != nil {
+		return tls.Certificate{}, err
+	}
+	der, err := cas.Issuer.IssueHub(key, names, h.cfg.Duration("certificate_lifetime", keystore.DefaultLifetime))
 	if err != nil {
 		return tls.Certificate{}, err
 	}
@@ -978,12 +999,18 @@ func issueServingCertificate(h *hubContext, names []string) (tls.Certificate, er
 // A failure is logged and tried again at the next check, never fatal:
 // the certificate it failed to replace still works until it expires,
 // and `doctor` warns thirty days before that.
-func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.ServingCert, names []string) {
+//
+// It also renews, at once, a certificate the hub's CA no longer issues
+// from: caChanged is the reconcile loop telling it a `keys rotate-ca
+// switch` has happened (hub.Server.OnCAChange), and nodes asked to renew
+// for that switch are waiting on this to be issued by the new CA before
+// `finish` can stop trusting the old.
+func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.ServingCert, names []string, caChanged <-chan struct{}) {
 	for {
 		every := time.Hour
 		if leaf, err := x509.ParseCertificate(serving.Load().Certificate[0]); err == nil {
 			every = pki.RenewalCheckEvery(leaf)
-			if pki.DueForRenewal(leaf, time.Now()) {
+			if pki.DueForRenewal(leaf, time.Now()) || h.servingStale(leaf) {
 				pair, err := issueServingCertificate(h, names)
 				if err != nil {
 					h.log.Warn("renewing the hub's certificate failed; trying again at the next check",
@@ -1003,6 +1030,7 @@ func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.Servin
 		case <-ctx.Done():
 			return
 		case <-time.After(every):
+		case <-caChanged:
 		}
 	}
 }
@@ -1015,15 +1043,57 @@ func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.Servin
 // against — so the CA has to be on the wire for there to be anything to
 // check. It is a public certificate: `/v1/enroll` already returns it,
 // and every enrolled node holds a copy. The private key stays here.
+//
+// Through a CA rotation it is the CA that issued the hub's certificate,
+// which until the hub's certificate is renewed after `switch` is not the
+// one the hub issues from.
 func (h *hubContext) withCA(pair tls.Certificate, err error) (tls.Certificate, error) {
 	if err != nil {
 		return pair, err
 	}
-	if h.auth == nil || h.auth.CA == nil || h.auth.CA.Cert == nil {
+	if h.auth == nil || len(pair.Certificate) == 0 {
 		return pair, nil
 	}
-	pair.Certificate = append(pair.Certificate, h.auth.CA.Cert.Raw)
+	set, err := h.auth.CAs()
+	if err != nil {
+		return pair, nil
+	}
+	leaf, err := x509.ParseCertificate(pair.Certificate[0])
+	if err != nil {
+		return pair, nil
+	}
+	if ca := set.TrustedOf(leaf); ca != nil {
+		pair.Certificate = append(pair.Certificate, ca.Raw)
+	}
 	return pair, nil
+}
+
+// trustedCAs is what the listener verifies a client against: every CA in
+// ca.crt, as the reconcile loop last read it.
+func (h *hubContext) trustedCAs() transport.Roots {
+	if set, err := h.auth.CAs(); err == nil {
+		return set.Trusted
+	}
+	return transport.Roots{h.auth.CA.Cert}
+}
+
+// issuingCA is the CA the hub issues from now, or the one it started with
+// if the files cannot be read.
+func (h *hubContext) issuingCA() *pki.CA {
+	if set, err := h.auth.CAs(); err == nil {
+		return set.Issuer
+	}
+	return h.auth.CA
+}
+
+// servingStale reports whether the hub's certificate is from a CA other
+// than the one it issues from: after `keys rotate-ca switch`.
+func (h *hubContext) servingStale(leaf *x509.Certificate) bool {
+	set, err := h.auth.CAs()
+	if err != nil {
+		return false
+	}
+	return pki.IssuerID(leaf) != pki.KeyID(set.Issuer.Cert)
 }
 
 // hostFQDN is the lookup serverNames uses for this host's qualified

@@ -32,6 +32,8 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
   keys token delete <id>...        forget a token, and what it admitted
   keys operator create <name>      issue a certificate for an operator
   keys signer create <name>        make a job signing key (SPEC 25.6)
+  keys rotate-ca <phase>           replace the enrollment CA (SPEC 7.5);
+                                   keys rotate-ca help for the phases
 
 signer create flags:
   --out <path>         where to write the key, default
@@ -76,14 +78,9 @@ func runKeys(args *cli.Args) int {
 	case "signer":
 		return runKeysSigner(args)
 	case "rotate-ca":
-		// SPEC 7.5 names it and lists it among these subcommands, so an
-		// operator will try it. It answered "unknown subcommand", as a
-		// typo would, while the CA's own refusal told operators to use it
-		// (DIVERGENCE 5.739.1). Refused here, before the hub is opened,
-		// as `files` is.
-		cli.Fatalf("`keys rotate-ca` is CA rotation (SPEC 7.5), which is not built. " +
-			"There is one CA generation, and it lasts ten years: `halite-hub doctor` " +
-			"warns 30 days before it expires.")
+		// SPEC 7.5. It answered "unknown subcommand", then "not built"
+		// (DIVERGENCE 5.739.1); it is built now, with phases of its own.
+		return runRotateCA(args)
 	}
 
 	// Opened on first use, so that a subcommand that is none of these
@@ -248,7 +245,10 @@ func keysFingerprint(h *hubContext, names []string) int {
 	if len(names) == 0 {
 		// With no node, the CA's own fingerprint: this is what a node
 		// pins with hub_fingerprint.
-		fingerprint, err := pki.FingerprintCert(h.auth.CA.Cert)
+		// Through a rotation, the CA it issues from: before `switch`
+		// the old one, whose fingerprint a new node pins and then is
+		// sent the bundle; after it the new one.
+		fingerprint, err := pki.FingerprintCert(h.issuingCA().Cert)
 		if err != nil {
 			cli.Fatalf("%v", err)
 		}
@@ -537,7 +537,8 @@ func runKeysOperator(args *cli.Args) int {
 	// certificate that says it is good until 2126 is a claim about an
 	// operator's access nobody meant to make. A lifetime the CA cannot
 	// back is refused, with the date it would have to end by.
-	if caEnd := h.auth.CA.Cert.NotAfter; time.Now().Add(lifetime).After(caEnd) {
+	issuer := h.issuingCA()
+	if caEnd := issuer.Cert.NotAfter; time.Now().Add(lifetime).After(caEnd) {
 		cli.Usagef("--lifetime %s runs past the enrollment CA, which expires %s; "+
 			"an operator certificate cannot outlive what signed it",
 			args.Flag("lifetime", ""), caEnd.UTC().Format(time.RFC3339))
@@ -560,7 +561,7 @@ func runKeysOperator(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	der, err := h.auth.CA.IssueOperator(key, name, lifetime)
+	der, err := issuer.IssueOperator(key, name, lifetime)
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}

@@ -469,7 +469,11 @@ func (s *Server) evidenceAnchor(w http.ResponseWriter, r *http.Request, nodeID s
 		transport.WriteError(w, http.StatusServiceUnavailable, transport.CodeInternal, errNoAnchors)
 		return
 	}
-	if s.Authority == nil || s.Authority.CA == nil {
+	var cas *pki.CASet
+	if s.Authority != nil {
+		cas, _ = s.Authority.CAs()
+	}
+	if cas == nil {
 		transport.WriteError(w, http.StatusServiceUnavailable, transport.CodeInternal,
 			errors.New("this hub holds no enrollment CA to sign a receipt with"))
 		return
@@ -486,7 +490,12 @@ func (s *Server) evidenceAnchor(w http.ResponseWriter, r *http.Request, nodeID s
 	}
 
 	line, err := s.Anchors.Record(nodeID, req.Seq, req.Hash, s.now(), func(received string) (string, error) {
-		return nodeevidence.SignReceipt(s.Authority.CA.Key, nodeID, req.Seq, req.Hash, received)
+		// The CA the hub issues from now. A node verifies a receipt
+		// against every CA it trusts or has retired (DIVERGENCE 5.787),
+		// so one signed by the new CA mid-rotation verifies on a node
+		// that has been sent the bundle -- and it has, or it could not
+		// have connected to a hub whose certificate the new CA issued.
+		return nodeevidence.SignReceipt(cas.Issuer.Key, nodeID, req.Seq, req.Hash, received)
 	})
 	if err != nil {
 		s.m().evidenceAnchors.With("failed").Inc()

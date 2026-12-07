@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
@@ -76,8 +77,15 @@ type Revoker interface {
 // denylist together, because those three going out of step is what a
 // revocation that does not take effect is made of.
 type Authority struct {
-	Store    *Store
-	CA       *pki.CA
+	Store *Store
+	// CA is the one CA of an authority that does not read its CAs from
+	// disk: a test's, or a tool's. A hub sets CAFiles instead, and CA is
+	// then only the CA it started with.
+	CA *pki.CA
+	// CAFiles is the hub's PKI directory, read again by every issuance and
+	// by ReloadCAs, so that a CA rotation (SPEC 7.5) made by `keys
+	// rotate-ca` in another process is what the running hub issues from.
+	CAFiles  *pki.Files
 	Mode     Mode
 	Lifetime time.Duration
 	Revoker  Revoker
@@ -86,6 +94,48 @@ type Authority struct {
 	// MaxPending bounds the pending records an unauthenticated caller
 	// can create; zero means DefaultMaxPending. See Enroll.
 	MaxPending int
+
+	caMu  sync.Mutex
+	caSet *pki.CASet
+}
+
+// CAs is the CA set the authority last read: what the hub trusts, sends,
+// and issues from. Cheap, for a caller that runs often -- a handshake, a
+// metrics scrape, a receipt -- and may be up to one ReloadCAs out of date.
+// Issuance does not use it: it reads the files under the store's lock.
+func (a *Authority) CAs() (*pki.CASet, error) {
+	a.caMu.Lock()
+	set := a.caSet
+	a.caMu.Unlock()
+	if set != nil {
+		return set, nil
+	}
+	set, _, err := a.ReloadCAs()
+	return set, err
+}
+
+// ReloadCAs reads the CA set again, and reports whether it differs from
+// the one CAs held: whether a rotation phase has happened since.
+func (a *Authority) ReloadCAs() (*pki.CASet, bool, error) {
+	var set *pki.CASet
+	if a.CAFiles == nil {
+		if a.CA == nil {
+			return nil, false, errors.New("the authority holds no CA")
+		}
+		set = &pki.CASet{Issuer: a.CA, Trusted: []*x509.Certificate{a.CA.Cert}, Signers: []*pki.CA{a.CA}}
+	} else {
+		var err error
+		if set, err = a.CAFiles.LoadCASet(a.Now); err != nil {
+			return nil, false, err
+		}
+	}
+	a.caMu.Lock()
+	defer a.caMu.Unlock()
+	changed := a.caSet != nil && !a.caSet.Same(set)
+	if a.caSet == nil || changed {
+		a.caSet = set
+	}
+	return a.caSet, changed, nil
 }
 
 // MaxCSRBytes bounds the PEM CSR Enroll will read. A node's CSR here is
@@ -485,7 +535,14 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 	if rec.State == Revoked {
 		return nil, fmt.Errorf("%w: %s was revoked (%s)", ErrRefused, rec.NodeID, rec.Reason)
 	}
-	der, err := a.CA.IssueNode(csr, rec.NodeID, a.lifetime())
+	// Read again here, under the store's lock, which `keys rotate-ca`
+	// holds while it changes the CA files: the issuer is whichever CA the
+	// files name at this moment, never one a moment out of date.
+	set, _, err := a.ReloadCAs()
+	if err != nil {
+		return nil, err
+	}
+	der, err := set.Issuer.IssueNode(csr, rec.NodeID, a.lifetime())
 	if err != nil {
 		return nil, err
 	}
@@ -505,7 +562,8 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 		}
 	}
 	if rec.Serial != "" && rec.Serial != pki.SerialString(cert) {
-		old := SupersededCert{Serial: rec.Serial, NotAfter: rec.NotAfter, At: now}
+		old := SupersededCert{Serial: rec.Serial, NotAfter: rec.NotAfter, At: now,
+			Issuer: pki.IssuerIDOfPEM(rec.Cert)}
 		if old.Live(now) {
 			kept = append(kept, old)
 		}
@@ -520,6 +578,7 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 	rec.NotAfter = cert.NotAfter
 	rec.Reason = ""
 	rec.Updated = now
+	rec.CABundle = set.Fingerprints()
 	if err := a.Store.put(rec); err != nil {
 		return nil, err
 	}
@@ -527,16 +586,21 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 		NodeID:      rec.NodeID,
 		State:       Accepted,
 		Cert:        []byte(rec.Cert),
-		CABundle:    a.bundle(),
+		CABundle:    pki.EncodeCerts(set.Trusted),
 		Fingerprint: rec.Fingerprint,
 	}, nil
 }
 
+// bundle is the CAs a node is sent with its certificate: every one the
+// hub trusts, so that through a rotation the node learns the new CA under
+// the old one (pki.AdoptCABundle) before anything it is sent is signed by
+// the new.
 func (a *Authority) bundle() []byte {
-	if a.CA == nil || a.CA.Cert == nil {
+	set, err := a.CAs()
+	if err != nil {
 		return nil
 	}
-	return pki.EncodeCert(a.CA.Cert.Raw)
+	return pki.EncodeCerts(set.Trusted)
 }
 
 // Accept issues to a pending request. This is what an operator runs

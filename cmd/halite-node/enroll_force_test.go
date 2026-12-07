@@ -51,7 +51,7 @@ func newEnrollLab(t *testing.T, configure ...func(*hub.Server)) *enrollLab {
 		t.Fatal(err)
 	}
 	ln, err := hub.Listen("127.0.0.1:0", hub.NewServingCert(tls.Certificate{Certificate: [][]byte{hubDER}, PrivateKey: hubKey}),
-		ca.Cert, denied)
+		hub.FixedRoots(ca.Cert), denied)
 	if err != nil {
 		t.Fatal(err)
 	}
