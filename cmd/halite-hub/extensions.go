@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/extension"
 	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/edlitmus/halite/internal/metrics"
 )
 
 // The hub's half of SPEC 24.
@@ -116,27 +116,18 @@ func (h *hubContext) extensionWorkDir() string {
 }
 
 func (h *hubContext) extensionLoadOptions() extension.LoadOptions {
-	var keys []extension.TrustKey
-	for _, line := range h.cfg.StringSlice("extension_trust_keys") {
-		key, err := extension.ParseTrustKey(line)
-		if errors.Is(err, extension.ErrRetiredKey) {
-			// Skipped, not fatal. A hub that would not start over
-			// this line is one that cannot be sent the highstate that
-			// removes it, and skipping fails closed all the same:
-			// nothing that key signed verifies against the keys left.
-			// Every trust line written before 5.791 is such a key, so
-			// this is what an upgrade meets first (DIVERGENCE 5.791).
-			h.log.Warn("an extension trust key was skipped", "error", err.Error())
-			continue
-		}
-		if err != nil {
-			// Fatal: a trust key that will not parse means the hub is
-			// trusting fewer keys than the operator wrote, and finding
-			// that out from a refused extension is finding out too late.
-			cli.Fatalf("extension_trust_keys: %v", err)
-		}
-		keys = append(keys, key)
+	// A line that does not parse is skipped with a warning, never
+	// fatal: this runs at startup, and a hub that would not start over
+	// a typo in its own configuration is one that cannot be sent the
+	// highstate that corrects it. Skipping fails closed, because nothing
+	// the skipped key signed verifies against the keys left
+	// (extension.ParseTrustKeys, DIVERGENCE 5.791 and 5.792).
+	keys, skipped := extension.ParseTrustKeys(h.cfg.StringSlice("extension_trust_keys"))
+	for _, err := range skipped {
+		h.log.Warn("an extension trust key was skipped",
+			"setting", "extension_trust_keys", "error", err.Error())
 	}
+	h.trustSkipped.With("extension_trust_keys").Set(float64(len(skipped)))
 	return extension.LoadOptions{
 		TrustKeys:        keys,
 		RequireSignature: h.cfg.Bool("extension_require_signature", true),
@@ -221,4 +212,19 @@ func (h *hubContext) syncExtensions(roots *fileserver.Roots, env string) (extens
 		Pins:    h.extensionPins(),
 	}
 	return syncer.Sync()
+}
+
+// declareTrustKeysSkipped registers halite_hub_trust_keys_skipped and
+// exports it at 0, so that `> 0` is the whole alert and a hub that has
+// skipped nothing still has the series.
+//
+// A gauge, set each time the setting is read, because it describes the
+// configuration and not events: the node's family of the same shape
+// says why (newNodeMetrics). Labelled by setting although the hub reads
+// one such list today, so that the node's and the hub's families are
+// queried the same way.
+func (h *hubContext) declareTrustKeysSkipped(registry *metrics.Registry) {
+	h.trustSkipped = registry.Gauge("halite_hub_trust_keys_skipped",
+		"Lines of a trusted-key setting that are not a usable key and were skipped, by setting.", "setting")
+	h.trustSkipped.With("extension_trust_keys").Set(0)
 }

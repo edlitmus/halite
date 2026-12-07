@@ -74,6 +74,10 @@ func ParseSignatureMode(raw any, ok bool) (SignatureMode, error) {
 type TreeGuard struct {
 	Mode SignatureMode
 	Keys []jobsign.SignerKey
+	// Skipped is how many configured lines were not a usable key and were
+	// left out of Keys, so that a guard with no keys can say whether the
+	// list was empty or every line in it was unusable (DIVERGENCE 5.793).
+	Skipped int
 	// MaxAge refuses a manifest issued longer ago than this, even without
 	// an expiry. Zero is no bound.
 	MaxAge time.Duration
@@ -206,6 +210,12 @@ func (g *TreeGuard) accept(env string, load signedFiles) (*Revision, error) {
 		// managed by the tree, a fatal setting is one only somebody at
 		// the console can repair. The node starts, answers exec jobs that
 		// read no tree, and refuses every tree read, saying why.
+		if g.Skipped > 0 {
+			return nil, g.refuse(treesign.Refuse(treesign.ReasonNoKeys, env, "",
+				"this node requires signed state content (require_state_signature) and none of the %d "+
+					"lines in state_signer_keys is a usable key; each was skipped at startup with a "+
+					"warning saying why, so it reads no state tree for environment %s", g.Skipped, env))
+		}
 		return nil, g.refuse(treesign.Refuse(treesign.ReasonNoKeys, env, "",
 			"this node requires signed state content (require_state_signature) and state_signer_keys "+
 				"is empty, so it reads no state tree for environment %s", env))

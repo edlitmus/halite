@@ -35,9 +35,9 @@ import (
 const DefaultStateManifestMaxAge = 30 * 24 * time.Hour
 
 // buildTreeGuard reads issue 764's settings. A requirement or a bound this
-// build cannot read stops the node, for `require_job_signature`'s reason; a
-// signer key that will not parse stops it too, for `job_signer_keys`'s. An
-// empty key list does not: see fileserver.TreeGuard.accept.
+// build cannot read stops the node, for `require_job_signature`'s reason. A
+// signer key that will not parse does not, since DIVERGENCE 5.793, and nor
+// does an empty key list: see fileserver.TreeGuard.accept.
 func (n *node) buildTreeGuard() {
 	mode, err := fileserver.ParseSignatureMode(n.cfg.Get("require_state_signature"))
 	if err != nil {
@@ -46,14 +46,17 @@ func (n *node) buildTreeGuard() {
 	if mode == fileserver.SignatureOff {
 		return
 	}
-	var keys []jobsign.SignerKey
-	for _, line := range n.cfg.StringSlice("state_signer_keys") {
-		key, err := jobsign.ParseSignerKey(line)
-		if err != nil {
-			cli.Fatalf("state_signer_keys: %v", err)
-		}
-		keys = append(keys, key)
+	// A line that is not a usable key is skipped with a warning and
+	// counted, not fatal, for job_signer_keys' reason (signerKeys,
+	// DIVERGENCE 5.793). The guard is told how many, so that a node left
+	// with no key says the list had lines in it rather than that it is
+	// empty.
+	keys, skipped := jobsign.ParseSignerKeys(n.cfg.StringSlice("state_signer_keys"))
+	for _, err := range skipped {
+		n.log.Warn("a state signer key was skipped",
+			"setting", "state_signer_keys", "error", err.Error())
 	}
+	n.metrics.trustKeysSkipped("state_signer_keys", len(skipped))
 	maxAge := DefaultStateManifestMaxAge
 	if raw, ok := n.cfg.Get("state_manifest_max_age"); ok && raw != nil {
 		maxAge, err = value.ParseDuration(raw)
@@ -66,6 +69,7 @@ func (n *node) buildTreeGuard() {
 	n.treeGuard = &fileserver.TreeGuard{
 		Mode:    mode,
 		Keys:    keys,
+		Skipped: len(skipped),
 		MaxAge:  maxAge,
 		Records: treesign.Store{Dir: filepath.Join(stateDir, "tree-revisions")},
 		Objects: filepath.Join(cacheDir, "objects"),

@@ -357,6 +357,34 @@ func ParseSignerKey(line string) (SignerKey, error) {
 	return SignerKey{Name: fields[0], Key: pub}, nil
 }
 
+// ParseSignerKeys reads every line of a signer-key list -- the node's
+// `job_signer_keys` or `state_signer_keys` -- and keeps the ones that
+// parse. The rest come back as errors for the caller to warn about and
+// count, and are never fatal.
+//
+// Both lists stopped the node on a line that did not parse, on the
+// argument that a node trusting fewer keys than were written refuses
+// work it should run and finds out too late. The node is now kept up
+// instead (DIVERGENCE 5.793): those lists are usually managed by the
+// tree, and a node stopped over a line in its own configuration cannot
+// be sent the highstate that corrects it. Skipping fails closed -- a
+// signature has to verify against a key that is loaded -- and the
+// "too late" half is answered by a warning per line and a gauge an
+// operator can alert on, rather than by an exit.
+func ParseSignerKeys(lines []string) ([]SignerKey, []error) {
+	var keys []SignerKey
+	var skipped []error
+	for _, line := range lines {
+		key, err := ParseSignerKey(line)
+		if err != nil {
+			skipped = append(skipped, err)
+			continue
+		}
+		keys = append(keys, key)
+	}
+	return keys, skipped
+}
+
 // checkCurve refuses a curve this project does not issue on: anything
 // but P-384.
 //

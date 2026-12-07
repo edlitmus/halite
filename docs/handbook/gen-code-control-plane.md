@@ -261,6 +261,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 - `FormatSignerKey` (func): FormatSignerKey renders a public key as the configuration line for it.
 - `GenerateKey` (func): GenerateKey makes a signing key.
 - `ParseSignerKey` (func): ParseSignerKey reads `<name> <base64 public key>`, the form `job_signer_keys` takes.
+- `ParseSignerKeys` (func): ParseSignerKeys reads every line of a signer-key list -- the node's `job_signer_keys` or `state_signer_keys` -- and keeps the ones that parse.
 - `Payload` (type): Payload is what a signature covers: SPEC 25.6's list, plus the target's kind.
 - `Sign` (func): Sign produces the detached signature for a job, base64 of ASN.1 DER.
 - `SignerKey` (type): SignerKey is a public key a node will accept a signed job from.

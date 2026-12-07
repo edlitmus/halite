@@ -123,6 +123,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `ParseManifest` (func): ParseManifest reads one and checks it.
 - `ParsePins` (func): ParsePins reads `extension_pins`: a mapping of extension name to a version (a string) or to a mapping of `version` and `root`.
 - `ParseTrustKey` (func): ParseTrustKey reads `<name> <base64 public key>`, the form `extension_trust_keys` takes.
+- `ParseTrustKeys` (func): ParseTrustKeys reads every `extension_trust_keys` line and keeps the ones that parse.
 - `Pin` (type): Pin is what an estate fixes an extension at.
 - `Platform` (func): Platform is the `<goos>/<goarch>` key for this build.
 - `Report` (type): Report is what a synchronization did.
