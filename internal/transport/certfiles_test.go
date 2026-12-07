@@ -17,7 +17,7 @@ import (
 // a renewal would, answering with the serial.
 func (f *fixture) writeNodePair(t *testing.T, nodeID, certPath, keyPath string) string {
 	t.Helper()
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	csrDER, _ := pki.NewNodeCSR(key, nodeID)
 	csr, err := pki.DecodeCSR(pki.EncodeCSR(csrDER))
 	if err != nil {
@@ -122,7 +122,7 @@ func TestRenewLoadsACertificateFromFiles(t *testing.T) {
 	}
 	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, ServerName: "localhost", CertFiles: certs}
 
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	got, err := client.Renew(context.Background(), key, "relay1.example")
 	if err != nil {
 		t.Fatalf("a file-backed client could not renew before its first request: %v", err)

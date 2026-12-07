@@ -38,7 +38,7 @@ import (
 func apiFixture(t *testing.T) (root, base string) {
 	t.Helper()
 	root = t.TempDir()
-	ca, err := pki.NewCA(pki.ECDSAP256, "hub CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "hub CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func apiFixture(t *testing.T) (root, base string) {
 
 	// The serving certificate. Issued by the same CA for convenience; all
 	// `serve` asks of it is that it loads.
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	der, err := ca.IssueHub(key, []string{"127.0.0.1"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)

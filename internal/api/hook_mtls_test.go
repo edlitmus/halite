@@ -26,11 +26,11 @@ func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
 	t.Helper()
 	l, hub := hookLab(t, "hooks:\n  deploy:\n    auth: mtls\n    client: ci.example\n")
 
-	serverCA, err := pki.NewCA(pki.ECDSAP256, "api CA", time.Hour)
+	serverCA, err := pki.NewCA(pki.ECDSAP384, "api CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	der, err := serverCA.IssueHub(key, []string{"127.0.0.1"}, time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -58,7 +58,7 @@ func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
 // sender is a certificate a sender would present: issued by ca to name.
 func sender(t *testing.T, ca *pki.CA, name string) tls.Certificate {
 	t.Helper()
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	csrDER, _ := pki.NewNodeCSR(key, name)
 	csr, err := pki.DecodeCSR(pki.EncodeCSR(csrDER))
 	if err != nil {
@@ -101,7 +101,7 @@ func (m *mtlsLab) deliverAs(t *testing.T, certs ...tls.Certificate) (int, string
 
 func newSenderCA(t *testing.T, name string) *pki.CA {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, name, time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, name, time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

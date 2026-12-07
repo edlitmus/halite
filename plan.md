@@ -1444,7 +1444,9 @@ unblocks rather than by how hard it is.
   asymmetric P-256 key in AWS KMS**, used by an operator at a
   workstation after `release.yml` publishes, never by a hosted runner;
   the public half is `contrib/keys/halite-release.pub`. v0.1.0
-  (2026-10-10) is signed with it. What follows is the history.
+  (2026-10-10) is signed with it. Since DIVERGENCE 5.789 (2026-12-07) the
+  tool takes only an ECC_NIST_P384 key, signing SHA-384, and that key is
+  still to be made. What follows is the history.
   *Partly answered 2026-09-25:
   provenance first, keyless, in CI.* `release.yml`'s `attest` job signs
   SLSA provenance through Sigstore with the workflow's OIDC identity, for

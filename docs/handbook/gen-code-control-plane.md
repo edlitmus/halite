@@ -246,7 +246,7 @@ It is the second half of the compromised-hub row of SPEC 25.1's threat model, th
 
 ### Why ECDSA here and Ed25519 for extensions
 
-\`internal/extension\` signs bundles with Ed25519 and gives good reasons: one key size, no parameters to get wrong. This is ECDSA anyway, for three reasons that are specific to signing jobs. SPEC 25.6 says ECDSA. It also says "signing keys may be held in a hardware token", and a PIV card or a cloud KMS will sign with P-256 long before it will sign with Ed25519. And the estate's own PKI is already ECDSA P-256 and P-384, so this is the curve an operator's key material is already on.
+\`internal/extension\` signs bundles with Ed25519 and gives good reasons: one key size, no parameters to get wrong. This is ECDSA anyway, for three reasons that are specific to signing jobs. SPEC 25.6 says ECDSA. It also says "signing keys may be held in a hardware token", and a PIV card or a cloud KMS will sign with ECDSA long before it will sign with Ed25519. And the estate's own PKI is already ECDSA, so this is the family an operator's key material is already in. The curve is P-384, and only P-384, since the crypto profile became CNSA 1.0 (5.789).
 
 The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a test drives that, because a signature format checked only against the code that produced it is a format nobody else can produce.
 
@@ -256,7 +256,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 
 - `Canonical` (func): Canonical is the byte string a signature is computed over.
 - `DecodePrivateKey` (func): DecodePrivateKey reads one back.
-- `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-256 for P-256 and SHA-384 for P-384.
+- `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-384 for P-384, the one curve job signing takes.
 - `EncodePrivateKey` (func): EncodePrivateKey writes a PKCS#8 PEM block, which is what the rest of this project's key material is in.
 - `FormatSignerKey` (func): FormatSignerKey renders a public key as the configuration line for it.
 - `GenerateKey` (func): GenerateKey makes a signing key.
@@ -529,11 +529,11 @@ The node's private key is generated on the node and never leaves it. The hub hol
 
 **Exports.**
 
-- `AlgorithmOf` (func): AlgorithmOf names the algorithm of a key this package generated, so that a key can be replaced by one of the same kind.
+- `AlgorithmOf` (func): AlgorithmOf names the algorithm of a key this package would generate, and refuses any other -- a P-256 key included, which this package made until 5.789 and makes no longer.
 - `CA` (type): CA is an enrollment authority.
 - `CASet` (type): CASet is every CA the hub holds, as LoadCASet reads them.
 - `CheckCAs` (func): CheckCAs reports whether every certificate in certs is a CA: one with valid basic constraints that says so, and that may sign certificates.
-- `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-256 or P-384.
+- `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-384.
 - `DecodeCSR` (func): DecodeCSR reads a PEM certificate request, checks that its key is one this PKI issues, and checks its signature.
 - `DecodeCert` (func): DecodeCert reads a PEM certificate.
 - `DecodeCerts` (func): DecodeCerts reads every certificate in a PEM file, in order.
@@ -549,7 +549,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `FingerprintCert` (func): FingerprintCert is the same digest taken from an issued certificate, so that what an operator accepted and what a node presents can be compared without keeping the request.
 - `FingerprintEqual` (func): FingerprintEqual compares two fingerprints written by different hands.
 - `FingerprintKey` (func): FingerprintKey is the same digest taken from a public key directly, for a node that wants to print what it is about to ask for.
-- `GenerateKey` (func): GenerateKey makes a private key of the named algorithm.
+- `GenerateKey` (func): GenerateKey makes a private key of the named algorithm, which is P-384; "" means the same.
 - `IssuerID` (func): IssuerID is the KeyID of the CA that issued cert.
 - `IssuerIDOfPEM` (func): IssuerIDOfPEM is IssuerID for a certificate held as PEM, as a key store record holds one, or "" when it does not parse.
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
@@ -573,8 +573,27 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `SameCAs` (func): SameCAs reports whether a and b hold the same certificates, in any order.
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
-- `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-256 for a P-256 key and SHA-384 for a P-384 key, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
+- `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
 - `ValidateNodeID` (func): ValidateNodeID accepts the identities a node may enrol under.
+
+## `internal/pki/pkitest`
+
+Import path `github.com/edlitmus/halite/internal/pki/pkitest`.
+
+Package pkitest makes, for tests, what internal/pki no longer makes: a P-256 key and a P-256 enrollment CA.
+
+This build generates P-384 keys and nothing else, and the hub certifies nothing else (DIVERGENCE 5.789). But estates enrolled before 5.724 have a P-256 CA, and a P-256 CA is what \`keys rotate-ca\` exists to move them off, so the code that loads, trusts and issues from one is still live and still needs testing against the real thing. A test asks here rather than re-opening pki.GenerateKey to P-256, so that production code has no way to make one at all.
+
+The CA is made the way an estate's was: its key written to ca.key, and the certificate finished over it by pki.Files.CreateCA, which is what a hub does when it finds a CA key without a certificate.
+
+**Files:** `pkitest.go`.
+
+**Exports.**
+
+- `CreateP256CA` (func): CreateP256CA makes a P-256 enrollment CA in files, as an estate made before 5.724 has one.
+- `P256CA` (func): P256CA is a P-256 enrollment CA in a directory of its own.
+- `P256Key` (func): P256Key is a new P-256 private key.
+- `WriteP256CAKey` (func): WriteP256CAKey writes a P-256 key as files' ca.key, so that the next CreateCA there -- or the next `halite-hub serve`, which calls it -- finishes a P-256 CA over it.
 
 ## `internal/keystore`
 
@@ -642,7 +661,7 @@ Two programs hold such an identity. A node renews its own from \`halite-node con
 **Exports.**
 
 - `CARefusedError` (type): CARefusedError is an identity installed with a CA bundle that was not: the certificate and key are in place, and ca.crt is what it was, because the hub's bundle shares no CA with what the node trusts (pki.AdoptCABundle).
-- `Identity` (func): Identity renews the identity in files over client, which must be authenticated by the certificate being renewed.
+- `Identity` (func): Identity renews the identity in files over client, which must be authenticated by the certificate being renewed, on a new key of alg; "" is P-384, the one algorithm this build generates.
 - `InstallIdentity` (func): InstallIdentity puts an issued certificate and its new key in place: the certificate first, to node.crt.new, then the key (installKey), then the certificate renamed over node.crt.
 - `Loop` (func): Loop checks the certificate current reads, at once and then on pki.RenewalCheckEvery, and calls renew once it is due (pki.DueForRenewal).
 - `PruneKeysAside` (func): PruneKeysAside removes every key an earlier renewal set aside, keeping keep -- the one this renewal just made, which is the way back if the new identity turns out to be bad.

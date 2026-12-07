@@ -18,7 +18,7 @@ func filledStore(tb testing.TB, n int) *Authority {
 	if err != nil {
 		tb.Fatal(err)
 	}
-	ca, err := pki.NewCA(pki.ECDSAP256, "bench CA", 365*24*time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "bench CA", 365*24*time.Hour)
 	if err != nil {
 		tb.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func BenchmarkIssueIntoAStoreOf(b *testing.B) {
 
 func benchRequest(tb testing.TB, nodeID string) []byte {
 	tb.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		tb.Fatal(err)
 	}

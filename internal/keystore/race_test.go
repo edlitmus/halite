@@ -22,7 +22,7 @@ import (
 func hubAndCLI(t *testing.T) (hub, cli *Authority, hubRev, cliRev *fakeRevoker) {
 	t.Helper()
 	dir := t.TempDir()
-	ca, err := pki.NewCA(pki.ECDSAP256, "test CA", 365*24*time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

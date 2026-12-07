@@ -37,7 +37,7 @@ func TestASimulatedNodeBacksOffAsANodeDoes(t *testing.T) {
 			c.Close()
 		}
 	}()
-	ca, err := pki.NewCA(pki.ECDSAP256, "pace test CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "pace test CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -61,72 +61,100 @@ func NodeIDFromCert(cert *x509.Certificate) (string, error) {
 }
 
 // KeyAlgorithm selects the key to generate. SPEC 7.1: the hub's PKI
-// issues ECDSA on P-384 (the default) or P-256, and nothing else. SPEC once listed RSA
-// and Ed25519 here too, and the configuration reference repeated it,
-// while this type has only ever had the two constants below (5.722).
+// issues ECDSA on P-384 and nothing else. SPEC once listed RSA and Ed25519
+// here too, and the configuration reference repeated it, while this type
+// has only ever had the constants it had (5.722).
+//
+// It had a second, ECDSAP256, until the crypto profile became CNSA 1.0
+// (DIVERGENCE 5.789). P-384 had been the default since 5.724; P-256 was
+// still accepted as `key_algorithm`, as `--key-algorithm`, and from a
+// node's request, and a renewal kept whichever curve the key had, so an
+// estate enrolled before 5.724 stayed on P-256 for ever unless somebody
+// re-enrolled it. Now nothing here makes a P-256 key, and the hub
+// certifies none. What is still read is what already exists: a P-256
+// enrollment CA loads, and issues, so that `keys rotate-ca` can move an
+// estate off it without every node enrolling again (SPEC 7.5); and a
+// signature made by a P-256 key still verifies where it is a record
+// rather than a request (SignatureHash).
 type KeyAlgorithm string
 
 const (
-	ECDSAP256 KeyAlgorithm = "ecdsa-p256"
 	ECDSAP384 KeyAlgorithm = "ecdsa-p384"
 )
+
+// errP256 is the one answer to a P-256 key, configured or requested, so
+// that every refusal names the way off it rather than only the rule.
+func errP256(what string) error {
+	return fmt.Errorf("%s is P-256, and this build issues only %s (SPEC 7.1, CNSA 1.0, DIVERGENCE 5.789); "+
+		"an estate whose enrollment CA is P-256 moves with `halite-hub keys rotate-ca begin`, "+
+		"and a node moves to P-384 at its next renewal", what, ECDSAP384)
+}
 
 // ParseKeyAlgorithm reads the configured algorithm.
 func ParseKeyAlgorithm(s string) (KeyAlgorithm, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "", string(ECDSAP384), "p384", "ecdsa":
-		// P-384 is the default (5.724). "ecdsa" alone means the
-		// default, as it always has; the default is what moved.
+		// "ecdsa" alone means the default, as it always has.
 		return ECDSAP384, nil
-	case string(ECDSAP256), "p256":
-		return ECDSAP256, nil
+	case "ecdsa-p256", "p256":
+		// Refused rather than read as P-384: a configuration that asks
+		// for P-256 was written by somebody who wanted P-256, and
+		// silently giving them something else is how a setting stops
+		// meaning anything.
+		return "", errP256(fmt.Sprintf("key_algorithm %q", s))
 	}
-	return "", fmt.Errorf("key_algorithm %q is not one this build issues; try %s or %s",
-		s, ECDSAP256, ECDSAP384)
+	return "", fmt.Errorf("key_algorithm %q is not one this build issues; the one it issues is %s", s, ECDSAP384)
 }
 
-// AlgorithmOf names the algorithm of a key this package generated, so
-// that a key can be replaced by one of the same kind. A renewal that
-// took the default instead would turn a node enrolled on P-384 into a
-// P-256 one the first time it renewed, which nobody asked for.
+// AlgorithmOf names the algorithm of a key this package would generate,
+// and refuses any other -- a P-256 key included, which this package made
+// until 5.789 and makes no longer.
 func AlgorithmOf(key crypto.Signer) (KeyAlgorithm, error) {
 	if k, ok := key.Public().(*ecdsa.PublicKey); ok {
 		switch k.Curve {
-		case elliptic.P256():
-			return ECDSAP256, nil
 		case elliptic.P384():
 			return ECDSAP384, nil
+		case elliptic.P256():
+			return "", errP256("the key")
 		}
 	}
-	return "", fmt.Errorf("a %T key is not one this build issues; try %s or %s", key.Public(), ECDSAP256, ECDSAP384)
+	return "", fmt.Errorf("a %T key is not one this build issues; the one it issues is %s", key.Public(), ECDSAP384)
 }
 
 // CheckIssuableKey refuses a public key the hub would not have generated
-// itself: anything but ECDSA on P-256 or P-384. It is the gate on keys
-// that arrive from elsewhere, in a node's request, as AlgorithmOf is on
-// keys this package made; the two must name the same set, and the test
-// beside them holds them to it.
+// itself: anything but ECDSA on P-384. It is the gate on keys that arrive
+// from elsewhere, in a node's request, as AlgorithmOf is on keys this
+// package made; the two must name the same set, and the test beside them
+// holds them to it.
+//
+// A P-256 key is refused here too, though the CA that would sign it may
+// itself be P-256 (an estate not yet rotated). The node asking is either
+// of this build, which no longer makes one, or of an older build, which
+// has to be upgraded before the hub certifies it again: the certificate
+// it holds keeps working until it expires, so the refusal is a deadline
+// rather than an outage. The user's choice, 2026-12-07 (5.789).
 func CheckIssuableKey(pub any) error {
 	if k, ok := pub.(*ecdsa.PublicKey); ok {
 		switch k.Curve {
-		case elliptic.P256(), elliptic.P384():
+		case elliptic.P384():
 			return nil
+		case elliptic.P256():
+			return errP256("the request's key")
 		}
-		return fmt.Errorf("the request's key is ECDSA on %s, and this hub certifies only %s or %s (SPEC 7.1)",
-			k.Curve.Params().Name, ECDSAP256, ECDSAP384)
+		return fmt.Errorf("the request's key is ECDSA on %s, and this hub certifies only %s (SPEC 7.1)",
+			k.Curve.Params().Name, ECDSAP384)
 	}
-	return fmt.Errorf("the request's key is %T, and this hub certifies only %s or %s (SPEC 7.1)",
-		pub, ECDSAP256, ECDSAP384)
+	return fmt.Errorf("the request's key is %T, and this hub certifies only %s (SPEC 7.1)", pub, ECDSAP384)
 }
 
-// GenerateKey makes a private key of the named algorithm.
+// GenerateKey makes a private key of the named algorithm, which is
+// P-384; "" means the same.
 func GenerateKey(alg KeyAlgorithm) (crypto.Signer, error) {
 	switch alg {
-	case ECDSAP256:
-		return ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	default:
+	case ECDSAP384, "":
 		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	}
+	return nil, fmt.Errorf("%q is not a key algorithm this build generates; the one it generates is %s", alg, ECDSAP384)
 }
 
 // serialNumber draws a 128-bit random serial.

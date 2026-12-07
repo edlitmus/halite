@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 )
 
 // lockedBuffer is a buffer a child process writes while the test reads.
@@ -83,10 +84,13 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// The CA and the node's key start on P-256, as every estate made
-	// before the CNSA 1.0 profile did.
+	// The CA and the hub's serving key start on P-256, as every estate
+	// made before 5.724 did. This build makes neither (5.789), so they
+	// are written here, and the hub finishes its CA over the key it
+	// finds, as a hub does. The node enrolls on P-384: its P-256 key
+	// would be refused.
 	write("hub/hub.yaml", fmt.Sprintf("listen: %s\nstate_dir: %[2]s/hub/state\ncache_dir: %[2]s/hub/cache\n"+
-		"enrollment_mode: manual\nkey_algorithm: ecdsa-p256\n", addr, dir))
+		"enrollment_mode: manual\n", addr, dir))
 	write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: rotate1\npki_dir: %[2]s/node/pki\nstate_dir: %[2]s/node/state\n"+
 		"cache_dir: %[2]s/node/cache\n", addr, dir))
 	hubArgs := []string{"--config", dir + "/hub/hub.yaml", "--root", dir + "/hub", "--pki-dir", dir + "/hub/pki"}
@@ -160,6 +164,22 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		return cert.Issuer.CommonName
 	}
 
+	hubPKI := pki.Files{Dir: dir + "/hub/pki"}
+	pkitest.WriteP256CAKey(t, hubPKI)
+	if err := hubPKI.WriteKey(pki.HubKeyFile, pkitest.P256Key(t)); err != nil {
+		t.Fatal(err)
+	}
+	hubCurve := func() string {
+		key, err := hubPKI.ReadKey(pki.HubKeyFile)
+		if err != nil {
+			return ""
+		}
+		if k, ok := key.Public().(*ecdsa.PublicKey); ok {
+			return k.Curve.Params().Name
+		}
+		return ""
+	}
+
 	start(&hubLog, hubBin, append([]string{"serve", "--names", "127.0.0.1,localhost"}, hubArgs...)...)
 	var fingerprint string
 	waitFor("the hub's CA", func() bool {
@@ -176,7 +196,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		}
 		return err == nil
 	})
-	enroll := exec.Command(nodeBin, append([]string{"enroll", "--wait", "--key-algorithm", "ecdsa-p256", "--hub-fingerprint", fingerprint}, nodeArgs...)...)
+	enroll := exec.Command(nodeBin, append([]string{"enroll", "--wait", "--hub-fingerprint", fingerprint}, nodeArgs...)...)
 	var enrollLog lockedBuffer
 	enroll.Stdout, enroll.Stderr = &enrollLog, &enrollLog
 	if err := enroll.Start(); err != nil {
@@ -192,8 +212,15 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	if err := <-enrolled; err != nil {
 		t.Fatalf("enroll: %v\n%s", err, enrollLog.String())
 	}
-	if got := nodeCurve(); got != elliptic.P256().Params().Name {
-		t.Fatalf("the node enrolled with a %s key, not P-256", got)
+	if ca, err := hubPKI.LoadCA(nil); err != nil {
+		t.Fatal(err)
+	} else if k, ok := ca.Key.Public().(*ecdsa.PublicKey); !ok || k.Curve != elliptic.P256() {
+		t.Fatalf("the hub's CA is not the P-256 one written for it")
+	}
+	// The lab rotation found the hub serving on its first P-256 key
+	// after everything else had moved (5.789). It moves at start now.
+	if got := hubCurve(); got != elliptic.P384().Params().Name {
+		t.Errorf("the hub serves on a %s key after starting; want P-384", got)
 	}
 	start(&nodeLog, nodeBin, append([]string{"connect"}, nodeArgs...)...)
 

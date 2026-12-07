@@ -7,7 +7,7 @@
 // and every signature is a CloudTrail record.
 //
 // It speaks the protocol `halite-ext-signer-local` does -- `sign` a
-// base64 SHA-256 digest, `public_key` as base64 DER -- so
+// base64 digest, `public_key` as base64 DER -- so
 // internal/extsigner and `--sign-extension` take it without change. The
 // KMS half is internal/awskms, the client release signing uses, which
 // verifies every signature against the key's own public half before it
@@ -27,14 +27,19 @@
 //	HALITE_EXT_SIGNER_KMS_KEY=alias/halite-jobs AWS_REGION=us-west-2 \
 //	    halite-hub run --sign-extension ./halite-ext-signer-kms 'web*' test.ping
 //
-// The key is ECC_NIST_P256 with usage SIGN_VERIFY. KMS signs a SHA-256
-// digest only with that curve, and a job's digest is SHA-256; a P-384
-// key is refused by name when the extension starts.
+// The key is ECC_NIST_P384 with usage SIGN_VERIFY, and the digest it
+// signs is SHA-384, 48 bytes: KMS pairs that curve with ECDSA_SHA_384
+// only, and the hub hands a bridged signer the digest
+// pki.SignatureHash names for the key's curve (jobsign.Digest), which for
+// P-384 is SHA-384. So the hub reads the curve from `public_key`, hashes
+// to match, and this answers. A P-256 key -- what this extension took
+// until December 2026 -- is refused by name when the extension starts,
+// with what to do about it; internal/awskms says why there is no
+// transition.
 package main
 
 import (
 	"context"
-	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -52,7 +57,12 @@ import (
 // that is not a region name before it builds the STS host (DIVERGENCE
 // 5.324), so a configuration that used to send a signed AssumeRole call
 // somewhere now fails before it is sent.
-const Version = "1.0.3"
+//
+// 2.0.0 is the P-384 flag day: a P-256 key that 1.0.3 served now stops
+// the extension at startup, and `sign` takes a 48-byte SHA-384 digest
+// where it took a 32-byte SHA-256 one. A pin on 1.0.3 must not silently
+// take that, hence the major.
+const Version = "2.0.0"
 
 // callTimeout bounds one call to KMS. A `run` waits on it, so a service
 // that does not answer should fail the submission in seconds rather
@@ -62,7 +72,7 @@ const callTimeout = 30 * time.Second
 // kmsKey is what the handler needs from the client: a seam for the unit
 // tests, which sign with a local key instead of a service.
 type kmsKey interface {
-	Sign(ctx context.Context, digest [sha256.Size]byte) ([]byte, error)
+	Sign(ctx context.Context, digest awskms.Digest) ([]byte, error)
 	PublicKey(ctx context.Context) (*awskms.PublicKey, error)
 }
 
@@ -115,10 +125,10 @@ func functions() []ext.Signature {
 	return []ext.Signature{
 		{
 			Module: "signer_kms", Function: "sign",
-			Doc: "Sign a base64 SHA-256 digest with the KMS key, answering with the base64 ASN.1 DER signature.",
+			Doc: "Sign a base64 SHA-384 digest with the KMS key (ECC_NIST_P384, ECDSA_SHA_384), answering with the base64 ASN.1 DER signature.",
 			Params: []ext.Param{
 				{Name: "digest", Type: ext.TypeString, Required: true,
-					Doc: "The base64-encoded SHA-256 digest to sign."},
+					Doc: "The base64-encoded SHA-384 digest to sign: 48 bytes."},
 			},
 		},
 		{
@@ -137,9 +147,11 @@ type signRequest struct {
 }
 
 // handle answers `sign` and `public_key`, as halite-ext-signer-local
-// does. A digest that is not 32 bytes is refused here rather than sent:
-// KMS would refuse it too, but with a message about the service's API
-// rather than about the job.
+// does. A digest that is not 48 bytes is refused here rather than sent:
+// KMS would refuse it too, by its API reference, but with a message
+// about the service's API rather than about the job. A 32-byte digest is
+// the one a hub hashing for a P-256 key would send, so the refusal names
+// SHA-256 when that is the length.
 func (h *handler) handle(call ext.Call) (any, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
 	defer cancel()
@@ -158,11 +170,15 @@ func (h *handler) handle(call ext.Call) (any, error) {
 		if err != nil {
 			return nil, fmt.Errorf("the digest is not base64: %w", err)
 		}
-		if len(raw) != sha256.Size {
-			return nil, fmt.Errorf("the digest is %d bytes; this signer signs a %d-byte SHA-256 digest",
-				len(raw), sha256.Size)
+		if len(raw) != awskms.DigestSize {
+			hint := ""
+			if len(raw) == 32 {
+				hint = " (32 bytes is a SHA-256 digest, which a hub sends for a P-256 key; this key is P-384)"
+			}
+			return nil, fmt.Errorf("the digest is %d bytes; this signer signs a %d-byte SHA-384 digest%s",
+				len(raw), awskms.DigestSize, hint)
 		}
-		var digest [sha256.Size]byte
+		var digest awskms.Digest
 		copy(digest[:], raw)
 		der, err := h.key.Sign(ctx, digest)
 		if err != nil {

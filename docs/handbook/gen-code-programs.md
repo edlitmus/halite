@@ -90,7 +90,7 @@ A command. Import path `github.com/edlitmus/halite/cmd/halite-ext-signer-kms`.
 
 Command halite-ext-signer-kms is a \`signer\`-kind extension (SPEC 24.2/25.6) that signs with an asymmetric key held in AWS KMS: the signer section 25.6 names, "a bridged \`signer\` extension backed by a KMS". The private key never leaves the service, so neither the hub nor the machine running \`halite-hub run\` holds anything that can sign a job; what an operator holds is permission to ask KMS for a signature, and every signature is a CloudTrail record.
 
-It speaks the protocol \`halite-ext-signer-local\` does -- \`sign\` a base64 SHA-256 digest, \`public\_key\` as base64 DER -- so internal/extsigner and \`--sign-extension\` take it without change. The KMS half is internal/awskms, the client release signing uses, which verifies every signature against the key's own public half before it is returned.
+It speaks the protocol \`halite-ext-signer-local\` does -- \`sign\` a base64 digest, \`public\_key\` as base64 DER -- so internal/extsigner and \`--sign-extension\` take it without change. The KMS half is internal/awskms, the client release signing uses, which verifies every signature against the key's own public half before it is returned.
 
 ### Configuration
 
@@ -104,7 +104,7 @@ Environment variables, because this process is started directly by \`halite-hub 
 	HALITE_EXT_SIGNER_KMS_KEY=alias/halite-jobs AWS_REGION=us-west-2 \
 	    halite-hub run --sign-extension ./halite-ext-signer-kms 'web*' test.ping
 
-The key is ECC\_NIST\_P256 with usage SIGN\_VERIFY. KMS signs a SHA-256 digest only with that curve, and a job's digest is SHA-256; a P-384 key is refused by name when the extension starts.
+The key is ECC\_NIST\_P384 with usage SIGN\_VERIFY, and the digest it signs is SHA-384, 48 bytes: KMS pairs that curve with ECDSA\_SHA\_384 only, and the hub hands a bridged signer the digest pki.SignatureHash names for the key's curve (jobsign.Digest), which for P-384 is SHA-384. So the hub reads the curve from \`public\_key\`, hashes to match, and this answers. A P-256 key -- what this extension took until December 2026 -- is refused by name when the extension starts, with what to do about it; internal/awskms says why there is no transition.
 
 **Files:** `main.go`; with tests.
 
@@ -125,7 +125,7 @@ One environment variable, because this process is started directly by \`halite-h
 	HALITE_EXT_SIGNER_KEY_FILE=/path/to/signer.key halite-hub run \
 	    --sign-extension ./halite-ext-signer-local 'web*' test.ping
 
-The key is PKCS#8 or SEC 1 PEM, P-256 or P-384 -- the same file \`halite-hub keys signer create\` writes and \`--sign-key\` reads.
+The key is PKCS#8 or SEC 1 PEM, P-384 -- the same file \`halite-hub keys signer create\` writes and \`--sign-key\` reads. A P-256 key, which it took until 5.789, is refused at start, by the same decoder nodes use, so that it never signs a job every node would refuse.
 
 **Files:** `main.go`; with tests.
 
@@ -235,11 +235,13 @@ It runs after \`make dist\` has written dist/SHA256SUMS and, in the release this
 
 ### What is signed
 
-Each artifact's SHA-256 digest, as the manifest lists it, and the digest of the manifest itself. A signature goes beside its file as \`\<name>.sig\`, ASN.1 DER, which is the form a tool an operator already has reads:
+Each artifact's SHA-384 digest, and the SHA-384 digest of the manifest itself. A signature goes beside its file as \`\<name>.sig\`, ASN.1 DER, which is the form a tool an operator already has reads:
 
-	openssl dgst -sha256 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+	openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
 
-KMS signs the digest and never sees the artifact, and openssl hashes the artifact and checks the digest, so the two agree by construction -- which is why \`verify\` here is for the operator and the tests, and an air-gapped site needs nothing from this repository but the public key.
+KMS signs the digest and never sees the artifact, and openssl hashes the artifact and checks the digest, so the two agree by construction -- which is why \`verify\` here is for the operator and the tests, and an air-gapped site needs nothing from this repository but the public key. TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts runs that openssl command over what \`sign\` wrote, wherever an openssl is on the path, because a command in a release note is a claim.
+
+SHA-384 because the key is ECC\_NIST\_P384 and KMS signs ECDSA\_SHA\_384 with it and nothing else (internal/awskms says why the key is P-384 only). The manifest is still SHA256SUMS, and still checked line by line with SHA-256: it is what \`sha256sum -c\` reads and what release.yml's two builders compare, and changing it is a separate question from the signature. So an artifact is read once and hashed both ways -- the SHA-256 held to its line, the SHA-384 of the very same bytes signed -- which means the digest that is signed is never taken from a second read that could see a different file. Before December 2026 the signature was over the manifest line's SHA-256 itself; a signature made that way does not verify here, and the P-256 public key that made them is refused by name.
 
 ### It signs what it verified and nothing else
 
@@ -268,7 +270,7 @@ Command simfleet is the simulated node harness SPEC 30 names as the method for m
 What is real and what is simulated:
 
   - The hub is the real \`halite-hub serve\`, with its real key store, enrollment CA, policy, dispatch, fleet and job cache.
-  - Each simulated node holds a real identity: a P-256 key and a certificate the hub's own CA issued through keystore.Authority's Enroll and Accept -- what \`halite-node enroll\` and \`keys accept\` do, in process, because 20,000 interactive enrolments measure an operator rather than a hub, and enrolment rate is not a SPEC 30 row.
+  - Each simulated node holds a real identity: a P-384 key and a certificate the hub's own CA issued through keystore.Authority's Enroll and Accept -- what \`halite-node enroll\` and \`keys accept\` do, in process, because 20,000 interactive enrolments measure an operator rather than a hub, and enrolment rate is not a SPEC 30 row.
   - Each holds its own mutual-TLS stream to the hub, through transport.Client, as a node does.
   - What is simulated is the work: a node answers \`test.ping\` with \`true\` and any other function with an empty, successful result, at once. The rows measured here are the hub's, not a node's.
 

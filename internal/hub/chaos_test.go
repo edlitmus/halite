@@ -360,7 +360,7 @@ func TestChaosCertificateExpiryMidRun(t *testing.T) {
 
 	// An operator certificate issued by a CA whose clock is in the
 	// past, so it is already expired without anything having to wait.
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -21,7 +21,6 @@ func TestAJobSignatureUsesTheHashItsCurveTakes(t *testing.T) {
 		hash func([]byte) []byte
 	}{
 		{"ecdsa-p384", func(b []byte) []byte { s := sha512.Sum384(b); return s[:] }},
-		{"ecdsa-p256", func(b []byte) []byte { s := sha256.Sum256(b); return s[:] }},
 	} {
 		k, err := GenerateKey(c.alg)
 		if err != nil {

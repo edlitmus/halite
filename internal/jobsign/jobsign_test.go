@@ -29,7 +29,7 @@ func payload() Payload {
 }
 
 func TestASignedJobVerifies(t *testing.T) {
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -63,7 +63,7 @@ func TestASignedJobVerifies(t *testing.T) {
 // bytes.
 func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 	p := payload()
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -105,7 +105,7 @@ func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 // canonical encoding is a field a hub can change on a signed job, and the
 // failure is silent — the signature still verifies.
 func TestEveryCoveredFieldChangesTheSignature(t *testing.T) {
-	k, err := GenerateKey("ecdsa-p256")
+	k, err := GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -200,8 +200,8 @@ func TestTheDomainSeparatorIsPresent(t *testing.T) {
 }
 
 func TestAnUntrustedKeyDoesNotVerify(t *testing.T) {
-	signer, _ := GenerateKey("ecdsa-p256")
-	other, _ := GenerateKey("ecdsa-p256")
+	signer, _ := GenerateKey("ecdsa-p384")
+	other, _ := GenerateKey("ecdsa-p384")
 	line, _ := FormatSignerKey("someone-else", &other.PublicKey)
 	trusted, _ := ParseSignerKey(line)
 
@@ -225,7 +225,7 @@ func TestVerifyingWithNoKeysSaysSo(t *testing.T) {
 }
 
 func TestKeysRoundTripThroughTheirConfigurationLine(t *testing.T) {
-	for _, algorithm := range []string{"ecdsa-p256", "ecdsa-p384"} {
+	for _, algorithm := range []string{"ecdsa-p384"} {
 		k, err := GenerateKey(algorithm)
 		if err != nil {
 			t.Fatalf("%s: %v", algorithm, err)
@@ -288,7 +288,7 @@ func TestOpenSSLVerifiesWhatThisPackageSigns(t *testing.T) {
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
 	}
-	for _, c := range []struct{ alg, dgst string }{{"ecdsa-p256", "-sha256"}, {"ecdsa-p384", "-sha384"}} {
+	for _, c := range []struct{ alg, dgst string }{{"ecdsa-p384", "-sha384"}} {
 		t.Run(c.alg, func(t *testing.T) { openSSLVerifies(t, openssl, c.alg, c.dgst) })
 	}
 }
@@ -354,9 +354,10 @@ func TestThisPackageVerifiesWhatOpenSSLSigns(t *testing.T) {
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
 	}
-	for _, c := range []struct{ curve, dgst string }{{"prime256v1", "-sha256"}, {"secp384r1", "-sha384"}} {
-		t.Run(c.curve, func(t *testing.T) { verifiesOpenSSL(t, openssl, c.curve, c.dgst) })
-	}
+	// P-384 only: a P-256 key is refused when it is read, before any
+	// signature, which TestAP256SigningKeyIsRefusedEverywhere holds
+	// (5.789).
+	verifiesOpenSSL(t, openssl, "secp384r1", "-sha384")
 }
 
 func verifiesOpenSSL(t *testing.T, openssl, curve, dgst string) {
@@ -417,9 +418,40 @@ func TestTheDefaultSigningKeyIsP384AndVerifies(t *testing.T) {
 	if k.Curve != elliptic.P384() {
 		t.Fatalf("the default signing key is on %s; want P-384", k.Curve.Params().Name)
 	}
-	for _, name := range []string{"ecdsa-p384", "ecdsa-p256"} {
-		if _, err := GenerateKey(name); err != nil {
-			t.Errorf("GenerateKey(%q): %v", name, err)
-		}
+	if _, err := GenerateKey("ecdsa-p384"); err != nil {
+		t.Errorf("GenerateKey(%q): %v", "ecdsa-p384", err)
+	}
+	if k, err := GenerateKey("ecdsa-p256"); err == nil {
+		t.Errorf("GenerateKey(\"ecdsa-p256\") made a key on %s; P-256 is no longer a signing algorithm (5.789)",
+			k.Curve.Params().Name)
+	}
+}
+
+// **P-256 is refused wherever a signing key is read** (DIVERGENCE 5.789):
+// as a trusted key in a node's configuration, as a key file to sign
+// with, and as a key handed to Sign. Refused at all three, so that no
+// node accepts a P-256 signature that another refuses, and the message
+// names what to do rather than "the signature does not verify".
+func TestAP256SigningKeyIsRefusedEverywhere(t *testing.T) {
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, err := FormatSignerKey("ops", &k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseSignerKey(line); err == nil || !strings.Contains(err.Error(), "P-384") {
+		t.Errorf("a P-256 trusted key parsed, or was refused without naming P-384: %v", err)
+	}
+	pemBytes, err := EncodePrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := DecodePrivateKey(pemBytes); err == nil {
+		t.Error("a P-256 signing key file was read")
+	}
+	if sig, err := Sign(k, payload()); err == nil {
+		t.Errorf("a P-256 key signed a job: %s", sig)
 	}
 }

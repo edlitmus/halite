@@ -235,9 +235,13 @@ Sign and GetPublicKey are each one JSON 1.1 POST with a target header, signed wi
 
 Sign verifies what KMS answered against the key's public half before handing it back. A signature is a claim, and this project's rule is that a claim nobody demonstrated is a defect: a wrong key id, a key whose algorithm does not match, or a response that was altered on the way all produce bytes that look like a signature and are not one. The cost is one GetPublicKey per client and one ECDSA verification per signature, which is nothing beside the HTTPS round trip.
 
-### SHA-256 digests and P-256 keys only, for now
+### SHA-384 digests and P-384 keys only
 
-KMS pairs each elliptic curve with exactly one signing algorithm: an ECC\_NIST\_P256 key signs ECDSA\_SHA\_256 and an ECC\_NIST\_P384 key signs ECDSA\_SHA\_384, and the digest handed to it must be the one that algorithm names. Everything this package is asked to sign is a SHA-256 digest -- a SHA256SUMS line, a jobsign.Digest -- so a P-384 key is refused by name rather than producing a request the service would reject with a message about message length.
+KMS pairs each elliptic curve with exactly one signing algorithm: an ECC\_NIST\_P256 key signs ECDSA\_SHA\_256 and an ECC\_NIST\_P384 key signs ECDSA\_SHA\_384, and the digest handed to it must be the one that algorithm names. This package asks for ECC\_NIST\_P384 and ECDSA\_SHA\_384 and nothing else, because that is CNSA 1.0's pair -- P-384 with SHA-384 -- and the project's crypto profile is CNSA 1.0 wherever halite chooses (pki.SignatureHash pairs a P-384 key with SHA-384 in the same way for every other signature halite makes).
+
+It was P-256 and SHA-256 only until December 2026, and the change was a flag day rather than a transition, chosen as one: a P-256 key is refused by name, at GetPublicKey and at ParsePEM alike, with what to do about it, rather than accepted alongside. Accepting both would have meant a verifier choosing the hash from the key, and a release key is one key, so there is nothing for a second curve to be kept for but a release signed at the weaker strength. The cost is paid once and on purpose: until an ECC\_NIST\_P384 key exists and its public half is committed, \`make release-sign\` refuses, and so does \`release-verify\` against the old P-256 contrib/keys/halite-release.pub.
+
+Refusing a P-256 key here, rather than letting the request reach the service, is also what keeps the message about the key: by its API reference KMS refuses a digest whose length is not the one the algorithm names, and a message about message length says nothing about which key was wrong. (That refusal is the reference's claim; nobody here has watched the service give it.)
 
 ### What has and has not been demonstrated
 
@@ -248,6 +252,7 @@ The request and response shapes here are from the KMS API reference. The unit te
 **Exports.**
 
 - `Client` (type): Client signs with one KMS key.
+- `Digest` (type): Digest is what Sign signs.
 - `NewClient` (func): NewClient is a client for key -- an id, `alias/<name>`, or either one's ARN -- with the region and partition taken from the arguments, then from AWS_REGION and AWS_PARTITION, then from the ARN.
 - `ParsePEM` (func): ParsePEM reads a public key file written by PEM, or by `openssl ec -pubout`, into the same shape GetPublicKey answers with, so the two can be compared.
 - `PublicKey` (type): PublicKey is the public half of a KMS key, with what the service said about it.

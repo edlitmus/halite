@@ -27,15 +27,34 @@
 // cost is one GetPublicKey per client and one ECDSA verification per
 // signature, which is nothing beside the HTTPS round trip.
 //
-// # SHA-256 digests and P-256 keys only, for now
+// # SHA-384 digests and P-384 keys only
 //
 // KMS pairs each elliptic curve with exactly one signing algorithm: an
 // ECC_NIST_P256 key signs ECDSA_SHA_256 and an ECC_NIST_P384 key signs
 // ECDSA_SHA_384, and the digest handed to it must be the one that
-// algorithm names. Everything this package is asked to sign is a
-// SHA-256 digest -- a SHA256SUMS line, a jobsign.Digest -- so a P-384
-// key is refused by name rather than producing a request the service
-// would reject with a message about message length.
+// algorithm names. This package asks for ECC_NIST_P384 and
+// ECDSA_SHA_384 and nothing else, because that is CNSA 1.0's pair --
+// P-384 with SHA-384 -- and the project's crypto profile is CNSA 1.0
+// wherever halite chooses (pki.SignatureHash pairs a P-384 key with
+// SHA-384 in the same way for every other signature halite makes).
+//
+// It was P-256 and SHA-256 only until December 2026, and the change was
+// a flag day rather than a transition, chosen as one: a P-256 key is
+// refused by name, at GetPublicKey and at ParsePEM alike, with
+// what to do about it, rather than accepted alongside. Accepting both
+// would have meant a verifier choosing the hash from the key, and a
+// release key is one key, so there is nothing for a second curve to be
+// kept for but a release signed at the weaker strength. The cost is
+// paid once and on purpose: until an ECC_NIST_P384 key exists and its
+// public half is committed, `make release-sign` refuses, and so does
+// `release-verify` against the old P-256 contrib/keys/halite-release.pub.
+//
+// Refusing a P-256 key here, rather than letting the request reach the
+// service, is also what keeps the message about the key: by its API
+// reference KMS refuses a digest whose length is not the one the
+// algorithm names, and a message about message length says nothing
+// about which key was wrong. (That refusal is the reference's claim;
+// nobody here has watched the service give it.)
 //
 // # What has and has not been demonstrated
 //
@@ -54,6 +73,7 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/hex"
@@ -77,9 +97,31 @@ import (
 // bound.
 const maxBody = 1 << 20
 
-// Algorithm is the one signing algorithm this package asks for. See the
-// package comment for why it is not chosen per key.
-const Algorithm = "ECDSA_SHA_256"
+// Algorithm is the one signing algorithm this package asks for, and
+// Spec the one key spec it accepts. See the package comment for why
+// they are not chosen per key.
+const (
+	Algorithm = "ECDSA_SHA_384"
+	Spec      = "ECC_NIST_P384"
+)
+
+// DigestSize is the length of the digest Sign takes: SHA-384's, the
+// digest ECDSA_SHA_384 names.
+const DigestSize = sha512.Size384
+
+// Digest is what Sign signs. An array rather than a slice so that a
+// SHA-256 digest handed over by mistake is a compile error at the
+// caller, not a refusal from the service.
+type Digest = [DigestSize]byte
+
+// p256Remedy is what to do when the key is the P-256 kind this package
+// used to take. It names the Makefile target and the file because the
+// person reading it is holding the old key and wants the next command,
+// not a reference to the CNSA suite.
+const p256Remedy = "halite signs through KMS with " + Spec + " keys and " + Algorithm + " only (CNSA 1.0). " +
+	"Create an " + Spec + " key with usage SIGN_VERIFY to replace it; for release signing, " +
+	"print its public half with `make release-pubkey RELEASE_KEY=<key>` (that is `relsign pubkey -key <key>`) " +
+	"and commit it as contrib/keys/halite-release.pub"
 
 // Client signs with one KMS key.
 //
@@ -112,7 +154,7 @@ type PublicKey struct {
 	// was asked by alias. It names the account and region, which is
 	// what an operator wants in a log line.
 	ARN string
-	// Spec is the service's name for the curve, `ECC_NIST_P256`.
+	// Spec is the service's name for the curve, `ECC_NIST_P384`.
 	Spec string
 	// Usage is `SIGN_VERIFY` for a signing key. Anything else cannot
 	// sign and is refused up front.
@@ -131,6 +173,13 @@ func (p *PublicKey) PEM() []byte {
 
 // Fingerprint is the SHA-256 of the DER, hex, for a release note or a
 // log line to name the key without printing it.
+//
+// Still SHA-256 under the P-384 profile, deliberately: it is a name for
+// a key a person compares by eye against another copy of the same
+// name, never an input to a signature, and `openssl pkey -pubin
+// -outform DER | sha256sum` reproduces it with the tools an operator
+// already has. Changing it would change every fingerprint already
+// written down for no gain in what a signature proves.
 func (p *PublicKey) Fingerprint() string {
 	sum := sha256.Sum256(p.DER)
 	return "SHA256:" + hex.EncodeToString(sum[:])
@@ -154,7 +203,7 @@ func ParsePEM(data []byte) (*PublicKey, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PublicKey{Key: pub, DER: block.Bytes, Spec: "ECC_NIST_P256", Usage: "SIGN_VERIFY"}, nil
+	return &PublicKey{Key: pub, DER: block.Bytes, Spec: Spec, Usage: "SIGN_VERIFY"}, nil
 }
 
 func parseSPKI(der []byte) (*ecdsa.PublicKey, error) {
@@ -166,14 +215,19 @@ func parseSPKI(der []byte) (*ecdsa.PublicKey, error) {
 	if !ok {
 		return nil, fmt.Errorf("the key is %T and this signs with ECDSA", parsed)
 	}
-	if pub.Curve != elliptic.P256() {
-		name := "an unnamed curve"
-		if pub.Curve != nil && pub.Curve.Params() != nil {
-			name = pub.Curve.Params().Name
-		}
-		return nil, fmt.Errorf("the key is on %s; this signs SHA-256 digests, which KMS pairs with P-256 only", name)
+	switch pub.Curve {
+	case elliptic.P384():
+		return pub, nil
+	case elliptic.P256():
+		// Named on its own because it is the key every existing
+		// installation holds, and its holder needs the remedy.
+		return nil, fmt.Errorf("the key is on P-256 (ECC_NIST_P256), which this no longer signs with: %s", p256Remedy)
 	}
-	return pub, nil
+	name := "an unnamed curve"
+	if pub.Curve != nil && pub.Curve.Params() != nil {
+		name = pub.Curve.Params().Name
+	}
+	return nil, fmt.Errorf("the key is on %s; this signs SHA-384 digests, which KMS pairs with %s (P-384) only", name, Spec)
 }
 
 func (c *Client) now() time.Time {
@@ -351,15 +405,15 @@ type signResponse struct {
 	SigningAlgorithm string `json:"SigningAlgorithm"`
 }
 
-// Sign asks KMS for an ECDSA signature over a SHA-256 digest and answers
+// Sign asks KMS for an ECDSA signature over a SHA-384 digest and answers
 // with it in ASN.1 DER -- the form `ecdsa.VerifyASN1`, `openssl dgst
-// -verify` and internal/jobsign all take.
+// -sha384 -verify` and internal/jobsign all take.
 //
 // MessageType is DIGEST: the caller hashed the artifact and KMS signs
 // the hash, so the bytes of a release archive never go to the service.
 // The returned signature is verified against the key's public half
 // before it is returned; see the package comment.
-func (c *Client) Sign(ctx context.Context, digest [sha256.Size]byte) ([]byte, error) {
+func (c *Client) Sign(ctx context.Context, digest Digest) ([]byte, error) {
 	pub, err := c.PublicKey(ctx)
 	if err != nil {
 		return nil, err

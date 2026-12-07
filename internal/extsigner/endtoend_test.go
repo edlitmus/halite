@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -34,14 +35,14 @@ import (
 // crossed is a process boundary rather than another program, and the
 // boundary is where a request or a response gets reshaped wrong.
 //
-// Both curves, because the digest the extension is handed depends on
-// the key it reports: 32 bytes of SHA-256 for P-256 and 48 of SHA-384
-// for P-384 (DIVERGENCE 5.786).
+// P-384, the one curve job signing takes: the extension is handed the
+// 48 bytes of SHA-384 its key takes (DIVERGENCE 5.786). It was run on
+// P-256 as well, with 32 bytes of SHA-256, until P-256 was refused
+// (5.789); the reference extension now refuses a P-256 key at start,
+// which TestTheReferenceSignerRefusesAP256Key holds.
 func TestSignerExtensionSignsAndVerifiesForReal(t *testing.T) {
 	exe := buildSignerExtension(t)
-	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
-		t.Run(curve.Params().Name, func(t *testing.T) { signerRoundTrip(t, exe, curve) })
-	}
+	signerRoundTrip(t, exe, elliptic.P384())
 }
 
 func signerRoundTrip(t *testing.T, exe string, curve elliptic.Curve) {
@@ -174,4 +175,37 @@ func buildSignerExtension(t *testing.T) string {
 		t.Fatalf("building the reference extension: %v", buildErr)
 	}
 	return signerExePath
+}
+
+// **The reference signer refuses a P-256 key at start** (DIVERGENCE
+// 5.789), and says so, rather than starting and then signing jobs every
+// node refuses. It reads its key with jobsign's own decoder, which is
+// where the refusal lives.
+func TestTheReferenceSignerRefusesAP256Key(t *testing.T) {
+	exe := buildSignerExtension(t)
+	keyPath := filepath.Join(t.TempDir(), "signer.key")
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemBytes, err := jobsign.EncodePrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := fileperm.WriteFile(keyPath, pemBytes, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	proc, err := bridge.Start(context.Background(), bridge.Options{
+		Path:    exe,
+		Kind:    ext.KindSigner,
+		WorkDir: t.TempDir(),
+		Env:     append(os.Environ(), "HALITE_EXT_SIGNER_KEY_FILE="+keyPath),
+	})
+	if err == nil {
+		proc.Close()
+		t.Fatal("the reference signer started on a P-256 key")
+	}
+	if !strings.Contains(err.Error(), "P-256") {
+		t.Errorf("the refusal does not name the curve: %v", err)
+	}
 }

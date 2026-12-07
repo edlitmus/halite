@@ -45,8 +45,15 @@ type Renewed struct {
 }
 
 // Identity renews the identity in files over client, which must be
-// authenticated by the certificate being renewed. alg "" keeps the
-// algorithm of the key held now.
+// authenticated by the certificate being renewed, on a new key of alg;
+// "" is P-384, the one algorithm this build generates.
+//
+// "" kept the algorithm of the key held now, so that a node enrolled on
+// P-384 did not become P-256 at its first renewal (5.724). With P-256 no
+// longer issued (5.789) the same rule would keep a P-256 node P-256 for
+// ever, and the hub now refuses to certify that key; so every renewal
+// makes a P-384 key, and a P-256 node moves at its next one, under
+// whatever CA the hub issues from.
 //
 // The key is written only once the hub has issued against it: one that
 // replaced its key and then failed to get a certificate would have locked
@@ -55,15 +62,6 @@ type Renewed struct {
 // the new one, so a reconnect between the two writes presents a serial
 // that has just been denied.
 func Identity(ctx context.Context, client *transport.Client, files pki.Files, nodeID string, alg pki.KeyAlgorithm) (Renewed, error) {
-	if alg == "" {
-		current, err := files.ReadKey(pki.NodeKeyFile)
-		if err != nil {
-			return Renewed{}, err
-		}
-		if alg, err = pki.AlgorithmOf(current); err != nil {
-			return Renewed{}, err
-		}
-	}
 	// A new key at every renewal, so that a stolen one has the bounded
 	// life SPEC 7.4 promises rather than a bounded certificate over a
 	// permanent key.

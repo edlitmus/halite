@@ -21,6 +21,12 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **P-256 is no longer made, certified, or signed with (breaking).** Every new key is P-384, and the hub refuses a P-256 key in a node's request. A node moves to P-384 at its next renewal. Before upgrading, or with it, see "Moving an estate off P-256" in the operations guide (DIVERGENCE 5.789):
+  - Upgrade nodes before their next renewal. An older node renews on its P-256 key and is refused; its certificate works until it expires.
+  - Remove `key_algorithm: ecdsa-p256` from the hub's configuration: the hub refuses to start with it. `--key-algorithm` takes only `ecdsa-p384`.
+  - A P-256 enrollment CA keeps working and the hub warns at start; move off it with `halite-hub keys rotate-ca begin --key-algorithm ecdsa-p384`. The hub replaces its own serving key, if P-256, at its first start.
+  - Job- and tree-signing keys must be P-384: nodes refuse a P-256 trusted key. Make new ones with `keys signer create` and replace `job_signer_keys` and `state_signer_keys`. `halite-ext-signer-local` and `halite-ext-signer-kms` are 2.0.0 and refuse a P-256 key; re-sign and re-pin their bundles.
+  - KMS keys must be `ECC_NIST_P384`. Releases are signed over SHA-384: verify with `openssl dgst -sha384`. Releases signed before this verify with `openssl dgst -sha256` and the old key. No release can be signed until the P-384 release key is made and committed.
 - **`halite-hub keys rotate-ca` replaces the enrollment CA without any node enrolling again.** It is how an estate on a P-256 CA moves to P-384. Run the phases beside the serving hub; the operations guide has the runbook ("Rotating the enrollment CA"):
   - `begin` makes the new CA and trusts it beside the old one.
   - `status` counts the nodes that have not yet been sent the new CA, and what still holds the old CA's certificates.

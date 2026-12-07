@@ -356,7 +356,7 @@ jobs:
           published only once they are all here and verify. Check them with
           nothing but openssl:
 
-              openssl dgst -sha256 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+              openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
 
           SHA256SUMS also lists the bare binaries, which are inside the archives.
           Changes are in CHANGELOG.md.

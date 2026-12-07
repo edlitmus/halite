@@ -481,18 +481,25 @@ authoritative; the CN is for human readability.
 
 | `key_algorithm` | Key algorithm | Signature |
 |---|---|---|
-| `ecdsa-p384` (default) | ECDSA P-384 | ECDSA with SHA-384 |
-| `ecdsa-p256` | ECDSA P-256 | ECDSA with SHA-256 |
+| `ecdsa-p384` (the only one) | ECDSA P-384 | ECDSA with SHA-384 |
 
-These are the only two, in every build, FIPS included. The hub's PKI does not issue RSA or Ed25519
-keys. An earlier version of this table listed RSA-3072 and RSA-4096, and said that Ed25519 was
-permitted by configuration, and none of those was ever built (DIVERGENCE 5.722). The default is
-ECDSA so that one certificate profile works everywhere, and P-384 since DIVERGENCE 5.724; it was
-P-256. The default chooses new keys only. A node's key keeps its algorithm across renewal, and an
-existing enrollment CA keeps its own. A node enrols with P-384 unless `--key-algorithm` says
-otherwise, and job-signing keys from `keys signer create` default to P-384 too. The hub
-refuses a request for any other key, at enrolment, token enrolment, acceptance and renewal, so
-the two are also the only keys it certifies (DIVERGENCE 5.782).
+This is the only one, in every build, FIPS included: CNSA 1.0's curve and hash. The hub's PKI does
+not issue RSA or Ed25519 keys. An earlier version of this table listed RSA-3072 and RSA-4096, and
+said that Ed25519 was permitted by configuration, and none of those was ever built (DIVERGENCE
+5.722). P-384 has been the default since DIVERGENCE 5.724, and the only one since 5.789; until
+then `ecdsa-p256` was a second row, and is now refused wherever it is named. Every new key is
+P-384: the enrollment CA's, the hub's own, operators', job-signing keys from `keys signer create`,
+and a node's, at enrolment and at every renewal, whatever key it held before. The hub refuses a
+request for any other key, at enrolment, token enrolment, acceptance and renewal, so P-384 is
+also the only key it certifies (DIVERGENCE 5.782, 5.789).
+
+What already exists on P-256 is read, not made. An enrollment CA on P-256 -- every estate's before
+5.724 -- still loads and issues, P-384 certificates under a P-256 signature, so that `keys
+rotate-ca` (section 7.5) can move the estate off it without any node enrolling again; the hub warns
+at every start until it has. The hub's own serving key, if P-256, is replaced at the hub's next
+start. A node holding a P-256 certificate keeps using it until its next renewal, which moves it to
+P-384; a node of a build before 5.789 renews on its P-256 key and is refused, so it is upgraded
+before then or enrols again.
 
 The node's private key is generated on the node, never leaves it, and is stored at
 `/etc/halite/pki/node.key` with mode `0600`, or in the Windows certificate store for the machine,
@@ -2600,14 +2607,14 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Purpose | Primitive |
 |---|---|
 | Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783); halite's clients of other services take Go's defaults |
-| Peer identity | X.509 with ECDSA P-256 or P-384, or RSA-3072 and RSA-4096 with RSA-PSS |
+| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on jobs and tree manifests | ECDSA P-256 over SHA-256, or P-384 over SHA-384: the hash follows the key, and a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-256 over SHA-256 (section 4.3) |
+| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are Ed25519 (section 24.4) and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, the only use of SHA-1 apart from the `source_hash` verification below, and only where the RFC requires it |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
@@ -2718,7 +2725,7 @@ already accepted, and all from one revision within a run.
   environment, an `issued` time in UTC with nanoseconds, an optional `expires`, a `source` that is
   signed and decides nothing, the `hash_type`, and every file but `_halite/` itself with its
   digest, size and permission bits. `_halite/manifest.sig` holds base64 ASN.1 DER ECDSA
-  signatures, one per line, each over SHA-384 (SHA-256 for a P-256 key) of `halite-tree-v1\x00` followed by the manifest's
+  signatures, one per line, each over SHA-384 with a P-384 key of `halite-tree-v1\x00` followed by the manifest's
   exact bytes. The domain is not the job signature's, and the keys, `state_signer_keys`, are not
   `job_signer_keys`: a tree signer and a job signer are different authorities.
 - One valid signature from one trusted key is enough. The signature file already takes several

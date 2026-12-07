@@ -15,11 +15,11 @@ import (
 // upstream's.
 func writeRelayPair(t *testing.T, dir, nodeID string) pki.Files {
 	t.Helper()
-	ca, err := pki.NewCA(pki.ECDSAP256, "upstream CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "upstream CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	key, _ := pki.GenerateKey(pki.ECDSAP256)
+	key, _ := pki.GenerateKey(pki.ECDSAP384)
 	csrDER, _ := pki.NewNodeCSR(key, nodeID)
 	csr, err := pki.DecodeCSR(pki.EncodeCSR(csrDER))
 	if err != nil {

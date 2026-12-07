@@ -20,7 +20,7 @@ import (
 // looked at a CSR's size before parsing it and keeping it verbatim.
 func paddedRequest(t *testing.T, nodeID string, pad int) []byte {
 	t.Helper()
-	key, err := pki.GenerateKey(pki.ECDSAP256)
+	key, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestAnOversizedCSRIsRefusedAndNotStored(t *testing.T) {
 
 	// A real node's CSR, at both key sizes halite-node makes, is well
 	// inside the bound.
-	for _, alg := range []pki.KeyAlgorithm{pki.ECDSAP256, pki.ECDSAP384} {
+	for _, alg := range []pki.KeyAlgorithm{pki.ECDSAP384, pki.ECDSAP384} {
 		key, err := pki.GenerateKey(alg)
 		if err != nil {
 			t.Fatal(err)

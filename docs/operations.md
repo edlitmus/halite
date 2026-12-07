@@ -861,6 +861,30 @@ upstream renews the relay's own upstream certificate and does not touch
 the nodes behind it. Rotate the relay's CA by running the same phases
 on the relay.
 
+**Moving an estate off P-256.** A build from DIVERGENCE 5.789 on makes
+no P-256 key and certifies none. What that means for an estate made
+before 5.724, whose CA and node keys are P-256:
+
+- Upgrade the nodes before the hub, or with it. A node of an older
+  build renews on its P-256 key, and the new hub refuses that request.
+  Its certificate keeps working until it expires, so the deadline is
+  the node's next renewal, not the hub's upgrade. A node of this build
+  makes a P-384 key at every renewal.
+- Remove `key_algorithm: ecdsa-p256` from the hub's configuration. The
+  hub refuses to start with it.
+- At its first start the hub replaces its own serving key, if P-256, and
+  warns that its CA is P-256. The CA keeps working, issuing P-384
+  certificates, until it is rotated as above with
+  `--key-algorithm ecdsa-p384`. Do the same on each relay.
+- Job- and tree-signing keys that are P-256 are refused by every node.
+  Make P-384 ones with `keys signer create`, and replace the public keys
+  in `job_signer_keys` and `state_signer_keys`.
+
+The lab rotation of 2026-12-07 moved an upstream hub, a relay and five
+nodes on FreeBSD 15.1 from P-256 to P-384 this way: the upstream's CA
+in 68 seconds from `begin` to `finish`, the relay's in 9. It found that the hub's own serving key stayed P-256, which 5.789
+fixed.
+
 ## FIPS builds
 
 `make fips` produces a parallel set of binaries — `halite-hub-fips`,
@@ -1498,14 +1522,18 @@ signing exists for; it demonstrates that the protocol does, and a
 signer actually backed by a hardware token or a KMS is the same two
 functions — `sign` a digest, report `public_key` — against a different
 `handle`. The hub asks for `public_key` first and hands `sign` the digest
-that key takes: 32 bytes of SHA-256 for P-256, 48 of SHA-384 for P-384. `--sign-key` and `--sign-extension` name two different
+that key takes: 48 bytes of SHA-384 for the P-384 key it must be. A
+P-256 key is refused, by this extension at start and by every node
+(DIVERGENCE 5.789). `--sign-key` and `--sign-extension` name two different
 signers and refuse together.
 
 **A signer whose key never leaves AWS KMS.** `halite-ext-signer-kms`
 signs with an asymmetric key in KMS, so neither the hub nor the machine
 running `halite-hub run` holds anything that can sign: what an operator
 holds is permission to ask for a signature, and every signature is a
-CloudTrail record. The key is `ECC_NIST_P256` with usage `SIGN_VERIFY`;
+CloudTrail record. The key is `ECC_NIST_P384` with usage `SIGN_VERIFY`,
+signing `ECDSA_SHA_384` (an `ECC_NIST_P256` one, which this was until
+DIVERGENCE 5.789, is refused by name);
 give it its own alias, not the release key's, and a policy that grants
 `kms:Sign` to the operators who submit jobs.
 
