@@ -12,6 +12,7 @@ import (
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/extension"
 	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/edlitmus/halite/internal/metrics"
 )
 
 // The hub's half of SPEC 24.
@@ -126,6 +127,7 @@ func (h *hubContext) extensionLoadOptions() extension.LoadOptions {
 		h.log.Warn("an extension trust key was skipped",
 			"setting", "extension_trust_keys", "error", err.Error())
 	}
+	h.trustSkipped.With("extension_trust_keys").Set(float64(len(skipped)))
 	return extension.LoadOptions{
 		TrustKeys:        keys,
 		RequireSignature: h.cfg.Bool("extension_require_signature", true),
@@ -210,4 +212,19 @@ func (h *hubContext) syncExtensions(roots *fileserver.Roots, env string) (extens
 		Pins:    h.extensionPins(),
 	}
 	return syncer.Sync()
+}
+
+// declareTrustKeysSkipped registers halite_hub_trust_keys_skipped and
+// exports it at 0, so that `> 0` is the whole alert and a hub that has
+// skipped nothing still has the series.
+//
+// A gauge, set each time the setting is read, because it describes the
+// configuration and not events: the node's family of the same shape
+// says why (newNodeMetrics). Labelled by setting although the hub reads
+// one such list today, so that the node's and the hub's families are
+// queried the same way.
+func (h *hubContext) declareTrustKeysSkipped(registry *metrics.Registry) {
+	h.trustSkipped = registry.Gauge("halite_hub_trust_keys_skipped",
+		"Lines of a trusted-key setting that are not a usable key and were skipped, by setting.", "setting")
+	h.trustSkipped.With("extension_trust_keys").Set(0)
 }

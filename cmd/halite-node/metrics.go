@@ -81,6 +81,8 @@ type nodeMetrics struct {
 
 	treeRefusals *metrics.Counter
 	treeIssued   *metrics.Gauge
+
+	trustSkipped *metrics.Gauge
 }
 
 // newNodeMetrics reads the settings and declares the families.
@@ -205,7 +207,32 @@ func newNodeMetrics(cfg *config.Config) *nodeMetrics {
 	m.treeIssued = r.Gauge("halite_node_tree_revision_issued_timestamp_seconds",
 		"When the signed manifest this node last accepted for an environment was issued.", "env")
 
+	// Lines of a key list that were not a usable key and were skipped
+	// rather than stopping the node (DIVERGENCE 5.792, 5.793). A gauge,
+	// not a counter: it describes the configuration this process read,
+	// and each setting is set again whenever it is read -- the extension
+	// list at every sync -- so a counter would rise with the syncs and
+	// say nothing more. Every setting is exported at 0 from the start, so
+	// `> 0` is the whole alert.
+	m.trustSkipped = r.Gauge("halite_node_trust_keys_skipped",
+		"Lines of a trusted-key setting that are not a usable key and were skipped, by setting.", "setting")
+	for _, setting := range trustKeySettings {
+		m.trustSkipped.With(setting).Set(0)
+	}
+
 	return m
+}
+
+// trustKeySettings are the node's lists of trusted public keys, each of
+// which skips a line it cannot use instead of stopping the node.
+var trustKeySettings = []string{"extension_trust_keys", "job_signer_keys", "state_signer_keys"}
+
+// trustKeysSkipped records how many lines of one of those settings were
+// skipped, the last time it was read.
+func (m *nodeMetrics) trustKeysSkipped(setting string, n int) {
+	if m.on() {
+		m.trustSkipped.With(setting).Set(float64(n))
+	}
 }
 
 // countTreeRefusal records one refusal of signed state content.

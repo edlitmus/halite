@@ -181,6 +181,7 @@ func (n *node) extensionLoadOptions() extension.LoadOptions {
 		n.log.Warn("an extension trust key was skipped",
 			"setting", "extension_trust_keys", "error", err.Error())
 	}
+	n.metrics.trustKeysSkipped("extension_trust_keys", len(skipped))
 	return extension.LoadOptions{
 		TrustKeys:        keys,
 		RequireSignature: n.cfg.Bool("extension_require_signature", true),

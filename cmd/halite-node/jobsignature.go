@@ -5,7 +5,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/jobsign"
 	"github.com/edlitmus/halite/internal/target"
@@ -170,24 +169,29 @@ func applyingStateFunction(fn string) bool {
 
 // signerKeys reads `job_signer_keys`.
 //
-// A key that will not parse is fatal: a node trusting fewer keys than
-// the operator wrote is a node that refuses jobs it should run, and
-// finding that out from a refused job is finding out too late.
+// A line that is not a usable key is skipped with a warning and counted
+// in halite_node_trust_keys_skipped; it does not stop the node. It used
+// to: trusting fewer keys than the operator wrote refuses jobs that were
+// properly signed, and finding that out from a refused job is finding
+// out too late. But this list is usually managed by the tree, and a node
+// stopped over a line in it cannot be sent the highstate that corrects
+// the line. Skipping fails closed, since a job has to verify against a
+// key that is loaded, and the warning and the gauge are how the
+// operator finds out instead of an exit (DIVERGENCE 5.793).
 //
-// `extension_trust_keys` was fatal for the same reason and no longer is
-// (DIVERGENCE 5.792): a node stopped by a line in its own configuration
-// cannot be sent the highstate that corrects it. That argument reaches
-// this list too, and whether it should change is an open decision
-// recorded in 5.792, not one settled by the extension change.
+// It does not end every lock-out. With every line skipped and
+// `require_job_signature` on, the node refuses every signed job, the
+// corrective highstate among them. What it changes is that the node
+// stays connected and says why, so the fault can be seen from the hub
+// and from a scrape rather than only at the console.
 func (n *node) signerKeys() []jobsign.SignerKey {
-	var keys []jobsign.SignerKey
-	for _, line := range n.cfg.StringSlice("job_signer_keys") {
-		key, err := jobsign.ParseSignerKey(line)
-		if err != nil {
-			cli.Fatalf("job_signer_keys: %v", err)
-		}
-		keys = append(keys, key)
+	keys, skipped := jobsign.ParseSignerKeys(n.cfg.StringSlice("job_signer_keys"))
+	for _, err := range skipped {
+		n.log.Warn("a job signer key was skipped",
+			"setting", "job_signer_keys", "error", err.Error())
 	}
+	n.signerKeysSkipped = len(skipped)
+	n.metrics.trustKeysSkipped("job_signer_keys", len(skipped))
 	return keys
 }
 
@@ -210,6 +214,15 @@ func (n *node) checkJobSignature(j *job.Job) (string, error) {
 		// A node asked to require signatures with no key to check them
 		// against can run nothing at all. Said plainly, because the
 		// symptom is every job refused.
+		if n.signerKeysSkipped > 0 {
+			// Said apart from the empty case, because the configuration
+			// is not empty: an operator reading "is empty" looks at a
+			// list with lines in it and believes the message is wrong.
+			return "", fmt.Errorf(
+				"this node requires a signature for %s (%s) and none of the %d lines in "+
+					"`job_signer_keys` is a usable key; each was skipped at startup with a warning "+
+					"saying why, so it can accept nothing", j.Fun, why, n.signerKeysSkipped)
+		}
 		return "", fmt.Errorf(
 			"this node requires a signature for %s (%s) and `job_signer_keys` is empty, "+
 				"so it can accept nothing", j.Fun, why)
