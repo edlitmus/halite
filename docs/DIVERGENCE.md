@@ -57041,7 +57041,7 @@ relay.
   not part of this change: the CA keys are files.
 - Windows.
 
-### 5.789 SPEC 31 had the scale harness run on each release candidate, and none ever did (2026-12-07)
+### 5.790 SPEC 31 had the scale harness run on each release candidate, and none ever did (2026-12-07)
 
 SPEC 31's Scale row said: "The simulated node harness for section 30, run
 on each release candidate." Nothing ever did that. No workflow in
