@@ -57507,6 +57507,50 @@ like every node family.
 - A node on Linux or FreeBSD with a bad signer line, apart from CI's
   unit legs.
 
+### 5.794 `halite-hub ssh --roster cache` read the node cache from `state_dir`, where the hub never wrote it (2026-12-07)
+
+**What was assumed.** That the `cache` roster backend, "the nodes the hub
+has heard of, with the grains they reported" (handbook chapter 17; SPEC
+21.2's "from the hub's known nodes"), reads what the hub records. The hub
+records each node's grains in `cache_dir/nodes` (`serve`, through
+`hub.OpenNodeCache`). `rosterFromCache` in `cmd/halite-hub/ssh.go` opened
+`state_dir/nodes` instead. The two directories default to
+`/var/cache/halite` and `/var/lib/halite` (`/var/db/halite` on a BSD), so
+on every install that keeps the defaults, and on any that sets them apart,
+the roster read a directory nothing writes: it listed no node, so every
+target matched nothing, and `OpenNodeCache` made the empty directory as it
+looked, which left nothing in the log to point at the mistake. Only a hub
+configured with the two directories the same got what it asked for.
+
+It has been so since the roster backend was added (`7168f904`,
+2026-08-25), in every release from v0.1.0 to v0.2.0. Nothing tested the
+cache backend against a cache the hub had written; the pair of paths was
+two string literals in two files.
+
+It was noticed while reading every caller of `OpenNodeCache` during an
+investigation of the node cache's write cost on ZFS, not reported by anybody, so nothing says whether an estate relies on
+`--roster cache`.
+
+**What changed.** `nodeCacheDir` in `cmd/halite-hub/serve.go` is the one
+place the directory is named, and both `serve` and the roster call it, so
+the two cannot drift apart again without a change to that function, which
+the test below holds to `cache_dir`.
+
+**Tests**, each broken on purpose and seen to fail:
+`TestTheCacheRosterReadsTheNodesTheHubRecorded` records a node through the
+directory `serve` opens, with `state_dir` and `cache_dir` set apart, and
+asks the roster for it. Against the code before the fix (with the test's
+path written out, since the helper did not exist) the roster listed `[]`.
+With the roster pointed back at `state_dir`, it fails the same way; with
+the helper naming `state_dir`, it fails saying the hub's cache is not
+under `cache_dir`. It also checks that reading the roster no longer
+creates `state_dir/nodes`, and that the node's grains arrive with it.
+
+**Not run.** The `halite-hub ssh --roster cache` binary against a running
+hub's cache, on any platform; the test calls `rosterFromCache`, which is
+what that command calls. An install that ran the roster before keeps the
+empty `state_dir/nodes` it made; nothing removes it, and it is harmless.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
