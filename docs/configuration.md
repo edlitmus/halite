@@ -1241,7 +1241,7 @@ Bounds one call into an extension. The process is killed with SIGTERM and then S
 
 Keys whose signed extension bundles this node accepts, as `<name> <base64>`.
 
-The keys whose signed bundles this node accepts, as `<name> <base64 key>`: an ECDSA P-384 key in DER SubjectPublicKeyInfo form, which is what `halite-hub extensions key create` prints and `openssl pkey -pubout -outform DER` produces. An extension is code, so this is the same decision as trusting a package repository. An Ed25519 key, which every trust key was before DIVERGENCE 5.791, or a key on another curve is skipped with a warning, so nothing it signed loads but the node and the hub still start and can be sent the configuration that replaces it; a key that will not parse at all stops them at startup.
+The keys whose signed bundles this node accepts, as `<name> <base64 key>`: an ECDSA P-384 key in DER SubjectPublicKeyInfo form, which is what `halite-hub extensions key create` prints and `openssl pkey -pubout -outform DER` produces. An extension is code, so this is the same decision as trusting a package repository. A line that is not a usable key is skipped with a warning, and nothing it signed loads, but the node and the hub still start and can be sent the configuration that replaces it. That is an Ed25519 key, which every trust key was before DIVERGENCE 5.791, a key on another curve, or a line that will not parse at all (5.792). The warning is the only place the line is named, so read the log after changing this setting.
 
 ### `extension_user`
 

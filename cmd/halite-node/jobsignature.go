@@ -170,10 +170,15 @@ func applyingStateFunction(fn string) bool {
 
 // signerKeys reads `job_signer_keys`.
 //
-// A key that will not parse is fatal, exactly as `extension_trust_keys`
-// is and for the same reason: a node trusting fewer keys than the
-// operator wrote is a node that refuses jobs it should run, and finding
-// that out from a refused job is finding out too late.
+// A key that will not parse is fatal: a node trusting fewer keys than
+// the operator wrote is a node that refuses jobs it should run, and
+// finding that out from a refused job is finding out too late.
+//
+// `extension_trust_keys` was fatal for the same reason and no longer is
+// (DIVERGENCE 5.792): a node stopped by a line in its own configuration
+// cannot be sent the highstate that corrects it. That argument reaches
+// this list too, and whether it should change is an open decision
+// recorded in 5.792, not one settled by the extension change.
 func (n *node) signerKeys() []jobsign.SignerKey {
 	var keys []jobsign.SignerKey
 	for _, line := range n.cfg.StringSlice("job_signer_keys") {

@@ -57347,6 +57347,88 @@ typo. It predates this change and is not fixed here.
   OpenSSL signing one is the evidence; `extensions sign` reads only a
   key file.
 
+### 5.792 A typo in an extension trust line stopped the node (2026-12-07)
+
+5.791 left this open. `extension_trust_keys` is parsed as the node and
+the hub start (`openExtensions`), and a line that would not parse was
+`cli.Fatalf`. The comment on `openExtensions` says extension trouble is
+a warning because a node that refuses to start cannot be sent the
+highstate that would fix it. A bad signature was held to that and a
+typo was not: a word missing, a character that is not base64, or a key
+cut short in the copy took the node off the estate until somebody
+reached its console. 5.791 skipped a retired key and left the malformed
+case fatal, because the defect was older than that change.
+
+**What changed.** Every line that does not parse is now skipped with a
+warning, `an extension trust key was skipped`, naming the setting and
+the reason. That covers malformed and retired lines both. The two loops
+in `cmd/halite-node` and `cmd/halite-hub` are now one function,
+`extension.ParseTrustKeys`, so the node and the hub cannot disagree
+about which lines they trust.
+
+Skipping fails closed. `extension.Load` refuses a bundle whose
+signature does not verify against a loaded key, whatever
+`extension_require_signature` says, so a skipped key lets nothing in.
+What is lost is when the operator finds out. Before, the node would not
+start. Now there is a warning, and a refused bundle that says it "does
+not verify against any of this node's N trusted keys". `doctor` has no
+trust-key check, so the log line is the only place that names the line.
+
+**The sync path.** `syncExtensions` (node, from a job) and the hub's
+`extensions sync` read the lines through the same `extensionLoadOptions`.
+On the node this was not yet reachable as a separate fault: the
+configuration is not reloaded at runtime, so a node that got past
+startup had lines that parsed. On the hub, `extensions sync` is a
+command of its own, so it exited on a bad line too. Both now warn and go
+on.
+
+**Not every lock-out is gone, on the hub.** If the skipped line was the
+only key for a `pillar`-kind extension named in `ext_pillar`, that
+extension does not load. `extPillarSources` then stops the hub on
+purpose, because serving pillar without that source is the partial
+pillar SPEC 12.7 refuses (unless `ext_pillar_fail: ignore`). That was
+read in `cmd/halite-hub/extpillar.go` and not run. It is a different
+refusal with its own message and its own reason, and this change does
+not touch it.
+
+**Left open, for a decision: `job_signer_keys` and `state_signer_keys`.**
+Both still stop the node on a line that does not parse (`signerKeys`,
+`buildTreeGuard`), and `docs/configuration.md` says so as a choice: a
+node trusting fewer keys than written refuses jobs it should run. The
+lock-out argument above applies to them as well. A signer-key line is
+typically managed by the tree, and a node stopped over one cannot be
+sent the highstate that corrects it. `state_signer_keys` already gives
+way to that argument for an *empty* list ("a fatal setting could be
+repaired only at the console") and not for a malformed line. There is a
+difference. With every job signer key skipped and
+`require_job_signature` on, the node starts and refuses every signed
+job, including the one that would fix it, so skipping alone does not
+end that lock-out. It only makes the node visible while it is locked
+out. This needs the operator's decision. Only the comment on
+`signerKeys`, which said it was fatal "exactly as `extension_trust_keys`
+is", was changed, so that it no longer says that.
+
+**What was measured** (macOS, Go 1.27.4):
+- `TestAMalformedTrustKeyDoesNotStopTheNode` runs the real `halite-node
+  call test.ping --local` with three malformed lines and one P-384 line.
+  It exits 0, warns three times, and trusts the P-384 key. Against the
+  old loop it fails: the process exits 1 on the first line, saying it
+  is not `<name> <base64 key>`.
+- `TestAMalformedTrustKeyIsSkippedByTheHub` signs a real bundle with
+  `extensions key create` and `extensions sign`, then runs `extensions
+  sync`. With the malformed lines beside the signing key, the bundle is
+  fetched. With only the mangled copy of that key, it is refused.
+  Against the old loop the sync exits 1 on the first bad line. With
+  `Load`'s refusal of an unverified signature disabled, the second half
+  fails ("fetched"). So the test shows that skipping fails closed, and
+  does not just assume it.
+- `TestParseTrustKeysKeepsWhatParsesAndReportsTheRest` checks the order
+  and the reasons of what was skipped.
+
+**Not run:** a node or a hub on Linux or FreeBSD with a bad line, apart
+from CI's unit legs; the `ext_pillar` path above; and an estate in which
+the highstate that corrects the line is actually sent.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
