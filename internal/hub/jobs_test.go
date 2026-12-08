@@ -27,6 +27,9 @@ func (l *lab) withJobs(t *testing.T) *lab {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(nodes.Flush)
 	l.server.Jobs = jobs
 	l.server.Nodes = nodes
 	l.server.Policy = labPolicy(t)

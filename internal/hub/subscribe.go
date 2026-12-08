@@ -52,7 +52,11 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 	now := s.now()
 	// The grains a node reports are what targeting on a grain reads,
 	// and they are recorded before the stream opens: a job dispatched
-	// in the same second as a node connects should not miss it.
+	// in the same second as a node connects should not miss it. Recorded
+	// in memory and written afterwards (Report), so that the node is not
+	// held out of the fleet while the disk takes the write: on UFS, with
+	// 20,000 nodes connecting for the first time, a job sent when all were
+	// connected missed over 200 of them (DIVERGENCE 5.797).
 	if len(req.Grains) > 0 || req.Version != "" {
 		// A report that carries a version and no grains does not erase the
 		// ones the hub holds. The node sends nil when it cannot encode its
@@ -69,16 +73,19 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 				grains, seen = old.Grains, old.LastSeen
 			}
 		}
-		// Record, not Put: a node reconnecting with the grains it already
-		// reported writes nothing (DIVERGENCE 5.770).
-		if _, err := s.nodes().Record(&NodeData{
+		// Report, as Record does it, not Put: a node reconnecting with the
+		// grains it already reported writes nothing (DIVERGENCE 5.770).
+		recorded := s.nodes().Report(&NodeData{
 			NodeID:   nodeID,
 			Grains:   grains,
 			Version:  req.Version,
 			LastSeen: seen,
-		}); err != nil && !errors.Is(err, errNoNodeCache) {
-			s.warn("could not record what a node reported", "node_id", nodeID, "error", err.Error())
-		}
+		})
+		go func() {
+			if r := <-recorded; r.err != nil && !errors.Is(r.err, errNoNodeCache) {
+				s.warn("could not record what a node reported", "node_id", nodeID, "error", r.err.Error())
+			}
+		}()
 	}
 
 	// A relay presents itself upstream as a single client and names the

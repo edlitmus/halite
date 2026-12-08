@@ -19,6 +19,9 @@ func relayBoundServer(t *testing.T, globs map[string][]string) *Server {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(nodes.Flush)
 	return &Server{
 		AcceptRelays: true, Policy: allowEverything(t), RelaySubordinates: globs,
 		Authority: &keystore.Authority{Store: store}, Nodes: nodes,

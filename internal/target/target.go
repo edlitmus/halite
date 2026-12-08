@@ -372,6 +372,35 @@ func (m *Matcher) Terms() []Term {
 	return out
 }
 
+// IdentityOnly says whether this target's answer for a node depends on
+// nothing but the node's ID: every leaf, nodegroups expanded, is a glob,
+// a list or a regex of IDs. `*`, `web*`, `L@a,b` and `not E@^db` are;
+// anything with a grain, pillar or subnet term anywhere in it is not,
+// even where short-circuiting would never reach that term.
+//
+// It exists so that a caller can match such a target without fetching
+// what it holds about each node. The dispatcher read every node's cached
+// grains to evaluate `*`, and on a hub whose cache directory was being
+// written -- 20,000 nodes connecting for the first time, on UFS -- those
+// reads waited behind the writes, and the first job took about 100 s
+// to resolve a target that reads no grains (DIVERGENCE 5.797).
+//
+// It is decided from Terms, which every leaf records where it is
+// compiled, rather than from the text, for the reasons Term gives.
+func (m *Matcher) IdentityOnly() bool {
+	if len(m.terms) == 0 {
+		return false
+	}
+	for _, t := range m.terms {
+		switch t.Kind {
+		case Glob, List, Regex:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // resolveNodegroup expands a nodegroup name into its expression, following
 // N@ references and refusing a cycle.
 func resolveNodegroup(name string, groups Nodegroups, depth int, seen []string) (string, error) {

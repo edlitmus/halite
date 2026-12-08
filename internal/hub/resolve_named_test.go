@@ -12,11 +12,15 @@ import (
 	"github.com/edlitmus/halite/internal/target"
 )
 
-// A target that is only a list of IDs looks at the nodes it names and no
-// others. On a cold cache that is countable: every node a dispatch
-// considers costs a read of its file, and before the list was used to
-// narrow the candidates, a one-node target read all twenty.
-func TestAListTargetReadsOnlyTheNodesItNames(t *testing.T) {
+// A target that is only a list of IDs reads no node's file at all.
+//
+// It used to read exactly the nodes it named: before the list narrowed
+// the candidates a one-node target read all twenty (DIVERGENCE 5.760),
+// and after it, the one. A target that reads nothing but IDs now matches
+// without the node cache (5.797), so the count is none; the narrowing
+// still decides which nodes the keystore is asked about, which is what
+// TestTargetableAmongIsTargetableNodesRestrictedToTheNames holds.
+func TestAListTargetReadsNoNodeFiles(t *testing.T) {
 	s, cache := memoHub(t, 20)
 
 	got := resolveOn(t, s, target.List, "n03.example,n07.example")
@@ -24,14 +28,14 @@ func TestAListTargetReadsOnlyTheNodesItNames(t *testing.T) {
 	if want := []string{"n03.example", "n07.example"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("matched %v, want %v", got, want)
 	}
-	if reads := cache.reads.Load(); reads != 2 {
-		t.Fatalf("a list naming 2 of 20 nodes read %d cache files; it should read the 2", reads)
+	if reads := cache.reads.Load(); reads != 0 {
+		t.Fatalf("a list naming 2 of 20 nodes read %d cache files; it needs none", reads)
 	}
 }
 
 // The same holds when the list is written as a term of a compound
 // expression, which is how a reaction's caller target arrives.
-func TestAListTermReadsOnlyTheNodesItNames(t *testing.T) {
+func TestAListTermReadsNoNodeFiles(t *testing.T) {
 	s, cache := memoHub(t, 20)
 
 	got := resolveOn(t, s, target.Compound, "L@n05.example")
@@ -39,8 +43,8 @@ func TestAListTermReadsOnlyTheNodesItNames(t *testing.T) {
 	if want := []string{"n05.example"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("matched %v, want %v", got, want)
 	}
-	if reads := cache.reads.Load(); reads != 1 {
-		t.Fatalf("`L@n05.example` read %d cache files, want 1", reads)
+	if reads := cache.reads.Load(); reads != 0 {
+		t.Fatalf("`L@n05.example` read %d cache files, want none", reads)
 	}
 }
 
@@ -48,7 +52,7 @@ func TestAListTermReadsOnlyTheNodesItNames(t *testing.T) {
 // a reaction's `tgt: {{ data['id'] }}` is: a glob, by default, that can
 // only match itself. This is the shape the FreeBSD profile found walking
 // the fleet for every reaction.
-func TestAnExactNameReadsOnlyThatNode(t *testing.T) {
+func TestAnExactNameReadsNoNodeFiles(t *testing.T) {
 	s, cache := memoHub(t, 20)
 
 	got := resolveOn(t, s, target.Glob, "n09.example")
@@ -56,8 +60,8 @@ func TestAnExactNameReadsOnlyThatNode(t *testing.T) {
 	if want := []string{"n09.example"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("matched %v, want %v", got, want)
 	}
-	if reads := cache.reads.Load(); reads != 1 {
-		t.Fatalf("an exact name read %d cache files, want 1", reads)
+	if reads := cache.reads.Load(); reads != 0 {
+		t.Fatalf("an exact name read %d cache files, want none", reads)
 	}
 }
 
@@ -101,17 +105,24 @@ func TestAListNamingAnUnknownOrRepeatedNodeMatchesTheKnownOnceOnly(t *testing.T)
 	}
 }
 
-// Naming a node does not excuse reading it: a listed node whose cached
-// data will not decode is reported, as it is for any other target, and a
-// dispatch that skipped every node it considered says so rather than
-// matching nothing.
-func TestAListNamingAnUndecodableNodeSaysSo(t *testing.T) {
+// A listed node whose cached data will not decode is matched on its ID:
+// the list never asks about its grains. Before DIVERGENCE 5.797 it was
+// skipped, and a dispatch naming only it was refused, so a corrupt grains
+// file held a node out of jobs that named it.
+//
+// A target that does read grains still reports it, and a dispatch that
+// skipped every node it considered says so rather than matching nothing.
+func TestAListNamingAnUndecodableNodeMatchesItAndAGrainTermSaysSo(t *testing.T) {
 	s, cache := memoHub(t, 5)
 	if err := os.WriteFile(filepath.Join(cache.dir, "n02.example.json"), []byte(`{"node_id":"n02.example","grains":"not json"`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 
-	m, err := target.Compile(target.List, "n02.example", nil)
+	if got := resolveOn(t, s, target.List, "n02.example"); !reflect.DeepEqual(got, []string{"n02.example"}) {
+		t.Fatalf("a list naming n02 matched %v; want it, matched on its ID", got)
+	}
+
+	m, err := target.Compile(target.Compound, "L@n02.example and G@role:*", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

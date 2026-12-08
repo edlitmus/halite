@@ -57853,6 +57853,264 @@ mode is a question for item 7 (module defaults), not an answer.
   built with `GOFIPS140`; `make fips-test` in CI runs the same tests on
   Linux.
 
+### 5.797 A connecting node was not admitted until its grains were on disk, and the first job then waited behind those writes (2026-12-07)
+
+`subscribe` records what a node reports, its grains and version, before
+it attaches the node's stream, so that a job dispatched in the same
+second as a node connects still matches it on grains. It recorded them
+with `NodeCache.Record`, which writes `cache_dir/nodes/<node>.json` and
+returns when the write is done: a temporary file, a sync, a rename and a
+sync of the directory, at most 256 at once. So the node was not in the
+fleet until the disk had taken the write, and a job submitted meanwhile
+was not sent to it.
+
+5.770 removed the write for a node that reconnects with the grains it
+already reported. It left the connections that do write, and named two
+of them under "what this does not fix":
+
+- **A node's first connection, or one whose grains changed.** On FreeBSD
+  with UFS, the first-ever connection of 20,000 nodes held the first job
+  for 71 s (5.770's warm-up). 5.770 read that as admission. The runs
+  below show admission was only part of it, and not the part that took
+  the time.
+- **A hub down for longer than half of `grain_stale_after`**, after which
+  every reconnect refreshes the held time and writes.
+
+**What changed.** `NodeCache.Report` puts the report in memory and
+returns a channel that is told when it is in its file. `subscribe`
+calls it, attaches the stream at once, and logs a failed write when it
+comes, as it logged it before. `Record` is now `Report` and a wait for
+it, so `grainsPush` and a relay's report of its nodes still return after
+the write, as before. A report waiting for its write is answered from
+memory:
+
+- **`Get` and targeting see it at once**, so the guarantee `subscribe`
+  had is kept. `NodeView` reads the report for that node, not its file,
+  and does not count the node as seen, so `Close` drops what the memo
+  held for it rather than trusting it. The directory's mtime moves while
+  the report is still in memory, and a memo that trusted the directory
+  then would keep the old grains with nothing to check them again.
+- **`Known` lists it**, so a node does not vanish from the fleet's list
+  between connecting and its write.
+- **One node is written by one writer at a time.** A report that arrives
+  during a write replaces the one in memory and is written next; the
+  file ends with the later report, and both callers are told.
+- **`Delete` during a write wins.** The node is forgotten at once, and the
+  file is removed again after the write, so the write cannot bring it
+  back.
+- **`Flush` waits for every write**, and `halite-hub serve` calls it after
+  its loops have stopped, so a hub that stops in order leaves nothing in
+  memory only.
+
+What it costs: a hub that crashes loses the reports not yet written. A
+node that was connected reports again when it reconnects, so its grains
+come back then; until it does, a target on grains does not match it, nor
+the `cache` roster of `halite-hub ssh` (5.794). Before, a node was not
+admitted until its report was written, so the same crash lost no report
+of an admitted node. A failed write now leaves the node answered from
+memory until the write fails, and then not at all, which is where a
+failed write used to leave it at once. Memory is not a cost: the stream
+holds the request's grains for as long as it is open anyway.
+
+**Tested** (`internal/hub/nodes_report_test.go`), with node file writes
+held by a hook (`writeNodeFile`) until the test releases them. Each part
+was broken on purpose and seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| a node is admitted and matched on grains while its write is held | `subscribe` waits for the write | the node was never attached within 5 s |
+| a second report waits for the first write | a writer per report | a second write started while the first was held |
+| the later of two reports is the one left in the file | stop after the first write | the second report's caller was never told; and a Delete during a write was undone by it, the file coming back |
+| a Delete during a write stays deleted | `Delete` does not mark the report | the node was still answered |
+| `Known` lists a report not yet written | `Known` reads the directory only | `Known` was empty |
+| a report answered from memory does not leave a stale memo | count the node as seen | once written, `role:db` matched nothing |
+
+The first test first hung rather than failed under its break: the
+subscribing request waits for a response the hub sends only after
+admission, so it was moved to a goroutine. The second-writer break failed
+only two runs in ten before the check that no second write starts was
+added, because two writers released together finish in either order.
+
+`TestAReconnectWithTheSameGrainsDoesNotRewriteTheNodesFile` (5.770) and
+`TestHubThreadsAreBoundedUnderAStorm` (5.657) now call `Flush` before they
+read the files, because the write is no longer done when `subscribe`
+returns. The storm still holds: its writes are waited for inside the
+thread limit.
+
+**Not tested:** the `Flush` in `halite-hub serve`. Removing it fails no
+test.
+
+**Measured on AWS (2026-12-07): admission is fixed, the first job is
+not.** us-west-2, one placement group: a FreeBSD 15.1-RELEASE-p8 arm64
+hub from the official `base UFS` image on a c7g.4xlarge (16 CPUs,
+32 GiB), root on UFS on a 50 GB gp3 volume; four c7g.xlarge drivers of
+5,000 simulated nodes; an observer. `main` was `8d525df4`, and the change
+was that commit with the uncommitted diff whose sha256 begins
+`7dec5bfc80c4ecbc`; both hub binaries were checked against their sha256
+on the hub. Each run started the hub with no node files (`cache_dir/nodes`
+removed, the node keys kept), so every node's connection was its first,
+which is 5.770's warm-up. A script on the hub, started with it, submitted
+`test.ping` to `*` as soon as 20,000 sockets were ESTABLISHED, and a warm
+one 40 s later; it also read `halite_hub_nodes_connected`, the nodes the
+hub had admitted. Times are seconds after the hub started.
+
+| Run | Build | All connected | Admitted then | First submit | It took | Absent | Job done |
+|---|---|---|---|---|---|---|---|
+| UM2 | `main` | 34.4 | 1,255 | 47.1 | 1 m 32.5 s | 222 | 139.6 |
+| UM3 | `main` | 17.9 | 1,945 | 23.7 | 1 m 36.0 s | 240 | 119.8 |
+| UN3 | change | 17.7 | **20,000** | 22.4 | 1 m 36.8 s | **0** | 119.2 |
+| UN4 | change | 17.7 | **20,000** | 51.1 | 1 m 9.4 s | **0** | 120.5 |
+
+The warm ping took 262 to 497 ms in every run. "First submit" is late in
+UM2 and UN4 because the script's own reads of the metrics and the
+directory took 13 and 33 s on the busy hub, so the time the job took is
+not comparable between those runs; when it finished is.
+
+- **Admission is fixed.** With the change every node was admitted the
+  moment it was connected. `main` had admitted under 2,000 then, and all
+  of them only at about 121 and 141 s (between the script's last reading
+  short of 20,000 and the next sample), and its first job missed 222
+  and 240 nodes, which it counted absent. The change's missed none.
+- **The first job still waits, and for something else.** A goroutine
+  dump 25 s in, in UN3 and UM3 both, has the submit inside `resolve` →
+  `NodeView.Matchable` → `os.Stat` of a node's file. Resolving a target
+  takes each candidate's node data, even for `*`, which reads no grains.
+  Right after a start the memo (5.670) is empty, so every node already
+  written costs a stat and a read, in the one directory up to 256
+  writers are changing. One dump each shows where the submit was at that
+  moment, not where its time went. What shows the reads waiting is the
+  sampler: every 2 s it listed the directory with `ls`, from another
+  process. In UM2, UM3 and UN3 a listing started at 25 to 55 s did not
+  return until 120 to 140 s, when the last node file was written; in
+  UN4 one started at 30 s took until 76 s, and the next until 120 s. The
+  first job finished within 1 s of that last listing, in every run.
+  So on UFS a read of that directory, the hub's or anybody's, waits
+  until the writes are done.
+- **The change does not make it worse.** UN3's submit came 1.3 s before
+  UM3's, took 0.7 s longer, and finished 0.6 s sooner.
+
+**Not kept, and not explained.** The first two runs, back to back, UM2
+on `main` and then UN2 with the change, had storms of TLS handshake
+errors: 2,117 and 23,233 lines in the hub's log, the hub's CPU at 8 and
+19 minutes against about 2 in the other three runs, and in UN2 the
+established count fell from 19,924 to 10,472 and came back. UN2's first
+submit itself failed its TLS handshake, so it is not in the table. The
+three runs after them had no handshake errors at all. The storm came in
+both builds, so it is not this change. Its cause was not found. A run
+before UM2, UM1 on `main`, is not in the table either: its first ping was
+sent from the observer through SSM, which ran the command 85 s late.
+
+**Not covered.** ZFS and Linux hubs; more than two runs of each build;
+a restart with node files already written; the drivers' own records of
+the first job (each node's receipt), which were not collected, so there
+is no p95, only the submit's own times and counts. The records kept are
+the hub's logs, samplers, goroutine dumps and CPU profiles.
+
+**A target that reads only IDs no longer reads node files.** The first
+job of the runs above was `test.ping` to `*`, which needs nothing from
+any node's file. `target.Matcher.IdentityOnly` says whether every leaf
+of a target, nodegroups expanded, is a glob, a list or a regex of IDs,
+decided from `Terms` as 5.136's check of pillar top files is; anything
+with a grain, pillar or subnet term anywhere is not, even where
+short-circuiting would never reach it. `resolve` matches such a target
+against the IDs alone and does not open a `NodeView`.
+
+It changes what such a target matches. A node whose cached data would
+not decode was skipped by every target, `*` and `L@web1` included, and
+a dispatch that skipped every node it considered was refused (5.760
+held that for a list; its test is now
+`TestAListNamingAnUndecodableNodeMatchesItAndAGrainTermSaysSo`). Now an
+ID target matches it on its ID, as `Matchable` has always matched a
+node with no cached data at all, and only a target that reads grains or
+pillar skips it and says so. A corrupt grains file no longer holds a
+node out of jobs that never ask about its grains.
+
+**Tested**, each broken on purpose and seen to fail:
+
+| Property | The break | What failed |
+|---|---|---|
+| `*`, an ID compound and a list resolve while every node file blocks a reader | `resolve` ignores `IdentityOnly` | `*` waited 5 s on the node files; an undecodable node fell out of `*`; a list read 2 files |
+| a grain or nodegroup-expanded grain term is not identity | `Grain` counted as identity | five expressions answered wrongly, and the property test found `G@role:cache` answering differently with grains |
+| a subnet term is not identity | `Subnet` counted as identity | `S@10.0.0.0/8` and a compound holding it answered wrongly |
+
+`TestAnIDTargetIsResolvedWithoutWaitingOnNodeFiles` makes every node's
+file a named pipe with no writer, so any read of one waits for good,
+which is the UFS stall made certain; its control is a grain target,
+which does wait, and is let go when the pipes are removed. It is Unix
+only. `TestAnIdentityOnlyTargetAnswersTheSameWithoutGrains` checks the
+promise against `Match` rather than against a list: every expression
+that says yes answers the same for a node with grains and without.
+
+Four tests that used `*` or a list to exercise the memo or the skipping
+of an undecodable node now use `G@role:*`, since an ID target no longer
+reaches either; the three of 5.760 that counted the files a named target
+reads now count none.
+
+**Measured again (2026-12-08), and the ID targets were not enough.**
+The same lab, raised afresh: the same hub image, instance type and
+volume, the same four drivers and lab, the same script, `test.ping` to
+`sim-*`. Three builds: `part1`, the very binary of UN3 and UN4 (sha256
+`4f9e7d0a`); `full`, with ID-only targets (sha256 `11418a1c`); `full2`,
+with the write pool below as well (sha256 `03c00b6c`). Seconds after the
+hub started:
+
+| Run | Build | All connected | First submit | It took | Absent | Returned |
+|---|---|---|---|---|---|---|
+| F2 | full | 21.4 | 33.2 | 1 m 45.3 s | 0 | 139.3 |
+| F3 | full | 25.6 | 26.1 | 1 m 16.4 s | 0 | 102.6 |
+| P1 | part1 | 18.1 | 18.5 | 1 m 52.0 s | 0 | 130.5 |
+| G1 | full2 | 19.8 | 19.8 | **2.6 s** | 0 | 22.5 |
+| G2 | full2 | 19.8 | 19.8 | **0.6 s** | 0 | 20.4 |
+| G3 | full2 | 20.3 | 20.3 | **3.7 s** | 0 | 24.0 |
+
+The warm ping took 142 to 398 ms in every run. F1 is not in the table:
+the script listed the node directory before it submitted, and on UFS
+that listing waited until 126 s, so the job went out after the writes
+were done; the listing was taken out of the script before F2. F3 had a
+storm of TLS handshake errors (6,260 lines), as UM2 and UN2 did; the
+other six runs had none, and it is still not explained.
+
+**ID-only targets alone did not shorten it.** In goroutine dumps 50 and
+80 s into F3, the submit was in `atomicfile.Bounded`, under
+`job.Cache.Update` in `deliver`: writing the job's record. Every write
+with an fsync takes one of the process's 256 slots (5.657), a writer
+waits in line for one, and some 13,000 node writes were in that line
+ahead of it (the 25 s dump of F2 has 13,465 node writers waiting at
+`Bounded` for the read before a write, and 1,407 waiting for a slot for
+the write itself). Resolving the target was only the
+first thing the job waited on; with the reads gone, it waited on the
+next.
+
+**So node writes now take a slot of a smaller pool first**
+(`maxNodeWriters`, half of the 256), held across the comparison and the
+write. At most 128 slots are ever theirs, and any other write finds one
+free. Before Report, that line was what a node waited in to be
+admitted; now only `Flush` waits on a node's write, and the writes that
+somebody is waiting for -- a job's record, a return, acknowledged only
+once on disk -- no longer stand behind them. The node writes wait on a
+channel, which holds no thread; the hub had 151 threads at the end of
+the `full2` runs against 279 in the others.
+
+**Tested** (`TestNodeWritesLeaveWriteSlotsForOtherWrites`): 300 node
+reports, each write holding a global slot until released, and an
+unrelated `atomicfile.Write` that must finish within 5 s. Without the
+pool it failed with 256 node writes holding slots; with a pool as large
+as the global bound, the unrelated write waited behind all 256.
+
+**What it costs**, measured as far as the script could: the node writes
+are not visibly slower to finish. A listing of the directory waits for
+the writes on UFS, so the script's samples bound the last write rather
+than time it: the listing that first returned 20,000 started at 94, 63
+and 93 s in the `full2` runs and had returned by 124, 123 and 132 s;
+in P1 the last write landed at about 129 s, and in F2 and F3 by 142.
+
+**Not covered.** Which of the two parts the job needs: no run had the
+pool without ID-only targets, so whether the pool alone would have done
+it is not known. A target that reads grains (`G@role:web`) still reads
+node files, and a first job to one after such a start was not run; it
+still waits for directory lookups on UFS. ZFS and Linux hubs; a restart
+with the node files written; returns at a higher rate than one ping.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
