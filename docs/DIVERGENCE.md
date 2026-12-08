@@ -58149,6 +58149,110 @@ node files, and a first job to one after such a start was not run; it
 still waits for directory lookups on UFS. ZFS and Linux hubs; a restart
 with the node files written; returns at a higher rate than one ping.
 
+#### 5.797.1 What 5.797 did to three slow first jobs left open before it: a relay's, a restart's and an outage's (2026-12-08)
+
+Before 5.797, three first jobs had been measured as slow and left open:
+a relay's (5.777), a restarted hub's (5.279's AWS profile) and a hub
+back from an outage longer than half of `grain_stale_after` (5.770). The
+part of 5.797 that matters for all three is the same: a target that reads
+only IDs does not open a node's file. Each case was run again on two
+builds made from `main`: `c67d32f7`, just before 5.797, and `ef1a9f3f`,
+with it. Both were built with Go 1.27.4, vendored, `-trimpath`,
+`CGO_ENABLED=0`. Every job was a `test.ping` to `*` unless stated.
+
+**The relay (5.777).** On the Mac (an Apple M4 Pro, macOS 26.7.3, APFS),
+`GOMAXPROCS=2`, there is one relay with 6,000 nodes made by
+`setup-relays -relays 1 -n 6000` and driven by `run -prefix r1`. The
+upstream, the relay and the driver run as separate processes. The first
+ping goes to `r*` 30 s after the upstream holds all 6,000 node files.
+That rules out what 5.777 had already ruled out: the job did not wait
+for the relay's report.
+
+| Build | First submit | Later submits |
+|---|---|---|
+| `c67d32f7` | 15.95 s, 20.73 s | 0.10 to 2.4 s |
+| `ef1a9f3f` | 0.555 s, 0.186 s, 1.813 s | 0.07 to 1.9 s, and 8.4 and 7.6 s in one run |
+
+The 1-to-19-second first job is gone for a target that reads only IDs.
+It went where 5.777 said it was, in `resolve`'s read of every node's
+record. **Why** that read took 16 to 21 s on APFS is still not known.
+The files had all been written 30 s before. The per-second goroutine
+dumps of the third run did not catch the submit's handler. The later
+submits vary on both builds. The two slow ones (8.4 and 7.6 s) came
+from one run and were not reproduced. The Mac's load average was between 9.5 and 13.5 during
+those runs, so they do not count as evidence either way.
+
+**The restart (5.279's AWS profile).** That profile measured the first
+ping after a clean restart at 524 ms against 129 ms warm, with 0.43 s
+of it in target resolution's first use. The setup here was the same:
+us-west-2, a c7g.4xlarge Ubuntu 24.04 hub with its state on the ext4
+root, and four c7g.xlarge drivers of 5,000 nodes each. The hub was
+stopped, left down for 5 s and started again. All 20,000 nodes were
+still connected to the drivers, and the drivers reconnected them. The
+hub submitted as soon as 20,000 were ESTABLISHED, which took 11 to 12 s.
+
+| Build | First submit | Warm, 40 s later |
+|---|---|---|
+| `c67d32f7` | 434 ms, 482 ms | 109 ms, 115 ms |
+| `ef1a9f3f` | 108 ms, 99 ms | 157 ms, 97 ms |
+
+**A target that reads grains still pays it.** After the same restart,
+a `-G` target that matches no node (`hubctl run -G nosuch:x`) was timed
+around the whole command:
+
+| Build | First | Second, third |
+|---|---|---|
+| `c67d32f7` | 333 ms, 341 ms | 43 to 62 ms |
+| `ef1a9f3f` | 336 ms, 332 ms | 45 to 57 ms |
+
+So the 0.3 to 0.4 s is the first read of 20,000 node files into the
+memo (5.670). 5.797 skips that read for ID targets only. A first grain
+job after a restart still pays it once, on both builds.
+
+**The outage (5.770's "does not fix").** This was run on the same lab,
+with a c7g.4xlarge FreeBSD 15.1-RELEASE-p8 hub with its state on the UFS
+root. Its `hub.yaml` set `grain_stale_after: 2m`, so a 70 s outage is
+longer than half of it. The node cache was first filled by one start
+with 20,000 nodes. In each run the hub was stopped, left down for 70 s
+and started again. The hub submitted as soon as all 20,000 were
+ESTABLISHED. After the last run, `find -mmin` showed that all 20,000
+node files had been rewritten since that run's start. So the premise
+held: every reconnect wrote.
+
+| Run | Build | All ESTABLISHED | Admitted then | First submit | Absent | Warm |
+|---|---|---|---|---|---|---|
+| R4b1 | `c67d32f7` | 150 s | 12,399 | 48.0 s | 239 | 340 ms |
+| R4a1 | `ef1a9f3f` | 72 s | 20,000 | 157 ms | 0 | 153 ms |
+| R4b2 | `c67d32f7` | 77 s | 2,096 | 1 min 55.8 s | 245 | 277 ms |
+| R4a2 | `ef1a9f3f` | 74 s | 19,860, 17 s later | 2.114 s | 99 | 716 ms |
+
+On the build before 5.797, the hub admitted a node only after its
+rewrite. Then a ping to `*` read every node's file behind those writes:
+48 s and 116 s, with about 240 nodes still absent. With 5.797, the
+rewrites still happen, but neither admission nor an ID target waits for
+them: 157 ms and 2.1 s. In R4a2, the admitted-count call itself took
+17 s to answer, so the hub was busy, and 99 nodes were not yet
+admitted when the ping was sent. 5.770's suggestion, to refresh the
+held time after attaching, is therefore no longer needed for an ID
+target. It would still save the writes themselves.
+
+**Not covered, or not understood.**
+- **Item 4 with a grain target.** A grain target during the rewrites
+  was not run. On UFS it still reads the node files, and the rewrites
+  are running, so it is expected to wait as R4b did. That expectation
+  is not a measurement.
+- **R4b1's 150 s to reconnect** against 72 to 77 s in the other three
+  runs. It logged 2,479 `TLS handshake error ... EOF` lines, and R4a2
+  logged 206. Neither was looked into.
+- **The 2 s samplers lag on UFS.** Their admitted counts lagged by up
+  to two minutes because their `ls` of the node directory waits for the
+  writes. The admitted counts in the table come from the waiter, which
+  does not list the directory first.
+- Each case ran two runs per build at most, and the relay ran on one
+  Mac. ZFS was not run for any of the three, and Linux was not run for
+  item 4. The lab was torn down after the runs. Its records are kept
+  with the lab kit, not in this repository.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
