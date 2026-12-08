@@ -191,6 +191,24 @@ The pattern is worth naming: where the specification gives a mechanism
 *and* the reason for it, and the two disagree, the reason is what the
 tree depends on.
 
+### 1.6.1 The seed above was public, and is now keyed by a secret (2026-12-08)
+
+The seed this section chose, the node ID and the template's path, kept
+the property it was chosen for and had a weakness it did not mention:
+nothing in it was secret. Anybody who knew a node's ID and a template's
+path could compute every value that template drew, including a password
+made with `random_hash`, and the generator behind it was `math/rand`.
+
+5.799 keeps the node and the template as what varies the draws, so this
+section's reasoning still holds: a `--test` run and the real run draw
+the same values, two machines differ and two files differ. What changed
+is that the stream is AES-256-CTR keyed through HMAC-SHA-256 by a
+32-byte key each node and hub keeps in `pki_dir/template-random.key`,
+so the node and the path are no longer enough to compute it. Every drawn
+value changed once on upgrade. The paragraph above that says "The seed
+is the node ID and the template's path" is the 1.6 decision as it was
+made, and is left as it was.
+
 ---
 
 ### 1.7 The ALPN identifier is required in the offer, not selected
@@ -58348,6 +58366,111 @@ before the change keeps issuing until it is moved.
   hash` goes through that function was not traced.
 - An estate. No tree outside this repository was upgraded to see the
   P-256 replacement described above happen to a real key.
+
+### 5.799 Anyone who knew a node's ID and a template's path could compute what the template drew (2026-12-08)
+
+`random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from
+`math/rand` seeded with the first eight bytes of SHA-256 over the node
+ID and the template's path (1.6). That made them repeat, which is what
+1.6 and SPEC 10.2.4 want: a `--test` run and the real run must draw the
+same values, or a state that uses one reports a change on every run.
+But both inputs are names, not secrets. A node's ID is in every job it
+answers and the path is in the tree, so anyone who could see those
+could compute every value a template would draw, on any machine. That
+included a password made with `{{ 'x' | random_hash }}`, which in Salt
+comes from the operating system's random source. A `math/rand` source
+is not one anybody may rely on for that in any case, and SPEC 25.3
+listed the template seed as `math/rand`'s single permitted use. This is
+item 8 of the CNSA 1.0 profile.
+
+Three ways out were offered on 2026-12-08. **Keyed and repeatable** was
+chosen. The other two were `crypto/rand` for every draw, which brings
+back 1.6's phantom diffs, and `crypto/rand` for `random_hash` alone,
+which makes passwords change on every run and leaves the rest
+predictable.
+
+**What changed.**
+- **The stream.** `internal/template` draws from AES-256-CTR over zeros.
+  The AES key is HMAC-SHA-256 under the render's seed over the
+  template's name, and `Intn` rejects the draws that would bias a
+  range. A seed that is empty, or a render with `random_seed:
+  nondeterministic`, takes a fresh key from `crypto/rand`, so a render
+  with nothing to repeat is unrepeatable rather than predictable.
+  Before, an empty seed was SHA-256 of the name alone.
+- **The seed.** `render.Options.TemplateRandomSeed` is HMAC-SHA-256
+  under the process's key over the node ID and the file.
+- **The key.** It is 32 bytes from `crypto/rand`, kept in
+  `pki_dir/template-random.key` (0600) and made on the first render
+  that needs it. `halite-node` and both of `halite-hub`'s start paths
+  name it, honouring `--pki-dir`. It is process-wide rather than an
+  `Options` field because four of the six places that build render
+  options never carried `random_seed` at all: `file.managed`'s
+  templates, reactions and the two render commands.
+- **The sandbox.** The render sandbox's parent sends the child the
+  derived seed for each file, and the key never crosses the frame. The
+  child has no key, so without this a sandboxed render would have drawn
+  from `crypto/rand` on every run.
+- **A key that cannot be used.** A key file of the wrong length is an
+  error, not replaced, because replacing it changes every drawn value
+  unasked. An empty file, which is what a crash leaves, is replaced. A
+  key that cannot be read or made produces a warning, and that process
+  draws unrepeatably.
+- **The import check.** `math/rand` is imported nowhere now, and the
+  allowlist in `TestNoMathRand` (`internal/buildpolicy`) is empty.
+
+**What an operator sees.** Every value drawn changes once, at the first
+render after upgrading, because the seed changed. A state that wrote a
+drawn value reports a change and writes the new one. A password that
+something else also holds has to be updated there, or pinned in pillar
+before the upgrade. After that the values repeat as before. Losing the
+key is the same event again, which the backup chapter now says.
+
+**What was measured** (macOS, Go 1.27.4):
+- The stream and the seed were checked against Python, not against this
+  code. Python's `hmac` and `cryptography`'s AES-CTR, given the same
+  seed and name, produce the two draws
+  `TestTheRandomStreamIsWhatAnotherImplementationComputes` pins, and the
+  seed `TestTheSeedIsTheKeyedHMACOfTheNodeAndFile` pins.
+- `TestTheChildDrawsWhatTheParentWouldWithoutTheKey` renders through a
+  real sandbox child and in-process, gets the same values, and finds
+  neither form of the key in the frame.
+- Through the real `halite-node call state.show_sls`, two runs on one
+  `pki_dir` drew the same `random_hash` and left a 32-byte key, and
+  another `pki_dir` drew another value. Both hub constructors, and
+  `--pki-dir`, make the key where the CA is
+  (`TestBothHubConstructorsKeyTemplateRandomness`).
+- `internal/template`, `internal/render` and `internal/rendersandbox`
+  pass in the default build and under `GOFIPS140=v1.0.0` with
+  `fips140=on` and `fips140=only`, apart from two `fips140=only`
+  failures below that this branch does not touch. The tests' fixed
+  seeds were lengthened to at least 112 bits for `fips140=only`, which
+  refuses shorter HMAC keys. A real seed is 64 hex characters and a key
+  32 bytes.
+- Thirteen changes were broken on purpose. Twelve failed a test: the
+  HMAC construction, the empty-seed key, the seed ignoring the key, the
+  frame dropping the seed on either side, the key file made eagerly, a
+  wrong-length file replaced, the render ignoring the seed, the node
+  unwired, each hub constructor unwired, and the hub ignoring
+  `--pki-dir`. One did not, and cannot: removing the rejection in
+  `Intn`. For a range of three, the bias it prevents favours one value
+  by one part in 2^64, about 5×10^-20, below anything a test can see.
+
+**Found and not fixed here.** Under `fips140=only`,
+`{{ name | uuid }}` fails as "internal error rendering the template (a
+halite defect, please report it)": the version 5 UUID is SHA-1 (RFC
+9562), and that mode refuses SHA-1 outright. `TestUUIDFromNameIsStable`
+and `TestLegacyHashFiltersAreRefusedInFIPSMode` fail there for that
+reason. halite's services run `fips140=on`, where it works; 5.796 kept
+this SHA-1 on purpose for `on`. What `only` should do with it is not
+decided.
+
+**Not run:**
+- A real node or hub upgraded across the change, to see the one-time
+  change land on a live state.
+- The full suite. CI runs it.
+- `halite-hub serve` compiling a pillar that draws. The constructor test
+  shows the key is set where `serve` starts, not that a compile then
+  draws from it.
 
 ## 6. Everything else not started
 

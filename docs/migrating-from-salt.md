@@ -327,8 +327,11 @@ The larger absences today:
   give the same answer in a `--test` run and the real run that follows,
   and on the run after that. Salt's do not, which produces phantom
   diffs. The seed is the node and the template, so two machines differ
-  and two files differ, and nothing else does. `random_seed:
-  nondeterministic` restores Salt's behaviour.
+  and two files differ, and nothing else does, keyed by
+  `pki_dir/template-random.key` so that nobody without that file can
+  work out what a template drew. Losing the file changes every drawn
+  value once. `random_seed: nondeterministic` restores Salt's
+  behaviour.
 
 ## Running both at once
 

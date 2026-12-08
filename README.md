@@ -373,7 +373,7 @@ the last column says.
 | Compilation errors | First one, then stop | All of them, together | 11.2 |
 | Regular expressions | Python `re` | RE2, with unsupported constructs a hard error naming the construct | 10.4 |
 | `test=True` | Unreliable for many modules | A contract, enforced by a shared conformance harness | 11.6 |
-| Random in templates | Unseeded, so a test run and the real run disagree | Seeded per node and job | 10.2.4 |
+| Random in templates | Unseeded, so a test run and the real run disagree | Repeatable per node and template, keyed by a secret the node holds | 10.2.4 |
 | Pillar grain targeting | Any grain, including one a node made up | An allowlist; trusting a custom grain is a recorded decision | 12.4 |
 | A templated YAML error | Reports the rendered position, or nothing | Reports the line in the `.sls` you wrote, and the rendered line | 10.1.4 |
 | `x509` | Needs M2Crypto or `cryptography`, and re-issues every run | `crypto/x509`, and converges | 15.2 |

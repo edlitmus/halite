@@ -1,11 +1,8 @@
 package template
 
 import (
-	"crypto/sha256"
-	"encoding/binary"
 	"fmt"
 	"math"
-	"math/rand"
 	"os"
 	"path"
 	"path/filepath"
@@ -53,11 +50,15 @@ type Options struct {
 	MaxIncludeDepth int
 	Timeout         time.Duration
 
-	// RandomSeed makes the random, shuffle, and rand_str filters
-	// deterministic for a given node and job, so that a test=True run and
-	// the real run that follows it agree. An empty seed with
-	// Nondeterministic false still seeds from the template name, which is
-	// stable; Nondeterministic restores Salt's behaviour.
+	// RandomSeed keys the random, shuffle, random_hash, rand_str and
+	// gen_mac filters, so that a test=True run and the real run that
+	// follows it draw the same values. It is a secret: whoever has it can
+	// compute what every template draws. render derives it for each file
+	// from the node's or hub's own key (render.UseRandomKey). An empty
+	// seed draws from a fresh crypto/rand key -- unrepeatable, never
+	// predictable; before DIVERGENCE 5.799 it meant SHA-256 of the
+	// template name, which anyone could compute. Nondeterministic does
+	// the same as an empty seed, and is Salt's behaviour.
 	RandomSeed       string
 	Nondeterministic bool
 }
@@ -284,7 +285,9 @@ func (t *Template) Render(ctx map[string]any) (res Result, err error) {
 	for k, v := range ctx {
 		r.scope.set(k, v)
 	}
-	r.seed(t.Name)
+	if err := r.seed(t.Name); err != nil {
+		return Result{}, err
+	}
 
 	if err := r.renderRoot(t); err != nil {
 		return Result{}, err
@@ -565,14 +568,16 @@ func rangeLen(start, stop, step int64) (n int64, ok bool) {
 	return int64(c), true
 }
 
-// seed derives the deterministic random source of SPEC section 10.2.4.
-func (r *renderer) seed(name string) {
-	if r.env.Opts.Nondeterministic {
-		r.rnd = rand.New(rand.NewSource(time.Now().UnixNano()))
-		return
+// seed keys the random source of SPEC section 10.2.4 for one template:
+// repeatable for a given seed and name, and unpredictable without the
+// seed (randomStream, DIVERGENCE 5.799).
+func (r *renderer) seed(name string) error {
+	s, err := newRandomStream(r.env.Opts.RandomSeed, name, r.env.Opts.Nondeterministic)
+	if err != nil {
+		return err
 	}
-	h := sha256.Sum256([]byte(r.env.Opts.RandomSeed + "\x00" + name))
-	r.rnd = rand.New(rand.NewSource(int64(binary.BigEndian.Uint64(h[:8]))))
+	r.rnd = s
+	return nil
 }
 
 func sortedKeysOf[T any](m map[string]T) []string {

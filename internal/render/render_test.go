@@ -203,6 +203,7 @@ func TestStrictUndefinedIsTheDefault(t *testing.T) {
 }
 
 func TestDeterministicRandomAcrossRuns(t *testing.T) {
+	withRandomKey(t, "this node's template key")
 	src := "choice: {{ ['a','b','c','d','e','f'] | random }}\n"
 	opts := Options{File: "t.sls", NodeID: "web1.prod", JobID: "20260819T142211123456"}
 	a := renderSLS(t, src, opts)
@@ -262,6 +263,7 @@ func TestAStageAfterTheSerializerIsNotDropped(t *testing.T) {
 // that seed guarantees they differ: the mechanism defeats the purpose.
 // The seed is the node and the template instead.
 func TestRandomSeedSurvivesTheJob(t *testing.T) {
+	withRandomKey(t, "this node's template key")
 	render := func(file, node, job string) string {
 		res, err := Render([]byte("{{ range(100000) | random }}"), Options{
 			File: file, NodeID: node, JobID: job,

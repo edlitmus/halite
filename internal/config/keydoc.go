@@ -302,7 +302,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"random_seed": {
 		Group:  "Rendering and templates",
-		Detail: "`deterministic` seeds template randomness per node and per template, so a highstate rendered twice is byte-identical and `--test` means something. `nondeterministic` restores Salt's behaviour, where a random value differs on every render and every run reports changes.",
+		Detail: "`deterministic` seeds template randomness per node and per template, so a highstate rendered twice is byte-identical and `--test` means something. The seed is keyed by `template-random.key` in `pki_dir`, made on the first render, so nobody without that file can compute what a template drew (DIVERGENCE 5.799); a process that cannot read it draws differently every run and logs why. `nondeterministic` restores Salt's behaviour, where a random value differs on every render and every run reports changes.",
 	},
 	"regex_engine": {
 		Group:  "Rendering and templates",

@@ -99,6 +99,7 @@ func openHubForConfig(args *cli.Args) *hubContext {
 	for _, w := range cfg.Warnings {
 		logger.Warn(w, "component", "config")
 	}
+	useTemplateRandomKey(args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki")), logger)
 	return &hubContext{cfg: cfg, log: logger, secrets: secrets}
 }
 
@@ -178,6 +179,7 @@ func openHub(args *cli.Args, create bool) *hubContext {
 		cli.Fatalf("%v", err)
 	}
 	denied := transport.NewDenylist()
+	useTemplateRandomKey(files.Dir, logger)
 	return &hubContext{
 		cfg:     cfg,
 		log:     logger,
@@ -206,6 +208,23 @@ func keysDir(cfg *config.Config) string {
 // first cut here read `log_fmt`, which is not a setting; the api kept
 // that cut after this one was corrected, which is why there is now one
 // copy rather than three.
+// useTemplateRandomKey points this process's template random filters at
+// pki_dir/template-random.key (render.UseRandomKeyFile, DIVERGENCE 5.799).
+// Read, or made, at the first render that needs it. A hub that cannot
+// read it still renders, and says why its templates' draws will not
+// repeat on the next run.
+//
+// pkiDir is the directory the caller already resolved, `--pki-dir`
+// included, so the key sits beside the hub's other key material rather
+// than in the configured pki_dir when a flag moved that.
+func useTemplateRandomKey(pkiDir string, logger *hlog.Logger) {
+	path := filepath.Join(pkiDir, render.RandomKeyFile)
+	render.UseRandomKeyFile(path, func(err error) {
+		logger.Warn("templates will draw different random values on every run: "+err.Error(),
+			"component", "render", "path", path)
+	})
+}
+
 func buildLogger(args *cli.Args, cfg *config.Config, secrets *redact.Set) (*hlog.Logger, error) {
 	return hlog.FromConfig(cfg, hlog.Overrides{
 		Level:  args.Flag("log-level", ""),

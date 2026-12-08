@@ -118,6 +118,10 @@ type Options struct {
 	AllowDuplicateKeys bool
 	// Nondeterministic restores Salt's unseeded random behaviour.
 	Nondeterministic bool
+	// RandomSeed is a template random seed already derived for this
+	// render (TemplateRandomSeed). Set by the render sandbox's parent for
+	// its child, which holds no key; anyone else leaves it empty.
+	RandomSeed string
 
 	// GPG configures the gpg renderer of SPEC section 12.6.
 	GPG GPGOptions
@@ -364,15 +368,15 @@ func renderJinja(src string, opts Options, res *Result) (*template.Result, error
 	// job. SPEC 10.2.4 says "derived from the node ID and the job ID by
 	// default, so that a `test=True` run and the subsequent real run
 	// agree" — and those are two jobs, so including the job ID
-	// guarantees they disagree. The mechanism defeats the purpose, and
-	// the purpose is the point: `random` in a template must not produce
-	// a phantom diff on every run.
+	// guarantees they disagree (1.6). The node keeps the value varying
+	// between machines and the template path between files.
 	//
-	// The node keeps the value varying between machines and the template
-	// path keeps it varying between files, which is what a tree wants
-	// from `random`. `random_seed: nondeterministic` restores Salt's
-	// unseeded behaviour for anyone who wants the churn.
-	topts.RandomSeed = opts.NodeID + "\x00" + opts.File
+	// Keyed since DIVERGENCE 5.799: the node and the path are names
+	// anybody can know, and a seed made of them alone let anybody compute
+	// what a template drew. TemplateRandomSeed puts the process's own key
+	// in front of them. `random_seed: nondeterministic` still restores
+	// Salt's unseeded behaviour for anyone who wants the churn.
+	topts.RandomSeed = opts.TemplateRandomSeed()
 
 	collected := []Warning{}
 	topts.OnUndefined = func(name string, pos template.Pos) {

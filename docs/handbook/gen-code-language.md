@@ -100,7 +100,7 @@ Existing SLS trees are full of Jinja, and requiring a rewrite to Go's text/templ
 
 Two deliberate departures from Jinja are worth knowing before reading further. Undefined names are strict by default (section 10.2.6), so a missing pillar value is an error naming the file, line, and identifier rather than an empty string that produces a state which silently does the wrong thing. And the random filters are seeded deterministically per render (section 10.2.4), so a test=True run and the real run that follows it agree.
 
-**Files:** `ast.go`, `depth.go`, `env.go`, `eval.go`, `filters.go`, `filters_salt.go`, `filters_seq.go`, `int64.go`, `lex.go`, `listmutate.go`, `methods.go`, `parse.go`, `parse_expr.go`, `pyformat.go`, `pypercent.go`, `runtime.go`, `shape.go`, `tests.go`; with tests.
+**Files:** `ast.go`, `depth.go`, `env.go`, `eval.go`, `filters.go`, `filters_salt.go`, `filters_seq.go`, `int64.go`, `lex.go`, `listmutate.go`, `methods.go`, `parse.go`, `parse_expr.go`, `pyformat.go`, `pypercent.go`, `random.go`, `runtime.go`, `shape.go`, `tests.go`; with tests.
 
 **Exports.**
 
@@ -127,7 +127,7 @@ Two deliberate departures from Jinja are worth knowing before reading further. U
 - `Error` (type): Error is a template failure with a position.
 - `Expr` (type): Expr is an expression node.
 - `ExtendsNode` (type): ExtendsNode is `{% extends expr %}`.
-- `FilterContext` (type): FilterContext gives a filter the render state it needs: the position for diagnostics and the deterministic random source.
+- `FilterContext` (type): FilterContext gives a filter the render state it needs: the position for diagnostics and the keyed random source.
 - `FilterExpr` (type): FilterExpr is `expr | name(args)`.
 - `FilterFunc` (type): FilterFunc is one filter.
 - `FilterNode` (type): FilterNode is `{% filter f %}body{% endfilter %}`.
@@ -174,7 +174,7 @@ Package render runs an SLS file through its renderer pipeline: a template stage 
 
 The reason this is a package rather than two calls at each call site is the source map. A YAML error in a heavily templated SLS file must report the position in the .sls file the operator wrote, not the position in the rendered output. Salt reports the rendered position or nothing at all, and diagnosing a templated highstate failure is consequently a well-known misery. Fixing it is a stated goal of SPEC section 10.1.4.
 
-**Files:** `engine.go`, `gpg.go`, `render.go`; with tests.
+**Files:** `engine.go`, `gpg.go`, `random.go`, `render.go`; with tests.
 
 **Exports.**
 
@@ -187,6 +187,7 @@ The reason this is a package rather than two calls at each call site is the sour
 - `Explain` (func): Explain is what `lint` prints after a file's result line, for the operator who has to work out what went wrong: the whole rendered output when all is set (`--rendered`), and the template source around a template error, which has no rendered output to show.
 - `GPGOptions` (type): GPGOptions configure the decryption.
 - `InProcess` (type): InProcess renders in the calling process, which is what halite did everywhere before the sandbox existed and still does wherever the sandbox is not turned on.
+- `LoadOrCreateRandomKey` (func): LoadOrCreateRandomKey reads the key at path, making it first if there is none: 32 bytes from crypto/rand, written 0600 into a directory made 0700 if it is missing.
 - `NumberedText` (func): NumberedText is the whole of a rendered output, numbered as RenderedWindow numbers a part of it, for `lint --rendered`.
 - `Options` (type): Options configure one render.
 - `ParsePipeline` (func): ParsePipeline reads the shebang-style first line and returns the stage list and the body with that line removed.
@@ -201,6 +202,8 @@ The reason this is a package rather than two calls at each call site is the sour
 - `Support` (type): Support states whether a renderer ships, is bridged, or requires migration.
 - `Template` (func): Template renders a source through the template stage alone, with no pipeline and no serializer.
 - `Use` (func): Use returns the engine to render with, which is the in-process one when a caller has set none.
+- `UseRandomKey` (func): UseRandomKey gives this process the key its templates' random filters are derived from (DIVERGENCE 5.799) directly, and takes precedence over UseRandomKeyFile.
+- `UseRandomKeyFile` (func): UseRandomKeyFile names the file this process's key is kept in, to be read -- or made, the first time -- on the first render that needs it, and not before: `halite-node enroll`, `--help`, and a `call` run by a user who cannot read pki_dir have no business making key material.
 - `Warning` (type): Warning is a diagnostic that did not stop the render.
 
 ## `internal/rendersandbox`

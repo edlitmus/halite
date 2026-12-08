@@ -21,6 +21,11 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Template randomness is keyed by a secret the node holds.** `random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from `math/rand` seeded with the node ID and the template's path, so anyone who knew those two names could compute what a template drew, including a password made with `random_hash`. They now draw from AES-256-CTR keyed by `pki_dir/template-random.key`, which a node or hub makes on its first render. Values still repeat run after run, so `--test` still agrees with the real run. (DIVERGENCE 5.799)
+  - **Every drawn value changes once, on the first run after upgrading.** A state that wrote one reports a change and writes the new value. Where that value is a password or a key that something else holds, update the other side or pin the value in pillar before upgrading.
+  - Back up `template-random.key` with the rest of `pki_dir` if those values matter: a lost key is a new key, and the values change again.
+  - A process that cannot read or make the key (a `call` run as a user who cannot read `pki_dir`, for one) logs a warning and draws from `crypto/rand`, so its values differ every run.
+
 - **The `x509` and `tls` modules make keys to CNSA 1.0, not to Salt's defaults (breaking).** (DIVERGENCE 5.798)
   - An EC key is P-384 when no curve is named. `keysize: 256` and `curve: p256` are refused, with an error naming P-384. Before upgrading, change any tree that names 256 to 384, including copies of `contrib/examples/tree/states/halite/certs.sls` and the metrics recipes in `docs/metrics.md`, which said 256.
   - An RSA key under 3072 bits is refused. `keysize: 2048` and `bits: 2048`, which are Salt's defaults, no longer make a key. The default stays 4096.
