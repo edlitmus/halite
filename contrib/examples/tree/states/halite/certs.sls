@@ -20,7 +20,7 @@ halite api ca key:
   x509.private_key_managed:
     - name: {{ pki }}/api-ca.key
     - algo: ec
-    - keysize: 256
+    - keysize: 384
     - user: halite
     - mode: '0600'
 
@@ -43,7 +43,7 @@ halite api serving key:
   x509.private_key_managed:
     - name: {{ pki }}/api.key
     - algo: ec
-    - keysize: 256
+    - keysize: 384
     - user: halite
     - mode: '0600'
 

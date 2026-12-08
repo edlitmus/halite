@@ -56,7 +56,7 @@ func documentedMetricsCert(t *testing.T, encrypt bool) {
 
 	// The CA is made as the page makes it.
 	for _, args := range [][]string{
-		{"call", "x509.create_private_key", "path=" + caKey, "algo=ec", "keysize=256"},
+		{"call", "x509.create_private_key", "path=" + caKey, "algo=ec", "keysize=384"},
 		{"call", "x509.create_certificate", "private_key=" + caKey, "path=" + caCert,
 			"ca=true", "CN=halite metrics CA", "days_valid=3650"},
 	} {

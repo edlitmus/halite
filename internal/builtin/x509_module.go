@@ -28,8 +28,8 @@ func x509KeyParams() []signature.Param {
 	return []signature.Param{
 		choice("algo", "rsa", "The key algorithm.", "rsa", "ec", "ed25519"),
 		opt("keysize", signature.Int, int64(0),
-			"RSA bits, refused below 2048 and defaulting to 4096; or the EC curve size 256, 384 or 521, "+
-				"defaulting to 256. Zero takes the algorithm's default, as Salt's None does."),
+			"RSA bits, refused below 3072 and defaulting to 4096; or the EC curve size 384 or 521, "+
+				"defaulting to 384 (256 is refused). Zero takes the algorithm's default, as Salt's None does."),
 	}
 }
 
@@ -48,8 +48,11 @@ func x509KeyParams() []signature.Param {
 func tlsKeyParams() []signature.Param {
 	return []signature.Param{
 		choice("algorithm", "rsa", "The key algorithm.", "rsa", "ec", "ed25519"),
-		opt("bits", signature.Int, int64(4096), "RSA key size. Refused below 2048."),
-		choice("curve", "p256", "The elliptic curve, when the algorithm is ec.", "p256", "p384", "p521"),
+		opt("bits", signature.Int, int64(4096), "RSA key size. Refused below 3072."),
+		// p256 stays a choice so that a tree naming it reaches
+		// parseKeySpec's refusal, which says what to write instead,
+		// rather than a list of allowed values that does not.
+		choice("curve", "p384", "The elliptic curve, when the algorithm is ec. p256 is refused.", "p256", "p384", "p521"),
 	}
 }
 
@@ -79,7 +82,7 @@ func tlsKeySpecFrom(args *value.Map) (keySpec, error) {
 	algorithm := states.Str(args, "algorithm", "rsa")
 	keysize := states.Int(args, "bits", 4096)
 	if strings.EqualFold(strings.TrimSpace(algorithm), "ec") {
-		switch states.Str(args, "curve", "p256") {
+		switch states.Str(args, "curve", "p384") {
 		case "p256":
 			keysize = 256
 		case "p384":
@@ -87,7 +90,7 @@ func tlsKeySpecFrom(args *value.Map) (keySpec, error) {
 		case "p521":
 			keysize = 521
 		default:
-			return keySpec{}, fmt.Errorf("unknown curve %q; halite generates p256, p384, and p521",
+			return keySpec{}, fmt.Errorf("unknown curve %q; halite generates p384 and p521",
 				states.Str(args, "curve", ""))
 		}
 	}
@@ -167,11 +170,12 @@ func registerX509(r *Registries) {
 					return nil, err
 				}
 				tmpl := &x509.CertificateRequest{
-					Subject:        buildSubject(args),
-					DNSNames:       dns,
-					IPAddresses:    ips,
-					EmailAddresses: emails,
-					URIs:           uris,
+					SignatureAlgorithm: signatureAlgorithmFor(key),
+					Subject:            buildSubject(args),
+					DNSNames:           dns,
+					IPAddresses:        ips,
+					EmailAddresses:     emails,
+					URIs:               uris,
 				}
 				der, err := x509.CreateCertificateRequest(rand.Reader, tmpl, key)
 				if err != nil {
@@ -612,6 +616,7 @@ func createCertificate(args *value.Map, path string, mode os.FileMode) (any, err
 		return nil, fmt.Errorf("this certificate names a public key but no key to sign with; " +
 			"give signing_private_key, or private_key for a self-signed certificate")
 	}
+	tmpl.SignatureAlgorithm = signatureAlgorithmFor(signer)
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, parent, subjectPub, signer)
 	if err != nil {
 		return nil, err

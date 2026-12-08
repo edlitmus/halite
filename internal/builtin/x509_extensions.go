@@ -2,7 +2,7 @@ package builtin
 
 import (
 	"crypto"
-	"crypto/sha1"
+	"crypto/sha256"
 	"crypto/x509"
 	"encoding/asn1"
 	"encoding/pem"
@@ -160,14 +160,25 @@ func parseExtKeyUsageString(s string) ([]x509.ExtKeyUsage, bool, error) {
 }
 
 // subjectKeyID computes the identifier `subjectKeyIdentifier: hash`
-// asks for: the SHA-1 of the subjectPublicKey BIT STRING, which is
-// RFC 5280 section 4.2.1.2's first method, what python-cryptography's
-// SubjectKeyIdentifier.from_public_key produces, and what Go's own x509
-// puts in a CA certificate.
+// asks for: the leftmost 160 bits of the SHA-256 of the subjectPublicKey
+// BIT STRING, RFC 7093 section 2's first method. It is what Go's own
+// x509 puts in a CA certificate it is not told an identifier for, since
+// Go 1.25 (GODEBUG x509sha256skid).
 //
-// SHA-1 is not a security property here. It is an index into a chain,
-// specified as SHA-1, and a different digest would name the key
-// differently from every other tool that reads the certificate.
+// It was the SHA-1 of the same bytes, RFC 5280 section 4.2.1.2's first
+// method, until DIVERGENCE 5.798, and the comment here said Go did the
+// same, which stopped being true with Go 1.25. Chosen 2026-12-08 over
+// keeping SHA-1. What it costs: python-cryptography's
+// SubjectKeyIdentifier.from_public_key, and so Salt's x509_v2, still
+// write the SHA-1 form, so a certificate halite issues names its key
+// differently from one Salt issued for the same key. Nothing that
+// builds a chain needs the two to agree -- a child's authority key
+// identifier is copied from its issuer's certificate, not recomputed --
+// but a tool that matches identifiers across the two will not find one.
+//
+// The digest is not a security property here either way: the
+// identifier is an index into a chain. Twenty bytes, as SHA-1 gave, so
+// anything that stored or displayed the old length still fits.
 func subjectKeyID(pub crypto.PublicKey) ([]byte, error) {
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
@@ -180,8 +191,8 @@ func subjectKeyID(pub crypto.PublicKey) ([]byte, error) {
 	if _, err := asn1.Unmarshal(der, &spki); err != nil {
 		return nil, err
 	}
-	sum := sha1.Sum(spki.SubjectPubKey.Bytes)
-	return sum[:], nil
+	sum := sha256.Sum256(spki.SubjectPubKey.Bytes)
+	return sum[:20], nil
 }
 
 // splitSANString turns `subjectAltName: "DNS:localhost, IP:127.0.0.1"`

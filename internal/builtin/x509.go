@@ -34,15 +34,20 @@ import (
 // Two rules run through this file. A private key is written 0600 and
 // never returned by a function that a template could print. And every
 // parameter that has a weak setting has a floor rather than a default —
-// an RSA key smaller than 2048 bits is refused, not quietly upgraded,
-// because a tree asking for 1024 should learn that it did.
+// an RSA key smaller than 3072 bits is refused, not quietly upgraded,
+// because a tree asking for 2048 should learn that it did.
 
 // minRSABits is the smallest RSA key this module will generate.
 //
-// 2048 is the floor NIST SP 800-57 sets for use past 2030 and what every
-// public CA requires. A tree asking for less is refused rather than
-// silently given more: the tree is wrong, and it should be told.
-const minRSABits = 2048
+// 3072 is CNSA 1.0's floor for RSA, the profile halite holds to where it
+// chooses (SPEC 27.4). It was 2048 -- NIST SP 800-57's floor and Salt's
+// own default -- until DIVERGENCE 5.798, so a Salt tree that spells
+// `keysize: 2048` is refused here where Salt would make the key. That is
+// the point: a tree asking for less is refused rather than silently given
+// more, because the tree is wrong, and it should be told. Salt itself
+// accepts 3072 and 4096 (`salt/utils/x509.py`, generate_rsa_privkey), so
+// the fix is a number in the tree that Salt also reads.
+const minRSABits = 3072
 
 // defaultCertDays is how long a certificate lasts when a tree does not
 // say. A year is short enough to force the renewal path to work and long
@@ -100,9 +105,16 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 	case "ec", "ecdsa":
 		k.Algorithm = "ec"
 		switch keysize {
-		case 0, 256:
-			k.Curve = "p256"
-		case 384:
+		case 256:
+			// Refused by name, as the hub refuses a P-256 request key
+			// (DIVERGENCE 5.789). Salt's default curve is P-256
+			// (generate_ec_privkey's keysize=256), and halite's was too
+			// until DIVERGENCE 5.798; under CNSA 1.0 the curve is P-384.
+			// A key already on disk is still read and still signs: only
+			// making a new one is refused.
+			return k, fmt.Errorf("halite does not generate P-256 keys; keysize: 384 is P-384, " +
+				"which is the default when keysize is left out")
+		case 0, 384:
 			k.Curve = "p384"
 		case 521:
 			k.Curve = "p521"
@@ -112,7 +124,7 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 			// have rather than a curve half the size.
 			return k, fmt.Errorf("there is no 512-bit curve; keysize: 521 is P-521, which is the one you want")
 		default:
-			return k, fmt.Errorf("an EC keysize of %d has no curve; halite generates 256, 384, and 521", keysize)
+			return k, fmt.Errorf("an EC keysize of %d has no curve; halite generates 384 and 521", keysize)
 		}
 	case "ed25519":
 		if keysize != 0 {
@@ -136,16 +148,36 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 
 func curveByName(name string) (elliptic.Curve, error) {
 	switch strings.ToLower(strings.TrimPrefix(name, "secp")) {
-	case "p256", "256r1", "prime256v1":
-		return elliptic.P256(), nil
 	case "p384", "384r1":
 		return elliptic.P384(), nil
 	case "p521", "521r1":
 		return elliptic.P521(), nil
 	}
 	// P-224 is deliberately absent: it is below the 128-bit security
-	// level and no longer accepted by public CAs.
-	return nil, fmt.Errorf("unknown curve %q; halite generates p256, p384, and p521", name)
+	// level and no longer accepted by public CAs. P-256 is absent since
+	// DIVERGENCE 5.798: parseKeySpec refuses it by name first, and this
+	// is the second lock on the same door.
+	return nil, fmt.Errorf("unknown curve %q; halite generates p384 and p521", name)
+}
+
+// signatureAlgorithmFor is the algorithm a certificate or a request is
+// signed with, given the key that signs it.
+//
+// For an RSA key, SHA-384 with PKCS #1 v1.5. Go's own choice is SHA-256,
+// and so is Salt's `digest` default; CNSA 1.0 asks for SHA-384, and every
+// verifier in common use accepts it. Until DIVERGENCE 5.798 an RSA CA
+// signed over SHA-256 while a P-384 one signed over SHA-384, so the
+// digest followed the key's type rather than the profile.
+//
+// For every other key, zero, which leaves Go to choose -- and Go chooses
+// by curve, SHA-384 for P-384 and SHA-512 for P-521, which is already the
+// profile. Ed25519 has no choice to make. An existing P-256 CA key still
+// signs, over SHA-256, because that is the hash its curve takes.
+func signatureAlgorithmFor(signer crypto.Signer) x509.SignatureAlgorithm {
+	if _, ok := signer.Public().(*rsa.PublicKey); ok {
+		return x509.SHA384WithRSA
+	}
+	return x509.UnknownSignatureAlgorithm
 }
 
 // generateKey makes a private key to a spec.

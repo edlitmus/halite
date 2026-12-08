@@ -21,6 +21,13 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The `x509` and `tls` modules make keys to CNSA 1.0, not to Salt's defaults (breaking).** (DIVERGENCE 5.798)
+  - An EC key is P-384 when no curve is named. `keysize: 256` and `curve: p256` are refused, with an error naming P-384. Before upgrading, change any tree that names 256 to 384, including copies of `contrib/examples/tree/states/halite/certs.sls` and the metrics recipes in `docs/metrics.md`, which said 256.
+  - An RSA key under 3072 bits is refused. `keysize: 2048` and `bits: 2048`, which are Salt's defaults, no longer make a key. The default stays 4096.
+  - **A key already on disk can be replaced on the first run after upgrading.** `x509.private_key_managed` with `algo: ec` and no `keysize` replaces a P-256 key with a P-384 one, and every certificate for that key is re-issued. Where that key is a CA's, everything that trusts the CA must be given the new certificate. Name the size to see this coming: a state that names 384 does the same thing, and the dry run (`test=True`) says so.
+  - A P-256 or 2048-bit key that already exists is still read, and still signs, when a tree names it as `private_key` or `signing_private_key`.
+  - Certificates and requests signed by an RSA key are signed over SHA-384, not SHA-256. EC keys already signed over the hash their curve takes. Existing certificates are not re-issued for this.
+  - `subjectKeyIdentifier: hash` writes the truncated SHA-256 identifier (RFC 7093), as Go does, instead of the SHA-1 one Salt writes. A certificate halite issues now names its key differently from one Salt issued for the same key. Chains are unaffected, because an authority key identifier is copied from the issuer's certificate.
 - **The hub example and the handbook no longer offer P-256.** `contrib/examples/hub.yaml` said `ecdsa-p256` was available "for a shorter key", and four handbook and operations passages said P-256 still worked for the CA, renewals or job signatures. Since 5.789 the hub refuses to start with it, and nodes refuse P-256 signing keys. (DIVERGENCE 5.789.2)
 - **FIPS mode now covers what halite connects to and the digests an operator picks (breaking for FIPS estates).** In FIPS mode (DIVERGENCE 5.796):
   - MD5 and SHA-1 are refused as a `source_hash`, by `hashutil.md5` and `hashutil.sha1`, and by the `md5` and `sha1` template filters. Before upgrading a FIPS node, move any such `source_hash` to SHA-256 or stronger.

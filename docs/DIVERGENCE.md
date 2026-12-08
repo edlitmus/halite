@@ -58149,6 +58149,102 @@ node files, and a first job to one after such a start was not run; it
 still waits for directory lookups on UFS. ZFS and Linux hubs; a restart
 with the node files written; returns at a higher rate than one ping.
 
+### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
+
+Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
+SHA-384 everything halite generates for itself. The modules a tree
+calls to make keys for somebody else did not. This is item 7, and each
+part of it was a choice between Salt's behaviour and the profile's,
+made on 2026-12-08:
+
+- **An EC key with no curve named was P-256**, as Salt's is
+  (`generate_ec_privkey(keysize=256)` in `salt/utils/x509.py`), in
+  `x509.create_private_key`, `x509.private_key_managed` and `tls`'s
+  `curve` default. It is P-384 now. **An explicit P-256 is refused** by
+  name, as the hub has refused a P-256 request key since 5.789. The
+  choice offered alongside was to keep P-256 available on request, and
+  it was not taken.
+- **The RSA floor was 2048**, NIST SP 800-57's and Salt's default. It is
+  3072, CNSA 1.0's. The default stays 4096, as it was. Salt accepts
+  only 2048, 3072 and 4096, so a tree refused here is fixed by a number
+  Salt also reads.
+- **An RSA key signed over SHA-256**, because Go chooses SHA-256 for
+  RSA and the module did not choose. It signs over SHA-384 now, for
+  certificates and requests alike. An EC key already followed its
+  curve: P-384 to SHA-384, P-521 to SHA-512.
+- **`subjectKeyIdentifier: hash` was SHA-1**, RFC 5280's first method.
+  Its comment said that was also what Go wrote, which stopped being
+  true with Go 1.25 (`x509sha256skid`, recorded as found-not-fixed in
+  5.796). It is now RFC 7093's first method, the leftmost 160 bits of
+  SHA-256, which is what Go writes. The choice offered alongside was to
+  keep SHA-1 and correct the comment, so that halite's identifier would
+  match python-cryptography's and so Salt's. Truncated SHA-256 was
+  chosen instead, which costs exactly that match: the same key has a
+  different identifier in a certificate halite issued and in one Salt
+  issued. Building a chain with this module does not need them to
+  agree, because Go copies a certificate's authority key identifier
+  from its issuer's certificate rather than recomputing it (read in
+  `x509.go` at go1.27.4). Whether every other tool that matches
+  identifiers does the same was not checked.
+
+**What an operator sees.** The refusals are flag-day, as items 3 to 5
+were. A tree that names 256 or 2048 fails until it names 384 or 3072.
+The quieter change is a key that exists: `private_key_managed` compares
+the key on disk with the spec, and the spec's default curve moved, so a
+state with `algo: ec` and no `keysize` replaces a P-256 key with a
+P-384 one on its first run, and the certificate for it is re-issued
+because it no longer matches its key. For a CA key, that means a new
+CA. `TestAnUnnamedCurveReplacesAnExistingP256Key` holds this so it is a
+documented behaviour rather than a discovery. What is not refused is
+using a key that exists: a P-256 or 2048-bit key named as `private_key`
+or `signing_private_key` is still read and still signs, so a CA made
+before the change keeps issuing until it is moved.
+`contrib/examples/tree/states/halite/certs.sls` and three recipes in
+`docs/metrics.md` named `keysize: 256` and would have failed; they name
+384 now.
+
+**What was measured** (macOS, Go 1.27.4; FIPS legs built with
+`GOFIPS140=v1.0.0`):
+- `internal/builtin`, `internal/fips` and `cmd/halite-node` pass in the
+  default build and the FIPS build, and `internal/specaudit` and
+  `internal/docsaudit` pass. Eight existing tests pinned 2048-bit or
+  P-256 keys and were moved to 3072 and 384; each now also checks the
+  refusal that replaced what it used to accept.
+- `TestSubjectKeyIDIsWhatGoWrites` compares `subjectKeyID` with the
+  identifier `x509.CreateCertificate` writes on its own, for P-384,
+  RSA-3072 and Ed25519 keys, so the two cannot drift apart unseen.
+- `TestEachKeySignsOverItsProfileHash` reads the signature algorithm
+  back from the DER of a certificate and a request for each key type:
+  SHA384WithRSA for RSA, ECDSA with SHA-384 for P-384 and with SHA-512
+  for P-521, Ed25519 for Ed25519.
+- OpenSSL 4.1.1, on a chain written by `x509.create_private_key`,
+  `create_certificate` and `create_csr` from this branch: an RSA-4096 CA
+  and leaf, and a P-384 CA and leaf. `openssl verify` accepts both
+  leaves; `openssl req -verify` accepts both requests; the RSA
+  certificates and request read `sha384WithRSAEncryption`, the EC ones
+  `ecdsa-with-SHA384`. The leftmost 160 bits of SHA-256 over each CA's
+  subjectPublicKey bits, computed outside Go, equal the CA's subject key
+  identifier as OpenSSL prints it and the leaf's authority key
+  identifier.
+- Each change was broken on purpose and a test failed: the floor back to
+  2048, P-256 no longer refused by name, the default curve moved, `tls`'s
+  default curve back to p256, the RSA digest dropped from certificates,
+  dropped from requests, and the identifier's digest changed. The second
+  refusal of P-256, in `curveByName`, is unreachable while the first
+  stands, and has no test of its own.
+
+**Not run:**
+- The whole suite. The packages that call these modules, and the
+  audits, were run; CI runs the rest.
+- Salt itself, beside a halite-made certificate for the same key. What
+  was run is the library Salt's x509_v2 calls: python-cryptography
+  51.0.1's `SubjectKeyIdentifier.from_public_key`, on a P-384 key, gives
+  the SHA-1 of the key bits and not the truncated SHA-256, so the two
+  identifiers differ as described. That Salt's `subjectKeyIdentifier:
+  hash` goes through that function was not traced.
+- An estate. No tree outside this repository was upgraded to see the
+  P-256 replacement described above happen to a real key.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

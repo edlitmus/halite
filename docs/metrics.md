@@ -408,7 +408,7 @@ is already on the hub, so issue there and copy the result out:
 
 ```sh
 halite-node call x509.create_private_key \
-    path=/tmp/node1-metrics.key algo=ec keysize=256
+    path=/tmp/node1-metrics.key algo=ec keysize=384
 
 halite-node call x509.create_certificate \
     private_key=/tmp/node1-metrics.key \
@@ -471,7 +471,7 @@ Make it once, on the hub or wherever you keep such things:
 
 ```sh
 halite-node call x509.create_private_key \
-    path=/usr/local/etc/halite/pki/metrics-ca.key algo=ec keysize=256
+    path=/usr/local/etc/halite/pki/metrics-ca.key algo=ec keysize=384
 halite-node call x509.create_certificate \
     private_key=/usr/local/etc/halite/pki/metrics-ca.key \
     path=/usr/local/etc/halite/pki/metrics-ca.crt \
@@ -520,7 +520,7 @@ set it, so this had to be a literal path. The state becomes:
 {{ pki }}/metrics.key:
   x509.private_key_managed:
     - algo: ec
-    - keysize: 256
+    - keysize: 384
     - mode: '0600'
 
 {{ pki }}/metrics.crt:
