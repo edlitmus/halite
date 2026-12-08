@@ -35,6 +35,8 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -358,6 +360,19 @@ var oldDefaultGroups = []tls.CurveID{
 
 // oldGroups is what a hub or node of the build before 5.783 allows, in
 // this process's mode.
+//
+// The list alone no longer reproduces that build. Go ignores the order of
+// CurvePreferences and uses its own, and go1.27.5 changed it
+// (tlsdemote256ecc, defaults.go): P-384, P-521, X25519, then P-256, where
+// go1.27.4 put X25519 and P-256 first. So a peer configured with
+// oldFIPSGroups on go1.27.5 leads with a P-384 share, and the build before
+// 5.783 -- compiled with go1.27.4 or earlier -- led with P-256. A case with
+// an old peer therefore also sets oldToolchain, which restores go1.27.4's
+// order for the process. That is faithful only because in every such case
+// the new peer shares at most P-384 with the old one, so the order changes
+// nothing on its side; a case where it did would need two processes.
+// Found when the pin moved to go1.27.5 (DIVERGENCE 5.800): "both old" got
+// P-384 and "new hub, old node" stopped asking again.
 func oldGroups() []tls.CurveID {
 	if fips.Restricted() {
 		return oldFIPSGroups
@@ -384,6 +399,7 @@ func TestRolloutKeyExchange(t *testing.T) {
 		want           tls.CurveID
 		retried        bool
 		fails          bool // no group in common: the handshake fails
+		oldToolchain   bool // an old peer: use go1.27.4's group order (oldGroups)
 	}{
 		// Both upgraded. A default build keeps X25519MLKEM768; a FIPS
 		// build moves from P-256 to SecP384r1MLKEM1024, its first group,
@@ -393,14 +409,14 @@ func TestRolloutKeyExchange(t *testing.T) {
 		// the new default hub still allows. A FIPS node offers P-256 and
 		// P-384 and sends a P-256 share, which the new FIPS hub refuses, so
 		// it asks again and they settle on P-384 until the node upgrades.
-		{name: "new hub, old node", client: old, want: pick(tls.CurveP384, tls.X25519MLKEM768), retried: fipsMode},
+		{name: "new hub, old node", client: old, want: pick(tls.CurveP384, tls.X25519MLKEM768), retried: fipsMode, oldToolchain: true},
 		// Node first. A new FIPS node's first group is SecP384r1MLKEM1024,
 		// which an old FIPS hub does not allow; but with it Go sends a
 		// P-384 share, the hybrid's ECDH half, because P-384 is allowed on
 		// its own too. So the hub takes P-384 without asking again.
 		// Measured: no HelloRetryRequest, the node's hello 2,700 bytes.
-		{name: "old hub, new node", server: old, want: pick(tls.CurveP384, tls.X25519MLKEM768)},
-		{name: "both old", server: old, client: old, want: pick(tls.CurveP256, tls.X25519MLKEM768)},
+		{name: "old hub, new node", server: old, want: pick(tls.CurveP384, tls.X25519MLKEM768), oldToolchain: true},
+		{name: "both old", server: old, client: old, want: pick(tls.CurveP256, tls.X25519MLKEM768), oldToolchain: true},
 
 		// Measured for issue 937 item 1 and kept: the hybrid alone, and
 		// the CNSA 2.0 profile's key exchange, ML-KEM-1024 alone.
@@ -408,8 +424,8 @@ func TestRolloutKeyExchange(t *testing.T) {
 		{name: "both pure", server: pureGroups, client: pureGroups, want: mlkem1024},
 		// The old configurations never enabled MLKEM1024, so a pure peer
 		// shares nothing with them, in either direction.
-		{name: "pure hub, old node", server: pureGroups, client: old, fails: true},
-		{name: "pure node, old hub", server: old, client: pureGroups, fails: true},
+		{name: "pure hub, old node", server: pureGroups, client: old, fails: true, oldToolchain: true},
+		{name: "pure node, old hub", server: old, client: pureGroups, fails: true, oldToolchain: true},
 		// The new ones do: a pure CNSA 2.0 node reaches a new hub at once,
 		// since its only group is its first; a new node reaches a pure hub
 		// after a second round trip, because its share is for its own
@@ -420,6 +436,9 @@ func TestRolloutKeyExchange(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
+			if c.oldToolchain {
+				t.Setenv("GODEBUG", strings.TrimPrefix(os.Getenv("GODEBUG")+",tlsdemote256ecc=0", ","))
+			}
 			res, err := handshake(withGroups(peers.server, c.server), withGroups(peers.client, c.client))
 			if c.fails {
 				if err == nil {

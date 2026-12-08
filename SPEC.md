@@ -226,7 +226,7 @@ third-party code never shares an address space with the agent.
 | SBOM | CycloneDX generated from `go version -m` output on the shipped binary, not from the source tree. What linked, not what was declared. |
 | Signing | Detached signature per artifact plus an in-toto/SLSA provenance attestation naming the source commit, the toolchain digest, and the builder identity. |
 | Binary hygiene | No embedded network fetches at build time, no code generation from a remote source, no `go:generate` step that reaches the network. |
-| FIPS | A parallel build with `GOFIPS140=v1.0.0`, using the Go Cryptographic Module. Runtime enforcement with `GODEBUG=fips140=on`. Section 27.4. |
+| FIPS | A parallel build with `GOFIPS140=v1.26.0`, using the Go Cryptographic Module. Runtime enforcement with `GODEBUG=fips140=on`. Section 27.4. |
 
 **Signing, as it stands (decided 2026-09-25).** The provenance half ships first. It is keyless:
 the release workflow signs an SLSA build provenance attestation through Sigstore with its own
@@ -2942,7 +2942,7 @@ estate.
 
 ### 27.4 FIPS builds
 
-A parallel artifact set, suffixed `-fips`, built with `GOFIPS140=v1.0.0` so that all cryptography
+A parallel artifact set, suffixed `-fips`, built with `GOFIPS140=v1.26.0` so that all cryptography
 routes through the Go Cryptographic Module, and running with `GODEBUG=fips140=on` enforced by the
 service unit. In FIPS mode: TLS is restricted to approved cipher suites and to key exchange whose
 every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 or P-384, on every listener of 25.3's
@@ -2958,16 +2958,21 @@ is disabled; and `halite-*-fips version` reports the module version and self-tes
 DIVERGENCE 5.796 this section said SHA-1 was unavailable, and it was available everywhere: the
 outbound groups, the AWS endpoints and the digest refusals are that entry's. The three uses of
 SHA-1 that a standard fixes stay (25.3). Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
-Cryptographic Module v1.0.0 (CMVP #5247) certifies EdDSA. An earlier version of this section said
+Cryptographic Module certifies EdDSA, v1.0.0 (CMVP #5247) and v1.26.0 (CMVP #5581, CAVP A8028)
+alike. ML-DSA-44, -65 and -87 are available as well, which they were not before DIVERGENCE 5.800:
+v1.26.0 is the first certified module that has them (key generation, signing and verification,
+pure and with an external μ, CAVP A8028), and v1.0.0's `crypto/mldsa` only returns an error. An earlier version of this section said
 Ed25519 was unavailable, and the x509 module refused it on that word (DIVERGENCE 5.723). A FIPS peer
 built on an older OpenSSL FIPS provider may still not accept an Ed25519 key. The
 `fips_mode` grain reports the host's FIPS state, `fips_build`, `fips_enabled` and `fips_module`
 report the binary's own, and a mismatch is a `doctor` warning.
 
-**What is certified is a snapshot of the module, not its version.** The security policy for v1.0.0
-(CMVP #5247, section 11.1) names the source as `lib/fips140/v1.0.0-c2097c7c.zip`, with SHA-256
-`daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b`, and says a correctly built
-binary shows `build GOFIPS140=v1.0.0-c2097c7c` in `go version -m`. The build makes both of those
+**What is certified is a snapshot of the module, not its version.** The security policy for v1.26.0
+(CMVP #5581, section 11.1) names the source as `lib/fips140/v1.26.0-cd900eea.zip`, with SHA-256
+`9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912`, and says a correctly built
+binary shows `build GOFIPS140=v1.26.0-cd900eea` in `go version -m`. go1.27.5 is the first toolchain
+that carries that snapshot; until DIVERGENCE 5.800 the pin was v1.0.0 (CMVP #5247),
+`v1.0.0-c2097c7c.zip`, SHA-256 `daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b`. The build makes both of those
 checks on every `-fips` artifact, native and cross-compiled, and refuses the set if either fails
 (`tools/fipssnapshot`). The module version a binary reports cannot tell two snapshots apart: go1.27.4's
 `GOFIPS140=v1.26.0` reports "module v1.26.0, self-tests passed" and is not the snapshot CMVP #5581

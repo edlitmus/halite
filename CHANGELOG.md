@@ -21,6 +21,8 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The `-fips` binaries are built on Go Cryptographic Module v1.26.0, not v1.0.0.** v1.26.0 (CMVP #5581) is the first certified module with ML-DSA, which halite's move to ML-DSA-87 signatures needs in the FIPS build as well. The build uses the certified snapshot `v1.26.0-cd900eea` and checks its SHA-256 against the security policy. `halite-*-fips version` now reports `module v1.26.0`. The toolchain moves from go1.27.4 to go1.27.5, the first release that carries that snapshot; go1.27.5 also has security fixes to `encoding/json`, `mime/multipart` and `net/http`. (DIVERGENCE 5.800)
+  - If anything checks for `module v1.0.0` in a FIPS binary's `version` output, change it to `v1.26.0`.
 - **Template randomness is keyed by a secret the node holds.** `random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from `math/rand` seeded with the node ID and the template's path, so anyone who knew those two names could compute what a template drew, including a password made with `random_hash`. They now draw from AES-256-CTR keyed by `pki_dir/template-random.key`, which a node or hub makes on its first render. Values still repeat run after run, so `--test` still agrees with the real run. (DIVERGENCE 5.799)
   - **Every drawn value changes once, on the first run after upgrading.** A state that wrote one reports a change and writes the new value. Where that value is a password or a key that something else holds, update the other side or pin the value in pillar before upgrading.
   - Back up `template-random.key` with the rest of `pki_dir` if those values matter: a lost key is a new key, and the values change again.

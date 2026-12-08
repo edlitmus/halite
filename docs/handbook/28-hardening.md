@@ -586,6 +586,12 @@ the wrong file. Ask the binary, not its name:
 > their own FIPS mode. `fips_mode` changed from True to False, and each
 > `doctor` changed from pass to warn. `pro status` reported `fips-updates` as
 > disabled too. The questions these runs left for a person are issue 840.
+>
+> **Every run above used module v1.0.0.** On 2026-12-08 the pin moved to
+> v1.26.0 (snapshot `v1.26.0-cd900eea`, CMVP #5581), the first certified module
+> with ML-DSA (DIVERGENCE 5.800). The `-fips` binaries built from it have
+> passed the build's snapshot check and the FIPS test legs, but **none has yet
+> run on a host whose kernel is in FIPS mode**.
 
 ## Secrets: where they are and are not
 

@@ -896,8 +896,8 @@ Ask a binary what it is rather than trusting its filename:
 
 ```sh
 halite-node-fips version
-# halite-node 1.0.0+abc123def456 (fips v1.0.0)
-# fips mode on, module v1.0.0, self-tests passed
+# halite-node 1.0.0+abc123def456 (fips v1.26.0)
+# fips mode on, module v1.26.0, self-tests passed
 ```
 
 A binary that does not print a module version is not a FIPS artifact,

@@ -3,6 +3,8 @@ package doctor
 import (
 	"context"
 	"fmt"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // FIPSState is what the two halves report, gathered by the caller so
@@ -133,7 +135,7 @@ func FIPSConsistency(state FIPSState) Check {
 				res.Remedy = "halite is the non-compliant component on an otherwise compliant " +
 					"host: its cryptography is the toolchain's, not the certified module's.\n" +
 					"Install the `-fips` artifacts, which are built with GOFIPS140=" +
-					"v1.0.0 (`make fips-cross`)."
+					fips.CertifiedModule + " (`make fips-cross`)."
 
 			case !kernel && state.Artifact:
 				res.Status = Warn
