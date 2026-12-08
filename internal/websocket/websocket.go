@@ -125,6 +125,8 @@ func Accept(w http.ResponseWriter, r *http.Request) (*Conn, error) {
 // acceptKey is RFC 6455's proof: SHA-1 of the key and the fixed GUID,
 // base64. SHA-1 is not a choice about hashing here -- the protocol
 // specifies this exact construction and it carries no security weight.
+// So it is computed in FIPS mode too; fips.LegacyDigest says which uses
+// of SHA-1 are refused there and why this is not one (DIVERGENCE 5.796).
 func acceptKey(key string) string {
 	sum := sha1.Sum([]byte(key + magic))
 	return base64.StdEncoding.EncodeToString(sum[:])

@@ -1547,6 +1547,8 @@ Credentials come from the environment, a container's credentials, or an
 instance role; with the AWS CLI, `eval "$(aws configure
 export-credentials --format env)"` puts a profile's where it looks.
 `AWS_ENDPOINT_URL_KMS` names a KMS-compatible service instead of AWS.
+A FIPS build reaches `kms-fips.<region>.amazonaws.com`, and so does any
+build with `AWS_USE_FIPS_ENDPOINT=true`; `false` keeps the standard host.
 The extension asks KMS for the key when it starts, so a key that does
 not exist, cannot sign, or is on another curve stops the submission
 before anything is sent.

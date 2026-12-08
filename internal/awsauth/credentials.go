@@ -14,6 +14,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // MaxMetadataBody bounds what the metadata service or STS may return.
@@ -102,7 +104,7 @@ func (p *Provider) client() *http.Client {
 	// metadata service, and the link-local address does not answer;
 	// every request would otherwise wait for a connection that cannot
 	// be made.
-	return &http.Client{Timeout: 5 * time.Second}
+	return &http.Client{Timeout: 5 * time.Second, Transport: fips.Transport()}
 }
 
 // Retrieve answers with usable credentials, refreshing when the cached
@@ -406,7 +408,14 @@ func (p *Provider) stsEndpoint() (string, error) {
 	if p.Partition == "aws-cn" {
 		suffix = "amazonaws.com.cn"
 	}
-	u, err := ServiceURL("sts", region, suffix)
+	// sts-fips in FIPS mode (UseFIPSEndpoint, DIVERGENCE 5.796): the
+	// exchange this endpoint makes is the one that carries the
+	// long-lived key's signature.
+	useFIPS, err := UseFIPSEndpoint(p.env)
+	if err != nil {
+		return "", err
+	}
+	u, err := ServiceURL(FIPSService("sts", useFIPS), region, suffix)
 	if err != nil {
 		return "", fmt.Errorf("the sts endpoint: %w", err)
 	}
@@ -515,7 +524,7 @@ func (p *Provider) assumeWithWebIdentity(ctx context.Context) (Credentials, erro
 func (p *Provider) callSTS(ctx context.Context, req *http.Request) (Credentials, error) {
 	res, err := p.client().Do(req)
 	if err != nil {
-		return Credentials{}, fmt.Errorf("reaching sts: %w", err)
+		return Credentials{}, fmt.Errorf("reaching sts: %w", ExplainFIPSHost(err, req.URL.Host))
 	}
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, MaxMetadataBody))

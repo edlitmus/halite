@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // MaxDiscoveryBody bounds the discovery document.
@@ -131,14 +133,14 @@ func New(cfg Config) (*Provider, error) {
 	if cfg.Audience == "" {
 		cfg.Audience = cfg.ClientID
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
+	client := &http.Client{Timeout: 15 * time.Second, Transport: fips.Transport()}
 	if cfg.CAFile != "" {
 		pool, err := certPool(cfg.CAFile)
 		if err != nil {
 			return nil, err
 		}
 		client.Transport = &http.Transport{
-			TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+			TLSClientConfig: fips.Client(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}),
 		}
 	}
 	if cfg.Client != nil {

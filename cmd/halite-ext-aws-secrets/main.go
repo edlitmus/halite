@@ -68,7 +68,13 @@ import (
 
 // Version is what the handshake and `sys.list_extensions` report. It is
 // also what a pin names, so it changes when behaviour does.
-const Version = "1.3.0"
+//
+// 1.4.0: built for FIPS mode, or run with AWS_USE_FIPS_ENDPOINT=true, it
+// reads secrets from secretsmanager-fips and exchanges credentials with
+// sts-fips, and a region with no such host now fails where it used to
+// succeed; its TLS connections offer only the approved groups
+// (DIVERGENCE 5.796).
+const Version = "1.4.0"
 
 func main() {
 	// The resource limits of SPEC 24.3, applied by the extension to

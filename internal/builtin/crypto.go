@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"github.com/edlitmus/halite/internal/exec"
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/signature"
 	"github.com/edlitmus/halite/internal/states"
 	"github.com/edlitmus/halite/internal/value"
@@ -36,6 +37,11 @@ func registerCrypto(r *Registries) {
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
+				// hashutil.md5 and hashutil.sha1 are refused in FIPS
+				// mode (DIVERGENCE 5.796); the others pass through.
+				if err := fips.LegacyDigest(name, "hashutil."+name); err != nil {
+					return nil, err
+				}
 				return sum([]byte(states.Str(args, "value", ""))), nil
 			},
 		}

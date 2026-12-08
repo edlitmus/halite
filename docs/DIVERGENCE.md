@@ -57735,6 +57735,124 @@ next YAML block, and neither check reads code blocks. Not done: adding
 that case to the counted-list audit. Until then, a rule added to that
 block needs an edit to the sentence in the same change.
 
+### 5.796 FIPS mode stopped at halite's own ports: MD5, SHA-1, outbound groups and AWS hosts (2026-12-07)
+
+SPEC 27.4 said that in FIPS mode "SHA-1 is unavailable except in the
+TOTP path", and that key exchange was held to the approved groups. The
+inventory of 2026-12-04 read the code against that, and three things did
+not hold. This is item 6 of the CNSA 1.0 profile.
+
+- **MD5 and SHA-1 were available everywhere.** The service runs
+  `GODEBUG=fips140=on`, which leaves non-approved algorithms reachable
+  (1.10), and halite added no check of its own for digests. On a FIPS
+  node `source_hash: md5=…` verified and the file was written,
+  `hashutil.md5` and `hashutil.sha1` answered, and so did the `md5` and
+  `sha1` filters. No test in `internal/builtin` exercised an MD5 or
+  SHA-1 `source_hash` at all, in either mode.
+- **Outbound connections took Go's groups.** 5.783 held the hub port,
+  the node's connections, enrolment, the API listener and
+  `metrics_listen` to SecP384r1MLKEM1024, ML-KEM-1024 and P-384. Every
+  connection halite makes to a server it does not run kept Go's FIPS
+  list, which still offers P-256, SecP256r1MLKEM768 and X25519MLKEM768:
+  LDAP, OIDC discovery and JWKS, SMTP, syslog, the webhook returner,
+  `safehttp` (file.managed and archive remote sources, the `http` module,
+  OTLP), KMS, S3, STS, Secrets Manager and the metadata clients. Fourteen
+  construction sites in all: six TLS configurations, and eight
+  `http.Client`s that named no transport and so used
+  `http.DefaultTransport`.
+- **AWS was always reached at its standard hosts.** No client built a
+  `-fips` host; the inventory's grep for "fips" in the AWS packages found
+  nothing.
+
+**What changed.**
+- `fips.LegacyDigest` refuses MD5 and SHA-1 in FIPS mode wherever the
+  operator chooses the digest: `source_hash` (file.managed, and
+  archive.extracted through the same function), `hashutil.md5` and
+  `hashutil.sha1`, and the two filters, whose refusal names the template
+  line. In a `source_hash` it comes before the warning, so a FIPS run
+  does not log that it accepted what it then refuses, and before
+  anything is written or unpacked.
+- Three uses of SHA-1 are not refused, because a standard fixes the
+  digest and none rests on collision resistance: RFC 6455's WebSocket
+  accept key, RFC 5280's subject key identifier in the x509 module, and
+  RFC 9562's version 5 UUID behind the `uuid` filter. SPEC 25.3's TOTP
+  row called TOTP "the only use of SHA-1 apart from the source_hash
+  verification", which was false three times over; the table now lists
+  them.
+- `fips.Client` and `fips.Transport` hold every outbound TLS
+  configuration to the list 5.783 gave the listeners, in FIPS mode only.
+  The list itself moved to `fips.ApprovedGroups`, which
+  `internal/transport` now reads too, so the two cannot drift. Outside
+  FIPS mode nothing outbound changed. TLS 1.2 stays allowed outbound. A
+  third-party server that offers none of the three groups is refused in
+  FIPS mode; that was the choice made on 2026-12-07, over keeping Go's
+  list and only correcting the SPEC.
+- AWS clients reach `kms-fips`, `sts-fips`, `secretsmanager-fips` and
+  `s3-fips` in FIPS mode (`awsauth.UseFIPSEndpoint`). The SDKs'
+  `AWS_USE_FIPS_ENDPOINT` overrides it either way, and anything but
+  `true` or `false` is an error. An endpoint named explicitly
+  (`AWS_ENDPOINT_URL_KMS`, a bucket's or the extension's `endpoint`) is
+  used as it is. Where a region has no FIPS host, the request fails on
+  DNS and `awsauth.ExplainFIPSHost` names `AWS_USE_FIPS_ENDPOINT=false`
+  as the way out; it does not fall back, which was also the choice made
+  on 2026-12-07. There is no table of which regions have which hosts:
+  one would go stale with nothing to notice.
+- `halite-ext-aws-secrets` is 1.4.0 and `halite-ext-signer-kms` 2.1.0:
+  both link the AWS clients, so what they reach changed, and a pin
+  names a version.
+
+**What was measured** (macOS, Go 1.27.4; FIPS legs built with
+`GOFIPS140=v1.0.0`, which reports module v1.0.0):
+- DNS from this project's lab on 2026-12-07: `kms-fips` resolved in
+  us-east-1, us-west-2, ca-central-1, eu-west-1, eu-central-1,
+  ap-southeast-2 and us-gov-west-1; `sts-fips` and
+  `secretsmanager-fips` only in the US and Canada regions (and
+  `secretsmanager-fips` in us-gov-west-1); `<bucket>.s3-fips` in
+  us-east-1, us-west-2, ca-central-1 and us-gov-west-1 but not
+  eu-west-1. The commercial path-style name `s3-fips.<region>` resolved
+  nowhere tried, so a bucket that needs path-style addressing has no FIPS
+  host in a commercial region.
+- From a FIPS-built test binary, with only `fips.Client`'s groups
+  offered, real TLS 1.3 handshakes to `kms-fips.us-west-2` and
+  `kms-fips.eu-west-1` negotiated SecP384r1MLKEM1024, and to `sts-fips`,
+  `secretsmanager-fips` and `<bucket>.s3-fips` in us-west-2 P-384. Each
+  presented an Amazon-issued certificate, so no proxy was in the path,
+  and an unsigned GET through `fips.Transport` was answered (200 or
+  404). `sts-fips.eu-west-1` failed as "no such host".
+- `TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode` makes
+  real handshakes against servers limited to one group each, at TLS 1.2
+  and 1.3: in FIPS mode P-256, P-521, X25519MLKEM768 and
+  SecP256r1MLKEM768 are refused, and outside it nothing that was
+  accepted before is refused.
+- `TestEveryOutboundClientGoesThroughTheFIPSHelpers` reads `internal`
+  and `cmd` with go/ast and fails on a `tls.Config` literal not passed
+  to `fips.Client` or `approvedCurves`, an `http.Client` with no
+  `Transport`, or an `http.Transport` with no `TLSClientConfig`, so a
+  fifteenth client cannot be added the old way.
+- Each change was broken on purpose and its test failed: the three
+  digest refusals, the group setting in `Client` and `Transport`, the
+  LDAP and KMS clients unwrapped (the source test), each of the four
+  `-fips` hosts, and the DNS explanation.
+
+**Found and not fixed here.** `subjectKeyID` in the x509 module says
+SHA-1 is "what Go's own x509 puts in a CA certificate". Since Go 1.25,
+`x509.CreateCertificate` uses the first 160 bits of SHA-256 (RFC 7093)
+unless `GODEBUG=x509sha256skid=0`; Go 1.27.4's source reads that way.
+The comment is wrong, and whether the module should follow Go in FIPS
+mode is a question for item 7 (module defaults), not an answer.
+
+**Not run:**
+- A signed request to any `-fips` endpoint. The handshakes and unsigned
+  requests above show the hosts and groups work; a KMS sign, an STS
+  exchange, a secret read and an S3 listing through them have not been
+  made.
+- Any third-party server outside AWS in FIPS mode: an LDAP directory,
+  an identity provider, a mail relay. A server that offers only P-256
+  is refused now, and how many in this estate do is not known.
+- A FIPS node on Linux. The FIPS legs here are a macOS test binary
+  built with `GOFIPS140`; `make fips-test` in CI runs the same tests on
+  Linux.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

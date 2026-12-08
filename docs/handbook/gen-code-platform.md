@@ -219,18 +219,22 @@ Package fips reports what the Go Cryptographic Module is doing in this process, 
 
 The facts come from crypto/fips140 at runtime rather than from a link time -X flag. A flag records what the builder meant; this records what the process is actually doing, and the two are exactly the pair an assessment needs to not have to trust.
 
-**Files:** `fips.go`, `version_go125.go`, `version_go126.go`; with tests.
+**Files:** `fips.go`, `legacy.go`, `outbound.go`, `version_go125.go`, `version_go126.go`; with tests.
 
 **Exports.**
 
+- `ApprovedGroups` (func): ApprovedGroups is the key exchange list for FIPS mode: the groups whose every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 and P-384 (SPEC 27.4, DIVERGENCE 5.783).
 - `Artifact` (func): Artifact reports whether this binary was built against a certified module — that is, whether it is one of the `-fips` artifacts.
+- `Client` (func): Client holds a configuration for an outbound connection to a server halite does not run -- an LDAP directory, an identity provider, a mail or syslog relay, a webhook, a remote source for file.managed, AWS -- to the approved groups when this process is in FIPS mode, and leaves it alone otherwise.
 - `Enabled` (func): Enabled reports whether the module is in FIPS mode.
 - `Enforced` (func): Enforced reports whether the module rejects non-approved algorithms outright, which is GODEBUG=fips140=only rather than =on.
 - `KernelMode` (func): KernelMode reports the host kernel's FIPS state, and whether the platform has one at all.
+- `LegacyDigest` (func): LegacyDigest refuses MD5 and SHA-1 in FIPS mode, naming the use that asked for one; outside FIPS mode it allows both.
 - `Module` (func): Module is the version of the Go Cryptographic Module in use, or an empty string when this process is not using a certified one — or when the toolchain that built it cannot say.
 - `Reportable` (func): Reportable tells whether this toolchain can name the module at all.
-- `Restricted` (func): Restricted reports whether halite applies its own FIPS restrictions: TLS key exchange only on groups whose every part is approved (SecP384r1MLKEM1024, ML-KEM-1024, P-384), and no SHA-1, so no TOTP.
+- `Restricted` (func): Restricted reports whether halite applies its own FIPS restrictions: TLS key exchange only on groups whose every part is approved (SecP384r1MLKEM1024, ML-KEM-1024, P-384), on its own ports and, since DIVERGENCE 5.796, on every connection it makes (Client, Transport); AWS at its -fips hosts (internal/awsauth); no MD5 or SHA-1 where an operator chooses the digest (LegacyDigest); and no TOTP, which needs HMAC-SHA-1.
 - `Status` (func): Status is the one-line summary `<binary> version` prints.
+- `Transport` (func): Transport is the round tripper for an http.Client that would otherwise have used http.DefaultTransport: DefaultTransport itself outside FIPS mode, and in FIPS mode one shared clone of it whose TLS configuration went through Client.
 
 ## `internal/version`
 

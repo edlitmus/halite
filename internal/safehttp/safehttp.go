@@ -43,6 +43,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // The defaults SPEC 15.2 asks for by name.
@@ -170,11 +172,11 @@ func Client(opts Options) *http.Client {
 		DialContext: func(ctx context.Context, network, address string) (net.Conn, error) {
 			return dialChecked(ctx, dialer, network, address, opts.AllowMetadata)
 		},
-		TLSClientConfig: &tls.Config{
+		TLSClientConfig: fips.Client(&tls.Config{
 			MinVersion: tls.VersionTLS12,
 			// InsecureSkipVerify is deliberately not set and there is no
 			// option that sets it.
-		},
+		}),
 		ForceAttemptHTTP2:     true,
 		MaxIdleConns:          8,
 		IdleConnTimeout:       30 * time.Second,

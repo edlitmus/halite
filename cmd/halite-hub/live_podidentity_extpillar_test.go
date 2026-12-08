@@ -69,7 +69,7 @@ func TestLiveAWSSecretsReadsThroughPodIdentity(t *testing.T) {
 	cache := filepath.Join(root, "cache")
 	// cmd/halite-ext-aws-secrets's Version, as in installAWSExtension: the
 	// hub refuses an executable laid out as any other.
-	const version = "1.3.0"
+	const version = "1.4.0"
 	dir := filepath.Join(cache, "aws_secrets_manager", version)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)

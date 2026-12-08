@@ -96,6 +96,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/awsauth"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // maxBody bounds one KMS response. A public key and a signature are
@@ -252,7 +253,7 @@ func (c *Client) http() *http.Client {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	return &http.Client{Timeout: timeout}
+	return &http.Client{Timeout: timeout, Transport: fips.Transport()}
 }
 
 func (c *Client) provider() *awsauth.Provider {
@@ -269,15 +270,23 @@ func (c *Client) provider() *awsauth.Provider {
 // internal/awsauth gives: an endpoint for the commercial partition is
 // wrong in GovCloud and in China. GovCloud's KMS hosts are under
 // `amazonaws.com` like the commercial ones; only China differs.
-func (c *Client) endpoint() string {
+//
+// In FIPS mode, or with AWS_USE_FIPS_ENDPOINT=true, the host is
+// `kms-fips` (awsauth.UseFIPSEndpoint, DIVERGENCE 5.796). An endpoint
+// named explicitly is used as it is: whoever named it chose the host.
+func (c *Client) endpoint() (string, error) {
 	if c.Endpoint != "" {
-		return strings.TrimSuffix(c.Endpoint, "/")
+		return strings.TrimSuffix(c.Endpoint, "/"), nil
+	}
+	useFIPS, err := awsauth.UseFIPSEndpoint(nil)
+	if err != nil {
+		return "", err
 	}
 	suffix := "amazonaws.com"
 	if c.Partition == "aws-cn" {
 		suffix = "amazonaws.com.cn"
 	}
-	return "https://kms." + c.Region + "." + suffix
+	return "https://" + awsauth.FIPSService("kms", useFIPS) + "." + c.Region + "." + suffix, nil
 }
 
 // apiError is how KMS reports a refusal: HTTP 400 with a JSON body
@@ -305,7 +314,10 @@ func (c *Client) call(ctx context.Context, target string, request any) ([]byte, 
 	if err != nil {
 		return nil, err
 	}
-	endpoint := c.endpoint()
+	endpoint, err := c.endpoint()
+	if err != nil {
+		return nil, err
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint+"/", bytes.NewReader(body))
 	if err != nil {
 		return nil, err
@@ -322,7 +334,7 @@ func (c *Client) call(ctx context.Context, target string, request any) ([]byte, 
 
 	res, err := c.http().Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("reaching %s: %w", endpoint, err)
+		return nil, fmt.Errorf("reaching %s: %w", endpoint, awsauth.ExplainFIPSHost(err, req.URL.Host))
 	}
 	defer res.Body.Close()
 	resBody, err := io.ReadAll(io.LimitReader(res.Body, maxBody))
