@@ -58345,6 +58345,63 @@ target. It would still save the writes themselves.
   item 4. The lab was torn down after the runs. Its records are kept
   with the lab kit, not in this repository.
 
+#### 5.797.2 After an outage on UFS, a grain target no longer waits behind the rewrites either (2026-12-08)
+
+5.797.1 measured item 4, a hub down for longer than half of
+`grain_stale_after`, only with `*`. It expected a grain target to wait
+for the rewrites as before, because a grain target still reads node
+records. This entry measures that case, and the expectation was wrong.
+
+**The setup** is 5.797.1's item 4 lab, raised again. It is a c7g.4xlarge
+FreeBSD 15.1-RELEASE-p8 hub with its state on the UFS root and
+`grain_stale_after: 2m` in its `hub.yaml`. Four c7g.xlarge drivers run
+5,000 simfleet nodes each. The same two builds were used, `c67d32f7`
+(before 5.797) and `ef1a9f3f` (with it), with the same checksums. The
+node cache was filled by one start with 20,000 nodes. In each run the
+hub was stopped, left down for 70 s and started again, and the nodes
+reconnected on their own. As soon as all 20,000 were ESTABLISHED, the
+hub was sent `hubctl run --async -G os:Simulated test.ping`.
+`os:Simulated` is a grain every simfleet node reports. With `--async`,
+the command returns when the submit does, and it prints each absent
+node.
+
+| Run | Build | Target | All ESTABLISHED | First submit | Absent | 40 s later |
+|---|---|---|---|---|---|---|
+| Ga1 | `ef1a9f3f` | `G@os:Simulated` | 72 s | 3.0 s | 0 | 8.6 s |
+| Gb1 | `c67d32f7` | `G@os:Simulated` | 152 s | over 30 s (32.4 s to the job's ID) | 1,814 | 0.36 s |
+| Ga2 | `ef1a9f3f` | `G@os:Simulated` | 146 s | 7.4 s | 0 | 0.28 s |
+| Sa1 | `ef1a9f3f` | `*` (control) | 72 s | 4.1 s | 1,249 | 0.14 s |
+
+In Gb1 the client gave up after its 30 s request deadline. The hub went
+on and gave the job its ID 32.4 s after the submit was sent, and its log
+names 1,814 matched nodes not connected.
+
+**So with 5.797, a grain target after such an outage is held for
+seconds, not half a minute, and finds every node.** The likely reason
+is 5.797's design: a report waiting for its write is answered from
+memory, for `Get` and targeting alike, so a grain target does not read a
+file that is still being rewritten. That reason is taken from what
+5.797 says its change does, not observed: no goroutine dump or trace was taken during these
+submits.
+
+**Not explained.**
+- **Ga1's job 40 s later took 8.6 s**, against 0.28 and 0.36 s in the
+  other two grain runs. A likely cause is the memo (5.670) missing on
+  files rewritten since the first job while writes were still running.
+  That is a guess.
+- **Sa1's `*` had 1,249 absent**, with 13,656 admitted when all 20,000
+  were ESTABLISHED, against 0 and 99 absent in 5.797.1's R4a runs on the
+  same build. Admission no longer waits for the write, so something
+  else held those nodes. It was not looked into.
+- **Reconnection took about 150 s in two runs** (Gb1 and Ga2), on both
+  builds, against 72 s in the others. Gb1 logged 4,298
+  `TLS handshake error ... EOF` lines and Ga2 logged none. 5.797.1's
+  R4b1 was the same.
+
+**Not covered.** One or two runs per build, UFS only, and one grain
+target, which matched every node. The lab was torn down after the runs.
+Its records are kept with the lab kit, not in this repository.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
