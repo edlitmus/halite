@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 
 	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/edlitmus/halite/internal/fileperm"
 )
 
 // randomKey is the secret every render in this process keys its template
@@ -146,7 +147,12 @@ func LoadOrCreateRandomKey(path string) ([]byte, error) {
 	} else if !errors.Is(err, fs.ErrNotExist) {
 		return nil, fmt.Errorf("the template random key could not be read: %w", err)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	// fileperm rather than os: on Windows a mode is not an access control
+	// decision (a file's 0600 is only the read-only attribute), so os would
+	// leave the key readable by every account the directory's ACL admits.
+	// internal/pki makes pki_dir the same way, so restricting it here
+	// changes nothing that directory was not already held to.
+	if err := fileperm.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("the template random key's directory could not be made: %w", err)
 	}
 	k := make([]byte, randomKeySize)
@@ -160,7 +166,7 @@ func LoadOrCreateRandomKey(path string) ([]byte, error) {
 		}
 		return k, nil
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	f, err := fileperm.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if errors.Is(err, fs.ErrExist) {
 		return LoadOrCreateRandomKey(path)
 	}
