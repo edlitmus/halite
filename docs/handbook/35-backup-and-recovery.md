@@ -23,6 +23,7 @@ halite there are four kinds of state, and they differ enormously:
 | **Cache** | hub `cache_dir`, node `cache_dir` | Nothing; it is rebuilt. |
 | **Configuration and the tree** | `hub.yaml`, `policy.yaml`, states, pillar | Whatever they were; this is why they are in version control. |
 | A node's **key and certificate** | node `pki_dir` | That node enrols again; nothing else is affected. |
+| The **template random key** (`template-random.key`) | node and hub `pki_dir` | A new one is made at the next render, and every value a template draws with `random`, `shuffle`, `random_hash`, `rand_str` or `gen_mac` changes once: a state that wrote one reports a change. Back it up with the rest of `pki_dir` if those values matter. |
 | A node's **evidence chain** | node `state_dir/evidence` | That node's local audit record. The hub's anchors still show what it reported. |
 
 So the plan is short: **protect the CA and the key store above all**,

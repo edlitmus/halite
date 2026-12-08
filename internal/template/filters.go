@@ -14,13 +14,14 @@ import (
 )
 
 // FilterContext gives a filter the render state it needs: the position for
-// diagnostics and the deterministic random source.
+// diagnostics and the keyed random source.
 type FilterContext struct {
 	r   *renderer
 	Pos Pos
 }
 
-// Rand returns the render's random source, seeded per SPEC section 10.2.4.
+// Rand returns the render's random source, keyed per SPEC section 10.2.4
+// and DIVERGENCE 5.799.
 func (fc *FilterContext) Rand() *randSource { return &randSource{fc.r} }
 
 type randSource struct{ r *renderer }

@@ -413,12 +413,11 @@ func makeTargetBody(recipe, name string) string {
 // math/rand appears nowhere outside the deterministic template seed.
 func TestNoMathRand(t *testing.T) {
 	root := repoRoot(t)
-	allowed := map[string]bool{
-		// SPEC section 10.2.4 requires the template random source to be
-		// deterministic per node and job, which crypto/rand cannot be.
-		"internal/template/env.go":  true,
-		"internal/template/eval.go": true,
-	}
+	// Empty since DIVERGENCE 5.799. The template random source was the
+	// one exception, because SPEC 10.2.4 wants it repeatable and
+	// crypto/rand cannot repeat; it is now AES-CTR keyed by a secret,
+	// which repeats for whoever holds the key and for nobody else.
+	allowed := map[string]bool{}
 	var offenders []string
 	err := repotree.Walk(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -445,7 +444,7 @@ func TestNoMathRand(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(offenders) > 0 {
-		t.Errorf("math/rand is imported outside the deterministic template seed: %s\n"+
-			"SPEC section 25.3 requires crypto/rand everywhere else.", strings.Join(offenders, ", "))
+		t.Errorf("math/rand is imported: %s\n"+
+			"SPEC section 25.3 requires crypto/rand everywhere.", strings.Join(offenders, ", "))
 	}
 }

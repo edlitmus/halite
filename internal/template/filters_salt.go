@@ -288,10 +288,11 @@ func addHashFilters(f map[string]FilterFunc) {
 		return string(b), nil
 	}
 
-	// random_hash and rand_str draw on the render's deterministic source
-	// so that a test run and the real run agree; uuid draws on
-	// crypto/rand, because a UUID that repeats across runs is worse than
-	// one that differs.
+	// random_hash and rand_str draw on the render's keyed source, so that
+	// a test run and the real run agree and nobody without the node's
+	// key can compute the value (randomStream, DIVERGENCE 5.799); uuid
+	// draws on crypto/rand, because a UUID that repeats across runs is
+	// worse than one that differs.
 	f["random_hash"] = func(fc *FilterContext, v any, args []any, kwargs map[string]any) (any, error) {
 		size := int64(32)
 		if n, ok := arg(args, kwargs, 0, "size"); ok {

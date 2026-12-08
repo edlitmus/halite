@@ -152,11 +152,14 @@ type wireOptions struct {
 	Config *wireNode   `json:"config,omitempty"`
 	Extra  []wireEntry `json:"extra,omitempty"`
 
-	Undefined        int                  `json:"undefined,omitempty"`
-	YAMLBool11       *bool                `json:"yaml_bool_11,omitempty"`
-	Nondeterministic bool                 `json:"nondeterministic,omitempty"`
-	Template         *wireTemplateOptions `json:"template,omitempty"`
-	Renderer         []string             `json:"renderer,omitempty"`
+	Undefined        int   `json:"undefined,omitempty"`
+	YAMLBool11       *bool `json:"yaml_bool_11,omitempty"`
+	Nondeterministic bool  `json:"nondeterministic,omitempty"`
+	// RandomSeed is the template random seed the parent derived from its
+	// key for this file. The key stays in the parent (5.799).
+	RandomSeed string               `json:"random_seed,omitempty"`
+	Template   *wireTemplateOptions `json:"template,omitempty"`
+	Renderer   []string             `json:"renderer,omitempty"`
 	// HasSalt tells the child whether the parent can dispatch at all, so
 	// that `salt['x.y'] is defined` answers the same in here as it would
 	// out there when no dispatcher was set.
@@ -235,6 +238,7 @@ func encodeOptions(opts render.Options, f *files) (*wireOptions, error) {
 		Undefined:        int(opts.Undefined),
 		YAMLBool11:       opts.YAMLBool11,
 		Nondeterministic: opts.Nondeterministic,
+		RandomSeed:       opts.TemplateRandomSeed(),
 		Template:         encodeTemplateOptions(opts.TemplateOptions),
 		Renderer:         opts.Renderer,
 		HasSalt:          opts.Salt != nil,
@@ -279,6 +283,7 @@ func decodeOptions(w *wireOptions, f *files) (render.Options, error) {
 		Undefined:        template.UndefinedMode(w.Undefined),
 		YAMLBool11:       w.YAMLBool11,
 		Nondeterministic: w.Nondeterministic,
+		RandomSeed:       w.RandomSeed,
 		TemplateOptions:  decodeTemplateOptions(w.Template),
 		Renderer:         w.Renderer,
 	}

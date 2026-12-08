@@ -963,10 +963,15 @@ Not implemented, with the reason: `gpg_decrypt` as a filter (use the renderer), 
 filter (use `salt['http.query']`, so the network call is visible as a module call rather than
 hidden in a template), and anything that imports a Python module.
 
-`random`, `shuffle`, and `rand_str` are seeded per render from a deterministic seed derived from the
-node ID and the job ID by default, so that a `test=True` run and the subsequent real run agree.
-Salt's nondeterminism here produces phantom diffs. `random_seed: nondeterministic` restores the old
-behaviour.
+`random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` draw from a source that repeats for a
+given node and template, so that a `test=True` run and the subsequent real run agree. Salt's
+nondeterminism here produces phantom diffs. The source is AES-256-CTR keyed by HMAC-SHA-256 under a
+32-byte key the node or hub keeps in `pki_dir/template-random.key`, over the node ID and the
+template's path: anyone without the key cannot compute what a template draws, so a value made with
+`random_hash` is a secret rather than a function of names anybody can know. The job ID is not in it,
+because a `--test` run and the real run are two jobs (DIVERGENCE 1.6). A process with no key draws
+from `crypto/rand`, as `random_seed: nondeterministic` does, which restores Salt's behaviour
+(DIVERGENCE 5.799).
 
 #### 10.2.5 Tests
 
@@ -2628,7 +2633,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
 | SHA-1 a standard fixes | RFC 6455's WebSocket accept key and RFC 9562's version 5 UUID behind the `uuid` filter. Neither rests on collision resistance, and both are computed in FIPS mode too (DIVERGENCE 5.796). The x509 module's subject key identifier was the third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it to RFC 7093's truncated SHA-256, which is what Go writes |
-| Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
+| Random | `crypto/rand`, and for the repeatable template draws of section 10.2.4 an AES-256-CTR stream keyed from a `crypto/rand` key. `math/rand` appears nowhere, and CI enforces this by import check; the template seed was its one use until DIVERGENCE 5.799. |
 
 MD5 and SHA-1 as digests an operator chooses exist only to verify a `source_hash` published by an
 upstream that offers nothing better (and as `hashutil.md5`, `hashutil.sha1` and the `md5` and

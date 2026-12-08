@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"math/rand"
 	"strings"
 
 	"github.com/edlitmus/halite/internal/value"
@@ -85,7 +84,7 @@ type renderer struct {
 	budget *budget
 	out    *strings.Builder
 	scope  *scope
-	rnd    *rand.Rand
+	rnd    *randomStream
 
 	// Template inheritance state.
 	blocks map[string][]*BlockNode
