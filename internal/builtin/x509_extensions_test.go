@@ -1,12 +1,22 @@
 package builtin
 
 import (
+	"bytes"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
+	"math/big"
 	"os"
 	"os/user"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/edlitmus/halite/internal/value"
 )
@@ -25,13 +35,20 @@ import (
 //	    TLS Web Server Authentication
 //	X509v3 Subject Key Identifier:
 //	    85:1E:E7:5D:...            (SHA-1 of the subjectPublicKey bits)
+//
+// That identifier is Salt's, and halite's is no longer the same: since
+// DIVERGENCE 5.798 it is the truncated SHA-256 of the same bits, as Go
+// writes. The rest of the certificate is unchanged, and so is the key
+// size the capture was made with in spirit -- 2048 was Salt's default
+// and is now below halite's floor, so the key here is 3072.
+//
 //	X509v3 Subject Alternative Name:
 //	    DNS:localhost, IP Address:127.0.0.1
 func TestSaltsExtensionStringsProduceSaltsCertificate(t *testing.T) {
 	r := New()
 	dir := t.TempDir()
 	key := dir + "/api.key"
-	x509Call(t, r, "x509.create_private_key", value.MapOf("path", key, "algo", "rsa", "keysize", int64(2048)))
+	x509Call(t, r, "x509.create_private_key", value.MapOf("path", key, "algo", "rsa", "keysize", int64(3072)))
 
 	pemText := x509Call(t, r, "x509.create_certificate", value.MapOf(
 		"signing_private_key", key,
@@ -79,8 +96,8 @@ func TestSaltsExtensionStringsProduceSaltsCertificate(t *testing.T) {
 		t.Errorf("IP addresses = %v, want [127.0.0.1]", cert.IPAddresses)
 	}
 
-	// The identifier is the SHA-1 of the subjectPublicKey BIT STRING,
-	// which is what every other tool that reads this chain computes.
+	// The identifier is the one subjectKeyID computes; that this is the
+	// identifier Go itself writes is TestSubjectKeyIDIsWhatGoWrites.
 	want, err := subjectKeyID(cert.PublicKey)
 	if err != nil {
 		t.Fatal(err)
@@ -290,5 +307,49 @@ func TestWrongOwnershipIsFixedWithoutReissuing(t *testing.T) {
 	}
 	if res.HasChanges() {
 		t.Errorf("the second run still reports a change: %q %v", res.Comment, res.Changes.StringKeys())
+	}
+}
+
+// **The subject key identifier is the one Go writes itself**, on a CA
+// certificate it is given no identifier for: the leftmost 160 bits of the
+// SHA-256 of the subjectPublicKey BIT STRING (RFC 7093 section 2, method
+// 1). Measured against crypto/x509 rather than against a constant here,
+// so the two cannot drift apart without this failing. Until DIVERGENCE
+// 5.798 subjectKeyID was SHA-1 and its comment said Go agreed, which had
+// stopped being true with Go 1.25.
+func TestSubjectKeyIDIsWhatGoWrites(t *testing.T) {
+	for _, gen := range []func() (crypto.Signer, error){
+		func() (crypto.Signer, error) { return ecdsa.GenerateKey(elliptic.P384(), rand.Reader) },
+		func() (crypto.Signer, error) { return rsa.GenerateKey(rand.Reader, 3072) },
+		func() (crypto.Signer, error) { _, k, err := ed25519.GenerateKey(rand.Reader); return k, err },
+	} {
+		key, err := gen()
+		if err != nil {
+			t.Fatal(err)
+		}
+		tmpl := &x509.Certificate{
+			SerialNumber:          big.NewInt(1),
+			Subject:               pkix.Name{CommonName: "ca"},
+			NotBefore:             time.Now(),
+			NotAfter:              time.Now().Add(time.Hour),
+			IsCA:                  true,
+			BasicConstraintsValid: true,
+			KeyUsage:              x509.KeyUsageCertSign,
+		}
+		der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ours, err := subjectKeyID(key.Public())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(ours, cert.SubjectKeyId) {
+			t.Errorf("%T: subjectKeyID is %x and Go wrote %x", key, ours, cert.SubjectKeyId)
+		}
 	}
 }

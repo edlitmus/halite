@@ -1625,7 +1625,13 @@ Notes on the ones that carry the most weight:
   `setgid` with the target's full supplementary group set, not `su -c`.
 - **`x509`** covers certificate and key generation, CSR creation, signing, and inspection using
   `crypto/x509` directly, replacing the M2Crypto and `cryptography` dependencies that make Salt's
-  `x509` module notoriously hard to install.
+  `x509` module notoriously hard to install. It and `tls` generate keys to CNSA 1.0 rather than to
+  Salt's defaults: an EC key is P-384 when no curve is named and P-256 is refused, an RSA key is
+  4096 bits when no size is named and under 3072 is refused, an RSA key signs over SHA-384, and
+  `subjectKeyIdentifier: hash` is RFC 7093's truncated SHA-256. Salt makes P-256 and 2048-bit keys
+  by default and signs over SHA-256, so a Salt tree that names either size is refused here by name,
+  and a key already on disk under no named size is replaced at the next run (DIVERGENCE 5.798).
+  A P-256 or 2048-bit key that exists is still read and still signs.
 - **`http`**: `query`, with mandatory certificate verification, a default timeout, a maximum
   response size, a redirect limit, and a denylist for link-local and metadata addresses unless
   explicitly permitted. Salt's `http.query` will happily fetch `169.254.169.254` on request from a
@@ -2621,7 +2627,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
-| SHA-1 a standard fixes | RFC 6455's WebSocket accept key, RFC 5280's subject key identifier in the x509 module, and RFC 9562's version 5 UUID behind the `uuid` filter. None rests on collision resistance, and each is computed in FIPS mode too (DIVERGENCE 5.796) |
+| SHA-1 a standard fixes | RFC 6455's WebSocket accept key and RFC 9562's version 5 UUID behind the `uuid` filter. Neither rests on collision resistance, and both are computed in FIPS mode too (DIVERGENCE 5.796). The x509 module's subject key identifier was the third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it to RFC 7093's truncated SHA-256, which is what Go writes |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
 
 MD5 and SHA-1 as digests an operator chooses exist only to verify a `source_hash` published by an

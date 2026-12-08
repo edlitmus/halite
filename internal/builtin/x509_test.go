@@ -2,6 +2,8 @@ package builtin
 
 import (
 	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
 	"encoding/pem"
@@ -31,7 +33,10 @@ func TestWeakKeysAreRefused(t *testing.T) {
 	for _, args := range []*value.Map{
 		value.MapOf("algo", "rsa", "keysize", int64(1024)),
 		value.MapOf("algo", "rsa", "keysize", int64(2047)),
+		value.MapOf("algo", "rsa", "keysize", int64(2048)), // Salt's default; below CNSA 1.0's floor (5.798)
+		value.MapOf("algo", "rsa", "keysize", int64(3064)),
 		value.MapOf("algo", "ec", "keysize", int64(224)),
+		value.MapOf("algo", "ec", "keysize", int64(256)), // Salt's default curve; refused since 5.798
 		value.MapOf("algo", "dsa"),
 	} {
 		if _, err := r.Exec.Call(newCtx(false), "x509.create_private_key", args); err == nil {
@@ -41,8 +46,8 @@ func TestWeakKeysAreRefused(t *testing.T) {
 
 	// And the floor is a floor, not a ceiling.
 	if _, err := r.Exec.Call(newCtx(false), "x509.create_private_key",
-		value.MapOf("algo", "rsa", "keysize", int64(2048))); err != nil {
-		t.Errorf("2048 bits is the minimum and should be accepted: %v", err)
+		value.MapOf("algo", "rsa", "keysize", int64(3072))); err != nil {
+		t.Errorf("3072 bits is the minimum and should be accepted: %v", err)
 	}
 }
 
@@ -50,7 +55,7 @@ func TestPrivateKeyIsWrittenUnreadableToOthers(t *testing.T) {
 	r := New()
 	path := filepath.Join(t.TempDir(), "key.pem")
 	x509Call(t, r, "x509.create_private_key",
-		value.MapOf("path", path, "algo", "ec", "keysize", int64(256)))
+		value.MapOf("path", path, "algo", "ec", "keysize", int64(384)))
 
 	// A private key must not be readable by anyone else, asked in the
 	// platform's own terms.
@@ -68,9 +73,9 @@ func TestPrivateKeyIsWrittenUnreadableToOthers(t *testing.T) {
 func TestEveryAlgorithmRoundTrips(t *testing.T) {
 	r := New()
 	for _, args := range []*value.Map{
-		value.MapOf("algo", "rsa", "keysize", int64(2048)),
-		value.MapOf("algo", "ec", "keysize", int64(256)),
+		value.MapOf("algo", "rsa", "keysize", int64(3072)),
 		value.MapOf("algo", "ec", "keysize", int64(384)),
+		value.MapOf("algo", "ec", "keysize", int64(521)),
 		value.MapOf("algo", "ed25519"),
 	} {
 		// Every algorithm, in FIPS mode too: Ed25519 is approved under
@@ -363,7 +368,7 @@ func TestSerialsAreUnguessable(t *testing.T) {
 func TestRSAKeyIsTheRequestedSize(t *testing.T) {
 	r := New()
 	pemText := x509Call(t, r, "x509.create_private_key",
-		value.MapOf("algo", "rsa", "keysize", int64(2048))).(string)
+		value.MapOf("algo", "rsa", "keysize", int64(3072))).(string)
 	key, err := loadPrivateKey(pemText)
 	if err != nil {
 		t.Fatal(err)
@@ -372,8 +377,8 @@ func TestRSAKeyIsTheRequestedSize(t *testing.T) {
 	if !ok {
 		t.Fatalf("key = %T", key)
 	}
-	if rk.N.BitLen() != 2048 {
-		t.Errorf("key is %d bits, want 2048", rk.N.BitLen())
+	if rk.N.BitLen() != 3072 {
+		t.Errorf("key is %d bits, want 3072", rk.N.BitLen())
 	}
 }
 
@@ -388,7 +393,7 @@ func TestX509StatesConvergeOnASecondRun(t *testing.T) {
 	key := filepath.Join(dir, "key.pem")
 	cert := filepath.Join(dir, "cert.pem")
 
-	keyArgs := value.MapOf("name", key, "algo", "ec", "keysize", int64(256))
+	keyArgs := value.MapOf("name", key, "algo", "ec", "keysize", int64(384))
 	certArgs := func() *value.Map {
 		return value.MapOf("name", cert, "private_key", key, "CN", "web.example.com",
 			"days_valid", int64(365), "days_remaining", int64(30))
@@ -451,31 +456,65 @@ func TestPrivateKeyManagedNoticesTheWrongKey(t *testing.T) {
 
 	// An RSA key where the tree asked for EC is not the tree's key.
 	if _, err := r.States.Call(newCtx(false), "x509.private_key_managed",
-		value.MapOf("name", path, "algo", "rsa", "keysize", int64(2048))); err != nil {
+		value.MapOf("name", path, "algo", "rsa", "keysize", int64(3072))); err != nil {
 		t.Fatal(err)
 	}
 	res, err := r.States.Call(newCtx(true), "x509.private_key_managed",
-		value.MapOf("name", path, "algo", "ec", "keysize", int64(256)))
+		value.MapOf("name", path, "algo", "ec", "keysize", int64(384)))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Result != nil {
 		t.Fatalf("test mode should predict a replacement: %+v", res)
 	}
-	if !strings.Contains(res.Comment, "rsa 2048") {
+	if !strings.Contains(res.Comment, "rsa 3072") {
 		t.Errorf("the comment should name what is there: %q", res.Comment)
 	}
 	// Test mode changed nothing: the RSA key is still on disk.
 	key, _ := loadPrivateKey(path)
-	if describeKey(key) != "rsa 2048" {
+	if describeKey(key) != "rsa 3072" {
 		t.Errorf("test mode replaced the key; it is now %s", describeKey(key))
 	}
 
 	// An RSA key of the wrong size is also wrong.
 	res, _ = r.States.Call(newCtx(true), "x509.private_key_managed",
-		value.MapOf("name", path, "algo", "rsa", "keysize", int64(3072)))
+		value.MapOf("name", path, "algo", "rsa", "keysize", int64(4096)))
 	if res.Result != nil {
-		t.Errorf("a 2048-bit key where 3072 was asked for should be replaced: %+v", res)
+		t.Errorf("a 3072-bit key where 4096 was asked for should be replaced: %+v", res)
+	}
+}
+
+// **A P-256 key a tree did not name a curve for is replaced with a P-384
+// one.** That is what moving the default means for a key already on disk
+// (DIVERGENCE 5.798): the state compares the key with the spec, and the
+// spec's curve is now P-384. The certificate for it is then re-issued,
+// because it no longer matches the key. Written down as a test because it
+// is the change an operator sees on the first run after upgrading, and it
+// should not be one anybody discovers.
+func TestAnUnnamedCurveReplacesAnExistingP256Key(t *testing.T) {
+	r := New()
+	path := filepath.Join(t.TempDir(), "key.pem")
+	old, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemText, err := encodePrivateKey(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, pemText, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	res, err := r.States.Call(newCtx(false), "x509.private_key_managed", value.MapOf("name", path, "algo", "ec"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.HasChanges() || !strings.Contains(res.Comment, "ec p256, not ec p384") {
+		t.Fatalf("the P-256 key was not replaced, or the comment does not say why: %+v", res)
+	}
+	key, _ := loadPrivateKey(path)
+	if got := describeKey(key); got != "ec p384" {
+		t.Errorf("the key is now %s", got)
 	}
 }
 
@@ -548,11 +587,9 @@ func TestKeysizeSelectsTheRSASizeAndTheECCurve(t *testing.T) {
 		keysize int64
 		want    string
 	}{
-		{"rsa", 2048, "rsa 2048"},
 		{"rsa", 3072, "rsa 3072"},
 		{"rsa", 0, "rsa 4096"}, // the algorithm's default, Salt's None
-		{"ec", 0, "ec p256"},   // likewise, and a different number
-		{"ec", 256, "ec p256"},
+		{"ec", 0, "ec p384"},   // likewise, and a different number; P-256 until 5.798
 		{"ec", 384, "ec p384"},
 		{"ec", 521, "ec p521"},
 	} {
@@ -583,6 +620,8 @@ func TestAKeysizeThatCannotBeHonouredIsRefused(t *testing.T) {
 	}{
 		{value.MapOf("algo", "ec", "keysize", int64(512)), "there is no 512-bit curve"},
 		{value.MapOf("algo", "ec", "keysize", int64(2048)), "has no curve"},
+		{value.MapOf("algo", "ec", "keysize", int64(256)), "does not generate P-256 keys"},
+		{value.MapOf("algo", "rsa", "keysize", int64(2048)), "3072 is the minimum"},
 		{value.MapOf("algo", "ed25519", "keysize", int64(256)), "ed25519 keys have one size"},
 	} {
 		_, err := r.Exec.Call(newCtx(false), "x509.create_private_key", tc.args)
@@ -648,12 +687,24 @@ func TestTheTwoModulesKeepSaltsTwoSpellings(t *testing.T) {
 
 // And the tls spelling has to reach the key, not merely be accepted.
 func TestTlsBitsReachesTheGeneratedKey(t *testing.T) {
-	spec, err := tlsKeySpecFrom(value.MapOf("algorithm", "rsa", "bits", int64(2048)))
+	spec, err := tlsKeySpecFrom(value.MapOf("algorithm", "rsa", "bits", int64(3072)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := spec.describe(); got != "rsa 2048" {
-		t.Errorf("tls bits 2048 produced %s", got)
+	if got := spec.describe(); got != "rsa 3072" {
+		t.Errorf("tls bits 3072 produced %s", got)
+	}
+	// Salt's tls.create_ca default, and below the floor since 5.798.
+	if _, err := tlsKeySpecFrom(value.MapOf("algorithm", "rsa", "bits", int64(2048))); err == nil {
+		t.Error("tls bits 2048 was accepted")
+	}
+	// No curve named is P-384, and p256 named is refused by name.
+	if spec, err := tlsKeySpecFrom(value.MapOf("algorithm", "ec")); err != nil || spec.describe() != "ec p384" {
+		t.Errorf("tls ec with no curve produced %v, %v; want ec p384", spec.describe(), err)
+	}
+	if _, err := tlsKeySpecFrom(value.MapOf("algorithm", "ec", "curve", "p256")); err == nil ||
+		!strings.Contains(err.Error(), "does not generate P-256") {
+		t.Errorf("tls curve p256 was not refused by name: %v", err)
 	}
 	spec, err = tlsKeySpecFrom(value.MapOf("algorithm", "ec", "curve", "p384"))
 	if err != nil {
@@ -772,5 +823,83 @@ func TestCertificateManagedWithSaltsStringFormsConverges(t *testing.T) {
 	r.States.Call(newCtx(false), "x509.certificate_managed", caArgs())
 	if res, _ := r.States.Call(newCtx(false), "x509.certificate_managed", caArgs()); res.HasChanges() {
 		t.Errorf("a CA from basicConstraints is reissued on the next run: %s", res.Comment)
+	}
+}
+
+// **An RSA key signs over SHA-384**, a certificate and a request alike,
+// and every other key over the hash its curve takes. Go's choice for RSA
+// is SHA-256, as is Salt's `digest` default, and until DIVERGENCE 5.798
+// this module took it: an RSA CA's certificates were SHA-256 while a
+// P-384 CA's were SHA-384. Read back from the DER Go wrote, so the test
+// is of what a verifier sees.
+func TestEachKeySignsOverItsProfileHash(t *testing.T) {
+	r := New()
+	dir := t.TempDir()
+	for _, tc := range []struct {
+		args *value.Map
+		want x509.SignatureAlgorithm
+	}{
+		{value.MapOf("algo", "rsa", "keysize", int64(3072)), x509.SHA384WithRSA},
+		{value.MapOf("algo", "rsa"), x509.SHA384WithRSA},
+		{value.MapOf("algo", "ec"), x509.ECDSAWithSHA384},
+		{value.MapOf("algo", "ec", "keysize", int64(521)), x509.ECDSAWithSHA512},
+		{value.MapOf("algo", "ed25519"), x509.PureEd25519},
+	} {
+		key := filepath.Join(dir, tc.want.String()+".key")
+		tc.args.Set("path", key)
+		x509Call(t, r, "x509.create_private_key", tc.args)
+
+		certPEM := x509Call(t, r, "x509.create_certificate",
+			value.MapOf("signing_private_key", key, "CN", "self")).(string)
+		cert, err := loadCertificate(certPEM)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if cert.SignatureAlgorithm != tc.want {
+			t.Errorf("%v: the certificate is signed with %v, want %v", tc.args.StringKeys(), cert.SignatureAlgorithm, tc.want)
+		}
+
+		csrPEM := x509Call(t, r, "x509.create_csr", value.MapOf("private_key", key, "CN", "req")).(string)
+		block, _ := pem.Decode([]byte(csrPEM))
+		if block == nil {
+			t.Fatalf("no PEM in %q", csrPEM)
+		}
+		csr, err := x509.ParseCertificateRequest(block.Bytes)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if csr.SignatureAlgorithm != tc.want {
+			t.Errorf("%v: the request is signed with %v, want %v", tc.args.StringKeys(), csr.SignatureAlgorithm, tc.want)
+		}
+		if err := csr.CheckSignature(); err != nil {
+			t.Errorf("%v: the request does not verify: %v", tc.args.StringKeys(), err)
+		}
+	}
+}
+
+// An existing P-256 CA key still signs: only making a P-256 key is
+// refused. A tree whose CA predates the change keeps issuing until it
+// moves its CA, and its certificates take the hash P-256 takes.
+func TestAnExistingP256KeyStillSigns(t *testing.T) {
+	r := New()
+	path := filepath.Join(t.TempDir(), "old-ca.key")
+	old, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pemText, err := encodePrivateKey(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, pemText, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cert, err := loadCertificate(x509Call(t, r, "x509.create_certificate",
+		value.MapOf("signing_private_key", path, "CN", "old", "ca", true)).(string))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cert.SignatureAlgorithm != x509.ECDSAWithSHA256 {
+		t.Errorf("an existing P-256 key signed with %v", cert.SignatureAlgorithm)
 	}
 }

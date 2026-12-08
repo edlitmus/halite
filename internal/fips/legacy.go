@@ -15,11 +15,13 @@ import (
 // `sha1` template filters all worked on a FIPS host (DIVERGENCE 5.796).
 //
 // What this covers is the uses where an operator chose the digest. The
-// three uses of SHA-1 a standard fixes are not refused, because nothing
-// halite could choose instead would interoperate and none of them rests
-// on collision resistance: RFC 6455's WebSocket accept key, RFC 5280's
-// subject key identifier, and RFC 9562's version 5 UUID (the `uuid`
-// filter). Each names this function in a comment where it is computed.
+// two uses of SHA-1 a standard fixes are not refused, because nothing
+// halite could choose instead would interoperate and neither rests on
+// collision resistance: RFC 6455's WebSocket accept key and RFC 9562's
+// version 5 UUID (the `uuid` filter). Each names this function in a
+// comment where it is computed. The x509 module's subject key identifier
+// was a third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it
+// to RFC 7093's truncated SHA-256.
 func LegacyDigest(algorithm, use string) error {
 	a := strings.ToLower(algorithm)
 	if a != "md5" && a != "sha1" {

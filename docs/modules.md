@@ -9098,7 +9098,7 @@ tls.ca_exists(ca_name: string, cert_base_path: path)
 Create a self-signed certificate authority under cert_base_path, or return the one already there.
 
 ```
-tls.create_ca(ca_name: string, cert_base_path: path, days: int = 3650, force: bool = false, algorithm: string = rsa, bits: int = 4096, curve: string = p256, CN: string = , O: string = , OU: string = , C: string = , ST: string = , L: string = , subject_alt_names: list)
+tls.create_ca(ca_name: string, cert_base_path: path, days: int = 3650, force: bool = false, algorithm: string = rsa, bits: int = 4096, curve: string = p384, CN: string = , O: string = , OU: string = , C: string = , ST: string = , L: string = , subject_alt_names: list)
 ```
 
 | Parameter | Type | Default | Meaning |
@@ -9108,8 +9108,8 @@ tls.create_ca(ca_name: string, cert_base_path: path, days: int = 3650, force: bo
 | `days` | int | `3650` | How long the CA certificate lasts. |
 | `force` | bool | `false` | Replace an existing CA even though every certificate it already signed would stop verifying against the new one. |
 | `algorithm` | string | `rsa` | The key algorithm. |
-| `bits` | int | `4096` | RSA key size. Refused below 2048. |
-| `curve` | string | `p256` | The elliptic curve, when the algorithm is ec. |
+| `bits` | int | `4096` | RSA key size. Refused below 3072. |
+| `curve` | string | `p384` | The elliptic curve, when the algorithm is ec. p256 is refused. |
 | `CN` | string | `` | Common name. |
 | `O` | string | `` | Organization. |
 | `OU` | string | `` | Organizational unit. |
@@ -9125,7 +9125,7 @@ tls.create_ca(ca_name: string, cert_base_path: path, days: int = 3650, force: bo
 Issue a certificate signed by a CA this module manages, and record it in the CA's index.
 
 ```
-tls.create_ca_signed_cert(ca_name: string, cert_base_path: path, days: int = 365, overwrite: bool = false, algorithm: string = rsa, bits: int = 4096, curve: string = p256, CN: string = , O: string = , OU: string = , C: string = , ST: string = , L: string = , subject_alt_names: list)
+tls.create_ca_signed_cert(ca_name: string, cert_base_path: path, days: int = 365, overwrite: bool = false, algorithm: string = rsa, bits: int = 4096, curve: string = p384, CN: string = , O: string = , OU: string = , C: string = , ST: string = , L: string = , subject_alt_names: list)
 ```
 
 | Parameter | Type | Default | Meaning |
@@ -9135,8 +9135,8 @@ tls.create_ca_signed_cert(ca_name: string, cert_base_path: path, days: int = 365
 | `days` | int | `365` | How long the certificate lasts. |
 | `overwrite` | bool | `false` | Reissue even though this common name already has a certificate. |
 | `algorithm` | string | `rsa` | The key algorithm. |
-| `bits` | int | `4096` | RSA key size. Refused below 2048. |
-| `curve` | string | `p256` | The elliptic curve, when the algorithm is ec. |
+| `bits` | int | `4096` | RSA key size. Refused below 3072. |
+| `curve` | string | `p384` | The elliptic curve, when the algorithm is ec. p256 is refused. |
 | `CN` | string | `` | Common name. |
 | `O` | string | `` | Organization. |
 | `OU` | string | `` | Organizational unit. |
@@ -9907,7 +9907,7 @@ x509.create_private_key(path: path = , algo: string = rsa, keysize: int = 0)
 |---|---|---|---|
 | `path` | path | `` | Where to write it. Empty returns the PEM instead. |
 | `algo` | string | `rsa` | The key algorithm. |
-| `keysize` | int | `0` | RSA bits, refused below 2048 and defaulting to 4096; or the EC curve size 256, 384 or 521, defaulting to 256. Zero takes the algorithm's default, as Salt's None does. |
+| `keysize` | int | `0` | RSA bits, refused below 3072 and defaulting to 4096; or the EC curve size 384 or 521, defaulting to 384 (256 is refused). Zero takes the algorithm's default, as Salt's None does. |
 
 *changes the system · honours `--test` · SPEC section 15.2*
 
@@ -12914,7 +12914,7 @@ x509.private_key_managed(name: path, mode: mode = 0600, new: bool = false, user:
 | `makedirs` | bool | `false` | Create the directory the file goes in, and any above it, when they are missing. |
 | `dir_mode` | mode | `` | Mode for directories makedirs creates. Empty takes the file's mode with the execute bit added to each digit that is not zero, as Salt does: 0600 makes 0700. |
 | `algo` | string | `rsa` | The key algorithm. |
-| `keysize` | int | `0` | RSA bits, refused below 2048 and defaulting to 4096; or the EC curve size 256, 384 or 521, defaulting to 256. Zero takes the algorithm's default, as Salt's None does. |
+| `keysize` | int | `0` | RSA bits, refused below 3072 and defaulting to 4096; or the EC curve size 384 or 521, defaulting to 384 (256 is refused). Zero takes the algorithm's default, as Salt's None does. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 

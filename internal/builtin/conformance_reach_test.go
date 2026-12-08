@@ -284,7 +284,7 @@ func reachableConformanceCases(t *testing.T, r *Registries, base func(test bool)
 	// thing under test.
 	key := filepath.Join(dir, "subject.key")
 	if res, err := r.States.Call(base(false), "x509.private_key_managed",
-		value.MapOf("name", key, "algo", "ec", "keysize", int64(256))); err != nil || res.Failed() {
+		value.MapOf("name", key, "algo", "ec", "keysize", int64(384))); err != nil || res.Failed() {
 		t.Fatalf("making the subject key: %v %+v", err, res)
 	}
 	cert := filepath.Join(dir, "subject.crt")
