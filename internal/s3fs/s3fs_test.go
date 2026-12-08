@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/awsauth"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // fakeS3 answers ListObjectsV2 and GET, and checks that every request
@@ -288,6 +289,8 @@ func TestAllowAndDenyFilterEnvironments(t *testing.T) {
 // An endpoint built for the commercial partition is wrong in China, and
 // wrong in a way that fails when somebody depends on it.
 func TestTheEndpointComesFromThePartition(t *testing.T) {
+	// The standard hosts; the FIPS ones are TestFIPSModeUsesTheS3FIPSHost.
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	cases := []struct {
 		partition string
 		bucket    Bucket
@@ -302,13 +305,47 @@ func TestTheEndpointComesFromThePartition(t *testing.T) {
 	}
 	for _, c := range cases {
 		o := &Options{Partition: c.partition}
-		if got := o.host(c.bucket); got != c.want {
+		if got, err := o.host(c.bucket); err != nil || got != c.want {
 			t.Errorf("%s: host = %s, want %s", c.partition, got, c.want)
 		}
 	}
 	dual := &Options{Partition: "aws", DualStack: true}
-	if got := dual.host(Bucket{Name: "estate", Region: "us-east-1"}); !strings.Contains(got, "dualstack") {
+	if got, _ := dual.host(Bucket{Name: "estate", Region: "us-east-1"}); !strings.Contains(got, "dualstack") {
 		t.Errorf("dual-stack gave %s", got)
+	}
+}
+
+// In FIPS mode, or when asked, a bucket is reached at s3-fips, the shape
+// that resolved for a bucket in us-east-1 on 2026-12-07
+// (`<bucket>.s3-fips.us-east-1.amazonaws.com`, and with dual-stack
+// `<bucket>.s3-fips.dualstack.…`). DIVERGENCE 5.796.
+func TestFIPSModeUsesTheS3FIPSHost(t *testing.T) {
+	want := "https://estate.s3.us-east-1.amazonaws.com"
+	if fips.Restricted() {
+		want = "https://estate.s3-fips.us-east-1.amazonaws.com"
+	}
+	o := &Options{Partition: "aws"}
+	b := Bucket{Name: "estate", Region: "us-east-1"}
+	if got, err := o.host(b); err != nil || got != want {
+		t.Errorf("in this build's mode: host = %s, %v; want %s", got, err, want)
+	}
+
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "true")
+	if got, _ := o.host(b); got != "https://estate.s3-fips.us-east-1.amazonaws.com" {
+		t.Errorf("asked for FIPS: host = %s", got)
+	}
+	dual := &Options{Partition: "aws", DualStack: true}
+	if got, _ := dual.host(b); got != "https://estate.s3-fips.dualstack.us-east-1.amazonaws.com" {
+		t.Errorf("asked for FIPS, dual-stack: host = %s", got)
+	}
+	// An endpoint named explicitly is used as it is.
+	named := Bucket{Name: "estate", Region: "us-east-1", Endpoint: "https://minio.example"}
+	if got, _ := o.host(named); got != "https://minio.example" {
+		t.Errorf("a named endpoint became %s", got)
+	}
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "yes")
+	if _, err := o.host(b); err == nil {
+		t.Error("AWS_USE_FIPS_ENDPOINT=yes was read as a choice")
 	}
 }
 
@@ -432,10 +469,14 @@ func TestAnObjectOverTheBoundIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	bucket := b.opts.Buckets[0]
-	if _, err := b.opts.signedGet(context.Background(), b.opts.objectURL(bucket, "base/big.sls"), bucket, creds, 4); err == nil {
+	objectURL, err := b.opts.objectURL(bucket, "base/big.sls")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.opts.signedGet(context.Background(), objectURL, bucket, creds, 4); err == nil {
 		t.Error("a 10-byte object was taken under a 4-byte bound")
 	}
-	if body, err := b.opts.signedGet(context.Background(), b.opts.objectURL(bucket, "base/big.sls"), bucket, creds, 10); err != nil || len(body) != 10 {
+	if body, err := b.opts.signedGet(context.Background(), objectURL, bucket, creds, 10); err != nil || len(body) != 10 {
 		t.Errorf("an object exactly at the bound: %q, %v", body, err)
 	}
 }

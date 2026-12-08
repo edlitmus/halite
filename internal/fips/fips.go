@@ -68,7 +68,11 @@ func Enforced() bool { return fips140.Enforced() }
 
 // Restricted reports whether halite applies its own FIPS restrictions:
 // TLS key exchange only on groups whose every part is approved
-// (SecP384r1MLKEM1024, ML-KEM-1024, P-384), and no SHA-1, so no TOTP.
+// (SecP384r1MLKEM1024, ML-KEM-1024, P-384), on its own ports and, since
+// DIVERGENCE 5.796, on every connection it makes (Client, Transport); AWS
+// at its -fips hosts (internal/awsauth); no MD5 or SHA-1 where an
+// operator chooses the digest (LegacyDigest); and no TOTP, which needs
+// HMAC-SHA-1.
 //
 // Ed25519 was on this list, on the belief that it was not approved under
 // FIPS 140-3. FIPS 186-5 approves it and the module certifies it, so it

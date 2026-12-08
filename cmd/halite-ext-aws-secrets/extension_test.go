@@ -10,6 +10,7 @@ import (
 
 	"github.com/edlitmus/halite/ext"
 	"github.com/edlitmus/halite/internal/awsauth"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // fakeSecrets is a Secrets Manager that answers GetSecretValue from a
@@ -370,6 +371,8 @@ func TestTheCacheHoldsForItsTTL(t *testing.T) {
 // commercial partition is wrong in GovCloud, and wrong at the worst
 // time.
 func TestTheEndpointComesFromThePartition(t *testing.T) {
+	// The standard hosts; FIPS hosts are tested on their own (5.796).
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	cases := map[string]string{
 		"":           "https://secretsmanager.us-gov-east-1.amazonaws.com",
 		"aws":        "https://secretsmanager.us-gov-east-1.amazonaws.com",
@@ -381,6 +384,28 @@ func TestTheEndpointComesFromThePartition(t *testing.T) {
 		if got, err := c.endpoint("us-gov-east-1"); err != nil || got.String() != want+"/" {
 			t.Errorf("%q gave %v (%v), want %s/", partition, got, err, want)
 		}
+	}
+}
+
+// Secrets Manager is reached at secretsmanager-fips in FIPS mode, or
+// when asked, and a configured endpoint is used as it is. DIVERGENCE
+// 5.796.
+func TestFIPSModeUsesTheSecretsManagerFIPSHost(t *testing.T) {
+	want := "https://secretsmanager.us-west-2.amazonaws.com/"
+	if fips.Restricted() {
+		want = "https://secretsmanager-fips.us-west-2.amazonaws.com/"
+	}
+	c := &secretsClient{Partition: "aws"}
+	if got, err := c.endpoint("us-west-2"); err != nil || got.String() != want {
+		t.Errorf("in this build's mode: %v, %v; want %s", got, err, want)
+	}
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "true")
+	if got, _ := c.endpoint("us-gov-west-1"); got.String() != "https://secretsmanager-fips.us-gov-west-1.amazonaws.com/" {
+		t.Errorf("asked for FIPS in GovCloud: %v", got)
+	}
+	named := &secretsClient{Partition: "aws", Endpoint: "https://localstack.example"}
+	if got, _ := named.endpoint("us-west-2"); got.String() != "https://localstack.example/" {
+		t.Errorf("a configured endpoint became %v", got)
 	}
 }
 

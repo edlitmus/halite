@@ -1474,7 +1474,8 @@ value rather than hardcoded to `aws`.
 
 - File hashing with SHA-256 by default. `hash_type` accepts `sha256`, `sha384`, `sha512`, and
   `sha3-256`. MD5 and SHA-1 are available for `source_hash` verification against an upstream that
-  publishes only those, and their use emits a warning naming the file.
+  publishes only those, and their use emits a warning naming the file. In FIPS mode they are
+  refused (27.4).
 - A manifest endpoint returns the path list with hashes and sizes for a subtree, so a node
   performs one round trip instead of one per file. `file.recurse` over a large tree is
   consequently much faster than in Salt.
@@ -2609,7 +2610,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 
 | Purpose | Primitive |
 |---|---|
-| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783); halite's clients of other services take Go's defaults |
+| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's defaults outside FIPS mode and the FIPS list in it (DIVERGENCE 5.796) |
 | Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
@@ -2619,11 +2620,14 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
 | Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
-| TOTP | HMAC-SHA-1 per RFC 6238, the only use of SHA-1 apart from the `source_hash` verification below, and only where the RFC requires it |
+| TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
+| SHA-1 a standard fixes | RFC 6455's WebSocket accept key, RFC 5280's subject key identifier in the x509 module, and RFC 9562's version 5 UUID behind the `uuid` filter. None rests on collision resistance, and each is computed in FIPS mode too (DIVERGENCE 5.796) |
 | Random | `crypto/rand` exclusively. `math/rand` appears nowhere outside the deterministic template seed of section 10.2.4, and CI enforces this by import check. |
 
-MD5 and SHA-1 exist only to verify a `source_hash` published by an upstream that offers nothing
-better, and each such use emits a warning naming the file.
+MD5 and SHA-1 as digests an operator chooses exist only to verify a `source_hash` published by an
+upstream that offers nothing better (and as `hashutil.md5`, `hashutil.sha1` and the `md5` and
+`sha1` filters, for comparing against one), and each `source_hash` use emits a warning naming the
+file. In FIPS mode all of these are refused (27.4, DIVERGENCE 5.796).
 
 ### 25.4 Privilege reduction on the node
 
@@ -2932,9 +2936,17 @@ routes through the Go Cryptographic Module, and running with `GODEBUG=fips140=on
 service unit. In FIPS mode: TLS is restricted to approved cipher suites and to key exchange whose
 every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 or P-384, on every listener of 25.3's
 transport row (X25519 is not approved for key exchange, so X25519MLKEM768 is not offered; P-256 was
-until DIVERGENCE 5.783), SHA-1 is unavailable except in the TOTP path
-which is therefore disabled, and `halite-*-fips version` reports the module version and self-test
-status. Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
+until DIVERGENCE 5.783); a connection halite makes to a service it does not run, LDAP, OIDC, SMTP,
+syslog, a webhook, a remote source, OTLP or AWS, offers the same three groups and so refuses a
+server that offers none of them; AWS is reached at its `-fips` endpoints (`kms-fips`, `sts-fips`,
+`secretsmanager-fips`, `s3-fips`), and where a region has none the request fails rather than
+falling back, unless `AWS_USE_FIPS_ENDPOINT=false` says to use the standard one or an endpoint is
+named; MD5 and SHA-1 are refused wherever an operator chooses the digest (`source_hash`,
+`hashutil.md5` and `hashutil.sha1`, the `md5` and `sha1` filters) and TOTP, which needs HMAC-SHA-1,
+is disabled; and `halite-*-fips version` reports the module version and self-test status. Before
+DIVERGENCE 5.796 this section said SHA-1 was unavailable, and it was available everywhere: the
+outbound groups, the AWS endpoints and the digest refusals are that entry's. The three uses of
+SHA-1 that a standard fixes stay (25.3). Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
 Cryptographic Module v1.0.0 (CMVP #5247) certifies EdDSA. An earlier version of this section said
 Ed25519 was unavailable, and the x509 module refused it on that word (DIVERGENCE 5.723). A FIPS peer
 built on an older OpenSSL FIPS provider may still not accept an Ed25519 key. The

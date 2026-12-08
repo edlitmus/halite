@@ -202,16 +202,14 @@ func ApprovedCurves(cfg *tls.Config) *tls.Config {
 // A fresh slice each time, so a caller cannot edit the build's list.
 func Groups() []tls.CurveID {
 	if fips.Restricted() {
-		return []tls.CurveID{tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
+		return fips.ApprovedGroups()
 	}
 	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
 }
 
-// MLKEM1024 is tls.MLKEM1024, ML-KEM-1024 with no ECDH half, by number:
-// the constant arrived in Go 1.27, go.mod's language version is 1.26, and
-// vet refuses the name. The pinned toolchain implements it; one that does
-// not ignores the entry, which leaves the other groups working.
-const MLKEM1024 = tls.CurveID(0x0202)
+// MLKEM1024 is fips.MLKEM1024, ML-KEM-1024 with no ECDH half; that
+// package's comment says why it is a number rather than tls.MLKEM1024.
+const MLKEM1024 = fips.MLKEM1024
 
 // requireProtocol refuses a ClientHello that does not offer halite/1.
 //

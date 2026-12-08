@@ -30,6 +30,7 @@ import (
 	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/awsauth"
 	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // MaxObjectBytes bounds one object. A state tree is text; an object
@@ -104,7 +105,7 @@ func (o *Options) client() *http.Client {
 	if timeout <= 0 {
 		timeout = 2 * time.Minute
 	}
-	return &http.Client{Timeout: timeout}
+	return &http.Client{Timeout: timeout, Transport: fips.Transport()}
 }
 
 // host is the endpoint for a bucket.
@@ -112,35 +113,49 @@ func (o *Options) client() *http.Client {
 // Built from the partition, as SPEC 13.4 requires: an endpoint
 // hardcoded to `amazonaws.com` is wrong in China, and wrong in a way
 // that fails when somebody is depending on it.
-func (o *Options) host(b Bucket) string {
+//
+// In FIPS mode, or with AWS_USE_FIPS_ENDPOINT=true, the host is `s3-fips`
+// (awsauth.UseFIPSEndpoint, DIVERGENCE 5.796). On 2026-12-07 the
+// commercial S3 FIPS host resolved only in virtual-hosted form
+// (`<bucket>.s3-fips.us-east-1.amazonaws.com`), not path-style, so a
+// bucket that needs PathStyle has no FIPS host there; the request fails
+// on DNS and awsauth.ExplainFIPSHost says what to do about it.
+func (o *Options) host(b Bucket) (string, error) {
 	if b.Endpoint != "" {
-		return strings.TrimSuffix(b.Endpoint, "/")
+		return strings.TrimSuffix(b.Endpoint, "/"), nil
+	}
+	useFIPS, err := awsauth.UseFIPSEndpoint(nil)
+	if err != nil {
+		return "", err
 	}
 	suffix := "amazonaws.com"
 	if o.Partition == "aws-cn" {
 		suffix = "amazonaws.com.cn"
 	}
-	stack := "s3"
+	stack := awsauth.FIPSService("s3", useFIPS)
 	if o.DualStack {
-		stack = "s3.dualstack"
+		stack += ".dualstack"
 	}
 	region := b.Region
 	if region == "" {
 		region = "us-east-1"
 	}
 	if b.PathStyle {
-		return fmt.Sprintf("https://%s.%s.%s", stack, region, suffix)
+		return fmt.Sprintf("https://%s.%s.%s", stack, region, suffix), nil
 	}
-	return fmt.Sprintf("https://%s.%s.%s.%s", b.Name, stack, region, suffix)
+	return fmt.Sprintf("https://%s.%s.%s.%s", b.Name, stack, region, suffix), nil
 }
 
 // objectURL is where one key lives.
-func (o *Options) objectURL(b Bucket, key string) string {
-	base := o.host(b)
-	if b.PathStyle || b.Endpoint != "" {
-		return base + "/" + url.PathEscape(b.Name) + "/" + escapeKey(key)
+func (o *Options) objectURL(b Bucket, key string) (string, error) {
+	base, err := o.host(b)
+	if err != nil {
+		return "", err
 	}
-	return base + "/" + escapeKey(key)
+	if b.PathStyle || b.Endpoint != "" {
+		return base + "/" + url.PathEscape(b.Name) + "/" + escapeKey(key), nil
+	}
+	return base + "/" + escapeKey(key), nil
 }
 
 // escapeKey encodes a key for a URL path, keeping the separators.
@@ -196,7 +211,10 @@ func (o *Options) list(ctx context.Context, b Bucket, creds awsauth.Credentials)
 			query.Set("continuation-token", token)
 		}
 
-		endpoint := o.host(b)
+		endpoint, err := o.host(b)
+		if err != nil {
+			return nil, err
+		}
 		if b.PathStyle || b.Endpoint != "" {
 			endpoint += "/" + url.PathEscape(b.Name)
 		}
@@ -248,7 +266,7 @@ func (o *Options) signedGet(ctx context.Context, endpoint string, b Bucket,
 	}
 	res, err := o.client().Do(req)
 	if err != nil {
-		return nil, err
+		return nil, awsauth.ExplainFIPSHost(err, req.URL.Host)
 	}
 	defer res.Body.Close()
 	// One byte past the limit, so that an object larger than it is
@@ -461,8 +479,11 @@ func (b *Backend) materialise(ctx context.Context, bucket Bucket,
 		if b.unchanged(target, object) {
 			continue
 		}
-		body, err := b.opts.signedGet(ctx, b.opts.objectURL(bucket, object.Key),
-			bucket, creds, MaxObjectBytes)
+		objectURL, err := b.opts.objectURL(bucket, object.Key)
+		if err != nil {
+			return nil, err
+		}
+		body, err := b.opts.signedGet(ctx, objectURL, bucket, creds, MaxObjectBytes)
 		if err != nil {
 			return nil, err
 		}

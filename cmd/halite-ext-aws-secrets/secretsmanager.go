@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/awsauth"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // maxSecretBody bounds one Secrets Manager response.
@@ -100,7 +101,7 @@ func (c *secretsClient) client() *http.Client {
 	if timeout <= 0 {
 		timeout = 30 * time.Second
 	}
-	return &http.Client{Timeout: timeout}
+	return &http.Client{Timeout: timeout, Transport: fips.Transport()}
 }
 
 // endpoint is the URL a GetSecretValue for a region is posted to.
@@ -139,7 +140,13 @@ func (c *secretsClient) endpoint(region string) (*url.URL, error) {
 	if err != nil {
 		return nil, err
 	}
-	return awsauth.ServiceURL("secretsmanager", region, suffix)
+	// secretsmanager-fips in FIPS mode (awsauth.UseFIPSEndpoint,
+	// DIVERGENCE 5.796). A configured endpoint, above, is used as it is.
+	useFIPS, err := awsauth.UseFIPSEndpoint(nil)
+	if err != nil {
+		return nil, err
+	}
+	return awsauth.ServiceURL(awsauth.FIPSService("secretsmanager", useFIPS), region, suffix)
 }
 
 // secretValue is the part of the GetSecretValue response that is used.
@@ -200,7 +207,7 @@ func (c *secretsClient) GetSecretValue(ctx context.Context, secretID, region, st
 
 	res, err := c.client().Do(req)
 	if err != nil {
-		return "", err
+		return "", awsauth.ExplainFIPSHost(err, req.URL.Host)
 	}
 	defer res.Body.Close()
 	resBody, err := io.ReadAll(io.LimitReader(res.Body, maxSecretBody))

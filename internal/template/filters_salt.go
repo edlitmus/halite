@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/regexcompat"
 	"github.com/edlitmus/halite/internal/value"
 	"github.com/edlitmus/halite/internal/yaml"
@@ -209,6 +210,12 @@ func jsonDecode(wantMap bool) FilterFunc {
 func addHashFilters(f map[string]FilterFunc) {
 	hashOf := func(name string, sum func([]byte) string) FilterFunc {
 		return func(fc *FilterContext, v any, _ []any, _ map[string]any) (any, error) {
+			// The md5 and sha1 filters are refused in FIPS mode
+			// (DIVERGENCE 5.796). fc.Errorf, so the refusal names the
+			// template and line that asked.
+			if err := fips.LegacyDigest(name, "the "+name+" filter"); err != nil {
+				return nil, fc.Errorf("%v", err)
+			}
 			s, err := fc.Str(v)
 			if err != nil {
 				return nil, err
@@ -329,6 +336,10 @@ func addHashFilters(f map[string]FilterFunc) {
 // uuid filter uses.
 var dnsNamespace = [16]byte{0x6b, 0xa7, 0xb8, 0x10, 0x9d, 0xad, 0x11, 0xd1, 0x80, 0xb4, 0x00, 0xc0, 0x4f, 0xd4, 0x30, 0xc8}
 
+// uuid5 is the `uuid` filter's name-based UUID. SHA-1 because RFC 9562
+// defines version 5 that way, and a different digest would be a
+// different UUID; it is an identifier, not a check, so fips.LegacyDigest
+// leaves it alone in FIPS mode (DIVERGENCE 5.796).
 func uuid5(name string) string {
 	h := sha1.New()
 	h.Write(dnsNamespace[:])

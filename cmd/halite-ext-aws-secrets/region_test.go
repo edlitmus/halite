@@ -218,6 +218,8 @@ func TestAnUnknownPartitionInAnARNIsRefused(t *testing.T) {
 // A well-formed region a node supplies is used only when the block
 // allows it: the block's own region, or one in `node_region_allow`.
 func TestANodeSuppliedRegionMustBeAllowed(t *testing.T) {
+	// The standard hosts; FIPS hosts are tested on their own (5.796).
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	t.Run("a grain the block does not allow", func(t *testing.T) {
 		rec := &recorder{t: t, refuse: true}
 		_, err := callNoEndpoint(t, rec,
@@ -282,6 +284,8 @@ func TestANodeSuppliedRegionMustBeAllowed(t *testing.T) {
 // Valid regions build exactly the host meant, in each partition, and
 // the request that is actually sent goes there.
 func TestAValidRegionReachesExactlyItsEndpoint(t *testing.T) {
+	// The standard hosts; FIPS hosts are tested on their own (5.796).
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	cases := []struct{ partition, region, host string }{
 		{"", "us-east-1", "secretsmanager.us-east-1.amazonaws.com"},
 		{"aws", "eu-central-2", "secretsmanager.eu-central-2.amazonaws.com"},

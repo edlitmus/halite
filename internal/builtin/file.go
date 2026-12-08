@@ -10,6 +10,7 @@ import (
 	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/signature"
 	"github.com/edlitmus/halite/internal/states"
 	"github.com/edlitmus/halite/internal/value"
@@ -642,6 +643,12 @@ func verifySourceHash(c *exec.Context, data []byte, expected string) error {
 	if algorithm == "md5" || algorithm == "sha1" {
 		// These exist only to verify an upstream that publishes nothing
 		// better, and each use is warned about by name. SPEC section 13.5.
+		// In FIPS mode they are refused (DIVERGENCE 5.796): before the
+		// warning, so a FIPS run does not say it accepted what it is
+		// about to refuse, and before anything is written.
+		if err := fips.LegacyDigest(algorithm, "source_hash"); err != nil {
+			return err
+		}
 		c.Logf("warn", "source_hash uses %s, which is not collision-resistant; it is accepted only for an upstream that publishes nothing better", algorithm)
 		got, err := legacyHash(data, algorithm)
 		if err != nil {

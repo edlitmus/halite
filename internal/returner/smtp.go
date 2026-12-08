@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/job"
 )
 
@@ -100,7 +101,7 @@ func (r *smtpReturner) send(ctx context.Context, subject string, body []byte) er
 		if ok, _ := client.Extension("STARTTLS"); !ok {
 			return fmt.Errorf("%s does not offer STARTTLS and tls is required", r.opts.SMTPAddress)
 		}
-		if err := client.StartTLS(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}); err != nil {
+		if err := client.StartTLS(fips.Client(&tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})); err != nil {
 			return err
 		}
 	}

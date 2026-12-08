@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // TokenTTL is how long an IMDSv2 session token is asked for.
@@ -60,7 +62,7 @@ func (m *IMDS) client() *http.Client {
 	if m.Client != nil {
 		return m.Client
 	}
-	return &http.Client{Timeout: 5 * time.Second}
+	return &http.Client{Timeout: 5 * time.Second, Transport: fips.Transport()}
 }
 
 // Token returns a session token, taking a new one when the cached one is

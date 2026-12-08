@@ -358,7 +358,9 @@ A `source_hash` is checked before anything is written. Use `sha256` or
 stronger. `md5` and `sha1` digests are accepted, as SPEC 13.5 allows,
 only for an upstream that publishes nothing better, and each use logs a
 warning: collisions in both are within reach, so a match proves little.
-(`file.check_hash`, the execution function, refuses them outright.)
+(`file.check_hash`, the execution function, refuses them outright.) In
+FIPS mode the state refuses them too, before anything is written
+(SPEC 27.4).
 
 Every path is resolved and then checked to be inside its root, after
 symlinks are followed. That check is the control for CVE-2020-11652,

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/edlitmus/halite/internal/awsauth"
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // fakeKMS answers GetPublicKey and Sign for one key, the way the API
@@ -294,6 +295,8 @@ func TestTheServicesErrorMessageIsReported(t *testing.T) {
 }
 
 func TestTheEndpointFollowsTheRegionAndPartition(t *testing.T) {
+	// The standard hosts; the FIPS ones are TestFIPSModeUsesTheKMSFIPSHost.
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	cases := []struct {
 		region, partition, want string
 	}{
@@ -303,9 +306,36 @@ func TestTheEndpointFollowsTheRegionAndPartition(t *testing.T) {
 	}
 	for _, tc := range cases {
 		c := &Client{Region: tc.region, Partition: tc.partition}
-		if got := c.endpoint(); got != tc.want {
+		if got, err := c.endpoint(); err != nil || got != tc.want {
 			t.Errorf("%s/%s: %s, want %s", tc.partition, tc.region, got, tc.want)
 		}
+	}
+}
+
+// In FIPS mode, or when asked, KMS is reached at kms-fips: the signing
+// request for a release or a job crosses a FIPS endpoint when the
+// process signing it is in FIPS mode. DIVERGENCE 5.796.
+func TestFIPSModeUsesTheKMSFIPSHost(t *testing.T) {
+	want := "https://kms.us-west-2.amazonaws.com"
+	if fips.Restricted() {
+		want = "https://kms-fips.us-west-2.amazonaws.com"
+	}
+	c := &Client{Region: "us-west-2"}
+	if got, err := c.endpoint(); err != nil || got != want {
+		t.Errorf("in this build's mode: %s, %v; want %s", got, err, want)
+	}
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "true")
+	gov := &Client{Region: "us-gov-west-1", Partition: "aws-us-gov"}
+	if got, _ := gov.endpoint(); got != "https://kms-fips.us-gov-west-1.amazonaws.com" {
+		t.Errorf("asked for FIPS in GovCloud: %s", got)
+	}
+	named := &Client{Region: "us-west-2", Endpoint: "http://127.0.0.1:9/"}
+	if got, _ := named.endpoint(); got != "http://127.0.0.1:9" {
+		t.Errorf("a named endpoint became %s", got)
+	}
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "1")
+	if _, err := c.endpoint(); err == nil {
+		t.Error("AWS_USE_FIPS_ENDPOINT=1 was read as a choice")
 	}
 }
 

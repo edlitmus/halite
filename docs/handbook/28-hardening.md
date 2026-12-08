@@ -458,8 +458,15 @@ chain check too.
 For estates under FIPS 140-3, a parallel set of artifacts, suffixed
 `-fips`, is built so that all cryptography routes through the Go
 Cryptographic Module, and runs with FIPS mode enforced. In that mode TLS is
-restricted to approved suites and P-256/P-384 key exchange, and the TOTP
-second factor (which needs SHA-1) is disabled. Ed25519 is available: FIPS
+restricted to approved suites and to SecP384r1MLKEM1024, ML-KEM-1024 or
+P-384 key exchange, on halite's own ports and on every connection it makes
+to another service (LDAP, OIDC, SMTP, syslog, webhooks, remote sources,
+OTLP, AWS). AWS is reached at its `-fips` endpoints; in a region with none
+for a service the request fails and says so, and
+`AWS_USE_FIPS_ENDPOINT=false` is the way back to the standard one. MD5 and
+SHA-1 are refused as a `source_hash`, by `hashutil.md5` and `hashutil.sha1`,
+and by the `md5` and `sha1` template filters, and the TOTP second factor
+(which needs SHA-1) is disabled (DIVERGENCE 5.796). Ed25519 is available: FIPS
 186-5 approves it and the module certifies it (DIVERGENCE 5.723).
 `halite-node version` on a FIPS build reports the module and self-test
 status. The `fips_mode` grain is the host kernel's state alone;

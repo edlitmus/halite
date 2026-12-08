@@ -20,6 +20,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/eventbus"
 	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/job"
 )
 
@@ -52,7 +53,7 @@ func init() {
 		if err := fileperm.MkdirAll(opts.SpoolDir, 0o700); err != nil {
 			return nil, err
 		}
-		client := &http.Client{Timeout: opts.Timeout, CheckRedirect: refuseRedirects}
+		client := &http.Client{Timeout: opts.Timeout, CheckRedirect: refuseRedirects, Transport: fips.Transport()}
 		if opts.CAFile != "" {
 			// An estate whose receiver holds a certificate from its own
 			// CA needs a way to say so. Without one the only options
@@ -64,7 +65,7 @@ func init() {
 				return nil, err
 			}
 			client.Transport = &http.Transport{
-				TLSClientConfig: &tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12},
+				TLSClientConfig: fips.Client(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12}),
 			}
 		}
 		return &webhookReturner{opts: opts, client: client}, nil

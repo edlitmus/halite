@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/value"
 )
 
@@ -150,8 +151,32 @@ func TestHashFilters(t *testing.T) {
 		{`{{ 'abc' | hex_encode }}`, "616263"},
 	}
 	for _, c := range cases {
+		if fips.Restricted() && (strings.Contains(c.src, "md5") || strings.Contains(c.src, "sha1")) {
+			continue // TestLegacyHashFiltersAreRefusedInFIPSMode
+		}
 		if got := render(t, c.src, nil); got != c.want {
 			t.Errorf("%s -> %q, want %q", c.src, got, c.want)
+		}
+	}
+}
+
+// The md5 and sha1 filters refuse in FIPS mode, naming the template line
+// that asked; sha256 and the uuid filter, whose SHA-1 RFC 9562 fixes, do
+// not. DIVERGENCE 5.796.
+func TestLegacyHashFiltersAreRefusedInFIPSMode(t *testing.T) {
+	for _, name := range []string{"md5", "sha1"} {
+		src := "{{ 'abc' | " + name + " }}"
+		_, err := NewEnvironment(nil, DefaultOptions()).RenderString(src, "t.sls", nil)
+		if fips.Restricted() != (err != nil) {
+			t.Errorf("%s in FIPS mode %v: %v", src, fips.Restricted(), err)
+		}
+		if err != nil && (!strings.Contains(err.Error(), "FIPS mode") || !strings.Contains(err.Error(), ":1:")) {
+			t.Errorf("the refusal does not say why and where: %v", err)
+		}
+	}
+	for _, src := range []string{"{{ 'abc' | sha256 }}", "{{ 'web1.prod' | uuid }}"} {
+		if _, err := NewEnvironment(nil, DefaultOptions()).RenderString(src, "t.sls", nil); err != nil {
+			t.Errorf("%s was refused: %v", src, err)
 		}
 	}
 }

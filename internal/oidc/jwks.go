@@ -15,6 +15,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // MaxJWKSBody bounds a key set document. A provider's is a few
@@ -77,7 +79,7 @@ func (k *KeySet) client() *http.Client {
 	if k.Client != nil {
 		return httpsOnly(k.Client)
 	}
-	return httpsOnly(&http.Client{Timeout: 10 * time.Second})
+	return httpsOnly(&http.Client{Timeout: 10 * time.Second, Transport: fips.Transport()})
 }
 
 // find returns the key a token names.

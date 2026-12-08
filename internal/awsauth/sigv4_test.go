@@ -379,6 +379,8 @@ func TestTheEnvironmentIsUsedWhenNothingIsConfigured(t *testing.T) {
 // The STS endpoint is built from the partition rather than hardcoded:
 // one built for the commercial partition is wrong in China.
 func TestTheSTSEndpointComesFromThePartition(t *testing.T) {
+	// The standard hosts; FIPS hosts are tested on their own (5.796).
+	t.Setenv("AWS_USE_FIPS_ENDPOINT", "false")
 	cases := map[string]string{
 		"":           "https://sts.eu-west-1.amazonaws.com/",
 		"aws":        "https://sts.eu-west-1.amazonaws.com/",

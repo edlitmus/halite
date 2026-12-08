@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/job"
 )
 
@@ -184,7 +185,7 @@ func (r *syslogReturner) connect() error {
 		r.conn = conn
 		return nil
 	}
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
+	cfg := fips.Client(&tls.Config{MinVersion: tls.VersionTLS12})
 	if r.opts.SyslogCAFile != "" {
 		pool, err := certPool(r.opts.SyslogCAFile)
 		if err != nil {

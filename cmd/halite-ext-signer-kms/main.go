@@ -62,7 +62,11 @@ import (
 // the extension at startup, and `sign` takes a 48-byte SHA-384 digest
 // where it took a 32-byte SHA-256 one. A pin on 1.0.3 must not silently
 // take that, hence the major.
-const Version = "2.0.0"
+//
+// 2.1.0: built for FIPS mode, or run with AWS_USE_FIPS_ENDPOINT=true, it
+// signs through kms-fips and exchanges credentials with sts-fips, and its
+// TLS connections offer only the approved groups (DIVERGENCE 5.796).
+const Version = "2.1.0"
 
 // callTimeout bounds one call to KMS. A `run` waits on it, so a service
 // that does not answer should fail the submission in seconds rather

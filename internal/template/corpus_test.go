@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/edlitmus/halite/internal/fips"
 	"github.com/edlitmus/halite/internal/value"
 )
 
@@ -365,6 +366,13 @@ func TestJinjaCorpus(t *testing.T) {
 func TestHaliteTemplateCorpus(t *testing.T) {
 	for _, c := range loadCorpus(t, haliteCorpusFile) {
 		c := c
+		// In FIPS mode the md5 and sha1 filters refuse (DIVERGENCE
+		// 5.796), so their cases expect the refusal there. Named here
+		// rather than added to the corpus, which records what a
+		// template renders to, not what one build refuses.
+		if fips.Restricted() && (c.ID == "filter/md5" || c.ID == "filter/sha1") {
+			c.Expected, c.Error = "", "in FIPS mode"
+		}
 		t.Run(corpusSubtestName(c.ID), func(t *testing.T) {
 			if got := runCorpusCase(c); !got.agrees {
 				t.Errorf("%s\n  template %q\n  %s", c.ID, c.Template, got.detail)

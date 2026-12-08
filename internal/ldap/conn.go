@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fips"
 )
 
 // The protocol operations SPEC 23.3 names, and no others.
@@ -135,7 +137,7 @@ func tlsConfig(opts DialOptions) (*tls.Config, error) {
 		}
 		name = host
 	}
-	cfg := &tls.Config{ServerName: name, MinVersion: tls.VersionTLS12}
+	cfg := fips.Client(&tls.Config{ServerName: name, MinVersion: tls.VersionTLS12})
 	if opts.CAFile != "" {
 		pem, err := os.ReadFile(filepath.Clean(opts.CAFile))
 		if err != nil {
