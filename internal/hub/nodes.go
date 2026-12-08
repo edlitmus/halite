@@ -80,6 +80,30 @@ type NodeCache struct {
 	// for what was read to be trusted again. nodeMemoMargin, except in
 	// the tests that change it to show what it is for.
 	margin time.Duration
+
+	// pending is what nodes reported that is not yet in their files: see
+	// Report. writers counts the goroutines writing it, for Flush.
+	pmu     sync.Mutex
+	pending map[string]*nodePending
+	writers sync.WaitGroup
+}
+
+// nodePending is one node's report on its way to its file.
+type nodePending struct {
+	// data is the latest report. deleted is that Delete forgot the node
+	// after it was reported; the writer then removes the file again
+	// once its write, which may land after Delete's removal, is done.
+	data    *NodeData
+	deleted bool
+	// waiters are told when a write that covers their report is done:
+	// theirs, or a later one that replaced it before it was written.
+	waiters []chan recordResult
+}
+
+// recordResult is what a write of a node's report came to.
+type recordResult struct {
+	wrote bool
+	err   error
 }
 
 // nodeMemoMargin is how far behind the clock a file's mtime must be for
@@ -209,11 +233,146 @@ func (c *NodeCache) path(nodeID string) (string, error) {
 // in 3 of 8 runs under FIPS, and in CI (DIVERGENCE 5.775). The read takes
 // a write slot of its own, released before Put takes one: Bounded's
 // function must not wait for a second slot.
+//
+// Record waits for the write. Since DIVERGENCE 5.797 it is Report and a
+// wait, so that it and a node's connection never write one node's file at
+// the same time; see Report.
 func (c *NodeCache) Record(data *NodeData) (bool, error) {
+	r := <-c.Report(data)
+	return r.wrote, r.err
+}
+
+// Report records what a node reported, as Record does, without waiting
+// for the disk: the report is visible to every reader of the cache
+// before Report returns, and is written to the node's file afterwards.
+//
+// **Why.** A node's connection (`subscribe`) records its report before
+// its stream is attached, so that a job dispatched in the same second as
+// the node connects does not miss its grains. It used to do that by
+// writing the file, so a node was not admitted until the disk had taken
+// a temporary file, a sync, a rename and a directory sync. 5.770 stopped
+// rewriting an unchanged report, which covered a hub restart, but not a
+// node's first connection, nor every reconnect after a hub was down for
+// half of grain_stale_after: then every node writes. On FreeBSD with UFS
+// and 20,000 nodes connecting for the first time, the hub had admitted
+// fewer than 2,000 when all were connected, and a job sent then missed
+// over 200 of them. Held in memory, the report is just as visible to a
+// dispatch, and admission waits for nothing.
+//
+// It does not make that first job quick. Resolving its target still
+// reads every written node's file, in the directory the queued writes
+// are changing, and on UFS the job finished only when the last write had
+// (DIVERGENCE 5.797).
+//
+// **One writer per node.** A node's reports are written by one goroutine
+// at a time, in order, each a Record of the latest report (the
+// comparison with the file, then Put, bounded as before). A report that
+// arrives while one is being written replaces it and is written next; the
+// earlier one's waiters are told when that write is done, since the file
+// then holds what the node reported since. The report is dropped from
+// memory only once its write is done, so a reader never finds neither --
+// unless the write failed, when the node is left as a failed write always
+// left it: with whatever its file held before, or no file.
+//
+// **What it does not do** is make the report durable before the node is
+// admitted. A hub that stops in between keeps the file as it was; Flush
+// waits for the writes when a hub stops in order, and a node reports
+// again when it reconnects to the restarted hub.
+func (c *NodeCache) Report(data *NodeData) <-chan recordResult {
+	done := make(chan recordResult, 1)
+	if _, err := c.path(data.NodeID); err != nil {
+		done <- recordResult{err: err}
+		return done
+	}
+	c.pmu.Lock()
+	if c.pending == nil {
+		c.pending = map[string]*nodePending{}
+	}
+	e := c.pending[data.NodeID]
+	start := e == nil
+	if start {
+		e = &nodePending{}
+		c.pending[data.NodeID] = e
+	}
+	e.data, e.deleted = data, false
+	e.waiters = append(e.waiters, done)
+	if start {
+		c.writers.Add(1)
+	}
+	c.pmu.Unlock()
+	if start {
+		go c.writePending(data.NodeID, e)
+	}
+	return done
+}
+
+// writePending writes a node's reports until none is left unwritten.
+func (c *NodeCache) writePending(nodeID string, e *nodePending) {
+	defer c.writers.Done()
+	for {
+		c.pmu.Lock()
+		if e.deleted {
+			waiters := e.waiters
+			e.waiters = nil
+			delete(c.pending, nodeID)
+			c.pmu.Unlock()
+			err := c.removeFile(nodeID)
+			for _, w := range waiters {
+				w <- recordResult{err: err}
+			}
+			return
+		}
+		data, waiters := e.data, e.waiters
+		e.waiters = nil
+		c.pmu.Unlock()
+
+		wrote, err := c.record(data)
+		result := recordResult{wrote: wrote, err: err}
+
+		c.pmu.Lock()
+		if e.data == data && !e.deleted {
+			delete(c.pending, nodeID)
+			c.pmu.Unlock()
+			for _, w := range waiters {
+				w <- result
+			}
+			return
+		}
+		c.pmu.Unlock()
+		// A later report, or a Delete, arrived during the write; its turn
+		// is next, and these waiters' report is covered by it.
+		for _, w := range waiters {
+			w <- result
+		}
+	}
+}
+
+// Flush waits until every report is in its file.
+func (c *NodeCache) Flush() { c.writers.Wait() }
+
+// pendingFor is a node's report that is not yet in its file, if any.
+// forgotten is that the node was deleted since it reported.
+func (c *NodeCache) pendingFor(nodeID string) (data *NodeData, forgotten, ok bool) {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	e := c.pending[nodeID]
+	if e == nil {
+		return nil, false, false
+	}
+	if e.deleted {
+		return nil, true, true
+	}
+	copied := *e.data
+	return &copied, false, true
+}
+
+// record is Record as it was before Report: compare with the node's file,
+// and write when the report differs or the held time is old enough.
+func (c *NodeCache) record(data *NodeData) (bool, error) {
 	var old *NodeData
 	var err error
 	_ = atomicfile.Bounded(func() error {
-		old, err = c.Get(data.NodeID)
+		old, err = c.getFile(data.NodeID)
 		return nil
 	})
 	if err == nil &&
@@ -267,11 +426,29 @@ func (c *NodeCache) Put(data *NodeData) error {
 	if err != nil {
 		return fmt.Errorf("encoding the node data for %s: %w", data.NodeID, err)
 	}
-	return writeAtomic(path, append(raw, '\n'), 0o600)
+	return writeNodeFile(path, append(raw, '\n'), 0o600)
 }
 
 // Get reads one node's data.
+//
+// A report not yet written (Report) is what it answers with, ahead of
+// the file.
 func (c *NodeCache) Get(nodeID string) (*NodeData, error) {
+	if _, err := c.path(nodeID); err != nil {
+		return nil, err
+	}
+	if data, forgotten, ok := c.pendingFor(nodeID); ok {
+		if forgotten {
+			return nil, fmt.Errorf("%s: %w; it has to have connected and pushed its grains first",
+				nodeID, ErrUnknownNode)
+		}
+		return data, nil
+	}
+	return c.getFile(nodeID)
+}
+
+// getFile reads one node's file, whatever is pending for it.
+func (c *NodeCache) getFile(nodeID string) (*NodeData, error) {
 	path, err := c.path(nodeID)
 	if err != nil {
 		return nil, err
@@ -300,7 +477,24 @@ func (e *nodeDecodeError) Error() string { return e.err.Error() }
 func (e *nodeDecodeError) Unwrap() error { return e.err }
 
 // Delete forgets a node, for one that has been removed from the estate.
+//
+// A report still being written is forgotten too: its writer removes the
+// file again once its write is done, so the write cannot bring the node
+// back after this has returned.
 func (c *NodeCache) Delete(nodeID string) error {
+	if _, err := c.path(nodeID); err != nil {
+		return err
+	}
+	c.pmu.Lock()
+	if e := c.pending[nodeID]; e != nil {
+		e.deleted = true
+	}
+	c.pmu.Unlock()
+	return c.removeFile(nodeID)
+}
+
+// removeFile removes a node's file.
+func (c *NodeCache) removeFile(nodeID string) error {
 	path, err := c.path(nodeID)
 	if err != nil {
 		return err
@@ -409,6 +603,16 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 	if err != nil {
 		return n, err
 	}
+	// A report not yet in its file is answered from memory, and the node
+	// is not counted as seen: what the memo holds for it was not checked
+	// against the file, which the write is about to change, so Close must
+	// drop it rather than trust it.
+	if data, forgotten, ok := c.pendingFor(nodeID); ok {
+		if forgotten {
+			return n, nil
+		}
+		return v.from(n, nodeID, pendingEntry(nodeID, data))
+	}
 	v.seen[nodeID] = true
 
 	c.memo.mu.Lock()
@@ -430,7 +634,7 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 
 	readAt := time.Now()
 	c.reads.Add(1)
-	data, err := c.Get(nodeID)
+	data, err := c.getFile(nodeID)
 	if errors.Is(err, ErrUnknownNode) {
 		return n, nil
 	}
@@ -461,6 +665,20 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 		v.store(nodeID, fresh)
 	}
 	return v.from(n, nodeID, fresh)
+}
+
+// pendingEntry is a report not yet written, as the memo would hold it.
+func pendingEntry(nodeID string, data *NodeData) *nodeEntry {
+	e := &nodeEntry{lastSeen: data.LastSeen, grains: value.NewMap(0)}
+	if len(data.Grains) > 0 {
+		decoded, err := value.DecodeJSON(data.Grains)
+		if err != nil {
+			e.err = fmt.Errorf("the cached grains for %s are not readable: %w", nodeID, err)
+		} else if m, ok := decoded.(*value.Map); ok {
+			e.grains = m
+		}
+	}
+	return e
 }
 
 // store keeps an entry, unless the memo already holds one read at a
@@ -540,8 +758,36 @@ func (c *NodeCache) Known() ([]string, error) {
 		}
 		out = append(out, e.Name()[:len(e.Name())-len(".json")])
 	}
+	// And the reports not yet in their files: a node is known from the
+	// moment it reports, not from when its write lands.
+	c.pmu.Lock()
+	listed := make(map[string]bool, len(out))
+	for _, id := range out {
+		listed[id] = true
+	}
+	kept := out[:0]
+	for _, id := range out {
+		if e := c.pending[id]; e != nil && e.deleted {
+			continue
+		}
+		kept = append(kept, id)
+	}
+	out = kept
+	for id, e := range c.pending {
+		if !e.deleted && !listed[id] {
+			out = append(out, id)
+		}
+	}
+	c.pmu.Unlock()
 	sort.Strings(out)
 	return out, nil
+}
+
+// writeNodeFile is how Put writes a node's file: writeAtomic, except in
+// the tests that hold a write in place to show what a reader sees while
+// a report is on its way to its file (Report).
+var writeNodeFile = func(path string, data []byte, mode os.FileMode) error {
+	return writeAtomic(path, data, mode)
 }
 
 // writeAtomic writes through a temporary file in the same directory.

@@ -160,6 +160,10 @@ func threadStorm(t *testing.T) {
 	close(start)
 	wg.Wait()
 	s.background.Wait()
+	// The grains are written after each node is attached (DIVERGENCE
+	// 5.797), so the writes are still under way here; they are part of
+	// what has to stay inside the limit, and are waited for.
+	nodeCache.Flush()
 	close(errs)
 	for err := range errs {
 		if err != nil {

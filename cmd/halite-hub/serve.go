@@ -657,6 +657,11 @@ func runServe(args *cli.Args) int {
 	// waited for it, rather than by nothing.
 	stop()
 	waitForLoops(h, &loops)
+	// What nodes reported is written after they are admitted
+	// (hub.NodeCache.Report, DIVERGENCE 5.797); a hub that stops in order
+	// writes what is still in memory, so that a restart answers a target
+	// on grains for a node that has not reconnected yet.
+	nodes.Flush()
 	if err != nil {
 		h.log.Error("the hub stopped", "error", err.Error())
 		return 1

@@ -156,6 +156,8 @@ func TestAReconnectWithTheSameGrainsDoesNotRewriteTheNodesFile(t *testing.T) {
 
 	stop, ended := openSubscribe(t, srv.URL, "web1.example", transport.SubscribeRequest{Grains: reported, Version: "1.0.0"})
 	eventually(t, "the first connection to be attached", func() bool { _, ok := s.fleet().Connected()["web1.example"]; return ok })
+	// Written after the node is attached (DIVERGENCE 5.797).
+	nodes.Flush()
 	before := fileOf(t, nodes, "web1.example")
 	stop()
 	<-ended
@@ -163,6 +165,7 @@ func TestAReconnectWithTheSameGrainsDoesNotRewriteTheNodesFile(t *testing.T) {
 	clock = clock.Add(5 * time.Minute)
 	openSubscribe(t, srv.URL, "web1.example", transport.SubscribeRequest{Grains: reported, Version: "1.0.0"})
 	eventually(t, "the second connection to be attached", func() bool { _, ok := s.fleet().Connected()["web1.example"]; return ok })
+	nodes.Flush()
 	if !os.SameFile(before, fileOf(t, nodes, "web1.example")) {
 		t.Error("the node's file was rewritten by a reconnect that reported nothing new")
 	}
