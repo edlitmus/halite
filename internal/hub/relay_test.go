@@ -384,6 +384,9 @@ func TestATargetThatSkippedEveryNodeSaysSoRatherThanMatchingNothing(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(cache.Flush)
 	// Cached data that will not decode, which is what an older build's
 	// shape or an unreadable file both come to here.
 	if err := os.WriteFile(dir+"/nodes/web1.example.json", []byte("not json"), 0o600); err != nil {

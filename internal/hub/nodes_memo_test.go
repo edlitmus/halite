@@ -30,6 +30,9 @@ func memoHub(t *testing.T, n int, db ...string) (*Server, *NodeCache) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(cache.Flush)
 	isDB := map[string]bool{}
 	for _, id := range db {
 		isDB[id] = true

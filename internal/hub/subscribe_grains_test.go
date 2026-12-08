@@ -22,6 +22,9 @@ func TestAReconnectWithoutGrainsDoesNotEraseTheCachedOnes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(nodes.Flush)
 	clock := time.Date(2026, 11, 1, 9, 0, 0, 0, time.UTC)
 	s := &Server{Nodes: nodes, Now: func() time.Time { return clock }}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

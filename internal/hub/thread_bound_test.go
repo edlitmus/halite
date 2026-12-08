@@ -114,6 +114,9 @@ func threadStorm(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(nodeCache.Flush)
 	s, jid, nodes := scaleJob(t, stormNodes)
 	s.Nodes = nodeCache
 

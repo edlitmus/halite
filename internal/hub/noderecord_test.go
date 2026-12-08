@@ -20,6 +20,9 @@ func recordCache(t *testing.T) *NodeCache {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Reports are written after a node is attached (DIVERGENCE 5.797); the
+	// writes must land before the temporary directory is removed.
+	t.Cleanup(c.Flush)
 	c.StaleAfter = time.Hour
 	return c
 }
