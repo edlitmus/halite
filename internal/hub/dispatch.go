@@ -354,6 +354,31 @@ func (s *Server) resolve(matcher *target.Matcher, env string) ([]string, error) 
 	}
 	var matched, skipped, undecided []string
 	var why, undecidedWhy error
+	// A target that reads nothing but node IDs is matched without
+	// looking at the node cache at all.
+	//
+	// It used to read every node's file for `*` as for `G@role:web`, and
+	// was held by those reads exactly when it mattered most: with 20,000
+	// nodes connecting to a UFS hub for the first time, the directory's
+	// lookups waited behind its writes, and the first job took about
+	// 100 s to resolve a target that needed nothing from any file
+	// (DIVERGENCE 5.797).
+	//
+	// It is also a change in what such a target matches. A node whose
+	// cached grains would not read was skipped, so it fell out of `*` and
+	// `L@web1` along with everything else -- a corrupt grains file held a
+	// node out of jobs that never asked about its grains. Now it is
+	// matched on its ID, as a node that has never connected is (Matchable
+	// says why), and skipped only by targets that read grains or pillar.
+	if matcher.IdentityOnly() {
+		for _, id := range ids {
+			if matcher.Match(target.Node{ID: id, Grains: value.NewMap(0), Pillar: value.NewMap(0)}) {
+				matched = append(matched, id)
+			}
+		}
+		sort.Strings(matched)
+		return matched, nil
+	}
 	// One view of the node cache for every candidate, so that what was
 	// read for the last dispatch is used again. DIVERGENCE 5.670.
 	view := s.nodes().View()

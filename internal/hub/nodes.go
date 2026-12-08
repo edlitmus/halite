@@ -259,10 +259,11 @@ func (c *NodeCache) Record(data *NodeData) (bool, error) {
 // over 200 of them. Held in memory, the report is just as visible to a
 // dispatch, and admission waits for nothing.
 //
-// It does not make that first job quick. Resolving its target still
-// reads every written node's file, in the directory the queued writes
-// are changing, and on UFS the job finished only when the last write had
-// (DIVERGENCE 5.797).
+// That alone did not make the first job quick. Resolving its target
+// read every written node's file, in the directory the queued writes
+// were changing, and on UFS the job finished only when the last write
+// had. A target that reads only IDs now reads no file (resolve); one
+// that reads grains still does, and still waits (DIVERGENCE 5.797).
 //
 // **One writer per node.** A node's reports are written by one goroutine
 // at a time, in order, each a Record of the latest report (the

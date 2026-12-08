@@ -363,10 +363,11 @@ func TestARelayedReturnIsTaggedWithTheNodeThatRanIt(t *testing.T) {
 // "no node matched" reads as a wrong target, and sends an operator to
 // fix one that was right.
 //
-// A node whose cached data cannot be read is skipped by resolve. When
-// every candidate is skipped — which is what a cache directory the hub
-// cannot read looks like — the honest answer names the nodes and the
-// reason rather than reporting an empty match.
+// A node whose cached data cannot be read is skipped by resolve, for a
+// target that reads grains (one that reads only IDs needs no cached data,
+// DIVERGENCE 5.797). When every candidate is skipped — which is what a
+// cache directory the hub cannot read looks like — the honest answer
+// names the nodes and the reason rather than reporting an empty match.
 func TestATargetThatSkippedEveryNodeSaysSoRatherThanMatchingNothing(t *testing.T) {
 	dir := t.TempDir()
 	store, err := keystore.Open(dir + "/keys")
@@ -390,7 +391,7 @@ func TestATargetThatSkippedEveryNodeSaysSoRatherThanMatchingNothing(t *testing.T
 	}
 
 	s := &Server{Authority: &keystore.Authority{Store: store}, Nodes: cache}
-	matcher, err := target.Compile(target.Glob, "*", nil)
+	matcher, err := target.Compile(target.Grain, "role:web", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

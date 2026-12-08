@@ -76,17 +76,17 @@ func settle() { time.Sleep(nodeMemoMargin + 200*time.Millisecond) }
 // While nothing changes, a second dispatch reads no node files: before
 // DIVERGENCE 5.670 every dispatch read and decoded every node's file,
 // even for a target that names one node by its ID. The target here is a
-// glob that reaches every node, because a target that names one no
-// longer looks at the rest at all (5.760), and this is about what is
-// kept of the nodes that are looked at.
+// grain that every node has, because a target that reads only IDs no
+// longer looks at the cache at all (5.760, 5.797), and this is about what
+// is kept of the nodes that are looked at.
 func TestADispatchDoesNotReadTheNodeCacheAgainWhileNothingChanges(t *testing.T) {
 	s, cache := memoHub(t, 20)
 	settle()
-	if got := resolveOn(t, s, target.Glob, "n*.example"); len(got) != 20 {
+	if got := resolveOn(t, s, target.Grain, "role:*"); len(got) != 20 {
 		t.Fatalf("matched %d; want all 20", len(got))
 	}
 	first := cache.reads.Load()
-	resolveOn(t, s, target.Glob, "n*.example")
+	resolveOn(t, s, target.Grain, "role:*")
 	if got := resolveOn(t, s, target.Grain, "role:web"); len(got) != 20 {
 		t.Fatalf("role:web matched %d; want 20", len(got))
 	}
@@ -123,16 +123,17 @@ func TestADispatchSeesAChangedNodeAndReadsOnlyIt(t *testing.T) {
 // tick to be told apart, which is what nodeMemoMargin is for.
 func TestADispatchStraightAfterAWriteTrustsNothing(t *testing.T) {
 	s, cache := memoHub(t, 3)
-	resolveOn(t, s, target.Glob, "*")
-	resolveOn(t, s, target.Glob, "*")
+	resolveOn(t, s, target.Grain, "role:*")
+	resolveOn(t, s, target.Grain, "role:*")
 	if got := cache.reads.Load(); got != 6 {
 		t.Fatalf("two dispatches straight after a write read %d node files; want 6, each reading all three", got)
 	}
 }
 
 // A node whose data will not decode is skipped, and named, on every
-// dispatch: keeping what was read must not turn it into a node with no
-// grains.
+// dispatch of a target that reads grains: keeping what was read must not
+// turn it into a node with no grains. A target that reads only IDs
+// matches it (DIVERGENCE 5.797).
 func TestAnUnreadableNodeIsSkippedEveryTime(t *testing.T) {
 	s, cache := memoHub(t, 3)
 	if err := os.WriteFile(cache.dir+"/n01.example.json", []byte("not json"), 0o600); err != nil {
@@ -140,9 +141,12 @@ func TestAnUnreadableNodeIsSkippedEveryTime(t *testing.T) {
 	}
 	settle()
 	for i := range 2 {
-		if got := resolveOn(t, s, target.Glob, "*"); len(got) != 2 {
+		if got := resolveOn(t, s, target.Grain, "role:*"); len(got) != 2 {
 			t.Fatalf("dispatch %d matched %v; want the two readable nodes, n01 skipped", i+1, got)
 		}
+	}
+	if got := resolveOn(t, s, target.Glob, "*"); len(got) != 3 {
+		t.Fatalf("`*` matched %v; want all three, n01 on its ID", got)
 	}
 }
 
