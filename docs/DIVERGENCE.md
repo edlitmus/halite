@@ -55907,6 +55907,80 @@ first apply failed on the old one; the lab was pointed at the new one,
 whose rules were the same. Evidence is kept with the lab kit, not in this
 repository. The lab was torn down after the run.
 
+#### 5.777.2 The relay's slow first job was the Mac's open(2), not halite's: 1.8 ms an open there, 8 to 16 µs on FreeBSD (2026-12-08)
+
+5.777 left this open. Through a relay of 6,000, the first job on a Mac
+took 1.2 to 19 s, and the time was inside `resolve`'s read of every
+node's cached record. 5.797 took that read away from targets that read
+only IDs, and 5.797.1 measured the effect. Neither said why the read
+was slow. This entry does.
+
+**An execution trace of the Mac run.** The build was `c67d32f7`, just
+before 5.797, on an Apple M4 Pro with macOS 26.7.3, APFS and
+`GOMAXPROCS=2`. The run used 5.797.1's relay topology, with a 30 s
+`/debug/pprof/trace` taken from the upstream's `debug_socket` from 2 s
+before the first ping. The first submit took 11.7 s. In
+`go tool trace -pprof=syscall`, 10.95 s of it is in `syscall.Open`, under
+`atomicfile.Read`, `NodeCache.Get`, `NodeView.Matchable` and `resolve`.
+The reads, `fstat`s and closes of the same 6,000 files took 0.18 s
+together. So each open took about 1.8 ms. Later jobs only `stat` the
+files, because of the memo (5.670), and do not pay it.
+
+**The same run on FreeBSD, timed with DTrace.** The setup was a fresh
+jail on beastie (FreeBSD 15.1-RELEASE-p8, amd64, the jail's root on ZFS
+over two HDDs, the CPU pinned at 1200 MHz), with the same build, the
+same topology and `GOMAXPROCS=2`. In three runs the first submit took
+552, 525 and 652 ms, and the warm ones 107 to 131 ms, with one at
+463 ms. In the third run, the host's DTrace timed every `open(2)` and
+`openat(2)` the upstream made for 40 s from 2 s before the first ping:
+
+| Opens | Count | Latency | Total |
+|---|---|---|---|
+| node files | 6,000 | 5,983 of them 8–16 µs, none over 32 µs | 49 ms |
+| everything else | 14,158 | mostly 4–16 µs, 11 over 64 µs | 138 ms |
+
+That is about 220 times faster per open, on a CPU at half its clock. On
+FreeBSD the opens are 49 ms of a 650 ms first job. The rest of that job
+is item 6's first read into the memo (5.797.1), not opening. AWS's
+Ubuntu hub never showed the slow first job either (RL3 in 5.778.1:
+1.0 s).
+
+**What on the Mac makes an open cost 1.8 ms.** This part is inferred,
+not proven:
+- Microsoft Defender's real-time protection is on, through its
+  endpoint-security system extension, and no exclusion covers the
+  scratch directory.
+- In isolation, a locally built, unsigned Go binary that writes 6,000
+  files the hub's way (temporary file, sync, rename) and then opens each
+  one takes 290 µs p50 for the first open and 88 µs for the second. The
+  totals are 1.9 s and 0.56 s. Python gave the same: 271 µs and 88 µs.
+  So a first open on this Mac costs about three times a second one.
+- Defender's CPU was sampled every second through another run of the
+  same build (B4), whose first submit took 13.1 s. Its scanner,
+  `wdavdaemon_unprivileged`, ran at 0.8 to 1.0 CPU-s/s through the last
+  10 s of the submit, and at about 0.3 before and after. Its network
+  extension used about one core throughout the run, probably on the
+  loopback connections.
+
+So the hub's opens cost about six times what they cost on an idle Mac.
+That fits a first-open scan waiting in line at a scanner already busy
+with the hub's other files. Confirming it would mean turning real-time
+protection off or adding an exclusion. Both change a security control
+this work does not own, so neither was done.
+
+**What follows.**
+- This was the Mac's open(2), not a halite defect. 5.797 removed the
+  read for ID targets anyway. A grain target's first job on such a Mac
+  would still pay the slow opens.
+- Timings of first jobs taken on this Mac are not evidence about a
+  tier-1 host. 5.777's 1.2 to 19 s, and the local runs in 5.797.1, should
+  be read that way.
+
+**Not covered.** The cause on the Mac, as above. One relay of 6,000 on
+FreeBSD, three runs, ZFS on HDDs; not UFS, not a relay of 25,000. The
+jail was destroyed after the runs. The traces and DTrace output are kept
+with the lab kit, not in this repository.
+
 ### 5.778 A relay read and decoded a job's whole record for every return (2026-12-03)
 
 **Found by profiling run RL2** (5.777.1). A 40 s CPU profile of relay 1
