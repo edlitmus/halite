@@ -1,4 +1,8 @@
-//go:build unix
+//go:build unix && !solaris && !aix
+
+// Not Solaris, illumos (which builds with the solaris tag) or AIX: their
+// syscall package has no Mkfifo, and golang.org/x/sys/unix, which does,
+// is not vendored. `make build-all` vets those targets.
 
 package hub
 
