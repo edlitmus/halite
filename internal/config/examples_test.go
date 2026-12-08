@@ -242,6 +242,22 @@ func TestTheHubExampleNamesTheKeyAlgorithmDefault(t *testing.T) {
 		t.Errorf("hub.yaml says %s is the default for key_algorithm; the key table says %s", claimed[1], want)
 	}
 
+	// Any other algorithm the example names must be named as refused.
+	// The comment above key_algorithm went on saying "ecdsa-p256 for a
+	// shorter key" for a day after the hub stopped starting with it
+	// (DIVERGENCE 5.789.2), and the check above, which reads only the
+	// default, could not see that.
+	for _, line := range strings.Split(text, "\n") {
+		if !strings.HasPrefix(strings.TrimSpace(line), "#") {
+			continue
+		}
+		for _, alg := range regexp.MustCompile(`ecdsa-p\d+`).FindAllString(line, -1) {
+			if alg != want && !strings.Contains(line, "refused") {
+				t.Errorf("hub.yaml offers %s, which the hub refuses: %q", alg, strings.TrimSpace(line))
+			}
+		}
+	}
+
 	set := regexp.MustCompile(`(?m)^key_algorithm:\s*(\S+)`).FindStringSubmatch(text)
 	if set == nil {
 		t.Fatal("hub.yaml sets no key_algorithm; the example no longer shows the default")

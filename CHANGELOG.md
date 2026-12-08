@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The hub example and the handbook no longer offer P-256.** `contrib/examples/hub.yaml` said `ecdsa-p256` was available "for a shorter key", and four handbook and operations passages said P-256 still worked for the CA, renewals or job signatures. Since 5.789 the hub refuses to start with it, and nodes refuse P-256 signing keys. (DIVERGENCE 5.789.2)
 - **FIPS mode now covers what halite connects to and the digests an operator picks (breaking for FIPS estates).** In FIPS mode (DIVERGENCE 5.796):
   - MD5 and SHA-1 are refused as a `source_hash`, by `hashutil.md5` and `hashutil.sha1`, and by the `md5` and `sha1` template filters. Before upgrading a FIPS node, move any such `source_hash` to SHA-256 or stronger.
   - Connections to LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP and AWS offer only SecP384r1MLKEM1024, ML-KEM-1024 and P-384, as halite's own ports already did. A server that offers none of them is refused.
