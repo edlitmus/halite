@@ -263,7 +263,9 @@ func (c *NodeCache) Record(data *NodeData) (bool, error) {
 // read every written node's file, in the directory the queued writes
 // were changing, and on UFS the job finished only when the last write
 // had. A target that reads only IDs now reads no file (resolve); one
-// that reads grains still does, and still waits (DIVERGENCE 5.797).
+// that reads grains still does, and still waits. And the job's own
+// record then waited for a write slot behind the node writes, which is
+// what maxNodeWriters is for (DIVERGENCE 5.797).
 //
 // **One writer per node.** A node's reports are written by one goroutine
 // at a time, in order, each a Record of the latest report (the
@@ -327,7 +329,9 @@ func (c *NodeCache) writePending(nodeID string, e *nodePending) {
 		e.waiters = nil
 		c.pmu.Unlock()
 
+		nodeWriteSlots <- struct{}{}
 		wrote, err := c.record(data)
+		<-nodeWriteSlots
 		result := recordResult{wrote: wrote, err: err}
 
 		c.pmu.Lock()
@@ -347,6 +351,34 @@ func (c *NodeCache) writePending(nodeID string, e *nodePending) {
 		}
 	}
 }
+
+// maxNodeWriters is how many node reports are written at once: half of
+// the process's write slots (atomicfile.MaxConcurrentWrites).
+//
+// Every write with an fsync in the hub takes one of those slots, and a
+// writer waits in line for one. When 20,000 nodes connected to a UFS hub
+// for the first time, some 13,000 node writes were queued for them, and
+// the first job's own record -- `deliver` writing the job, before the
+// submit returns -- waited at the back of that line: in goroutine dumps
+// 50 and 80 s into the run, the submit was in atomicfile.Bounded under
+// job.Cache.Update both times, and the job took 76 to 105 s, finishing
+// when the node writes did (DIVERGENCE 5.797). Before Report, a node
+// waited for its own write to be admitted, so that line was the price of
+// admission; now nothing waits on a node's write but Flush, and the
+// writes that somebody is waiting for -- a job's record, a return, which
+// is acknowledged only once it is on disk -- should not stand behind it.
+//
+// So node writes take a slot of this smaller pool first, and hold it
+// across the comparison and the write. At most half the process's slots
+// are ever theirs, and a write of anything else finds one free, or waits
+// only for writes of its own kind. The rest of the node writes wait here,
+// where they hold no thread: a goroutine blocked on a channel is not in
+// the kernel. Half rather than fewer because the node writes are the
+// bulk of the disk's work at such a start, and every slot taken from them
+// lengthens the time until the last one lands.
+const maxNodeWriters = atomicfile.MaxConcurrentWrites / 2
+
+var nodeWriteSlots = make(chan struct{}, maxNodeWriters)
 
 // Flush waits until every report is in its file.
 func (c *NodeCache) Flush() { c.writers.Wait() }

@@ -4,14 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/target"
 	"github.com/edlitmus/halite/internal/transport"
 )
@@ -210,5 +214,64 @@ func TestAReportAnsweredFromMemoryIsNotHiddenByTheMemoAfterwards(t *testing.T) {
 	cache.Flush()
 	if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 1 || got[0] != "n01.example" {
 		t.Fatalf("once the report left memory, role:db matched %v; want n01.example", got)
+	}
+}
+
+// Node writes never take every write slot, so a write somebody is waiting
+// for -- a job's record, a return -- is not queued behind them.
+//
+// With 20,000 nodes connecting to a UFS hub for the first time, the first
+// job's submit was held in atomicfile.Bounded writing the job record, in
+// line behind some 13,000 node writes, for 76 to 105 s (DIVERGENCE
+// 5.797). Here more node reports than there are slots are made, each of
+// whose writes holds a slot until the test lets it go, and an unrelated
+// write must still finish.
+func TestNodeWritesLeaveWriteSlotsForOtherWrites(t *testing.T) {
+	cache := recordCache(t)
+	gate := make(chan struct{})
+	var held atomic.Int32
+	was := writeNodeFile
+	writeNodeFile = func(path string, data []byte, mode os.FileMode) error {
+		// A slow disk: the write holds its slot, as a write in fsync does.
+		_ = atomicfile.Bounded(func() error {
+			held.Add(1)
+			<-gate
+			return nil
+		})
+		return was(path, data, mode)
+	}
+	var once sync.Once
+	release := func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(func() { release(); cache.Flush(); writeNodeFile = was })
+
+	nodes := atomicfile.MaxConcurrentWrites + 44
+	for i := range nodes {
+		cache.Report(&NodeData{NodeID: fmt.Sprintf("n%03d.example", i), Grains: grainsOf("web"), LastSeen: time.Now()})
+	}
+	eventually(t, "the node writes to take every slot they may", func() bool {
+		return held.Load() >= maxNodeWriters
+	})
+	time.Sleep(200 * time.Millisecond)
+	if n := held.Load(); n > maxNodeWriters {
+		t.Fatalf("%d node writes hold write slots at once; at most %d may", n, maxNodeWriters)
+	}
+
+	done := make(chan error, 1)
+	go func() {
+		done <- atomicfile.Write(filepath.Join(t.TempDir(), "job.json"), []byte("{}"), 0o600)
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatalf("another write waited behind %d held node writes", held.Load())
+	}
+
+	release()
+	cache.Flush()
+	if known, _ := cache.Known(); len(known) != nodes {
+		t.Fatalf("%d of %d nodes were written once released", len(known), nodes)
 	}
 }
