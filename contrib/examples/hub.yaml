@@ -31,8 +31,9 @@ enrollment_mode: manual
 # Issued certificates last this long. A node renews at half of it, and so
 # does the hub's own serving certificate, without a restart.
 certificate_lifetime: 2160h
-# ecdsa-p384 by default. ecdsa-p256 for a shorter key, which a node already
-# enrolled on P-256 keeps at renewal either way.
+# ecdsa-p384 by default, and the only algorithm the hub makes keys with.
+# ecdsa-p256 is refused, and the hub will not start with it (DIVERGENCE
+# 5.789).
 key_algorithm: ecdsa-p384
 
 # The tree this hub serves. It must not hold state_dir, cache_dir, or

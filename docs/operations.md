@@ -1641,11 +1641,11 @@ positional arguments, as
 kwargc:2;kwarg:6:pillar;map:1;key:1:n;num:1:3;kwarg:4:test;bool:true;
 ```
 
-The signature is ECDSA, ASN.1 DER, base64, over SHA-384 of those bytes
-for a P-384 key and SHA-256 for a P-256 key. `openssl dgst -sha384 -sign
-key.pem` (or `-sha256` for P-256) over exactly those bytes produces one
-this build accepts; the test that says so runs `openssl` for both curves
-rather than trusting that it would. A node refuses a P-384 signature over
+The signature is ECDSA P-384, ASN.1 DER, base64, over SHA-384 of those
+bytes. `openssl dgst -sha384 -sign key.pem` over exactly those bytes
+produces one this build accepts; the test that says so runs `openssl`
+rather than trusting that it would. A P-256 key is refused when it is
+read, before any signature (DIVERGENCE 5.789). A node refuses a P-384 signature over
 SHA-256, which signers before DIVERGENCE 5.786 made, and says so: sign
 with a hub of the same version as the nodes.
 

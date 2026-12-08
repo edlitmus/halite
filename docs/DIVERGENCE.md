@@ -57368,6 +57368,44 @@ the fake's; `TestLiveKMSJobSignature` in `halite-ext-signer-kms`, which
 skipped because it reads `HALITE_EXT_SIGNER_KMS_KEY`, not
 `HALITE_KMS_KEY`; and a release signed with the key, which none yet is.
 
+#### 5.789.2 Six passages still offered P-256 after 5.789 refused it (2026-12-08)
+
+5.789 made the hub refuse `key_algorithm: ecdsa-p256` at start, and
+`keys signer create` refuse `--key-algorithm ecdsa-p256`, and every node
+refuse a P-256 signing key. It changed `docs/operations.md`'s procedure
+and the key table, and these went on saying the old thing:
+
+- `contrib/examples/hub.yaml`: "ecdsa-p256 for a shorter key, which a
+  node already enrolled on P-256 keeps at renewal either way". Neither
+  half held. Found while doing 5.797.
+- `docs/handbook/28-hardening.md`: "`--key-algorithm ecdsa-p256` makes a
+  P-256 key", and a signature "(SHA-256 for a P-256 key)".
+- `docs/handbook/30-install-hub.md`: "`examples/hub.yaml` sets
+  `key_algorithm: ecdsa-p256`. If you keep that line, the CA is P-256."
+  The example had set `ecdsa-p384` since issue 883, and a hub with that
+  line does not start.
+- `docs/handbook/36-upgrades.md`'s skew table: "The hub accepts both
+  curves. An existing CA, and a node that renews, keep their algorithm."
+  The hub refuses a P-256 request, and a node of this build renews onto
+  P-384.
+- `docs/operations.md`'s job-signature section: an `openssl dgst -sha256`
+  signature from a P-256 key "produces one this build accepts", checked
+  by a test that "runs `openssl` for both curves". That test's own
+  comment said "Both curves" over a list holding P-384 alone.
+
+All six now say what the code does. `TestTheHubExampleNamesTheKeyAlgorithmDefault`
+read only the default the example names, so it passed with the stale
+line beside it; it now also fails on any other `ecdsa-p…` in the
+example's comments that is not named as refused, and it failed on
+main's `hub.yaml` with that line quoted.
+
+**What was run**, on macOS from this branch: `halite-hub serve` with
+`key_algorithm: ecdsa-p256` exited 78 with "this build issues only
+ecdsa-p384" and wrote nothing to its `pki_dir`; `halite-hub keys signer
+create --key-algorithm ecdsa-p256` refused and wrote no key. The node's
+refusal of a P-256 signing key was not run here; it is
+`TestAP256SigningKeyIsRefusedEverywhere`, from 5.789.
+
 ### 5.790 SPEC 31 had the scale harness run on each release candidate, and none ever did (2026-12-07)
 
 SPEC 31's Scale row said: "The simulated node harness for section 30, run

@@ -51,7 +51,7 @@ Sign with `halite-hub run --sign-key signer/ops.key`, and keep the private
 half off the hub: a signature the hub can produce protects nobody from a hub.
 ```
 
-The key is ECDSA P-384 by default. `--key-algorithm ecdsa-p256` makes a P-256 key.
+The key is ECDSA P-384, the only algorithm job and tree signing accept. `--key-algorithm ecdsa-p256` is refused, and so is a P-256 key a node is given to trust (DIVERGENCE 5.789).
 
 On each node that should enforce it, in `node.yaml`:
 
@@ -90,7 +90,7 @@ glob, grain, pillar, list, regex or CIDR (anything a node can evaluate about
 itself). A nodegroup is resolved from the hub's configuration, which a node
 cannot check, so a node refuses a signed job targeted that way.
 
-The signature is ECDSA over a SHA-384 digest of a defined byte string (SHA-256 for a P-256 key), so
+The signature is ECDSA P-384 over a SHA-384 digest of a defined byte string, so
 any signer can produce one: a CI job, a hardware token, a KMS. The
 `--sign-extension` flag asks a **signer extension** for the signature instead
 of reading a key file, and `halite-ext-signer-kms` does it with a key that

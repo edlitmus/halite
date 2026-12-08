@@ -318,14 +318,15 @@ info: hub listening address=:4510 ca_fingerprint=3e:3e:f8:89:… enrollment_mode
 The warning about no policy is correct and expected: the next step fixes it.
 
 That output is from a hub built before DIVERGENCE 5.724. A hub now makes a
-P-384 CA unless `key_algorithm` says otherwise. A fresh hub built from the
+P-384 CA, and since DIVERGENCE 5.789 makes no other. A fresh hub built from the
 change (on macOS, unprivileged, on loopback) logged `created a new enrollment
 CA algorithm=ecdsa-p384`, and its `ca.crt` and `hub.crt` were both on
 `secp384r1`, signed `ecdsa-with-SHA384`. A hub built from `main` on FreeBSD
 logged the same, with a configuration that did not set `key_algorithm`.
 
-`examples/hub.yaml` sets `key_algorithm: ecdsa-p256`. If you keep that line,
-the CA is P-256. Delete the line to get the default.
+`examples/hub.yaml` sets `key_algorithm: ecdsa-p384`, which is also what
+leaving the line out means. A configuration that says `ecdsa-p256` stops the
+hub from starting (DIVERGENCE 5.789).
 
 **Open the port in the host's own firewall** if it runs one. Nodes connect to
 TCP 4510, and a firewall in front of the host does not cover a firewall on it.
