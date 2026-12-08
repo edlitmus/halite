@@ -76,18 +76,33 @@ func TestAnIDTargetIsResolvedWithoutWaitingOnNodeFiles(t *testing.T) {
 		t.Fatal("a grain target did not wait on the pipes, so this test shows nothing")
 	case <-time.After(500 * time.Millisecond):
 	}
-	for _, id := range []string{"n00.example", "n01.example", "n02.example", "n03.example", "n04.example"} {
-		// Opening the write end releases a reader blocked in open; closing
-		// it gives that reader end of file.
-		path := filepath.Join(cache.dir, id+".json")
-		if f, err := os.OpenFile(path, os.O_WRONLY|syscall.O_NONBLOCK, 0); err == nil {
-			f.Close()
+	// Let it go by opening each pipe's write end, which releases a reader
+	// blocked in open and, once closed, gives it end of file -- over and
+	// over until the resolve returns. Doing it once per pipe was a race:
+	// a reader that reached a pipe just after its write end had been
+	// opened and closed waited for good, and the test failed in CI on
+	// FreeBSD, under race on macOS and in fips-test.
+	let := make(chan struct{})
+	go func() {
+		defer close(let)
+		for {
+			select {
+			case <-waited:
+				return
+			case <-time.After(10 * time.Millisecond):
+			}
+			for _, id := range []string{"n00.example", "n01.example", "n02.example", "n03.example", "n04.example"} {
+				f, err := os.OpenFile(filepath.Join(cache.dir, id+".json"), os.O_WRONLY|syscall.O_NONBLOCK, 0)
+				if err == nil {
+					f.Close()
+				}
+			}
 		}
-		os.Remove(path)
-	}
+	}()
 	select {
 	case <-waited:
 	case <-time.After(10 * time.Second):
-		t.Fatal("the grain target was still waiting after the pipes were gone")
+		t.Fatal("the grain target was still waiting after its pipes were opened for writing")
 	}
+	<-let
 }
