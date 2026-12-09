@@ -49,7 +49,10 @@ state/keys  state/events  state/jobs  state/orch  state/mine  state/evidence-anc
 state/event-return.offset  state/event-return-spool  state/reactor.offset
 ```
 
-plus `hub.yaml` (and `hub.d/`), `policy.yaml`, `api.yaml`, `accounts.yaml`, the
+plus, on a hub of 5.804 or later, `pki/ca-mldsa87.crt`, `pki/ca-mldsa87.key`,
+`pki/hub-mldsa87.crt` and `pki/hub-mldsa87.key` (the ML-DSA-87 CA and the
+hub's certificate under it, [operations](../operations.md#the-ml-dsa-87-ca)),
+and `hub.yaml` (and `hub.d/`), `policy.yaml`, `api.yaml`, `accounts.yaml`, the
 GPG key ring if you use `#!yaml|gpg` pillar (`gpg_home`), the signing keys for
 extensions (these should not be on the hub, but wherever they are), and the
 tree if it is not in git. Do not include `cache_dir`.

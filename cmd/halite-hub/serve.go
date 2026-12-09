@@ -169,6 +169,21 @@ func openHub(args *cli.Args, create bool) *hubContext {
 			"`halite-hub keys rotate-ca begin`, which no node has to enroll again for (SPEC 7.5)",
 			"dir", files.Dir, "algorithm", caCurve(ca))
 	}
+	// The ML-DSA-87 CA beside it (DIVERGENCE 5.804), made by `serve` the
+	// first time this build starts, and said out loud as the CA is. Not
+	// fatal: the P-384 chain is what every node can verify today, and a
+	// hub that could not make the second CA serves the first as it did.
+	if create {
+		if pq, made, err := files.EnsurePQCA("halite enrollment CA (ML-DSA-87)", 10*365*24*time.Hour); err != nil {
+			logger.Warn("could not make or load the ML-DSA-87 enrollment CA; serving the P-384 chain alone",
+				"dir", files.Dir, "error", err.Error())
+		} else if made {
+			fingerprint, _ := pki.FingerprintCert(pq.Cert)
+			logger.Warn("created the ML-DSA-87 enrollment CA; nodes are sent it at their next renewal, "+
+				"and are shown the ML-DSA-87 chain once they hold it",
+				"dir", files.Dir, "fingerprint", fingerprint)
+		}
+	}
 
 	store, err := keystore.Open(keysDir(cfg))
 	if err != nil {
@@ -276,6 +291,12 @@ func runServe(args *cli.Args) int {
 		cli.Fatalf("%v", err)
 	}
 	serving := hub.NewServingCert(pair)
+	if pq, err := servingPQCertificate(h, names, time.Now()); err != nil {
+		h.log.Warn("the hub's ML-DSA-87 certificate could not be loaded or issued; serving the P-384 chain alone",
+			"error", err.Error())
+	} else if pq != nil {
+		serving.StorePQ(*pq)
+	}
 
 	n, err := h.auth.LoadDenylist()
 	if err != nil {
@@ -1116,6 +1137,18 @@ func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.Servin
 				}
 			}
 		}
+		// The ML-DSA-87 pair by the same rule, and a CA that appeared or
+		// changed since the last look. Stored only when it is a different
+		// certificate, so a look that changes nothing changes nothing.
+		if pq, err := servingPQCertificate(h, names, time.Now()); err != nil {
+			h.log.Warn("renewing the hub's ML-DSA-87 certificate failed; trying again at the next check",
+				"next_check", every.String(), "error", err.Error())
+		} else if pq != nil {
+			if held := serving.LoadPQ(); held == nil || string(held.Certificate[0]) != string(pq.Certificate[0]) {
+				serving.StorePQ(*pq)
+				h.log.Info("serving the hub's ML-DSA-87 certificate")
+			}
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -1123,6 +1156,57 @@ func (h *hubContext) keepServingRenewed(ctx context.Context, serving *hub.Servin
 		case <-caChanged:
 		}
 	}
+}
+
+// servingPQCertificate is servingCertificate for the hub's ML-DSA-87
+// pair: nil when the hub has no ML-DSA-87 CA, the pair on disk while it
+// is under half its life and from the CA the hub holds, and a new one
+// otherwise. The CA is appended after the leaf, as withCA appends the
+// P-384 one.
+func servingPQCertificate(h *hubContext, names []string, now time.Time) (*tls.Certificate, error) {
+	set, _, err := h.auth.ReloadCAs()
+	if err != nil {
+		return nil, err
+	}
+	if set.PQ == nil {
+		return nil, nil
+	}
+	if h.files.Exists(pki.HubPQCertFile) && h.files.Exists(pki.HubPQKeyFile) {
+		cert, certErr := h.files.ReadCert(pki.HubPQCertFile)
+		pair, pairErr := h.files.KeyPair(pki.HubPQCertFile, pki.HubPQKeyFile)
+		if certErr == nil && pairErr == nil && !pki.DueForRenewal(cert, now) && pki.IssuerID(cert) == pki.KeyID(set.PQ.Cert) {
+			pair.Certificate = append(pair.Certificate, set.PQ.Cert.Raw)
+			return &pair, nil
+		}
+	}
+	key, err := h.files.ReadKey(pki.HubPQKeyFile)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		pq, gerr := pki.GeneratePQKey()
+		if gerr != nil {
+			return nil, gerr
+		}
+		if err := h.files.WriteKey(pki.HubPQKeyFile, pq); err != nil {
+			return nil, err
+		}
+		key = pq
+	case err != nil:
+		return nil, err
+	}
+	der, err := set.PQ.IssueHubPQ(key, names, h.cfg.Duration("certificate_lifetime", keystore.DefaultLifetime))
+	if err != nil {
+		return nil, err
+	}
+	if err := h.files.WriteCert(pki.HubPQCertFile, der); err != nil {
+		return nil, err
+	}
+	h.log.Info("issued the hub's ML-DSA-87 serving certificate", "names", strings.Join(names, ","))
+	pair, err := h.files.KeyPair(pki.HubPQCertFile, pki.HubPQKeyFile)
+	if err != nil {
+		return nil, err
+	}
+	pair.Certificate = append(pair.Certificate, set.PQ.Cert.Raw)
+	return &pair, nil
 }
 
 // withCA appends the enrollment CA to the chain the hub presents.

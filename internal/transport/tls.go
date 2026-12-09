@@ -45,6 +45,33 @@ const ALPN = "halite/1"
 // selected. Recorded in DIVERGENCE.md.
 const Negotiated = "h2"
 
+// ALPNMLDSA87 is offered beside ALPN by a client that trusts the hub's
+// ML-DSA-87 CA, and asks the hub for its ML-DSA-87 chain (DIVERGENCE
+// 5.804). The hub never selects it; it only reads it.
+//
+// The user's decision was that Go should pick the chain by the client's
+// signature_algorithms. That alone is not enough, and would have locked
+// out every node of this build until it renewed: a Go 1.27 client offers
+// ML-DSA-87 by default, whatever its RootCAs hold, so a node that had not
+// yet been sent the ML-DSA CA would be shown a chain it cannot verify and
+// refuse the hub. TLS 1.3's certificate_authorities extension is how a
+// client says which roots it holds, and Go does not send it. So the
+// client says it here: a node offers this exactly when its CA bundle
+// holds an ML-DSA-87 CA (Roots.TrustsMLDSA87), and the hub shows the
+// ML-DSA chain exactly when this is offered and the client's
+// signature_algorithms admit ML-DSA-87 (OffersMLDSA87). A client that
+// offers neither -- an older node, OpenSSL, the enrollment dial, which
+// has only the pinned P-384 CA -- is shown the P-384 chain as before.
+const ALPNMLDSA87 = "halite/1+ml-dsa-87"
+
+// OffersMLDSA87 reports whether a ClientHello asks for the hub's ML-DSA-87
+// chain and can verify it: ALPNMLDSA87 offered, and ML-DSA-87 among the
+// signature algorithms. See ALPNMLDSA87.
+func OffersMLDSA87(hello *tls.ClientHelloInfo) bool {
+	return slices.Contains(hello.SupportedProtos, ALPNMLDSA87) &&
+		slices.Contains(hello.SignatureSchemes, tls.MLDSA87)
+}
+
 // DefaultPort is SPEC 6.1's one TCP port.
 const DefaultPort = 4510
 
@@ -129,6 +156,22 @@ func ServerConfig(cert tls.Certificate, cas Roots, denied *Denylist) *tls.Config
 // one of these was a pool of exactly one CA, so there was no way to be in
 // the middle of a rotation at all (DIVERGENCE 5.787).
 type Roots []*x509.Certificate
+
+// TrustsMLDSA87 reports whether any CA in r is ML-DSA-87: whether this
+// client can verify the hub's post-quantum chain, and so offers
+// ALPNMLDSA87.
+func (r Roots) TrustsMLDSA87() bool {
+	return slices.ContainsFunc(r, func(c *x509.Certificate) bool { return pki.IsMLDSA87(c.PublicKey) })
+}
+
+// protos is what a client offers: ALPN always, ALPNMLDSA87 when it can
+// verify that chain, and Negotiated.
+func (r Roots) protos() []string {
+	if r.TrustsMLDSA87() {
+		return []string{ALPN, ALPNMLDSA87, Negotiated}
+	}
+	return []string{ALPN, Negotiated}
+}
 
 func (r Roots) pool() *x509.CertPool {
 	pool := x509.NewCertPool()
@@ -237,7 +280,7 @@ func ClientConfig(cert tls.Certificate, cas Roots, serverName string) *tls.Confi
 	return approvedCurves(&tls.Config{
 		MinVersion:   tls.VersionTLS13,
 		MaxVersion:   tls.VersionTLS13,
-		NextProtos:   []string{ALPN, Negotiated},
+		NextProtos:   cas.protos(),
 		Certificates: []tls.Certificate{cert},
 		RootCAs:      pool,
 		ServerName:   serverName,
@@ -255,7 +298,7 @@ func EnrollConfig(cas Roots, serverName string) *tls.Config {
 	return approvedCurves(&tls.Config{
 		MinVersion: tls.VersionTLS13,
 		MaxVersion: tls.VersionTLS13,
-		NextProtos: []string{ALPN, Negotiated},
+		NextProtos: cas.protos(),
 		RootCAs:    pool,
 		ServerName: serverName,
 	})

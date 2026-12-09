@@ -586,7 +586,7 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 		NodeID:      rec.NodeID,
 		State:       Accepted,
 		Cert:        []byte(rec.Cert),
-		CABundle:    pki.EncodeCerts(set.Trusted),
+		CABundle:    pki.EncodeCerts(set.Bundle()),
 		Fingerprint: rec.Fingerprint,
 	}, nil
 }
@@ -594,13 +594,13 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 // bundle is the CAs a node is sent with its certificate: every one the
 // hub trusts, so that through a rotation the node learns the new CA under
 // the old one (pki.AdoptCABundle) before anything it is sent is signed by
-// the new.
+// the new; and the ML-DSA-87 CA, learned the same way (pki.CASet.Bundle).
 func (a *Authority) bundle() []byte {
 	set, err := a.CAs()
 	if err != nil {
 		return nil
 	}
-	return pki.EncodeCerts(set.Trusted)
+	return pki.EncodeCerts(set.Bundle())
 }
 
 // Accept issues to a pending request. This is what an operator runs
