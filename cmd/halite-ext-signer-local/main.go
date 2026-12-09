@@ -33,6 +33,7 @@
 package main
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/rand"
 	"crypto/x509"
@@ -57,7 +58,14 @@ import (
 // file worked there too. What 2.0.1 refuses and 2.0.0 did not is a file of
 // two P-384 keys, or of a P-384 key and an ML-DSA key other than -87: 2.0.0
 // signed with the first block and ignored the rest.
-const Version = "2.0.1"
+//
+// 2.1.0 signs with the ML-DSA-87 key too (DIVERGENCE 5.806): `public_key`
+// answers with it as `pq_public_key`, and `sign_mu` signs μ, FIPS 204's
+// message representative, which the hub computes from the message. A
+// minor rather than a major because nothing a 2.0.1 caller sent changes
+// meaning; a hub older than 5.806 ignores the second key and never calls
+// `sign_mu`.
+const Version = "2.1.0"
 
 func main() {
 	// SPEC 24.3's self-applied limits, the way every extension in this
@@ -93,7 +101,7 @@ func main() {
 // hold a client and a key identifier instead, and this extension's
 // job is to prove the protocol, not to model every way a real one
 // might manage its key's lifetime.
-func loadKey(path string) (*ecdsa.PrivateKey, error) {
+func loadKey(path string) (*jobsign.PrivateKey, error) {
 	if path == "" {
 		return nil, fmt.Errorf("HALITE_EXT_SIGNER_KEY_FILE is not set; this extension has nothing to sign with")
 	}
@@ -120,7 +128,7 @@ func loadKey(path string) (*ecdsa.PrivateKey, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
-	key, err := jobsign.DecodePrivateKey(pem)
+	key, err := jobsign.DecodeSigningKey(pem)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
@@ -139,17 +147,26 @@ func functions() []ext.Signature {
 		},
 		{
 			Module: "signer_local", Function: "public_key",
-			Doc: "Return the base64 DER SubjectPublicKeyInfo of this signer's public key.",
+			Doc: "Return the base64 DER SubjectPublicKeyInfo of this signer's P-384 key, and as pq_public_key its ML-DSA-87 key when the file holds one.",
+		},
+		{
+			Module: "signer_local", Function: "sign_mu",
+			Doc: "Sign a base64 64-byte ML-DSA message representative (μ, FIPS 204) with the ML-DSA-87 key, answering with the base64 signature.",
+			Params: []ext.Param{
+				{Name: "mu", Type: ext.TypeString, Required: true,
+					Doc: "The base64-encoded μ: 64 bytes."},
+			},
 		},
 	}
 }
 
 type handler struct {
-	key *ecdsa.PrivateKey
+	key *jobsign.PrivateKey
 }
 
 type signRequest struct {
 	Digest string `json:"digest"`
+	Mu     string `json:"mu"`
 }
 
 // handle answers `sign` and `public_key`. Neither reads call.Args: both
@@ -180,25 +197,59 @@ func (h *handler) handle(call ext.Call) (any, error) {
 		// and halite-ext-signer-kms disagreed on what a valid request is
 		// (DIVERGENCE 5.412). It was a 32-byte SHA-256 digest whatever the
 		// key.
-		want, err := pki.SignatureHash(h.key.Curve)
+		want, err := pki.SignatureHash(h.key.EC.Curve)
 		if err != nil {
 			return nil, err
 		}
 		if len(digest) != want.Size() {
 			return nil, fmt.Errorf("the digest is %d bytes; this signer's %s key signs a %d-byte %s digest",
-				len(digest), h.key.Curve.Params().Name, want.Size(), want)
+				len(digest), h.key.EC.Curve.Params().Name, want.Size(), want)
 		}
-		der, err := ecdsa.SignASN1(rand.Reader, h.key, digest)
+		der, err := ecdsa.SignASN1(rand.Reader, h.key.EC, digest)
 		if err != nil {
 			return nil, fmt.Errorf("signing: %w", err)
 		}
 		return map[string]any{"signature": base64.StdEncoding.EncodeToString(der)}, nil
+	case "sign_mu":
+		// μ, signed as it is (crypto.MLDSAMu): the signature is the pure,
+		// empty-context ML-DSA-87 one over the message μ was computed
+		// from. Not verified here -- this process has μ and not the
+		// message -- and the hub that asked verifies it over the message.
+		if h.key.PQ == nil {
+			return nil, fmt.Errorf("this signer's key file holds no ML-DSA-87 key; make one with `halite-hub keys signer create`")
+		}
+		var req signRequest
+		if len(call.Kwargs) > 0 {
+			if err := json.Unmarshal(call.Kwargs, &req); err != nil {
+				return nil, fmt.Errorf("the request is not readable: %w", err)
+			}
+		}
+		mu, err := base64.StdEncoding.DecodeString(req.Mu)
+		if err != nil {
+			return nil, fmt.Errorf("μ is not base64: %w", err)
+		}
+		if len(mu) != pki.MLDSAMuSize {
+			return nil, fmt.Errorf("μ is %d bytes; ML-DSA's message representative is %d", len(mu), pki.MLDSAMuSize)
+		}
+		sig, err := h.key.PQ.Sign(rand.Reader, mu, crypto.MLDSAMu)
+		if err != nil {
+			return nil, fmt.Errorf("signing: %w", err)
+		}
+		return map[string]any{"signature": base64.StdEncoding.EncodeToString(sig)}, nil
 	case "public_key":
-		der, err := x509.MarshalPKIXPublicKey(&h.key.PublicKey)
+		der, err := x509.MarshalPKIXPublicKey(&h.key.EC.PublicKey)
 		if err != nil {
 			return nil, fmt.Errorf("encoding the public key: %w", err)
 		}
-		return map[string]any{"public_key": base64.StdEncoding.EncodeToString(der)}, nil
+		out := map[string]any{"public_key": base64.StdEncoding.EncodeToString(der)}
+		if h.key.PQ != nil {
+			pq, err := x509.MarshalPKIXPublicKey(h.key.PQ.PublicKey())
+			if err != nil {
+				return nil, fmt.Errorf("encoding the ML-DSA public key: %w", err)
+			}
+			out["pq_public_key"] = base64.StdEncoding.EncodeToString(pq)
+		}
+		return out, nil
 	}
-	return nil, fmt.Errorf("this extension provides sign and public_key, not %q", call.Function)
+	return nil, fmt.Errorf("this extension provides sign, sign_mu and public_key, not %q", call.Function)
 }

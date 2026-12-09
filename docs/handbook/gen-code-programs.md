@@ -96,7 +96,9 @@ It speaks the protocol \`halite-ext-signer-local\` does -- \`sign\` a base64 dig
 
 Environment variables, because this process is started directly by \`halite-hub run --sign-extension\`, which hands it the operator's own environment:
 
-	HALITE_EXT_SIGNER_KMS_KEY  the key: an id, alias/<name>, or an ARN
+	HALITE_EXT_SIGNER_KMS_KEY     the key: an id, alias/<name>, or an ARN
+	HALITE_EXT_SIGNER_KMS_PQ_KEY  optional: an ML_DSA_87 key, for the
+	                              ML-DSA-87 half (DIVERGENCE 5.806)
 	AWS_REGION                 the key's region, unless the key is an ARN
 	AWS_ACCESS_KEY_ID, ...     credentials, as awsauth reads them: the
 	                           environment, a container's, or an instance role
@@ -105,6 +107,10 @@ Environment variables, because this process is started directly by \`halite-hub 
 	    halite-hub run --sign-extension ./halite-ext-signer-kms 'web*' test.ping
 
 The key is ECC\_NIST\_P384 with usage SIGN\_VERIFY, and the digest it signs is SHA-384, 48 bytes: KMS pairs that curve with ECDSA\_SHA\_384 only, and the hub hands a bridged signer the digest pki.SignatureHash names for the key's curve (jobsign.Digest), which for P-384 is SHA-384. So the hub reads the curve from \`public\_key\`, hashes to match, and this answers. A P-256 key -- what this extension took until December 2026 -- is refused by name when the extension starts, with what to do about it; internal/awskms says why there is no transition.
+
+### The ML-DSA-87 half
+
+With HALITE\_EXT\_SIGNER\_KMS\_PQ\_KEY naming an ML\_DSA\_87 SIGN\_VERIFY key, \`public\_key\` answers with that key as \`pq\_public\_key\` too, and \`sign\_mu\` signs μ -- the 64-byte message representative of FIPS 204, which the hub computes from the message -- with KMS's EXTERNAL\_MU, so the job never reaches the service. Two KMS keys rather than one because KMS keys are one algorithm each; the hub pairs them, and the operator gives the two \`job\_signer\_keys\` lines one name, as \`keys signer create\` does for a key file. Without the variable this signs the P-384 half alone, as 2.1.0 did, and a node that trusts any ML-DSA-87 key refuses that.
 
 **Files:** `main.go`; with tests.
 

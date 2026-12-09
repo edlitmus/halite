@@ -174,6 +174,7 @@ Package extsigner connects SPEC 25.6's optional detached job signing to the exte
 
 - `Bridged` (type): Bridged is a signer backed by an external process.
 - `Caller` (type): Caller is the part of a loaded extension this needs.
+- `Keys` (type): Keys is what a signer extension signs with: the P-384 key always, and the ML-DSA-87 key when it holds one.
 
 ## `internal/extconform`
 
@@ -253,7 +254,7 @@ Refusing a P-256 key here, rather than letting the request reach the service, is
 
 The request and response shapes here are from the KMS API reference. The unit tests drive a fake that was written from the same reference, so they hold this code to the documentation and not to the service. TestLiveKMS\* in live\_test.go is what holds it to the service, and it needs a real key. TestLiveKMSSignsADigestThisBuildVerifies has run on the P-384 path: 2026-12-07, on beastie (FreeBSD 15.1), against the release key in us-west-2. KMS signed a 48-byte SHA-384 digest, the 103-byte DER signature verified here, and OpenSSL 3.5.9 said "Verified OK" (DIVERGENCE 5.789.1). What that did not cover: a refusal from the service (the P-256 and digest-length ones are the fake's, from the reference), and halite-ext-signer-kms's own live test, which was skipped for want of its key variable.
 
-**Files:** `awskms.go`; with tests.
+**Files:** `awskms.go`, `mldsa.go`; with tests.
 
 **Exports.**
 
@@ -261,6 +262,7 @@ The request and response shapes here are from the KMS API reference. The unit te
 - `Digest` (type): Digest is what Sign signs.
 - `NewClient` (func): NewClient is a client for key -- an id, `alias/<name>`, or either one's ARN -- with the region and partition taken from the arguments, then from AWS_REGION and AWS_PARTITION, then from the ARN.
 - `ParsePEM` (func): ParsePEM reads a public key file written by PEM, or by `openssl ec -pubout`, into the same shape GetPublicKey answers with, so the two can be compared.
+- `ParsePQPEM` (func): ParsePQPEM reads an ML-DSA-87 public key file, as PEM writes it, into the shape PQPublicKey answers with.
 - `PublicKey` (type): PublicKey is the public half of a KMS key, with what the service said about it.
 
 ## `internal/safehttp`

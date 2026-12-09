@@ -79,6 +79,7 @@ import (
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/sha256"
 	"crypto/sha512"
 	"crypto/x509"
@@ -153,6 +154,8 @@ type Client struct {
 
 	mu  sync.Mutex
 	pub *PublicKey
+	// pq is PQPublicKey's answer, cached as pub is (mldsa.go).
+	pq *PublicKey
 }
 
 // PublicKey is the public half of a KMS key, with what the service said
@@ -167,7 +170,11 @@ type PublicKey struct {
 	// Usage is `SIGN_VERIFY` for a signing key. Anything else cannot
 	// sign and is refused up front.
 	Usage string
-	Key   *ecdsa.PublicKey
+	// Key is the P-384 key; PQ the ML-DSA-87 one (mldsa.go). Exactly
+	// one is set: PublicKey and ParsePEM answer with Key, PQPublicKey
+	// and ParsePQPEM with PQ.
+	Key *ecdsa.PublicKey
+	PQ  *mldsa.PublicKey
 	// DER is the SubjectPublicKeyInfo exactly as the service returned
 	// it, so a committed public key file can be compared byte for byte
 	// rather than through a parse that might normalise something.

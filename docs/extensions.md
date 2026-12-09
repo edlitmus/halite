@@ -34,8 +34,8 @@ way an operator invokes any program they already trust, by naming its
 path. Its key is a local file, so it proves the protocol rather than the
 property; the fourth,
 [`cmd/halite-ext-signer-kms`](../cmd/halite-ext-signer-kms), is the same
-two functions with the key held in AWS KMS, which is the signer SPEC
-25.6 names. See [Operations](operations.md#signing-a-job).
+functions (`sign`, `sign_mu`, `public_key`) with the keys held in AWS KMS,
+which is the signer SPEC 25.6 names. See [Operations](operations.md#signing-a-job).
 
 ## The Go package
 

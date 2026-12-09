@@ -220,22 +220,19 @@ func signPayloads(keyPath, extPath string, payloads []jobsign.Payload) ([]string
 	if len(payloads) == 0 {
 		return out, nil
 	}
-	ders, err := signDigestsWithExtension(context.Background(), extPath, func(curve elliptic.Curve) ([][]byte, error) {
-		digests := make([][]byte, len(payloads))
-		for i, p := range payloads {
-			d, err := jobsign.Digest(curve, p)
-			if err != nil {
-				return nil, err
-			}
-			digests[i] = d
+	items := make([]signItem, len(payloads))
+	for i, p := range payloads {
+		items[i] = signItem{
+			digest:  func(curve elliptic.Curve) ([]byte, error) { return jobsign.Digest(curve, p) },
+			message: jobsign.Canonical(p),
 		}
-		return digests, nil
-	})
+	}
+	sigs, err := signWithExtension(context.Background(), extPath, items)
 	if err != nil {
 		return nil, fmt.Errorf("--sign-extension %s: %w", extPath, err)
 	}
-	for _, der := range ders {
-		out = append(out, encodeSignature(der))
+	for _, sig := range sigs {
+		out = append(out, sig.join(" "))
 	}
 	return out, nil
 }

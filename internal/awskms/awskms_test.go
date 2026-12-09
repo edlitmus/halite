@@ -141,8 +141,12 @@ func (f *fakeKMS) serve(w http.ResponseWriter, r *http.Request) {
 
 func (f *fakeKMS) client(t *testing.T) *Client {
 	t.Helper()
-	t.Setenv("AWS_ACCESS_KEY_ID", "AKID")
-	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
+	// A secret of a real one's length: SigV4's first HMAC key is "AWS4" and
+	// the secret, and FIPS-only mode refuses an HMAC key under 112 bits,
+	// which "AWS4secret" was, so every test here panicked under
+	// GODEBUG=fips140=only.
+	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")
+	t.Setenv("AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
 	return &Client{KeyID: "alias/halite-release", Region: "us-east-1", Endpoint: f.server.URL}
 }
 

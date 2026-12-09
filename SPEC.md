@@ -2715,7 +2715,9 @@ For estates where hub compromise must not equal fleet compromise:
   canonical bytes. A node checks the P-384 signature always, and once it trusts any ML-DSA-87 key
   it also requires an ML-DSA-87 signature by the key of the same name: of every signer, not only of
   those it has an ML-DSA key for, or a forger of P-384 would choose a signer without one. A bridged
-  signer is handed a digest and makes the P-384 signature only.
+  signer is handed a digest for the P-384 signature and, when it reports an ML-DSA-87 key, μ (FIPS 204
+  section 6.2, pure, empty context) for the ML-DSA-87 one, which the hub verifies over the message
+  before sending it (DIVERGENCE 5.806).
 - A job, or an orchestration, is signed over a canonical encoding of `jid`, target, function,
   arguments, environment, and expiry. An orchestration is signed as a plan made off the hub
   (section 19.1): every step that sends a job is a signed job, and a node verifies each one as it

@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/x509"
 	"encoding/base64"
@@ -17,6 +18,7 @@ import (
 	"github.com/edlitmus/halite/ext"
 	"github.com/edlitmus/halite/internal/fileperm"
 	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 func testKey(t *testing.T) *ecdsa.PrivateKey {
@@ -30,7 +32,7 @@ func testKey(t *testing.T) *ecdsa.PrivateKey {
 
 func TestHandleSignsADigest(t *testing.T) {
 	key := testKey(t)
-	h := &handler{key: key}
+	h := &handler{key: &jobsign.PrivateKey{EC: key}}
 	digest := make([]byte, 48) // 48 bytes' worth of anything: a SHA-384 digest's length
 	copy(digest, "0123456789012345678901234567890x0123456789abcdef")
 	kwargs, _ := json.Marshal(signRequest{Digest: base64.StdEncoding.EncodeToString(digest)})
@@ -54,7 +56,7 @@ func TestHandleSignsADigest(t *testing.T) {
 }
 
 func TestHandleSignRejectsAMissingDigest(t *testing.T) {
-	h := &handler{key: testKey(t)}
+	h := &handler{key: &jobsign.PrivateKey{EC: testKey(t)}}
 	if _, err := h.handle(ext.Call{Function: "sign"}); err == nil {
 		t.Error("sign with no digest at all was accepted")
 	}
@@ -70,7 +72,7 @@ func TestHandleSignRejectsAMissingDigest(t *testing.T) {
 // valid request is, and a host bug that sent the wrong bytes would have
 // been signed here and refused there.
 func TestHandleSignRefusesADigestThatIsNotSHA384(t *testing.T) {
-	h := &handler{key: testKey(t)}
+	h := &handler{key: &jobsign.PrivateKey{EC: testKey(t)}}
 	for _, n := range []int{1, 20, 32, 47, 49, 64} {
 		kwargs, _ := json.Marshal(signRequest{Digest: base64.StdEncoding.EncodeToString(make([]byte, n))})
 		if _, err := h.handle(ext.Call{Function: "sign", Kwargs: kwargs}); err == nil {
@@ -82,7 +84,7 @@ func TestHandleSignRefusesADigestThatIsNotSHA384(t *testing.T) {
 }
 
 func TestHandleSignRejectsANonBase64Digest(t *testing.T) {
-	h := &handler{key: testKey(t)}
+	h := &handler{key: &jobsign.PrivateKey{EC: testKey(t)}}
 	kwargs, _ := json.Marshal(signRequest{Digest: "not base64!!"})
 	if _, err := h.handle(ext.Call{Function: "sign", Kwargs: kwargs}); err == nil {
 		t.Error("a non-base64 digest was accepted")
@@ -91,7 +93,7 @@ func TestHandleSignRejectsANonBase64Digest(t *testing.T) {
 
 func TestHandlePublicKeyReportsThePairedKey(t *testing.T) {
 	key := testKey(t)
-	h := &handler{key: key}
+	h := &handler{key: &jobsign.PrivateKey{EC: key}}
 	out, err := h.handle(ext.Call{Function: "public_key"})
 	if err != nil {
 		t.Fatal(err)
@@ -112,7 +114,7 @@ func TestHandlePublicKeyReportsThePairedKey(t *testing.T) {
 }
 
 func TestHandleRefusesAnUnknownFunction(t *testing.T) {
-	h := &handler{key: testKey(t)}
+	h := &handler{key: &jobsign.PrivateKey{EC: testKey(t)}}
 	if _, err := h.handle(ext.Call{Function: "detach"}); err == nil {
 		t.Error("an unknown function was accepted")
 	}
@@ -140,7 +142,7 @@ func TestLoadKeyReadsAPKCS8PEMFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !got.Equal(key) {
+	if !got.EC.Equal(key) {
 		t.Error("the key read back does not match the one written")
 	}
 }
@@ -214,20 +216,69 @@ func TestLoadKeyNamesTheFileOnAFailure(t *testing.T) {
 }
 
 // TestFunctionsDeclareWhatTheHandlerAnswers pins the signature list
-// against the two functions handle actually implements, so a third one
-// added to handle without a matching entry here -- or the reverse --
-// is a `sys.list_extensions` answer nobody can call.
+// against the three functions handle actually implements (sign_mu since
+// 5.806), so a fourth one added to handle without a matching entry here
+// -- or the reverse -- is a `sys.list_extensions` answer nobody can call.
 func TestFunctionsDeclareWhatTheHandlerAnswers(t *testing.T) {
 	names := map[string]bool{}
 	for _, s := range functions() {
 		names[s.Function] = true
 	}
-	for _, want := range []string{"sign", "public_key"} {
+	for _, want := range []string{"sign", "sign_mu", "public_key"} {
 		if !names[want] {
 			t.Errorf("functions() does not declare %q", want)
 		}
 	}
-	if len(names) != 2 {
-		t.Errorf("functions() declares %d functions, want exactly sign and public_key", len(names))
+	if len(names) != 3 {
+		t.Errorf("functions() declares %d functions, want exactly sign, sign_mu and public_key", len(names))
+	}
+}
+
+// **sign_mu signs μ with the file's ML-DSA-87 key** (5.806), and the
+// signature verifies over the message μ came from; public_key reports
+// that key. A file without one refuses sign_mu, and μ of the wrong
+// length is refused before signing.
+func TestSignMuSignsWithTheMLDSAKey(t *testing.T) {
+	key, err := jobsign.GenerateKey("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := &handler{key: key}
+	out, err := h.handle(ext.Call{Function: "public_key"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pqDER, _ := base64.StdEncoding.DecodeString(out.(map[string]any)["pq_public_key"].(string))
+	parsed, err := x509.ParsePKIXPublicKey(pqDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pub, ok := parsed.(*mldsa.PublicKey)
+	if !ok || !pub.Equal(key.PQ.PublicKey()) {
+		t.Fatal("public_key did not report the file's ML-DSA key")
+	}
+	message := []byte("halite job canonical bytes")
+	mu, _ := pki.MLDSAMu(pub, message)
+	kwargs, _ := json.Marshal(map[string]string{"mu": base64.StdEncoding.EncodeToString(mu)})
+	out, err = h.handle(ext.Call{Function: "sign_mu", Kwargs: kwargs})
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig, _ := base64.StdEncoding.DecodeString(out.(map[string]any)["signature"].(string))
+	if err := mldsa.Verify(pub, message, sig, nil); err != nil {
+		t.Errorf("the signature over μ does not verify over the message: %v", err)
+	}
+
+	short, _ := json.Marshal(map[string]string{"mu": base64.StdEncoding.EncodeToString(mu[:48])})
+	if _, err := h.handle(ext.Call{Function: "sign_mu", Kwargs: short}); err == nil || !strings.Contains(err.Error(), "μ is 48 bytes") {
+		t.Errorf("a 48-byte μ: %v", err)
+	}
+	ecOnly := &handler{key: &jobsign.PrivateKey{EC: key.EC}}
+	if _, err := ecOnly.handle(ext.Call{Function: "sign_mu", Kwargs: kwargs}); err == nil {
+		t.Error("a P-384-only key file answered sign_mu")
+	}
+	out, _ = ecOnly.handle(ext.Call{Function: "public_key"})
+	if _, ok := out.(map[string]any)["pq_public_key"]; ok {
+		t.Error("a P-384-only key file reported an ML-DSA key")
 	}
 }
