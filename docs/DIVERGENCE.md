@@ -59442,6 +59442,131 @@ from 5.788, which made the CAs per handshake. 5.803 fixes it.
 This entry does not depend on that gate: the token is read in
 `GetCertificate`.
 
+### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
+
+The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
+extension bundles (5.802) and the ML-DSA CA (5.804). The owner's
+decision of 2026-12-08 was that halite's own signatures, anchor receipts
+among them, carry P-384 and ML-DSA-87, and that both are checked once a
+verifier holds an ML-DSA key. Receipts a node filed under P-384 alone
+still verify.
+
+**The rule.** A receipt's `signature` is the P-384 half, as before, and
+then, after one space, the ML-DSA-87 half. The second half is pure
+ML-DSA-87 with an empty context over `ReceiptPayload` itself, unhashed,
+by the key of the hub's ML-DSA CA (`pki.CASet.PQ`). The halves are told
+apart by length (`jobsign.ParseSignatures`), as 5.801's are. A signature
+that is not one P-384 half and at most one ML-DSA-87 half is refused
+before anything is verified.
+
+- A **fresh** receipt (`VerifyReceiptFrom`, the node's check before it
+  files one): the P-384 half always, against a P-384 CA the node holds;
+  the ML-DSA-87 half once `ca.crt` holds an ML-DSA-87 CA, and then it
+  must be there and verify. A node that does not yet hold that CA files
+  a two-half receipt whole, and the second half is checked from the day
+  it does.
+- A **stored** receipt (`CheckAnchors`, which `verify-evidence` runs):
+  the same, except that a chain may hold P-384-only
+  receipts from before its hub had an ML-DSA CA, and those hold. Once a
+  receipt in the chain carried an ML-DSA half that verified, every
+  receipt after it must have one: the hub signed every later receipt for
+  that node with both, so a P-384-only receipt after that point was made
+  by somebody able to forge P-384 and not ML-DSA. Receipts are read in
+  chain order, so "after" is the chain's order, not the clock's.
+
+**A node built before this entry refuses every two-half receipt**, so
+the hub signs the second half only for a node that asks. Main's
+`VerifyReceiptFrom` base64-decodes the whole `signature`. Given a real
+two-half receipt (6,313 bytes), it answered `the receipt's signature is
+not base64: illegal base64 data at input byte 140`, which is the space.
+That was run in a worktree of `origin/main` at f92f48c3. The hub makes
+its ML-DSA CA at its first start after an upgrade (5.804), and hubs are
+upgraded first. Signing both halves for everyone would therefore have
+stopped every older node from filing any receipt until it was upgraded.
+`transport.EvidenceAnchorRequest` gains `receipts`, a list a node fills
+with `ml-dsa-87`, and this build always does, because it reads both
+halves whether or not it holds the CA. A request without it is answered
+with the P-384 half alone.
+
+This is not a downgrade a forger could use. What a node *requires* is
+its own rule, from the CAs it holds; the request only decides what the
+hub signs. One narrow case remains. A head reported again is answered
+from the line the hub stored, whatever the new request lists
+(`AnchorStore.Record`). So a node upgraded between two reports of one
+head, and already holding the ML-DSA CA, gets the stored P-384-only
+receipt and refuses it. The node files nothing for that head, and its
+next head is signed with both.
+
+**What it costs.** The ML-DSA half adds 6,173 bytes to a receipt's signature (4,627
+bytes in base64, and the space), where the P-384 half is about 140. The node files one per accepted
+report, after every job and on every connection, and the hub stores the
+same on its line. That is about 6 KiB more per job per node, on each side.
+It was not measured against a real estate's segment sizes or rotation.
+
+**The change.**
+
+- `nodeevidence`:
+  - `SignReceipt` takes a second signer, nil or ML-DSA-87, and refuses
+    any other.
+  - `VerifyReceiptFrom` and `VerifyStoredReceiptFrom` apply the rule
+    above. `VerifyStoredReceiptFrom` takes `requirePQ` and reports
+    whether the receipt had an ML-DSA half that verified.
+  - `ErrNoPQHalf` names the refusal. `CheckAnchors` keeps the ratchet,
+    and a break it finds says that an earlier receipt carried the half.
+- `hub`: the anchor endpoint signs with `cas.PQ` when the hub has one
+  and the request lists `ml-dsa-87`.
+- `halite-node`: every report lists `ml-dsa-87`.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- Unit tests in `internal/nodeevidence`:
+  - fresh receipts in seven combinations of halves and CAs, including an
+    ML-DSA half from another CA and one moved from another receipt;
+  - the ML-DSA CA alone cannot pass a receipt;
+  - seven malformed signatures, among them two halves of one kind and an
+    ML-DSA-65-length half;
+  - the ratchet over a real chain: P-384-only, then hybrid, then
+    P-384-only, where only the last is a break, and none is without the
+    ML-DSA CA.
+- `internal/hub`, over a real listener with the CA read from the hub's
+  PKI directory:
+  - a node that lists `ml-dsa-87` gets both halves, answered and filed
+    alike;
+  - one that does not gets a single base64 value;
+  - a hub without the CA signs one half.
+- `cmd/halite-node`: a job run through the executor against an
+  in-process hub holding the ML-DSA CA. The node files a two-half
+  receipt, and `CheckAnchors` holds the chain against both CAs. This is
+  the real `hub.Server`, not built binaries.
+- **OpenSSL 4.1.1**, `pkeyutl -verify -rawin` with the ML-DSA CA's
+  public key: the half verifies over its own payload and not over
+  another receipt's.
+- **Broken on purpose**, and restored each time:
+  - The hub never signing the ML-DSA half failed the hub test. In the
+    node test, the node then refused and filed nothing.
+  - The half never required failed the fresh and ratchet tests.
+  - The ratchet never setting failed the ratchet test.
+  - The ML-DSA half accepted without `mldsa.Verify` failed on the half
+    from another CA and the moved half.
+  - The hub ignoring `receipts` failed the older-node test.
+  - The node not listing it failed the node test, and nothing was filed.
+- The new and existing receipt tests in `internal/nodeevidence` and
+  `internal/hub` pass with `GOFIPS140=v1.26.0-cd900eea
+  GODEBUG=fips140=only`.
+
+**Not run:**
+
+- Linux and FreeBSD. CI is the first run there, and so is a FIPS binary
+  on a FIPS-mode kernel.
+- Built `halite-hub` and `halite-node` binaries exchanging a two-half
+  receipt.
+- An older node binary against a hub with the ML-DSA CA. Its refusal was
+  shown with main's verifier, and the hub's answer to its request
+  without `receipts` with a test.
+- The narrow repeated-head case above. It is reasoned from
+  `AnchorStore.Record`, not run.
+- Storage growth on a real node.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

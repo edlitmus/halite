@@ -4,6 +4,7 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -15,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edlitmus/halite/internal/jobsign"
 	"github.com/edlitmus/halite/internal/pki"
 )
 
@@ -128,23 +130,35 @@ func ReceivedNow(now time.Time) string {
 	return now.UTC().Format(time.RFC3339Nano)
 }
 
-// SignReceipt signs a receipt with the hub's enrollment CA key and
-// answers with base64 of an ASN.1 DER ECDSA signature over the hash of
+// SignReceipt signs a receipt with the hub's enrollment CA keys: ec, the
+// P-384 CA's, always, and pq, the ML-DSA-87 CA's, when the hub has one
+// (DIVERGENCE 5.805).
+//
+// The answer is base64 of an ASN.1 DER ECDSA signature over the hash of
 // ReceiptPayload that the CA key's curve takes (pki.SignatureHash):
 // SHA-384 under the default P-384 CA. It was SHA-256 whatever the CA
-// (DIVERGENCE 5.786).
+// (DIVERGENCE 5.786). With pq, a space and base64 of an ML-DSA-87
+// signature over ReceiptPayload itself follow: pure FIPS 204, empty
+// context, the payload unhashed, as a job's second half is (5.801). The
+// payload already begins with receiptDomain, which is the separation the
+// FIPS 204 context would otherwise give, and which keeps a receipt from
+// ever being a certificate the ML-DSA CA signed: a TBSCertificate is DER
+// and begins 0x30.
 //
-// ECDSA only. Every CA this build creates is ECDSA, and a crypto.Signer
-// holding an RSA key would sign PKCS #1 v1.5 here, which SPEC 25.3 does
-// not list for anything; refusing is better than producing a receipt
-// with a primitive the inventory does not admit to.
-func SignReceipt(signer crypto.Signer, nodeID string, seq uint64, hash, received string) (string, error) {
-	if signer == nil {
+// ECDSA for the first half only. Every CA this build creates is ECDSA,
+// and a crypto.Signer holding an RSA key would sign PKCS #1 v1.5 here,
+// which SPEC 25.3 does not list for anything; refusing is better than
+// producing a receipt with a primitive the inventory does not admit to.
+func SignReceipt(ec, pq crypto.Signer, nodeID string, seq uint64, hash, received string) (string, error) {
+	if ec == nil {
 		return "", errors.New("signing an anchor receipt needs the enrollment CA's key, and this hub does not hold it")
 	}
-	pub, ok := signer.Public().(*ecdsa.PublicKey)
+	pub, ok := ec.Public().(*ecdsa.PublicKey)
 	if !ok {
-		return "", fmt.Errorf("the enrollment CA's key is %T and an anchor receipt is ECDSA", signer.Public())
+		return "", fmt.Errorf("the enrollment CA's key is %T and an anchor receipt is ECDSA", ec.Public())
+	}
+	if pq != nil && !pki.IsMLDSA87(pq.Public()) {
+		return "", fmt.Errorf("the post-quantum CA's key is %T, and an anchor receipt's second half is ML-DSA-87", pq.Public())
 	}
 	payload, err := ReceiptPayload(nodeID, seq, hash, received)
 	if err != nil {
@@ -158,109 +172,163 @@ func SignReceipt(signer crypto.Signer, nodeID string, seq uint64, hash, received
 	if err != nil {
 		return "", err
 	}
-	der, err := signer.Sign(rand.Reader, digest, h)
+	der, err := ec.Sign(rand.Reader, digest, h)
 	if err != nil {
 		return "", fmt.Errorf("signing an anchor receipt: %w", err)
 	}
-	return base64.StdEncoding.EncodeToString(der), nil
+	out := base64.StdEncoding.EncodeToString(der)
+	if pq == nil {
+		return out, nil
+	}
+	// crypto.Hash(0): the message is signed as it is, not a digest of it.
+	sig, err := pq.Sign(rand.Reader, payload, crypto.Hash(0))
+	if err != nil {
+		return "", fmt.Errorf("signing an anchor receipt's ML-DSA-87 half: %w", err)
+	}
+	return out + " " + base64.StdEncoding.EncodeToString(sig), nil
 }
 
-// VerifyReceipt checks a receipt's signature against the enrollment CA
-// certificate, which every node already pins.
+// receiptHalves splits a receipt's signature into its P-384 half and its
+// ML-DSA-87 half, which is nil when there is none: one or two base64
+// fields separated by a space, sorted by length as a job's are
+// (jobsign.ParseSignatures), and at most one of each.
+func receiptHalves(signature string) (ec, pq []byte, err error) {
+	fields := strings.Fields(signature)
+	if len(fields) == 0 || len(fields) > 2 {
+		return nil, nil, fmt.Errorf("the receipt's signature has %d fields; a receipt has a P-384 signature and at most one ML-DSA-87 signature after it",
+			len(fields))
+	}
+	sigs, err := jobsign.ParseSignatures(fields)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the receipt's signature: %w", err)
+	}
+	if len(sigs.EC) != 1 || len(sigs.PQ) > 1 {
+		return nil, nil, fmt.Errorf("the receipt's signature has %d P-384 and %d ML-DSA-87 halves; it has one P-384 half and at most one ML-DSA-87 half",
+			len(sigs.EC), len(sigs.PQ))
+	}
+	if len(sigs.PQ) == 1 {
+		pq = sigs.PQ[0]
+	}
+	return sigs.EC[0], pq, nil
+}
+
+// VerifyReceipt is VerifyReceiptFrom with one CA.
+func VerifyReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	if ca == nil {
+		return errors.New("checking an anchor receipt needs the enrollment CA certificate")
+	}
+	return VerifyReceiptFrom([]*x509.Certificate{ca}, nodeID, seq, hash, received, signature)
+}
+
+// VerifyStoredReceipt is VerifyStoredReceiptFrom with one CA, and with no
+// ML-DSA half required of a receipt that has none.
+func VerifyStoredReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	if ca == nil {
+		return errors.New("checking an anchor receipt needs the enrollment CA certificate")
+	}
+	_, err := VerifyStoredReceiptFrom([]*x509.Certificate{ca}, false, nodeID, seq, hash, received, signature)
+	return err
+}
+
+// VerifyReceiptFrom checks a fresh receipt -- the hub's answer, before a
+// node files it -- against the CAs the node trusts.
+//
+// The P-384 half must verify against one of the ECDSA CAs in cas: a
+// fresh receipt comes from the hub's current CA, and during a rotation
+// the node trusts two (SPEC 7.5). Over the hash the CA's curve takes;
+// SHA-256 from a P-384 CA is refused here, as a hub signs SHA-384 from
+// 5.786 on.
+//
+// **The ML-DSA-87 half is required once the node trusts an ML-DSA-87
+// CA**, and must verify against one of those -- the rule 5.801 gives a
+// job, with a CA in place of a signer's name: every CA a node holds is
+// its one hub's, so any of the node's ML-DSA CAs is the hub's. A node
+// that trusts none ignores the half, as it cannot check it, and files it
+// all the same, so that it is checked once the node is sent the CA.
 //
 // The CA certificate rather than a separate receipt key, because the
 // node already holds it and has already decided to trust it: a second key
 // would need its own distribution and its own pinning, and a node that
 // learned it from the hub would be trusting the party the receipt exists
 // to hold to account.
-func VerifyReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
-	if ca == nil {
-		return errors.New("checking an anchor receipt needs the enrollment CA certificate")
-	}
-	pub, ok := ca.PublicKey.(*ecdsa.PublicKey)
-	if !ok {
-		return fmt.Errorf("the CA certificate's key is %T and an anchor receipt is ECDSA", ca.PublicKey)
-	}
-	payload, err := ReceiptPayload(nodeID, seq, hash, received)
+func VerifyReceiptFrom(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
+	payload, ec, pq, err := receiptParts(cas, nodeID, seq, hash, received, signature)
 	if err != nil {
 		return err
 	}
-	der, err := base64.StdEncoding.DecodeString(signature)
-	if err != nil {
-		return fmt.Errorf("the receipt's signature is not base64: %w", err)
-	}
-	digest, err := pki.SignatureDigest(pub.Curve, payload)
-	if err != nil {
+	if err := verifyEC(cas, payload, ec, false); err != nil {
 		return err
 	}
-	if !ecdsa.VerifyASN1(pub, digest, der) {
-		return errors.New("the receipt's signature does not verify against the CA certificate")
-	}
-	return nil
-}
-
-// VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a
-// node's chain, where it is a record rather than an answer: it also
-// accepts a signature over SHA-256 from a P-384 CA, which is what every
-// hub made before 5.786. A fresh receipt (cmd/halite-node's anchor) is
-// held to VerifyReceipt, so a hub signs SHA-384 from 5.786 on; but the
-// receipts a node filed before its hub moved stay what they were, and
-// reporting each of them as a break would make the evidence audit cry
-// tamper over an upgrade.
-func VerifyStoredReceipt(ca *x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
-	err := VerifyReceipt(ca, nodeID, seq, hash, received, signature)
-	if err == nil {
-		return nil
-	}
-	pub, ok := ca.PublicKey.(*ecdsa.PublicKey)
-	if !ok || pub.Curve != elliptic.P384() {
-		return err
-	}
-	payload, perr := ReceiptPayload(nodeID, seq, hash, received)
-	if perr != nil {
-		return err
-	}
-	der, derr := base64.StdEncoding.DecodeString(signature)
-	if derr != nil {
-		return err
-	}
-	digest := sha256.Sum256(payload)
-	if ecdsa.VerifyASN1(pub, digest[:], der) {
-		return nil
-	}
+	_, err = verifyPQ(cas, payload, pq, true)
 	return err
 }
 
-// VerifyReceiptFrom is VerifyReceipt against each CA in cas, and holds
-// when one of them signed the receipt: a fresh receipt comes from the
-// hub's current CA, and during a rotation the node trusts two (SPEC 7.5).
-// With no CA at all it fails, as VerifyReceipt does with none.
-func VerifyReceiptFrom(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
-	return fromAny(cas, func(ca *x509.Certificate) error {
-		return VerifyReceipt(ca, nodeID, seq, hash, received, signature)
-	})
-}
-
-// VerifyStoredReceiptFrom is VerifyStoredReceipt against each CA in cas:
-// a receipt filed in a node's chain was signed by the CA of its day,
-// which after a rotation is a retired one (pki.CARetiredFile).
-func VerifyStoredReceiptFrom(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) error {
-	return fromAny(cas, func(ca *x509.Certificate) error {
-		return VerifyStoredReceipt(ca, nodeID, seq, hash, received, signature)
-	})
-}
-
-// fromAny answers nil when check passes for some CA in cas, and
-// otherwise the first CA's error: with one CA that is exactly what the
-// single-CA function would have said, and with several, the current CA
-// comes first, which is the one a reader expects to be told about.
-func fromAny(cas []*x509.Certificate, check func(*x509.Certificate) error) error {
-	if len(cas) == 0 {
-		return errors.New("checking an anchor receipt needs the enrollment CA certificate")
+// VerifyStoredReceiptFrom checks a receipt already filed in a node's
+// chain, where it is a record rather than an answer, against every CA the
+// node trusts or has retired (pki.CARetiredFile): a receipt is signed by
+// the CA of its day. It answers whether the receipt's ML-DSA-87 half
+// verified.
+//
+// It differs from VerifyReceiptFrom twice, both for receipts a node
+// filed before its hub moved, so that the evidence audit does not cry
+// tamper over an upgrade:
+//
+//   - The P-384 half may be over SHA-256 from a P-384 CA, which is what
+//     every hub made before 5.786.
+//   - The ML-DSA-87 half is required only when requirePQ says so. A node
+//     filed P-384-only receipts until its hub had an ML-DSA CA and the
+//     node had been sent it (5.804), and they stay what they were. A half
+//     that is there is always checked, when the node trusts an ML-DSA CA
+//     to check it with, and one that does not verify is a break.
+//
+// requirePQ is the caller's, because only the caller knows the order:
+// the evidence audit sets it once an earlier receipt in the same chain
+// carried an ML-DSA half that verified (CheckAnchors). From
+// then on the hub has signed both halves of every receipt, so a later
+// receipt with only a P-384 half is one that somebody able to forge
+// P-384 made. Without that ratchet the second half would protect only
+// the receipts a forger chose to forge with it.
+func VerifyStoredReceiptFrom(cas []*x509.Certificate, requirePQ bool, nodeID string, seq uint64, hash, received, signature string) (bool, error) {
+	payload, ec, pq, err := receiptParts(cas, nodeID, seq, hash, received, signature)
+	if err != nil {
+		return false, err
 	}
+	if err := verifyEC(cas, payload, ec, true); err != nil {
+		return false, err
+	}
+	return verifyPQ(cas, payload, pq, requirePQ)
+}
+
+func receiptParts(cas []*x509.Certificate, nodeID string, seq uint64, hash, received, signature string) (payload, ec, pq []byte, err error) {
+	if len(cas) == 0 {
+		return nil, nil, nil, errors.New("checking an anchor receipt needs the enrollment CA certificate")
+	}
+	payload, err = ReceiptPayload(nodeID, seq, hash, received)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	ec, pq, err = receiptHalves(signature)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	return payload, ec, pq, nil
+}
+
+// verifyEC holds when one ECDSA CA in cas verifies der over payload, and
+// otherwise answers the first ECDSA CA's error: with one CA that is
+// exactly what that CA said, and with several, the current CA comes
+// first, which is the one a reader expects to be told about. stored also
+// accepts SHA-256 from a P-384 CA (VerifyStoredReceiptFrom).
+func verifyEC(cas []*x509.Certificate, payload, der []byte, stored bool) error {
 	var first error
+	seen := false
 	for _, ca := range cas {
-		err := check(ca)
+		pub, ok := ca.PublicKey.(*ecdsa.PublicKey)
+		if !ok {
+			continue
+		}
+		seen = true
+		err := verifyECOne(pub, payload, der, stored)
 		if err == nil {
 			return nil
 		}
@@ -268,5 +336,59 @@ func fromAny(cas []*x509.Certificate, check func(*x509.Certificate) error) error
 			first = err
 		}
 	}
+	if !seen {
+		return fmt.Errorf("none of the %d CA certificates this node holds is ECDSA, and an anchor receipt's first half is", len(cas))
+	}
 	return first
+}
+
+func verifyECOne(pub *ecdsa.PublicKey, payload, der []byte, stored bool) error {
+	digest, err := pki.SignatureDigest(pub.Curve, payload)
+	if err != nil {
+		return err
+	}
+	if ecdsa.VerifyASN1(pub, digest, der) {
+		return nil
+	}
+	if stored && pub.Curve == elliptic.P384() {
+		legacy := sha256.Sum256(payload)
+		if ecdsa.VerifyASN1(pub, legacy[:], der) {
+			return nil
+		}
+	}
+	return errors.New("the receipt's signature does not verify against the CA certificate")
+}
+
+// ErrNoPQHalf is the refusal of a receipt with a P-384 half alone where
+// an ML-DSA-87 half is required, distinct so the evidence audit can say
+// why it was required.
+var ErrNoPQHalf = errors.New("the receipt has only a P-384 half, and this node trusts the hub's ML-DSA-87 CA, " +
+	"so it requires an ML-DSA-87 half too (DIVERGENCE 5.805)")
+
+// verifyPQ checks the ML-DSA-87 half against the ML-DSA-87 CAs in cas,
+// and answers whether it verified. With no such CA it checks nothing: the
+// half cannot be checked, and is not required. With one, a half that is
+// there must verify, and a missing half is refused when required.
+func verifyPQ(cas []*x509.Certificate, payload, sig []byte, required bool) (bool, error) {
+	var keys []*mldsa.PublicKey
+	for _, ca := range cas {
+		if pki.IsMLDSA87(ca.PublicKey) {
+			keys = append(keys, ca.PublicKey.(*mldsa.PublicKey))
+		}
+	}
+	if len(keys) == 0 {
+		return false, nil
+	}
+	if sig == nil {
+		if required {
+			return false, ErrNoPQHalf
+		}
+		return false, nil
+	}
+	for _, k := range keys {
+		if mldsa.Verify(k, payload, sig, nil) == nil {
+			return true, nil
+		}
+	}
+	return false, errors.New("the receipt's ML-DSA-87 half does not verify against the hub's ML-DSA-87 CA")
 }

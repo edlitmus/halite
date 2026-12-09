@@ -428,8 +428,9 @@ anything with root on the node can recompute the chain from its first record.
 That is what the **anchor** is for. After every job (and when its stream
 opens), the node reports the head of its chain to the hub, which records it
 and answers with a **receipt**: a signature, by the enrolment CA, over the
-node's identity, the head and the time. The node files the receipt in its own
-chain. A head that contradicts the hub's record (the same number with a
+node's identity, the head and the time. A hub that has an ML-DSA-87 CA signs
+with that too, and a node that has been sent that CA requires both
+signatures. The node files the receipt in its own chain. A head that contradicts the hub's record (the same number with a
 different hash, or a number below the highest) is answered `409` with no
 receipt, counted, and raised as `halite/node/<id>/evidence/conflict`.
 

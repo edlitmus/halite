@@ -21,7 +21,7 @@ func TestAReceiptFromARetiredCAStillVerifies(t *testing.T) {
 		t.Fatal(err)
 	}
 	received := ReceivedNow(time.Date(2026, 12, 4, 12, 0, 0, 0, time.UTC))
-	sig, err := SignReceipt(old.Key, "web1.example", 42, someHash, received)
+	sig, err := SignReceipt(old.Key, nil, "web1.example", 42, someHash, received)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,8 @@ func TestAReceiptFromARetiredCAStillVerifies(t *testing.T) {
 			return VerifyReceiptFrom(cas, "web1.example", 42, someHash, received, sig)
 		},
 		"stored": func(cas []*x509.Certificate) error {
-			return VerifyStoredReceiptFrom(cas, "web1.example", 42, someHash, received, sig)
+			_, err := VerifyStoredReceiptFrom(cas, false, "web1.example", 42, someHash, received, sig)
+			return err
 		},
 	} {
 		if err := verify(withRetired); err != nil {

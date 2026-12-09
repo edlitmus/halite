@@ -1785,7 +1785,12 @@ record — to the hub when its stream opens and after every job. The hub
 appends it to `<state_dir>/evidence-anchors/<node>.jsonl`, under the name
 in the node's certificate, and answers with a receipt signed by the
 enrollment CA's key, which the node checks against the CA it pinned and
-files in its own chain as an `anchor.receipt` record. A report never holds
+files in its own chain as an `anchor.receipt` record. A hub with an
+ML-DSA-87 CA (section 7.6 of SPEC.md) signs the receipt with that CA's key
+as well, for a node that says it reads the second signature, which every
+node from the same release does. A node whose `ca.crt` holds the ML-DSA-87
+CA refuses a receipt without that second signature. One that does not yet
+hold it checks the P-384 signature alone and files the receipt whole. A report never holds
 up a job: a hub that is down or slow costs a log line.
 
 Each node is held to a rate, a token bucket of `evidence_anchor_rate`
@@ -1804,7 +1809,11 @@ anchors` prints for the node, checks that every head the hub accepted is
 still the record at that number. A chain rewritten from its first record
 verifies on its own and fails this. The receipts in the chain are checked
 against the CA certificate on every run, `--anchors` or not — `--ca-file`,
-or `ca.crt` under the node's `pki_dir`. A hub that has lost or removed a
+or `ca.crt` under the node's `pki_dir`. The ML-DSA-87 signatures are
+checked only when that file holds the ML-DSA-87 CA. When it does, every
+receipt after the first one with an ML-DSA-87 signature must have one too.
+A `--ca-file` holding the P-384 CA alone checks the P-384 signatures
+alone. A hub that has lost or removed a
 line it signed a receipt for is caught the same way, from the node's side.
 
 What it does not cover: records written after the last head the hub

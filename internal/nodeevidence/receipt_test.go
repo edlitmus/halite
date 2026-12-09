@@ -37,7 +37,7 @@ const (
 func TestAReceiptVerifiesAndAnAlteredOneDoesNot(t *testing.T) {
 	ca := testCA(t)
 	received := ReceivedNow(time.Date(2026, 10, 6, 12, 0, 0, 123456789, time.UTC))
-	sig, err := SignReceipt(ca.Key, "web1.example", 42, someHash, received)
+	sig, err := SignReceipt(ca.Key, nil, "web1.example", 42, someHash, received)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,7 +133,7 @@ func TestOpenSSLVerifiesAReceipt(t *testing.T) {
 	}
 	ca := testCA(t)
 	received := ReceivedNow(time.Now())
-	sig, err := SignReceipt(ca.Key, "web1.example", 7, someHash, received)
+	sig, err := SignReceipt(ca.Key, nil, "web1.example", 7, someHash, received)
 	if err != nil {
 		t.Fatal(err)
 	}

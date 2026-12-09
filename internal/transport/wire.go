@@ -539,7 +539,24 @@ type EvidenceAnchorRequest struct {
 	NodeID string `json:"node_id,omitempty"`
 	Seq    uint64 `json:"seq"`
 	Hash   string `json:"hash"`
+	// Receipts names the signature halves, beyond P-384, that the node
+	// can read in a receipt: ReceiptMLDSA87, or nothing. The hub adds an
+	// ML-DSA-87 half only for a node that lists it (DIVERGENCE 5.805).
+	//
+	// The node says so rather than the hub assuming it because a node
+	// built before 5.805 base64-decodes the whole signature, and a
+	// second half makes that fail: every receipt would be refused, and
+	// nothing filed, from the moment its hub made an ML-DSA CA -- which
+	// is the hub's first start after an upgrade, and hubs are upgraded
+	// first. It is not a downgrade a forger could use: what the node
+	// *requires* is its own rule (nodeevidence.VerifyReceiptFrom), from
+	// the CAs it holds, whatever it asked for.
+	Receipts []string `json:"receipts,omitempty"`
 }
+
+// ReceiptMLDSA87 is the EvidenceAnchorRequest.Receipts entry for a node
+// that reads a receipt's ML-DSA-87 half.
+const ReceiptMLDSA87 = "ml-dsa-87"
 
 // EvidenceAnchorResponse is the hub's receipt: the head it recorded, the
 // identity it recorded it under, when, and a signature by the enrollment

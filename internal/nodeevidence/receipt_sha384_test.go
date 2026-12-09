@@ -28,7 +28,7 @@ func TestAP384ReceiptIsSHA384ForOpenSSL(t *testing.T) {
 		t.Fatal(err)
 	}
 	received := ReceivedNow(time.Now())
-	sig, err := SignReceipt(ca.Key, "web1.example", 7, someHash, received)
+	sig, err := SignReceipt(ca.Key, nil, "web1.example", 7, someHash, received)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestAnOldDigestReceiptIsRefusedFreshAndKeptWhenStored(t *testing.T) {
 		t.Error("a stored receipt verified for another record")
 	}
 	// A current receipt verifies both ways.
-	sig, err := SignReceipt(ca.Key, "web1.example", 9, someHash, received)
+	sig, err := SignReceipt(ca.Key, nil, "web1.example", 9, someHash, received)
 	if err != nil {
 		t.Fatal(err)
 	}

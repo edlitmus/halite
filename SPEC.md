@@ -2662,7 +2662,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
 | Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384, and beside it ML-DSA-87 (FIPS 204, pure, empty context) over the same message unhashed; a node that trusts any ML-DSA-87 key requires both, from one signer (section 25.6, DIVERGENCE 5.801). A P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789), and an ML-DSA-44 or -65 key (5.801). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), with ML-DSA-87 beside it under the same rule (5.802), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
-| Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
+| Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786. A hub with an ML-DSA-87 CA (section 7.6) adds ML-DSA-87 by that CA's key over the same payload, pure and with an empty context, for a node that says it reads it; a node that holds that CA requires both, and in a stored chain every receipt after the first with both (DIVERGENCE 5.805) |
 | TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
 | SHA-1 a standard fixes | RFC 6455's WebSocket accept key and RFC 9562's version 5 UUID behind the `uuid` filter. Neither rests on collision resistance, and both are computed in FIPS mode too (DIVERGENCE 5.796). The x509 module's subject key identifier was the third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it to RFC 7093's truncated SHA-256, which is what Go writes |
 | Random | `crypto/rand`, and for the repeatable template draws of section 10.2.4 an AES-256-CTR stream keyed from a `crypto/rand` key. `math/rand` appears nowhere, and CI enforces this by import check; the template seed was its one use until DIVERGENCE 5.799. |
@@ -2751,8 +2751,10 @@ chain from its first record. So the chain is anchored at the hub. The node repor
 up a job to do it. The hub keeps an append-only record per node under
 `<state_dir>/evidence-anchors/`, under the identity in the node's certificate, and answers a head
 numbered above everything it holds with a receipt: a signature by the enrollment CA's key over the
-node identity, the head and the time it was recorded. The node checks the receipt against the CA it
-pinned and files it in its own chain. A head that contradicts the record — the same number with
+node identity, the head and the time it was recorded, and beside it a signature by the ML-DSA-87 CA's
+key when the hub has one and the node's report says it reads it (DIVERGENCE 5.805). The node checks
+the receipt against the CAs it pinned, requiring the ML-DSA-87 half once it holds that CA, and files
+it in its own chain. A head that contradicts the record — the same number with
 another hash, or a number below the highest — is recorded as a conflict, answered with 409 and no
 receipt, logged, counted, and raised as `halite/node/<node_id>/evidence/conflict`. Reports are
 rate-limited per node (`evidence_anchor_rate`, `evidence_anchor_burst`); one over the rate is

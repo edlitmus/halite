@@ -34,7 +34,7 @@ func anchoredChain(t *testing.T, ca *pki.CA) (string, []Anchor) {
 	report := func() {
 		seq, hash := log.Head()
 		received := ReceivedNow(time.Now())
-		sig, err := SignReceipt(ca.Key, "web1.example", seq, hash, received)
+		sig, err := SignReceipt(ca.Key, nil, "web1.example", seq, hash, received)
 		if err != nil {
 			t.Fatal(err)
 		}

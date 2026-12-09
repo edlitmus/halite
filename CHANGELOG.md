@@ -21,6 +21,10 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Evidence anchor receipts are signed with ML-DSA-87 as well as P-384**, by a hub that has its ML-DSA-87 CA, for a node of this release or later. **A node whose `ca.crt` holds that CA requires both signatures**, on a fresh receipt and, in `verify-evidence`, on every receipt in its chain after the first that had both. Receipts filed with P-384 alone before that still verify. (DIVERGENCE 5.805)
+  - Nothing to configure, and no order to upgrade in. An older node is answered with P-384 alone, as before. It would refuse a receipt with two signatures.
+  - A receipt is 6,173 bytes larger, in the node's chain and in the hub's `evidence-anchors/` file, which is one more of each per job per node.
+  - `verify-evidence --ca-file` checks the ML-DSA-87 signatures only when the file holds the ML-DSA-87 CA. The node's own `ca.crt` does, once the node has renewed.
 - **The hub has an ML-DSA-87 CA beside its P-384 one, and shows a node that trusts it an ML-DSA-87 chain.** At its first start the hub makes the CA (`pki/ca-mldsa87.{key,crt}`) and a serving certificate under it (`pki/hub-mldsa87.{key,crt}`), logs that it did, and asks every node to renew, as it does in a CA rotation. Each renewal sends the node the ML-DSA CA after the P-384 one. From then on the node offers the extra ALPN identifier `halite/1+ml-dsa-87`, and the hub answers it with the ML-DSA-87 chain. A client that does not offer it, or does not list ML-DSA-87 among its signature algorithms, gets the P-384 chain as before. (SPEC 7.6, DIVERGENCE 5.804)
   - Nothing to configure. Node and operator certificates, `keys fingerprint` and `keys rotate-ca` stay on the P-384 CA; a node still pins and enrolls on it.
   - Back up the four new files with the rest of `pki/`. `doctor` on the hub reports their expiry, and a node's `doctor` reports each CA in its `ca.crt`.

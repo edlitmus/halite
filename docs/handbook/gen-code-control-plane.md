@@ -966,13 +966,13 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 - `Record` (type): Record is one line of the chain.
 - `Result` (type): Result is what a verification found.
 - `Segments` (func): Segments lists the chain's files in chain order: sealed segments by their zero-padded first sequence number, then the current one.
-- `SignReceipt` (func): SignReceipt signs a receipt with the hub's enrollment CA key and answers with base64 of an ASN.1 DER ECDSA signature over the hash of ReceiptPayload that the CA key's curve takes (pki.SignatureHash): SHA-384 under the default P-384 CA.
+- `SignReceipt` (func): SignReceipt signs a receipt with the hub's enrollment CA keys: ec, the P-384 CA's, always, and pq, the ML-DSA-87 CA's, when the hub has one (DIVERGENCE 5.805).
 - `Tail` (func): Tail reads the last record of the chain and how many segments hold it, without verifying anything.
 - `Verify` (func): Verify walks every segment in chain order and checks each record's hash against its contents and its link against the record before it.
-- `VerifyReceipt` (func): VerifyReceipt checks a receipt's signature against the enrollment CA certificate, which every node already pins.
-- `VerifyReceiptFrom` (func): VerifyReceiptFrom is VerifyReceipt against each CA in cas, and holds when one of them signed the receipt: a fresh receipt comes from the hub's current CA, and during a rotation the node trusts two (SPEC 7.5).
-- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyReceipt for a receipt already filed in a node's chain, where it is a record rather than an answer: it also accepts a signature over SHA-256 from a P-384 CA, which is what every hub made before 5.786.
-- `VerifyStoredReceiptFrom` (func): VerifyStoredReceiptFrom is VerifyStoredReceipt against each CA in cas: a receipt filed in a node's chain was signed by the CA of its day, which after a rotation is a retired one (pki.CARetiredFile).
+- `VerifyReceipt` (func): VerifyReceipt is VerifyReceiptFrom with one CA.
+- `VerifyReceiptFrom` (func): VerifyReceiptFrom checks a fresh receipt -- the hub's answer, before a node files it -- against the CAs the node trusts.
+- `VerifyStoredReceipt` (func): VerifyStoredReceipt is VerifyStoredReceiptFrom with one CA, and with no ML-DSA half required of a receipt that has none.
+- `VerifyStoredReceiptFrom` (func): VerifyStoredReceiptFrom checks a receipt already filed in a node's chain, where it is a record rather than an answer, against every CA the node trusts or has retired (pki.CARetiredFile): a receipt is signed by the CA of its day.
 
 ## `internal/config`
 

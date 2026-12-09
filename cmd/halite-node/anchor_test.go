@@ -32,8 +32,11 @@ import (
 // the node checking that signature against the CA it pinned. A fake hub
 // would test the node against this file's idea of the hub.
 type anchorLab struct {
-	server  *hub.Server
-	ca      *pki.CA
+	server *hub.Server
+	ca     *pki.CA
+	// pq is the hub's ML-DSA-87 CA, or nil for a hub that has none
+	// (newPQAnchorLab).
+	pq      *pki.CA
 	addr    string
 	anchors string
 	pkiDir  string
@@ -58,6 +61,18 @@ func (l countingListener) Accept() (net.Conn, error) {
 }
 
 func newAnchorLab(t *testing.T, nodeID string) *anchorLab {
+	t.Helper()
+	return newAnchorLabWith(t, nodeID, false)
+}
+
+// newPQAnchorLab is a lab whose hub also holds an ML-DSA-87 CA, and
+// whose node has been sent it (DIVERGENCE 5.805).
+func newPQAnchorLab(t *testing.T, nodeID string) *anchorLab {
+	t.Helper()
+	return newAnchorLabWith(t, nodeID, true)
+}
+
+func newAnchorLabWith(t *testing.T, nodeID string, withPQ bool) *anchorLab {
 	t.Helper()
 	ca, err := pki.NewCA(pki.ECDSAP384, "anchor test CA", time.Hour)
 	if err != nil {
@@ -120,8 +135,26 @@ func newAnchorLab(t *testing.T, nodeID string) *anchorLab {
 	if err != nil {
 		t.Fatal(err)
 	}
+	authority := &keystore.Authority{CA: ca}
+	var pq *pki.CA
+	if withPQ {
+		// The ML-DSA CA reaches a receipt only through the CA set the
+		// authority reads from the hub's PKI directory, as `serve`'s
+		// does, so this hub has one rather than a CA held in memory.
+		hubFiles := pki.Files{Dir: t.TempDir()}
+		if err := hubFiles.WriteKey(pki.CAKeyFile, ca.Key); err != nil {
+			t.Fatal(err)
+		}
+		if err := hubFiles.WriteCert(pki.CACertFile, ca.Cert.Raw); err != nil {
+			t.Fatal(err)
+		}
+		if pq, _, err = hubFiles.EnsurePQCA("anchor test CA (ML-DSA-87)", time.Hour); err != nil {
+			t.Fatal(err)
+		}
+		authority.CAFiles = &hubFiles
+	}
 	srv := &hub.Server{
-		Authority:    &keystore.Authority{CA: ca},
+		Authority:    authority,
 		Anchors:      store,
 		Jobs:         jobs,
 		Fleet:        hub.NewFleet(),
@@ -133,7 +166,7 @@ func newAnchorLab(t *testing.T, nodeID string) *anchorLab {
 	t.Cleanup(func() { cancel(); ln.Close(); <-done })
 
 	return &anchorLab{
-		server: srv, ca: ca, addr: ln.Addr().String(),
+		server: srv, ca: ca, pq: pq, addr: ln.Addr().String(),
 		anchors: filepath.Join(anchorDir, nodeID+".jsonl"), pkiDir: pkiDir, nodeID: nodeID,
 		accepted: accepted,
 	}
@@ -145,7 +178,16 @@ func (l *anchorLab) client(t *testing.T) *transport.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &transport.Client{HubURL: "https://" + l.addr, CAs: transport.Roots{l.ca.Cert}, Cert: &pair, Timeout: 5 * time.Second}
+	return &transport.Client{HubURL: "https://" + l.addr, CAs: l.roots(), Cert: &pair, Timeout: 5 * time.Second}
+}
+
+// roots is what the node holds in ca.crt: the hub's CA, and its ML-DSA-87
+// CA once the hub has one.
+func (l *anchorLab) roots() transport.Roots {
+	if l.pq == nil {
+		return transport.Roots{l.ca.Cert}
+	}
+	return transport.Roots{l.ca.Cert, l.pq.Cert}
 }
 
 func (l *anchorLab) lines(t *testing.T) []nodeevidence.Anchor {
@@ -670,5 +712,49 @@ func TestEveryAnchorProblemIsDeclared(t *testing.T) {
 		if !used[p] {
 			t.Errorf("%q is declared in anchorProblems and nothing reports it", p)
 		}
+	}
+}
+
+// **A hub with the ML-DSA-87 CA, and a node that has been sent it**: the
+// receipt the node files has both halves, and the chain checks against
+// both CAs with the ML-DSA half required -- the node's check before
+// filing and verify-evidence's afterwards, over one real exchange
+// (DIVERGENCE 5.805).
+func TestAHybridReceiptIsFiledAndChecksAgainstBothCAs(t *testing.T) {
+	lab := newPQAnchorLab(t, "web1.example")
+	n := nodeForEvidence(t, "")
+	client := lab.client(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	n.startAnchoring(ctx, func() *transport.Client { return client })
+
+	n.refusals = make(chan *job.Return, 4)
+	finished := make(chan *job.Return, 1)
+	e := newExecutor(n, 4, func(ret *job.Return) { finished <- ret })
+	n.executor = e
+	stop := make(chan struct{})
+	defer close(stop)
+	go e.Run(stop)
+
+	n.acceptJob(jobMessage(t, "20261209T120000000001"))
+	select {
+	case <-finished:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the job did not finish")
+	}
+	waitFor(t, "an anchor receipt in the chain", func() bool {
+		return len(receiptsIn(records(t, n))) > 0
+	})
+	receipt := receiptsIn(records(t, n))[0]
+	if f := strings.Fields(receipt.Detail[nodeevidence.ReceiptSignature]); len(f) != 2 {
+		t.Fatalf("the filed receipt has %d halves; this hub holds the ML-DSA-87 CA", len(f))
+	}
+	lines := lab.lines(t)
+	check, err := nodeevidence.CheckAnchors(evidenceDirOf(t, n), lab.anchors, lines, []*x509.Certificate{lab.ca.Cert, lab.pq.Cert})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !check.OK() || check.Receipts != 1 {
+		t.Errorf("the chain does not check against both CAs: %d receipts, %+v", check.Receipts, check.Breaks)
 	}
 }
