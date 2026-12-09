@@ -58402,6 +58402,189 @@ submits.
 target, which matched every node. The lab was torn down after the runs.
 Its records are kept with the lab kit, not in this repository.
 
+#### 5.797.3 Every node's first connection on ZFS, and a grain target on UFS: the first job is met, and a job during the writes reads every file (2026-12-09)
+
+5.797 measured the first job after every node's first connection on UFS
+only, and to `*` only. Issue 718 left three questions open after it:
+whether a ZFS hub does the same, whether a grain target does, and
+whether writing after attach changes the CPU spike seen on ZFS while
+node files are written (5.770.1). This entry measures all three.
+
+**The setup.** One lab in us-west-2a with one cluster placement group.
+Four c7g.xlarge drivers run 5,000 simfleet nodes each, from
+`contrib/tofu/aws-simfleet`. Beside them, two c7g.4xlarge FreeBSD
+15.1-RELEASE-p8 arm64 hubs were launched by `RunInstances` with the
+module's settings: one from the **base ZFS** image
+(`ami-0228d240a7c89c2ae`, pool `zroot`, checksum `on`, compression
+`off`) and one from the **base UFS** image (`ami-0dc63aa5520d89a0b`).
+Each had a default 50 GB gp3 root (3,000 IOPS) and the module's
+`hub.yaml`, with `debug_socket` set and `grain_stale_after` left at its
+default. The two builds are 5.797's, with the same checksums: `c67d32f7`
+(before 5.797) and `ef1a9f3f` (with it). Since then `main` has changed
+keys, templates and FIPS, not the node cache.
+
+In each run, the drivers were stopped and the hub's `cache_dir/nodes`
+was emptied. Then the hub was started and the drivers were started
+against it, so every node connected for the first time. As soon as all
+20,000 sockets were ESTABLISHED, the first job was sent, and a second
+job 40 s later. A `*` job was sent with `simfleet submit`, which reports
+the submit's time and the absent nodes. A grain target was sent with
+`hubctl run --async -G os:Simulated test.ping`. `os:Simulated` matches
+every simfleet node, and `--async` returns when the submit does. The
+times below are the submit's, from the client, as in 5.797. They are not
+per-node receipt, so there is no p95. "All written" is the first 2 s
+sample in which `cache_dir/nodes` listed 20,000 files.
+
+**ZFS, the first job:**
+
+| Build | Target | Runs | First job | Absent | 40 s later | Hub threads, most |
+|---|---|---|---|---|---|---|
+| `ef1a9f3f` | `*` | 3 | 0.14, 0.32, 1.9 s | 0 | 0.27–0.57 s | 149–151 |
+| `c67d32f7` | `*` | 3 | 0.91, 2.2, 7.0 s | 0 | 0.33–0.65 s | 277–278 |
+| `ef1a9f3f` | `G@os:Simulated` | 2 | 5.6, 6.5 s | 0 | 0.29, 0.40 s | 149 |
+| `c67d32f7` | `G@os:Simulated` | 2 | 0.87, 22.7 s | 0 | 0.36, 0.39 s | 277–278 |
+
+In the 0.87 s run (Zgb1) the nodes took 59 s to connect, against 16–29 s
+in every other run. Its file count reached 20,000 at the same moment, so
+its job found the writes done. That run also logged 8,199
+`TLS handshake error ... EOF` lines. One other ZFS run did that, on the
+same build (5,571); no other ZFS run did.
+
+Two more runs, one per build, took a 30 s CPU profile from 5 s after
+start. Profiled, the first `*` took 6.7 s with 34 absent (`ef1a9f3f`)
+and 17.5 s with none absent (`c67d32f7`). The profiler costs CPU and
+loses samples at this rate (`lostProfileEvent`, 17–20% of the samples),
+so those two runs are not counted above.
+
+**So on ZFS the first job after every node's first connection is
+inside the row on both builds, to `*` and to a grain target.** The
+build before 5.797 is slower and varies more: 0.9–7.0 s to `*` against
+0.14–1.9 s, and 22.7 s to a grain target once.
+
+**UFS, a grain target, the first job:**
+
+| Build | Runs | First job | Absent | 40 s later | All admitted | All written |
+|---|---|---|---|---|---|---|
+| `ef1a9f3f` | 3 | 0.86, 3.9, 5.3 s | 0 | **10.5, 10.9, 12.7 s**, 0 absent | 20–43 s | 74–115 s |
+| `c67d32f7` | 2 | over 30 s (job ID 44 s and 57 s after the submit) | 34, 55 | over 30 s (ID 25 s and 26 s), 60 and 43 absent | 121, 125 s | 36, 50 s |
+
+The `c67d32f7` runs hit the client's 30 s deadline. Their job IDs and
+absent nodes come from the hub's log, as in 5.797.2. In those runs the
+file count reached 20,000 well before every node was admitted. Admission
+waited on something other than its own write, as in 5.797's
+measurements of that build. This entry did not look further.
+
+**So on UFS the first job to a grain target after every node's first
+connection is met with 5.797:** 0.86–5.3 s and none absent, against over
+30 s with 34–55 absent before it. That completes the case 5.797 left
+unmeasured.
+
+**A job sent while the node writes are still running reads every node
+file.** This is the 10.5–12.7 s second job in the table. In one more
+`ef1a9f3f` run (Ugd1), goroutine dumps were taken every 5 s. Three of
+them fell inside its second job, which ran from 62.3 s to 75.0 s, with
+the writes finishing at 111 s. In all three, the submit's handler was in
+`Server.resolve` → `NodeView.Matchable`: twice in the `os.Stat` of a
+node's file, once in its `open`.
+
+The code says why. A node whose report is still pending is answered from
+memory, which is 5.797's change. Once its file is written, the memo
+(5.670) serves the node without a `stat` only while the `cache_dir/nodes`
+directory's mtime is unchanged. Every write changes that mtime. So for
+as long as writes run, a target that needs grains costs one `stat` per
+node, plus one read for each node whose file changed since it was last
+read. Each of those is a directory operation in the directory that 128
+writers are renaming into.
+
+The first job escapes this, because at that point most nodes are still
+pending. A `*` escapes it, because an ID target reads no node files
+(5.797). This is very likely 5.797.2's Ga1, whose second job took 8.6 s
+in the same window. No dump was taken there, so that is an inference.
+The ZFS grain targets' 5.6 and 6.5 s fit the same mechanism, but no dump
+was taken in those runs either.
+
+**What the CPU on ZFS is.** No run here showed 5.770.1's multi-minute
+spikes. In every ZFS run, the hub's CPU had settled by about 60 s after
+start. While the nodes connected, though, the hub used up to all 16
+cores for 10–30 s, on both builds. Its CPU to 120 s after start was
+110–329 s with `ef1a9f3f` and 126–721 s with `c67d32f7`, leaving out the
+two profiled runs. On UFS it was
+142–159 s and 121–185 s. The ranges overlap, so with these few runs a
+gain from 5.797 is likely, not shown.
+
+The two CPU profiles put 62–66% of the samples in `runtime.sys_umtx_op`,
+under `runtime.lock2`. Of the time in `runtime.lock`, 83–86% was called
+from `runtime.exitsyscallNoP`. That is threads returning from a blocking
+system call and contending for the Go scheduler's lock to get a P back.
+The P-384 arithmetic of the TLS handshakes was under a tenth of the
+samples, counted where it ran.
+
+The profiles cannot say which system calls those were, because the
+contention runs on the scheduler's own stack. Goroutine dumps every 3 s
+during the connect burst can, from one run per build (Zda1 and Zdb1).
+In each dump during the burst, every write slot was in a system call:
+128–130 goroutines with `ef1a9f3f`, against 256–257 with `c67d32f7`.
+About half were in `rename` (`atomicfile.Rename`), and most of the rest
+were in `open`, `close` and `fstatat`, all in `cache_dir/nodes`.
+
+So the CPU spike is most likely this. Many threads do directory
+operations in one directory at once. The cost appears in the Go
+scheduler as they return, not in ZFS's own code. That fits 5.770.1's
+finding in isolation, that the cost was the writers sharing one
+directory and not their syncs. It is an inference from two profiles and
+two runs of dumps, not a demonstration. The likely lever is fewer
+writers in that directory at once. 5.797 halved them, from 256 to 128
+(its `maxNodeWriters`), and the hub's most threads halved with it,
+277–280 to 149–152.
+
+**Not explained.**
+- Why ZFS's CPU varies as much as it does between runs of one build:
+  110–329 s.
+- The TLS handshake EOF storms: in two ZFS runs, both on `c67d32f7`.
+  5.797.2 saw them on both builds.
+- The 34 absent in the profiled `ef1a9f3f` run.
+
+**Not covered.** Two or three runs per case, one ZFS layout, one grain
+target that matched every node, and first connection only. The
+outage case on ZFS was not run. Linux is in 5.797.4. Both FreeBSD hubs
+were terminated after the runs. The records, profiles and dumps are kept
+with the lab kit, not in this repository.
+
+#### 5.797.4 Every node's first connection on Linux: both builds are inside the row, and 5.797 changes nothing measurable there (2026-12-09)
+
+5.797 had not been run on Linux at all. This entry measures it, in the
+same lab and the same way as 5.797.3, with the module's own hub as the
+hub: a c7g.4xlarge from `contrib/tofu/aws-simfleet`'s Ubuntu arm64 image
+(kernel `7.0.0-1021-aws`), its state on the ext4 root, a default 50 GB
+gp3 volume (3,000 IOPS). The builds were the same two, `c67d32f7` and
+`ef1a9f3f`, with two runs of each case.
+
+| Build | Target | First job | Absent | 40 s later | All admitted and written | Hub CPU to 120 s | Hub threads, most |
+|---|---|---|---|---|---|---|---|
+| `ef1a9f3f` | `*` | 0.10, 0.11 s | 0 | 0.10 s | 19–25 s | 84–88 s | 94–151 |
+| `c67d32f7` | `*` | 0.44, 0.53 s | 0 | 0.24–0.25 s | 20 s | 87–89 s | 77–83 |
+| `ef1a9f3f` | `G@os:Simulated` | 0.43, 0.47 s | 0 | 0.18–0.21 s | 20 s | 86–87 s | 148–149 |
+| `c67d32f7` | `G@os:Simulated` | 0.44, 0.54 s | 0 | 0.18–0.19 s | 19–20 s | 86–87 s | 79–99 |
+
+**So on Linux with ext4, the first job after every node's first
+connection was inside the row before 5.797, and still is.** It found
+every node, to `*` and to a grain target. 5.797 made the first `*` faster,
+0.10 s against 0.44–0.53 s. That is its ID-only path. It did not change a
+grain target's first job, or the hub's CPU. Every node file was written
+within 25 s, about when the last node connected, so no job here was sent
+while writes were still running. 5.797.3's slow second job on UFS did not
+occur.
+
+The build before 5.797 ran fewer threads here, 77–99 against 94–151,
+the reverse of FreeBSD. Likely ext4 finished each write fast enough that
+that build's 256 slots never filled, but that is a guess, not looked into. No run logged a TLS handshake
+error, or any other warning.
+
+**Not covered.** Two runs per case, one Linux filesystem and volume, and
+first connection only. The outage case on Linux was not run. The lab was
+torn down after the runs. Its records are kept with the lab kit, not in
+this repository.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
