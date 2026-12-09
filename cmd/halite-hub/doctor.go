@@ -258,6 +258,18 @@ func hubCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 			certs[label] = doctor.Expected{Kind: held.kind, WarnWithin: infraNotice}
 		}
 	}
+	// The ML-DSA-87 CA and the hub's certificate under it (5.804), once
+	// `serve` has made the CA. A hub that has none is a hub this build has
+	// not started yet, not a fault, so neither is expected until the CA is
+	// there; and then the certificate is.
+	if files.Exists(pki.PQCACertFile) {
+		read("the ML-DSA-87 enrollment CA", pki.PQCACertFile, doctor.EnrollmentCA, infraNotice)
+		if files.Exists(pki.HubPQCertFile) {
+			read("this hub's ML-DSA-87 certificate", pki.HubPQCertFile, doctor.HubCertificate, infraNotice)
+		} else {
+			certs["this hub's ML-DSA-87 certificate"] = doctor.Expected{Kind: doctor.HubCertificate, WarnWithin: infraNotice}
+		}
+	}
 	for _, name := range operators {
 		read("operator "+name, pki.OperatorCertFile(name), doctor.OperatorCertificate, operatorNotice)
 	}

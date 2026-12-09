@@ -61,6 +61,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `MineRequest` (type): MineRequest is PUT /v1/mine: a node publishing what it computed.
 - `MineResponse` (type): MineResponse acknowledges a publication.
 - `NewDenylist` (func)
+- `OffersMLDSA87` (func): OffersMLDSA87 reports whether a ClientHello asks for the hub's ML-DSA-87 chain and can verify it: ALPNMLDSA87 offered, and ML-DSA-87 among the signature algorithms.
 - `PeerCert` (func): PeerCert is the verified client certificate, for the renewal path that needs its serial.
 - `Permanent` (func): Permanent reports whether retrying an error is pointless.
 - `PillarRequest` (type): PillarRequest is POST /v1/pillar: a node asking for its own pillar.
@@ -538,7 +539,7 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `pki.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
@@ -563,6 +564,8 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `FingerprintEqual` (func): FingerprintEqual compares two fingerprints written by different hands.
 - `FingerprintKey` (func): FingerprintKey is the same digest taken from a public key directly, for a node that wants to print what it is about to ask for.
 - `GenerateKey` (func): GenerateKey makes a private key of the named algorithm, which is P-384; "" means the same.
+- `GeneratePQKey` (func): GeneratePQKey makes an ML-DSA-87 private key.
+- `IsMLDSA87` (func): IsMLDSA87 reports whether pub is an ML-DSA-87 public key.
 - `IssuerID` (func): IssuerID is the KeyID of the CA that issued cert.
 - `IssuerIDOfPEM` (func): IssuerIDOfPEM is IssuerID for a certificate held as PEM, as a key store record holds one, or "" when it does not parse.
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
@@ -570,6 +573,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `Names` (func): Names is the common names of certs, for a message.
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.
+- `NewPQCA` (func): NewPQCA creates a self-signed ML-DSA-87 enrollment CA, with the constraints NewCA gives the P-384 one.
 - `NodeIDFromCSR` (func): NodeIDFromCSR reads the identity a request asks for.
 - `NodeIDFromCert` (func): NodeIDFromCert reads the authoritative identity out of a certificate.
 - `NodeURI` (func): NodeURI is the URI SAN that names a node.

@@ -73,13 +73,37 @@ type CASet struct {
 	Signers []*CA
 	// Rotation is the rotation in progress, or nil.
 	Rotation *Rotation
+	// PQ is the ML-DSA-87 CA (pqca.go), or nil on a hub that has none. It
+	// is not in Trusted: Trusted is what a client certificate is verified
+	// against and what a rotation rewrites, and the ML-DSA CA certifies no
+	// client. It is in Bundle, which is what a node is sent.
+	PQ *CA
 }
 
-// Fingerprints is the fingerprint of each trusted CA, in order: what a
+// Bundle is what a node is sent with every certificate it is issued: the
+// trusted CAs, in order, and then the ML-DSA-87 CA. A node keeps them all
+// in its ca.crt (pki.AdoptCABundle), verifies the hub against whichever
+// chain it is shown, and offers transport.ALPNMLDSA87 once the ML-DSA CA
+// is among them, which is what tells the hub that chain is one it can
+// verify.
+func (s *CASet) Bundle() []*x509.Certificate {
+	if s.PQ == nil {
+		return s.Trusted
+	}
+	return append(append([]*x509.Certificate(nil), s.Trusted...), s.PQ.Cert)
+}
+
+// Fingerprints is the fingerprint of each CA in Bundle, in order: what a
 // record keeps to say which bundle a node was last sent.
+//
+// The ML-DSA CA is in it, so the hub's first start with one makes every
+// node's record differ from what it trusts now (keystore.Behind), and
+// the reconcile loop asks each node to renew, which is how the node is
+// sent the CA -- the path a rotation's new CA takes, for the same reason.
 func (s *CASet) Fingerprints() []string {
-	out := make([]string, 0, len(s.Trusted))
-	for _, c := range s.Trusted {
+	bundle := s.Bundle()
+	out := make([]string, 0, len(bundle))
+	for _, c := range bundle {
 		fp, err := FingerprintCert(c)
 		if err != nil {
 			fp = "?"
@@ -95,7 +119,8 @@ func (s *CASet) Same(o *CASet) bool {
 	if s == nil || o == nil {
 		return s == o
 	}
-	return s.Issuer.Cert.Equal(o.Issuer.Cert) && sameSet(s.Trusted, o.Trusted) && len(s.Signers) == len(o.Signers)
+	return s.Issuer.Cert.Equal(o.Issuer.Cert) && sameSet(s.Trusted, o.Trusted) && len(s.Signers) == len(o.Signers) &&
+		sameSet(s.Bundle(), o.Bundle())
 }
 
 // SignerOf is the CA in s that issued cert, or nil when none of them did.
@@ -163,6 +188,9 @@ func (f Files) LoadCASet(now func() time.Time) (*CASet, error) {
 		}
 	}
 	if set.Rotation, err = f.ReadRotation(); err != nil {
+		return nil, err
+	}
+	if set.PQ, err = f.LoadPQCA(now); err != nil {
 		return nil, err
 	}
 	return set, nil

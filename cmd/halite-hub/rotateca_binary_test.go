@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net"
@@ -11,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +22,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/pki/pkitest"
+	"github.com/edlitmus/halite/internal/transport"
 )
 
 // lockedBuffer is a buffer a child process writes while the test reads.
@@ -135,6 +140,9 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		}
 		return v
 	}
+	// The P-384 generations the node trusts, which is what the rotation
+	// moves; the ML-DSA-87 CA beside them (5.804) is asked separately, by
+	// nodeHoldsPQ, and is expected throughout.
 	nodeCAs := func() []string {
 		cas, err := nodePKI.ReadCAs(pki.CACertFile)
 		if err != nil {
@@ -142,9 +150,42 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		}
 		var out []string
 		for _, c := range cas {
-			out = append(out, c.Subject.CommonName)
+			if !pki.IsMLDSA87(c.PublicKey) {
+				out = append(out, c.Subject.CommonName)
+			}
 		}
 		return out
+	}
+	hubPQCA := func() *x509.Certificate {
+		ca, err := pki.Files{Dir: dir + "/hub/pki"}.LoadPQCA(nil)
+		if err != nil || ca == nil {
+			t.Fatalf("the hub holds no ML-DSA-87 CA after serve: %v", err)
+		}
+		return ca.Cert
+	}
+	nodeHoldsPQ := func() bool {
+		cas, err := nodePKI.ReadCAs(pki.CACertFile)
+		return err == nil && slices.ContainsFunc(cas, func(c *x509.Certificate) bool { return c.Equal(hubPQCA()) })
+	}
+	// What the hub shows a node holding what this node holds: the chain
+	// is dialled with the node's own certificate and ca.crt, through
+	// transport.ClientConfig, which is what the node's agent dials with.
+	shownTo := func() any {
+		t.Helper()
+		pair, err := nodePKI.KeyPair(pki.NodeCertFile, pki.NodeKeyFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cas, err := nodePKI.ReadCAs(pki.CACertFile)
+		if err != nil {
+			t.Fatal(err)
+		}
+		conn, err := tls.Dial("tcp", addr, transport.ClientConfig(pair, cas, "127.0.0.1"))
+		if err != nil {
+			t.Fatalf("dialling the hub as the node: %v", err)
+		}
+		defer conn.Close()
+		return conn.ConnectionState().PeerCertificates[0].PublicKey
 	}
 	nodeCurve := func() string {
 		key, err := nodePKI.ReadKey(pki.NodeKeyFile)
@@ -222,6 +263,16 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	if got := hubCurve(); got != elliptic.P384().Params().Name {
 		t.Errorf("the hub serves on a %s key after starting; want P-384", got)
 	}
+	// The hub made an ML-DSA-87 CA at its first start, the node was sent
+	// it with its first certificate, and a node holding it is shown the
+	// ML-DSA chain -- having enrolled on the P-384 fingerprint, which the
+	// enrollment dial could only find in the P-384 chain.
+	if !nodeHoldsPQ() {
+		t.Fatalf("the node was not sent the ML-DSA-87 CA with its certificate; it trusts %v", nodeCAs())
+	}
+	if _, ok := shownTo().(*mldsa.PublicKey); !ok {
+		t.Fatal("a node holding the ML-DSA-87 CA was not shown the hub's ML-DSA chain")
+	}
 	start(&nodeLog, nodeBin, append([]string{"connect"}, nodeArgs...)...)
 
 	// begin: the node is asked to renew, and is sent both CAs.
@@ -261,6 +312,14 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		cas := nodeCAs()
 		return v.Phase == "none" && len(v.Unsent) == 0 && len(cas) == 1 && cas[0] == newCA
 	})
+	// The P-384 rotation left the ML-DSA CA where it was, and the node
+	// is still shown the ML-DSA chain.
+	if !nodeHoldsPQ() {
+		t.Error("after the rotation the node no longer holds the ML-DSA-87 CA")
+	}
+	if _, ok := shownTo().(*mldsa.PublicKey); !ok {
+		t.Error("after the rotation the node is not shown the ML-DSA chain")
+	}
 	retired, err := nodePKI.ReadRetiredCAs()
 	if err != nil || len(retired) != 1 || retired[0].Subject.CommonName == newCA {
 		t.Errorf("the node's retired CAs are %d (%v), not the old one", len(retired), err)

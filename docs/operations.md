@@ -885,6 +885,45 @@ nodes on FreeBSD 15.1 from P-256 to P-384 this way: the upstream's CA
 in 68 seconds from `begin` to `finish`, the relay's in 9. It found that the hub's own serving key stayed P-256, which 5.789
 fixed.
 
+### The ML-DSA-87 CA
+
+A hub of this build holds a second enrollment CA, ML-DSA-87, and a second
+serving certificate under it (SPEC 7.6, DIVERGENCE 5.804). Nothing has to
+be run for it. At its first start the hub makes both and logs:
+
+```
+created the ML-DSA-87 enrollment CA; nodes are sent it at their next renewal, and are shown the ML-DSA-87 chain once they hold it
+```
+
+It then asks every node to renew, at the same pace as a rotation, and each
+renewal sends the node the ML-DSA CA after the P-384 one. From its next
+connection on, the node offers `halite/1+ml-dsa-87` and the hub shows it
+the ML-DSA-87 chain. Everything else stays on the P-384 CA: the node's own
+certificate, operator certificates, `keys fingerprint`, which is what a new
+node pins, and `keys rotate-ca`, which neither moves nor needs the ML-DSA
+CA. `keys rotate-ca status` counts a node not yet sent the ML-DSA CA as
+unsent, so a rotation begun before the fleet has it waits for it too.
+
+The files are `ca-mldsa87.key`, `ca-mldsa87.crt`, `hub-mldsa87.key` and
+`hub-mldsa87.crt` in the PKI directory. Back them up with the others.
+`doctor` reports the CA's and the certificate's expiry. To see which chain
+a client is shown:
+
+```sh
+cat pki/ca.crt pki/ca-mldsa87.crt > both.crt
+openssl s_client -connect hub:4510 -alpn halite/1,halite/1+ml-dsa-87,http/1.1 \
+  -CAfile both.crt </dev/null 2>&1 | grep -E 'Peer signature type|Verify return'
+```
+
+OpenSSL 4.1.1 prints `Peer signature type: mldsa87`; without
+`halite/1+ml-dsa-87` in `-alpn` it prints `ecdsa_secp384r1_sha384`.
+
+There is no rotation of the ML-DSA CA. Stop the hub, remove
+`ca-mldsa87.*` and `hub-mldsa87.*`, and start it: it makes a new CA, every
+node is sent it at its next renewal, and the old one goes to the node's
+`ca-retired.crt`. The ML-DSA chain is not on `halite-api`'s listener or a
+node's `metrics_listen`.
+
 ## FIPS builds
 
 `make fips` produces a parallel set of binaries — `halite-hub-fips`,

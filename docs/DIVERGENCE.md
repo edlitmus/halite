@@ -59191,6 +59191,162 @@ balancer's HTTPS check, or Prometheus. Each worked from 5.788 to here,
 contrary to the documentation. The documented way to reach the hub's
 metrics is `halite-api`, and that has not changed.
 
+### 5.804 The hub holds an ML-DSA-87 CA beside P-384, and shows its chain to a node that asks (2026-12-09)
+
+The third ML-DSA-87 step of item 9, after jobs and trees (5.801) and
+extension bundles (5.802). The owner's decision of 2026-12-08 for TLS was
+two chains: an ML-DSA-87 CA beside the P-384 one, carried in the
+multi-CA bundle of 5.787, with Go choosing the chain by the client's
+`signature_algorithms`. It also comes before anchor receipts. A receipt
+is signed by the enrollment CA's key, so that nodes can check it against
+a CA they already trust (`internal/nodeevidence`). Until an ML-DSA CA
+existed, no ML-DSA key existed for a receipt's second half.
+
+**Choosing by signature_algorithms alone would have locked nodes out.**
+A Go 1.27 client lists ML-DSA-87 by default, whatever its `RootCAs`
+hold. Every node of this build would therefore have been shown the
+ML-DSA chain before it had been sent the ML-DSA CA. It would have
+refused the hub, and could not have renewed to get the CA. Enrollment
+would have failed as well. `FetchCA` finds the pinned P-384 CA in the
+chain the hub presents, and the ML-DSA chain does not hold it. TLS 1.3's
+`certificate_authorities` extension is how a client names its roots, and
+Go's client does not send it. So the client says it in ALPN:
+
+- A node offers `halite/1+ml-dsa-87` beside `halite/1` exactly when its
+  CA bundle holds an ML-DSA-87 CA (`transport.Roots.TrustsMLDSA87`).
+- The hub shows the ML-DSA chain exactly when that is offered *and*
+  ML-DSA-87 is among the signature algorithms, and `SupportsCertificate`
+  agrees (`hub.ServingCert.GetCertificate`).
+- The hub reads the token and never selects it; `h2` is still what is
+  negotiated.
+
+Both failures were demonstrated by making the hub choose on the
+signature algorithms alone (below). This is a departure from the
+decision as worded. It keeps the decision's intent: Go still picks the
+chain per ClientHello, and only a client that can verify the ML-DSA
+chain is shown it.
+
+**Beside, not inside, `ca.crt`.** The hub keeps the ML-DSA CA in
+`ca-mldsa87.{key,crt}`. `ca.crt` is the P-384 rotation's state: `rotate-ca
+begin` refuses a `ca.crt` with more than one CA, and `switch`, `finish`
+and `abort` each rewrite it from the P-384 generations they know. They
+would have refused, or silently dropped, an ML-DSA CA kept there.
+`pki.CASet` gains `PQ`. `Bundle()` is the trusted CAs and then `PQ`;
+it is what a node is sent and what `Fingerprints` records. `Trusted` is
+unchanged, and is still all that a client certificate is verified
+against. The ML-DSA CA certifies no client.
+
+**How the CA reaches the fleet.** It reaches the fleet as a rotation's
+new CA does. `Same` and `Fingerprints` include it, so the hub's first
+start with it makes every node's record differ from the bundle
+(`keystore.Behind`). The reconcile loop then asks each node to renew, 50
+a tick, and the renewal sends both CAs. The node adopts the bundle under
+the continuity rule, because it shares the P-384 CA. From its next
+connection the node offers the token. One side effect is that `keys
+rotate-ca status` counts such a node as unsent until it has renewed.
+
+**The change.**
+
+- `pki`:
+  - `EnsurePQCA` makes the ML-DSA-87 CA, or finishes one from a key
+    with no certificate (as `CreateCA` does, 5.739).
+  - `LoadPQCA` refuses a certificate with no key, a key that is not
+    the certificate's, and an ML-DSA-44 or -65 CA.
+  - `IssueHubPQ` issues only an ML-DSA-87 key under an ML-DSA-87 CA.
+- `halite-hub serve`:
+  - Makes the CA at its first start, logs the fingerprint at warn, as it
+    does for the P-384 CA, and serves a second pair
+    (`hub-mldsa87.{key,crt}`). The pair is renewed at half its life, and
+    re-issued when its issuer is not the CA the hub holds.
+  - A failure is logged and the hub serves the P-384 chain alone. The
+    second chain adds to the first and is never a reason not to start.
+  - `doctor` reports both new certificates once the CA exists.
+- `transport`: `ClientConfig` and `EnrollConfig` offer the token from
+  the roots they are given. `FetchCA` does not, and so finds the P-384 CA
+  a node pins.
+- `halite-ext-signer-local`'s digest is re-recorded and its version stays
+  2.0.1. It imports `pki` and calls only `SignatureHash`, which did not
+  change.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- Unit tests:
+  - `internal/pki`: made once and loaded again; carried in the bundle
+    and not in `Trusted`; untouched by a P-384 rotation; finished from a
+    key alone; refused in the three ways above; post-quantum from end to
+    end.
+  - `internal/hub`, over a real listener:
+    - a node holding only the P-384 CA is shown the P-384 chain, enrolled
+      or enrolling;
+    - a node holding both CAs is shown the ML-DSA chain, with mutual
+      authentication on its P-384 certificate;
+    - `FetchCA` against a hub with two chains finds the pinned P-384 CA;
+    - `GetCertificate` needs both the token and the algorithm.
+  - `internal/keystore`: the CA's arrival makes a node unsent, the
+    renewal sends both CAs, and the node is no longer unsent.
+  - `cmd/halite-hub`: the pair is issued, kept, renewed and re-issued
+    under a replaced CA.
+- **Real binaries.** `TestARotationCarriesARunningNodeAcross` builds
+  `halite-hub` and `halite-node` and runs a P-256 to P-384 rotation with
+  a running node. It now also checks three things. The node holds the
+  ML-DSA CA after enrolling on the P-384 fingerprint. Dialled with the
+  node's own certificate and `ca.crt` through `transport.ClientConfig`,
+  the hub shows the ML-DSA chain. Both still hold after `finish`.
+- **Broken on purpose**, and restored each time:
+  - The hub choosing by signature algorithms alone failed the P-384-only
+    node with `certificate signed by unknown authority`, and `FetchCA`
+    with `none matches the fingerprint this node pinned`.
+  - A node always offering the token failed the P-384-only node in the
+    same way.
+  - `Same` ignoring the ML-DSA CA failed the test that no node would be
+    sent it.
+  - The renewal path sending `Trusted` instead of `Bundle()` failed the
+    keystore test. In the binary test the node then *retired* the ML-DSA
+    CA at its next renewal: the enrollment path (`Authority.bundle`)
+    sent it, and the renewal path took it away.
+  - The serving pair ignoring its issuer failed the replaced-CA test.
+- **OpenSSL 4.1.1**, against a real `halite-hub serve` started on an
+  empty PKI directory:
+  - With `-alpn halite/1,halite/1+ml-dsa-87,http/1.1` it got the ML-DSA
+    chain (`Peer signature type: mldsa87`, `Verify return code: 0`),
+    with the two CAs or with the ML-DSA CA alone as `-CAfile`.
+  - Without the token it got `ecdsa_secp384r1_sha384`.
+  - With the token and `-sigalgs ecdsa_secp384r1_sha384` it got P-384.
+  - The same against a hub built with `GOFIPS140=v1.26.0-cd900eea` and
+    run with `GODEBUG=fips140=only`.
+- `internal/pki` and `internal/hub` tests also pass with
+  `GOFIPS140=v1.26.0-cd900eea GODEBUG=fips140=only`.
+- The whole `cmd/halite-hub` and `cmd/halite-node` suites pass, and so
+  do `internal/specaudit`, `docsaudit`, `policy` and `buildpolicy`.
+
+**Not run, or not built:**
+
+- Linux and FreeBSD. CI is the first run there, and so is a FIPS binary
+  on a FIPS-mode kernel.
+- An older node, built before this entry, against a hub with two chains.
+  It does not offer the token, so by construction it is shown the P-384
+  chain. That was run only as OpenSSL without the token, not as an old
+  `halite-node`.
+- A relay. A relay is a hub, so it makes its own ML-DSA CA, and its
+  upstream connection is a node's. Neither half was run.
+- A rotation of the ML-DSA CA. The documented way to replace it is to
+  remove the four files and restart. That was run in a unit test, not
+  against a running fleet.
+- ML-DSA certificates for nodes and operators. The client side of every
+  handshake is still P-384.
+- The ML-DSA chain on `halite-api` and `metrics_listen`.
+- Anchor receipts' ML-DSA half, which is the next step.
+
+**Found in passing, not fixed here.** `hub.Listen` sets its own
+`GetConfigForClient`, which replaced `transport.requireProtocol`.
+`requireProtocol` was set inside the configuration that `Listen`'s
+callback returns, and crypto/tls does not call a returned configuration's
+callback. A client offering only `h2` completes the handshake with the
+hub. SPEC 6.1, DIVERGENCE 1.7 and `docs/metrics.md` say it is refused. This dates
+from 5.788, which made the CAs per handshake. 5.803 fixes it.
+This entry does not depend on that gate: the token is read in
+`GetCertificate`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
