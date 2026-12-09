@@ -59761,6 +59761,101 @@ first HMAC key is `AWS4` and the secret, and the fakes' secret was
 CI never saw this, because `make fips-test` sets `GOFIPS140` but not
 `fips140=only`. That target is unchanged here.
 
+### 5.807 Releases are signed with ML-DSA-87 too, a second file beside each P-384 signature (2026-12-09)
+
+The sixth ML-DSA-87 step of item 9, and the decision of 2026-12-08 that
+releases get an ML-DSA-87 signature from a KMS key the owner makes. The
+key is `alias/halite-release-mldsa87`, the one 5.806's live test signed
+with; its public half is committed as
+`contrib/keys/halite-release-mldsa87.pub`.
+
+**Each signature has two halves in two files.** `<name>.sig` is the
+P-384 one, over the file's SHA-384, as before (5.789). Beside it,
+`<name>.mldsa87.sig` is pure ML-DSA-87, empty context, over the file
+itself. Two files, not one holding both, so that each is the plain form
+its own OpenSSL command reads: `dgst -sha384 -verify` for the first,
+`pkeyutl -verify -rawin` (OpenSSL 3.5 or later) for the second. The
+suffix ends in `.sig`, so `make dist`'s `rm -f dist/*.sig` and the
+manifest's refusal of `.sig` names cover it.
+
+**Signing goes through μ**, as 5.806's bridged signers do. KMS takes 4 KB
+of message and an archive is megabytes, so `relsign` computes μ and KMS
+signs it with `EXTERNAL_MU`. μ is taken in the same streaming read that
+checks the file's SHA-256 against its manifest line and takes the SHA-384
+the P-384 half signs, so all three are of one set of bytes; `pki` gains
+`MLDSAMuHash` for that, and `MLDSAMu` is now it written to once. Nothing
+verifies an ML-DSA signature over μ, so `relsign` reads the file again
+and checks KMS's answer over it with `mldsa.Verify` before writing it. A
+file that changed between the reads fails that check, and nothing is
+written.
+
+**Both halves are required wherever the release path checks.**
+
+- `relsign sign -pq-key <key> -pq-pub <file>` holds the ML-DSA-87 KMS key
+  to its file, and the P-384 key to its own, before either signs
+  anything. The two flags come together or not at all.
+- `relsign verify -pq-pub <file>`, and `-published`, refuse a set missing
+  either half anywhere. Without `-pq-pub` it checks the P-384 half and
+  its summary says the ML-DSA-87 signatures were not checked. An
+  ML-DSA-87 signature is not "a file nobody summed" to `-published`
+  without the key; one named for an unlisted file still is.
+- `relsign pubkey -pq` prints an `ML_DSA_87` key's public half and refuses
+  a P-384 one, as `pubkey` refuses the reverse.
+- `make release-sign`, `release-verify` and `tools/verify-signatures.sh`
+  (the publish gate, and `verify-release.yml` after it) pass the
+  ML-DSA-87 key. `make release-pubkey-pq` is new.
+  `TestTheReleasePathSignsAndChecksBothHalves` in `buildpolicy` holds
+  each of them to it, because a step dropping the flag would pass every
+  test of `relsign` itself.
+
+So a release signed before this entry, which has no ML-DSA-87 half, does
+not pass the gate or `verify-release.yml`. No release has been signed
+with the P-384 key either (5.789.1), so no release that passed before
+fails now. The release notes in `release.yml` still show only the P-384
+command; that file is not changed here.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- **Both halves, with local keys standing in for KMS:** four of each for
+  three files and the manifest; each μ signed is `pki.MLDSAMu` of its
+  file; each `.mldsa87.sig` verifies over the file with `mldsa.Verify`;
+  `verify` with both keys passes.
+- **OpenSSL 4.1.1 accepts the ML-DSA half** of the manifest and of an
+  archive with `pkeyutl -verify -rawin` and the public key file, and
+  refuses the manifest's signature over the archive.
+- **Refused, with both keys given:** an archive or the manifest without
+  its ML-DSA-87 signature, an archive carrying the manifest's, and a
+  truncated one, by `verify` and by `-published`. Refused by `sign`: a
+  committed ML-DSA key that is not the KMS one (no call to either key, no
+  file written), a P-384 file given as the ML-DSA one, an existing
+  `.mldsa87.sig`, either flag alone, and an ML-DSA-87 signature that does
+  not verify, both another key's and one over a file changed after μ was
+  taken (none written).
+- **μ in pieces is μ of the whole**, for pieces of 1 B to the whole
+  3 MiB, and a signature over the streamed μ verifies over the message.
+- **Broken on purpose**, and restored each time: `verify` skipping the
+  ML-DSA half; `sign` writing it unchecked; the ML-DSA key not held to
+  its file; μ not taken from the checked read; the stray-file check not
+  knowing the suffix; an existing `.mldsa87.sig` not refused; the flags
+  not paired; `verify` checking the ML-DSA half over no bytes; the
+  summary hiding the unchecked half; the manifest's μ over the wrong
+  bytes; `Sum` answering twice; μ's prefix byte; `make release-sign`
+  without `-pq-key`, `release-verify` and the gate script without
+  `-pq-pub`, and the script with no default key file. Each failed a test.
+  One did not: a guard against a `Write` after `Sum`, which
+  `crypto/sha3` already panics on. The guard was taken out, and the test
+  of the behaviour stays.
+- The committed key file: KEYFILE-CHECK
+
+**Not run:**
+
+- `relsign sign` against the real KMS keys. The ML-DSA-87 key's signing
+  through `EXTERNAL_MU` was shown by `awskms`'s live test (5.806), not by
+  `relsign`; no release has been signed with either key.
+- `make release-publish` and `verify-release.yml` with the new flag; the
+  script was not run against a real release.
+- Linux, FreeBSD and Windows. CI is the first run there.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

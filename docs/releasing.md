@@ -88,6 +88,24 @@ openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256
 openssl dgst -sha384 -verify halite-release.pub -signature halite-0.1.0-linux-amd64.tar.gz.sig halite-0.1.0-linux-amd64.tar.gz
 ```
 
+**And ML-DSA-87, from the first release signed after DIVERGENCE 5.807.**
+Every `.sig` has a second half beside it, `<name>.mldsa87.sig`: pure
+ML-DSA-87 over the file itself, by a second key, whose public half is
+[`contrib/keys/halite-release-mldsa87.pub`](../contrib/keys/halite-release-mldsa87.pub),
+fingerprint
+`SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3`.
+It needs OpenSSL 3.5 or later; older ones do not know the algorithm:
+
+```sh
+openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
+```
+
+`Signature Verified Successfully` is the answer to look for. Check both
+halves where you can; the two are separate files so that each is the
+plain form its own command reads, and a release is published only when
+both verify for every file.
+
 **Releases signed before 5.789** -- v0.1.0 onwards, until the new key
 signs one -- are P-256 over SHA-256, by the key in
 [`contrib/keys/halite-release-p256.pub`](../contrib/keys/halite-release-p256.pub),
@@ -132,11 +150,23 @@ as `contrib/keys/halite-release.pub`.
 `contrib/keys/halite-release-p256.pub`. No release has been signed with
 the new key yet.
 
+**The ML-DSA-87 key since 2026-12-09** (DIVERGENCE 5.807):
+`alias/halite-release-mldsa87`,
+`arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325`,
+`ML_DSA_87`, usage `SIGN_VERIFY`, public half
+`contrib/keys/halite-release-mldsa87.pub`. It signs the second half of
+every signature, `<name>.mldsa87.sig`. No release has been signed with
+it yet. What has been shown of it is that it signs and that what it
+signs verifies: `TestLiveKMSSignsWithMLDSA`, on beastie, 2026-12-09
+(5.806).
+
 Everything here works with any key: `RELEASE_KEY` names the KMS key (an
 id, `alias/<name>`, or an ARN) and `RELEASE_PUB` the public key file it
-must match, and the region comes from `AWS_REGION`. An operator signing
-their own builds sets those three and keeps their own public key file;
-the names used below are this project's defaults.
+must match, `RELEASE_PQ_KEY` and `RELEASE_PQ_PUB` the same for the
+ML-DSA-87 key, and the region comes from `AWS_REGION` (both keys are in
+it). An operator signing their own builds sets those five and keeps
+their own public key files; the names used below are this project's
+defaults.
 
 ### Why the key is in KMS, and why a person signs
 
@@ -172,9 +202,22 @@ aws kms create-key --key-spec ECC_NIST_P384 --key-usage SIGN_VERIFY \
 aws kms create-alias --alias-name alias/halite-release --target-key-id <the KeyId it printed>
 ```
 
+And the ML-DSA-87 key, `ML_DSA_87` with usage `SIGN_VERIFY`. KMS signs
+with it `ML_DSA_SHAKE_256`, and takes at most 4 KB of message, so the
+tool never sends a file: it computes μ, FIPS 204's 64-byte message
+representative, in the same read that checks the file against the
+manifest, and KMS signs μ with `MessageType` `EXTERNAL_MU`, which is the
+signature over the whole file. Any other key spec is refused by name.
+
+```sh
+aws kms create-key --key-spec ML_DSA_87 --key-usage SIGN_VERIFY \
+    --description 'halite release signing, ML-DSA-87' --tags TagKey=project,TagValue=halite
+aws kms create-alias --alias-name alias/halite-release-mldsa87 --target-key-id <the KeyId it printed>
+```
+
 The key policy should grant `kms:Sign` to the one principal that
 releases and `kms:GetPublicKey` to anyone who needs to export the public
-half. Asymmetric KMS keys do not rotate in place: a rotation is a new
+half; the same for both keys. Asymmetric KMS keys do not rotate in place: a rotation is a new
 key, a new public key file, a note in `docs/DIVERGENCE.md`, and the old
 public key kept so old releases still verify.
 
@@ -183,6 +226,7 @@ the same bytes:
 
 ```sh
 make release-pubkey > contrib/keys/halite-release.pub
+make release-pubkey-pq > contrib/keys/halite-release-mldsa87.pub
 ```
 
 It prints the key's ARN and fingerprint on standard error. `release-sign`
@@ -285,7 +329,13 @@ make release-sign
 make release-verify
 gh release upload <tag> dist/SHA256SUMS.sig dist/*.tar.gz.sig dist/*.zip.sig \
     dist/*.cdx.json.sig --repo edlitmus/halite
+gh release upload <tag> dist/SHA256SUMS.mldsa87.sig dist/*.tar.gz.mldsa87.sig \
+    dist/*.zip.mldsa87.sig dist/*.cdx.json.mldsa87.sig --repo edlitmus/halite
 ```
+
+The first upload's globs do not match the second's files -- `*.tar.gz.sig`
+is not `*.tar.gz.mldsa87.sig` -- so both lines are needed, and the
+publish gate refuses a release that has only the first.
 
 Upload the signatures of what the release publishes -- the manifest, the
 archives and their SBOMs -- and not `dist/*.sig`. `release-sign` signs every line of
@@ -294,12 +344,15 @@ manifest lists or nothing; but the release does not carry the bare
 binaries, so their signatures there would sit beside nothing.
 
 `release-sign` checks, before its first call to KMS, that every file
-matches its line in the manifest, that no `.sig` exists yet, and that the
-KMS key is the committed public key. It then makes one `Sign` call per
-line and one for the manifest, verifies each answer against the public
-key before writing it, and writes `<name>.sig` beside each file, DER.
-`release-verify` reads the set back with the public key and no
-credentials, and lists every problem rather than the first.
+matches its line in the manifest, that no `.sig` or `.mldsa87.sig`
+exists yet, and that each KMS key is its committed public key. It then
+makes two `Sign` calls per line and two for the manifest, one per key,
+verifies each answer against its public key before writing it -- the
+ML-DSA-87 one over the file, read a second time, since nothing verifies
+over μ -- and writes `<name>.sig` (DER) and `<name>.mldsa87.sig` beside
+each file. `release-verify` reads the set back with both public keys and
+no credentials, requires both halves, and lists every problem rather
+than the first.
 
 **5. Publish.** The release becomes public only through the gate:
 
@@ -313,8 +366,9 @@ make release-publish TAG=<tag>
 It refuses a release that is not a draft, downloads the draft as GitHub
 holds it into a temporary directory, and runs `relsign verify
 -published` over it. Every archive and SBOM in the manifest must be
-there, match its line and carry a signature that verifies against the
-committed key; the manifest must be signed; and nothing may be in the
+there, match its line and carry both halves of a signature, each
+verifying against its committed key; the manifest must be signed, both
+halves; and nothing may be in the
 release that the manifest does not list. Only then does it make the
 release public. Anything wrong leaves it a draft and says what. Before
 DIVERGENCE 5.278 the workflow published the release live and the

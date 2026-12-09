@@ -35,6 +35,27 @@ const MLDSAMuSize = 64
 // whose signatures do not verify as pure ones. AWS's documentation warns
 // of the same confusion.
 func MLDSAMu(pub *mldsa.PublicKey, message []byte) ([]byte, error) {
+	m, err := NewMLDSAMu(pub)
+	if err != nil {
+		return nil, err
+	}
+	m.Write(message)
+	return m.Sum()
+}
+
+// MLDSAMuHash computes μ over a message written to it in pieces, for a
+// message too large to want in memory whole: tools/relsign takes μ of a
+// release archive in the same read that takes its SHA-256 and SHA-384,
+// so that the three are of one set of bytes (DIVERGENCE 5.807).
+// MLDSAMu is this, written to once.
+type MLDSAMuHash struct {
+	h    *sha3.SHAKE
+	done bool
+}
+
+// NewMLDSAMu starts μ for pub, which must be ML-DSA-87; MLDSAMu says
+// what μ is.
+func NewMLDSAMu(pub *mldsa.PublicKey) (*MLDSAMuHash, error) {
 	if pub == nil {
 		return nil, errors.New("computing ML-DSA μ needs the public key")
 	}
@@ -45,9 +66,29 @@ func MLDSAMu(pub *mldsa.PublicKey, message []byte) ([]byte, error) {
 	h := sha3.NewSHAKE256()
 	h.Write(tr)
 	h.Write([]byte{0x00, 0x00})
-	h.Write(message)
+	return &MLDSAMuHash{h: h}, nil
+}
+
+// Write adds the next piece of the message. It never fails, as a
+// hash.Hash's Write does not, so that it can sit in an io.MultiWriter.
+// Writing after Sum panics -- crypto/sha3's own panic, since SHAKE cannot
+// absorb once it has squeezed; a guard here was taken out once breaking
+// it showed nothing depended on it -- and that is what is wanted: a μ
+// that silently left out the end of a file is the failure to avoid.
+func (m *MLDSAMuHash) Write(p []byte) (int, error) {
+	return m.h.Write(p)
+}
+
+// Sum answers with μ. Once: a second call is refused rather than
+// answering with the next 64 bytes of the SHAKE stream, which would be
+// a well-formed value that is not μ.
+func (m *MLDSAMuHash) Sum() ([]byte, error) {
+	if m.done {
+		return nil, errors.New("pki: MLDSAMuHash.Sum called twice")
+	}
+	m.done = true
 	mu := make([]byte, MLDSAMuSize)
-	if _, err := h.Read(mu); err != nil {
+	if _, err := m.h.Read(mu); err != nil {
 		return nil, err
 	}
 	return mu, nil

@@ -111,3 +111,60 @@ func TestMuMatchesOpenSSLsRecipe(t *testing.T) {
 		t.Fatalf("μ differs from OpenSSL's:\n got  %x\n want %x", got, want)
 	}
 }
+
+// **μ written in pieces is μ of the whole.** relsign streams an archive
+// through MLDSAMuHash beside its SHA-256 and SHA-384, and signs what it
+// answers; a piece dropped or written twice at a boundary would be a
+// signature over a file nobody has. Checked against MLDSAMu and, more to
+// the point, by a signature over the streamed μ verifying over the
+// message.
+func TestMuWrittenInPiecesIsMuOfTheWhole(t *testing.T) {
+	key, err := GeneratePQKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	message := make([]byte, 3<<20+17)
+	for i := range message {
+		message[i] = byte(i * 7)
+	}
+	whole, err := MLDSAMu(key.PublicKey(), message)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, piece := range []int{1, 63, 4096, 32 << 10, len(message)} {
+		m, err := NewMLDSAMu(key.PublicKey())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for rest := message; len(rest) > 0; {
+			n := min(piece, len(rest))
+			m.Write(rest[:n])
+			rest = rest[n:]
+		}
+		mu, err := m.Sum()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !bytes.Equal(mu, whole) {
+			t.Errorf("pieces of %d: μ differs from μ of the whole", piece)
+		}
+		sig, err := key.Sign(nil, mu, crypto.MLDSAMu)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := mldsa.Verify(key.PublicKey(), message, sig, nil); err != nil {
+			t.Errorf("pieces of %d: a signature over the streamed μ does not verify over the message", piece)
+		}
+		if _, err := m.Sum(); err == nil {
+			t.Errorf("pieces of %d: a second Sum answered", piece)
+		}
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("pieces of %d: a Write after Sum was accepted", piece)
+				}
+			}()
+			m.Write([]byte{1})
+		}()
+	}
+}

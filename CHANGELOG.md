@@ -21,6 +21,10 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Releases are signed with ML-DSA-87 as well as P-384**, from the next release on: beside each `<name>.sig`, a `<name>.mldsa87.sig` by a second KMS key, whose public half is `contrib/keys/halite-release-mldsa87.pub` (DIVERGENCE 5.807).
+  - Check it with OpenSSL 3.5 or later: `openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig`.
+  - `make release-publish` and `verify-release.yml` require both halves of every signature. A release signed before this has no ML-DSA-87 half and does not pass them.
+  - For maintainers: `make release-sign` signs with both keys, the upload needs the `*.mldsa87.sig` files too, and `make release-pubkey-pq` prints the new key's public half. `docs/releasing.md` has the commands.
 - **`simfleet submit -admitted N` waits until the hub has admitted N nodes before sending the job**, reading the hub's own `halite_hub_nodes_connected`, and records what it saw in the submit's file and `merge`'s result; a wait that runs out still submits and says `NOT ALL ADMITTED`. `simfleet wait -n N` is the same wait alone, exiting 1 when the count is not reached. A first job sent when the hub host's sockets were `ESTABLISHED` was timed against admission still under way: at 20 nodes on one machine, 16 were absent. DIVERGENCE 5.770.2.
 - **`--sign-extension` signs with ML-DSA-87 as well as P-384**, when the signer extension holds both keys. Jobs, `orch plan` steps and `tree sign` get both signatures, and nodes that trust an ML-DSA-87 signer key accept them. The hub checks the ML-DSA signature before anything is submitted. (DIVERGENCE 5.806)
   - `halite-ext-signer-local` 2.1.0 uses the ML-DSA-87 key that `keys signer create` already puts in its key file.

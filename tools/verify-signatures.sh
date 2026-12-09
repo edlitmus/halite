@@ -25,11 +25,17 @@
 # with `openssl dgst -sha256` and contrib/keys/halite-release-p256.pub
 # (docs/releasing.md). internal/awskms says why there is no transition.
 #
+# And every signature has an ML-DSA-87 half, <name>.mldsa87.sig, checked
+# against contrib/keys/halite-release-mldsa87.pub and required: a release
+# missing either half is not published (DIVERGENCE 5.807). So a release
+# signed before 5.807, with no ML-DSA half, does not verify here either.
+#
 # Needs `gh` (signed in, or GH_TOKEN) and Go; reads no AWS credentials.
 set -u
 tag=${1:?usage: verify-signatures.sh TAG [REPO]}
 repo=${2:-edlitmus/halite}
 pub=${RELEASE_PUB:-contrib/keys/halite-release.pub}
+pqpub=${RELEASE_PQ_PUB:-contrib/keys/halite-release-mldsa87.pub}
 
 dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$dir"' EXIT INT TERM
@@ -37,4 +43,4 @@ trap 'rm -rf "$dir"' EXIT INT TERM
 gh release download "$tag" --repo "$repo" -D "$dir" ||
 	{ echo "verify-signatures: could not download $tag of $repo" >&2; exit 1; }
 
-env CGO_ENABLED=0 go run ./tools/relsign verify -published -dist "$dir" -pub "$pub"
+env CGO_ENABLED=0 go run ./tools/relsign verify -published -dist "$dir" -pub "$pub" -pq-pub "$pqpub"
