@@ -59566,6 +59566,11 @@ It was not measured against a real estate's segment sizes or rotation.
 - The narrow repeated-head case above. It is reasoned from
   `AnchorStore.Record`, not run.
 - Storage growth on a real node.
+- The OpenSSL check anywhere but this Mac. It skips where `openssl` has no
+  ML-DSA-87, which OpenSSL first had in 3.5. The Ubuntu 24.04 and macOS
+  CI runners do not have it. The first CI run failed there on `openssl
+  x509 -pubkey`, before the probe that jobsign's check (5.801) already
+  had was added here.
 
 ## 6. Everything else not started
 

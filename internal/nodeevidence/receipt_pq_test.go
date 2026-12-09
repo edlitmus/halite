@@ -212,10 +212,20 @@ func TestOnceAChainHoldsAHybridReceiptLaterOnesNeedOne(t *testing.T) {
 // made it: `pkeyutl -verify -rawin` over the payload, with the ML-DSA
 // CA's public key, as an auditor holding ca.crt and nothing of halite's
 // would check it.
+//
+// Skipped where openssl has no ML-DSA-87, as jobsign's check is: 3.5 was
+// the first to have it, and the CI runners' (Ubuntu 24.04's 3.0, the
+// macOS image's) do not, so there this test reported a missing algorithm
+// as a receipt that does not verify.
 func TestTheReceiptMLDSAHalfVerifiesInOpenSSL(t *testing.T) {
 	openssl, err := exec.LookPath("openssl")
 	if err != nil {
 		t.Skip("openssl is not on this machine, so the foreign check cannot run here")
+	}
+	if out, err := exec.Command(openssl, "list", "-signature-algorithms").CombinedOutput(); err != nil ||
+		!strings.Contains(string(out), "ML-DSA-87") {
+		first, _, _ := strings.Cut(string(out), "\n")
+		t.Skipf("this openssl has no ML-DSA-87, so the foreign check cannot run here: %s", first)
 	}
 	ec, pq := pqCAs(t)
 	received := ReceivedNow(time.Now())
