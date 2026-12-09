@@ -97,6 +97,8 @@ gh attestation verify halite-$v-$p.tar.gz --repo edlitmus/halite \
     --signer-workflow edlitmus/halite/.github/workflows/release.yml \
     --source-ref refs/tags/v$v
 openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 ```
 
 The first checks the file against the manifest. The second checks the
@@ -105,7 +107,9 @@ that release's tag. Without the last two flags it accepts an attestation
 from any workflow or any branch of the repository. The third
 checks the maintainers' detached signature, using the public key from the
 repository (`contrib/keys/halite-release.pub`, fingerprint in
-`docs/releasing.md`). FreeBSD 14.5 and 15.1 have `sha256sum` in the base system
+`docs/releasing.md`). The fourth checks the signature's ML-DSA-87 half
+with `contrib/keys/halite-release-mldsa87.pub`; it needs OpenSSL 3.5 or
+later, and a release signed before DIVERGENCE 5.807 has no such half. FreeBSD 14.5 and 15.1 have `sha256sum` in the base system
 (`/sbin/sha256sum`) and the command above works unchanged there; `sha256 -c`
 also works, and `openssl` is in the base too. Do not skip this on the machine that holds your CA.
 

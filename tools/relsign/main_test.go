@@ -117,7 +117,7 @@ func TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts(t 
 	pub := s.pubFile(t, dist)
 
 	var out bytes.Buffer
-	if err := sign(context.Background(), dist, pub, s, &out); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &out); err != nil {
 		t.Fatal(err)
 	}
 	if s.calls != 4 {
@@ -136,7 +136,7 @@ func TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts(t 
 	}
 
 	out.Reset()
-	if err := verify(dist, pub, &out); err != nil {
+	if err := verify(dist, pub, "", &out); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(out.String(), "SHA256SUMS and 3 artifacts") {
@@ -185,7 +185,7 @@ func TestTheSignaturesAreOverEachFilesSHA384(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	entries, manifest, err := readManifest(dist)
@@ -239,19 +239,19 @@ func TestAP256PublicKeyFileIsRefusedByName(t *testing.T) {
 			}
 		}
 	}
-	check("sign", sign(context.Background(), dist, pub, s, &bytes.Buffer{}))
+	check("sign", sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}))
 	if s.calls != 0 {
 		t.Error("a signature was requested with a P-256 public key named")
 	}
-	check("verify", verify(dist, pub, &bytes.Buffer{}))
-	check("verify -published", verifyPublished(dist, pub, &bytes.Buffer{}))
+	check("verify", verify(dist, pub, "", &bytes.Buffer{}))
+	check("verify -published", verifyPublished(dist, pub, "", &bytes.Buffer{}))
 }
 
 func TestVerifyReportsEveryProblemNotTheFirst(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -270,7 +270,7 @@ func TestVerifyReportsEveryProblemNotTheFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	err := verify(dist, pub, &bytes.Buffer{})
+	err := verify(dist, pub, "", &bytes.Buffer{})
 	if err == nil {
 		t.Fatal("verify passed a set with three problems")
 	}
@@ -288,7 +288,7 @@ func TestVerifyRefusesAManifestWhoseOwnSignatureIsWrong(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	// A manifest edited after signing -- a line added for a file that
@@ -302,7 +302,7 @@ func TestVerifyRefusesAManifestWhoseOwnSignatureIsWrong(t *testing.T) {
 	fmt.Fprintf(f, "%x  extra\n", sha256.Sum256(extra))
 	f.Close()
 
-	err := verify(dist, pub, &bytes.Buffer{})
+	err := verify(dist, pub, "", &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "SHA256SUMS: the signature does not verify") {
 		t.Fatalf("err = %v", err)
 	}
@@ -321,7 +321,7 @@ func TestSignRefusesBeforeTheFirstCallWhenAFileDoesNotMatchItsLine(t *testing.T)
 	if err := os.Remove(filepath.Join(dist, "halite-0.1.0-windows-amd64.zip")); err != nil {
 		t.Fatal(err)
 	}
-	err := sign(context.Background(), dist, pub, s, &bytes.Buffer{})
+	err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "refusing to sign: 2 file(s)") {
 		t.Fatalf("err = %v", err)
 	}
@@ -338,7 +338,7 @@ func TestSignRefusesAKeyThatIsNotTheCommittedOne(t *testing.T) {
 	other := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := other.pubFile(t, dist)
-	err := sign(context.Background(), dist, pub, s, &bytes.Buffer{})
+	err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "is not the key in") {
 		t.Fatalf("err = %v", err)
 	}
@@ -355,7 +355,7 @@ func TestSignDoesNotWriteASignatureThatDoesNotVerify(t *testing.T) {
 	s.lie = newLocalSigner(t).key
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	err := sign(context.Background(), dist, pub, s, &bytes.Buffer{})
+	err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "does not verify against the public key; not written") {
 		t.Fatalf("err = %v", err)
 	}
@@ -368,11 +368,11 @@ func TestSignRefusesToSignASetTwice(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	calls := s.calls
-	err := sign(context.Background(), dist, pub, s, &bytes.Buffer{})
+	err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{})
 	if err == nil || !strings.Contains(err.Error(), "already exists") {
 		t.Fatalf("err = %v", err)
 	}
@@ -476,7 +476,7 @@ func release(t *testing.T) (string, string, *localSigner) {
 	}
 	dist := makeDist(t, files)
 	pub := s.pubFile(t, t.TempDir())
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	for _, f := range []string{"halite-node-linux-amd64", "halite-node-linux-amd64.sig"} {
@@ -492,14 +492,14 @@ func release(t *testing.T) (string, string, *localSigner) {
 func TestAPublishedReleaseVerifiesWithoutTheBareBinaries(t *testing.T) {
 	dist, pub, _ := release(t)
 	var out bytes.Buffer
-	if err := verifyPublished(dist, pub, &out); err != nil {
+	if err := verifyPublished(dist, pub, "", &out); err != nil {
 		t.Fatalf("a correctly signed release was refused: %v", err)
 	}
 	if !strings.Contains(out.String(), "4 published artifacts") {
 		t.Errorf("the summary is %q", out.String())
 	}
 	// The full check still wants them, so the two modes differ only in that.
-	if err := verify(dist, pub, &bytes.Buffer{}); err == nil {
+	if err := verify(dist, pub, "", &bytes.Buffer{}); err == nil {
 		t.Error("the full check accepted a set missing a bare binary")
 	}
 }
@@ -532,7 +532,7 @@ func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			dist, pub, _ := release(t)
 			fault(t, dist)
-			if err := verifyPublished(dist, pub, &bytes.Buffer{}); err == nil {
+			if err := verifyPublished(dist, pub, "", &bytes.Buffer{}); err == nil {
 				t.Errorf("%s was accepted", name)
 			}
 		})
@@ -540,12 +540,12 @@ func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, map[string]string{"halite-node-linux-amd64": "node"})
 	pub := s.pubFile(t, t.TempDir())
-	if err := sign(context.Background(), dist, pub, s, &bytes.Buffer{}); err != nil {
+	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
 	os.Remove(filepath.Join(dist, "halite-node-linux-amd64"))
 	os.Remove(filepath.Join(dist, "halite-node-linux-amd64.sig"))
-	if err := verifyPublished(dist, pub, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "no archive or SBOM") {
+	if err := verifyPublished(dist, pub, "", &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "no archive or SBOM") {
 		t.Errorf("a manifest with nothing a release carries gave %v", err)
 	}
 }

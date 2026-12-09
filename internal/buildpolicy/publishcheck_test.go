@@ -72,3 +72,59 @@ func TestTheSignatureCheckBeforeAndAfterPublishIsOneScript(t *testing.T) {
 			"published without make release-publish is not checked for signatures")
 	}
 }
+
+// **Both halves are made and both are required.** Since DIVERGENCE 5.807
+// every release signature has an ML-DSA-87 half, and relsign checks it
+// only when it is given the ML-DSA public key: `verify` without -pq-pub
+// checks the P-384 half and passes. So the release path is held here to
+// passing it at each step -- signing with both keys, the operator's
+// verify, and the publish gate's script -- because dropping the flag
+// from any one of them is a release that goes out, or is checked, with
+// one half, and every test of relsign itself would still pass.
+func TestTheReleasePathSignsAndChecksBothHalves(t *testing.T) {
+	root := repoRoot(t)
+	read := func(rel string) string {
+		b, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	mk := read("Makefile")
+	recipe := func(target string) string {
+		i := strings.Index(mk, "\n"+target+":")
+		if i < 0 {
+			t.Fatalf("the Makefile has no %s target", target)
+		}
+		r := mk[i+1:]
+		if j := strings.Index(r, "\n\n"); j >= 0 {
+			r = r[:j]
+		}
+		return r
+	}
+	for target, want := range map[string][]string{
+		"release-sign":   {"relsign sign", `-pq-key "$(RELEASE_PQ_KEY)"`, `-pq-pub "$(RELEASE_PQ_PUB)"`},
+		"release-verify": {"relsign verify", `-pq-pub "$(RELEASE_PQ_PUB)"`},
+	} {
+		r := recipe(target)
+		for _, w := range want {
+			if !strings.Contains(r, w) {
+				t.Errorf("make %s does not pass %s:\n%s", target, w, r)
+			}
+		}
+	}
+	if !regexp.MustCompile(`(?m)^RELEASE_PQ_PUB \?= contrib/keys/halite-release-mldsa87\.pub$`).MatchString(mk) {
+		t.Error("RELEASE_PQ_PUB is not the committed contrib/keys/halite-release-mldsa87.pub")
+	}
+	script := read("tools/verify-signatures.sh")
+	if !regexp.MustCompile(`(?m)^[^#]*relsign verify -published .*-pq-pub "\$pqpub"`).MatchString(script) {
+		t.Error("tools/verify-signatures.sh does not give relsign the ML-DSA-87 key, so the " +
+			"publish gate would pass a release whose ML-DSA-87 half is missing")
+	}
+	if !regexp.MustCompile(`(?m)^pqpub=\$\{RELEASE_PQ_PUB:-contrib/keys/halite-release-mldsa87\.pub\}$`).MatchString(script) {
+		t.Error("tools/verify-signatures.sh does not default to the committed ML-DSA-87 key")
+	}
+	if _, err := os.Stat(filepath.Join(root, "contrib/keys/halite-release-mldsa87.pub")); err != nil {
+		t.Errorf("the committed ML-DSA-87 release key is missing, so every release step refuses: %v", err)
+	}
+}

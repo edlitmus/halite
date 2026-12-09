@@ -446,7 +446,9 @@ manual pages and the evidence report, and SHA256SUMS. The archives are
 pinned the way the binaries are, so the two builders agree on them too.
 [Releasing](docs/releasing.md) walks through it, and through the
 detached signatures of SPEC 4.3, which `tools/relsign` makes with a key
-held in AWS KMS, with the public key in `contrib/keys/halite-release.pub`.
+held in AWS KMS, with the public key in `contrib/keys/halite-release.pub`,
+and since DIVERGENCE 5.807 an ML-DSA-87 half of each by a second, with
+its public key in `contrib/keys/halite-release-mldsa87.pub`.
 v0.1.0 is the first release, and the first signed one.
 
 `make check` runs the specification's own build rules as tests: the

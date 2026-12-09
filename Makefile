@@ -135,7 +135,7 @@ TARGETS = $(TIER12_TARGETS) $(TIER3_TARGETS)
 	fips fips-cross fips-verify fips-test \
 	saltdiff saltdiff-image zfscheck zfscheck-image racecheck racecheck-image \
 	fleetcheck fleetcheck-image fleetcheck-rocky9 fleetcheck-alma8 fleetcheck-leap16 dist \
-	release-sign release-verify release-verify-archives release-pubkey release-publish \
+	release-sign release-verify release-verify-archives release-pubkey release-pubkey-pq release-publish \
 	lab-up lab-down lab-test lab-hosts lab-facts lab-wait lab-ssh lab-distros lab-plan lab-cidr lab-repair \
 	hooks hooks-off
 
@@ -698,14 +698,23 @@ dist: cross fips-cross handbook
 #   make release-pubkey RELEASE_KEY=<key> > contrib/keys/halite-release.pub
 # and commit that file. Until it is committed, release-sign and
 # release-verify refuse, and so does release-publish.
+#
+# And every file is signed a second time, ML-DSA-87, by RELEASE_PQ_KEY
+# (an ML_DSA_87 key) into <name>.mldsa87.sig, held to RELEASE_PQ_PUB as
+# the first is to RELEASE_PUB (DIVERGENCE 5.807). release-verify and
+# release-publish require both halves of every signature.
+# release-pubkey-pq prints that key's public half.
 RELEASE_KEY ?= alias/halite-release
 RELEASE_PUB ?= contrib/keys/halite-release.pub
+RELEASE_PQ_KEY ?= alias/halite-release-mldsa87
+RELEASE_PQ_PUB ?= contrib/keys/halite-release-mldsa87.pub
 
 release-sign:
-	@env $(DEV_ENV) go run ./tools/relsign sign -dist dist -key "$(RELEASE_KEY)" -pub "$(RELEASE_PUB)"
+	@env $(DEV_ENV) go run ./tools/relsign sign -dist dist -key "$(RELEASE_KEY)" -pub "$(RELEASE_PUB)" \
+		-pq-key "$(RELEASE_PQ_KEY)" -pq-pub "$(RELEASE_PQ_PUB)"
 
 release-verify:
-	@env $(DEV_ENV) go run ./tools/relsign verify -dist dist -pub "$(RELEASE_PUB)"
+	@env $(DEV_ENV) go run ./tools/relsign verify -dist dist -pub "$(RELEASE_PUB)" -pq-pub "$(RELEASE_PQ_PUB)"
 
 # release-verify-archives checks every archive of a published release:
 # checksum, attestation pinned to release.yml at the tag, and layout.
@@ -717,6 +726,9 @@ release-verify-archives:
 
 release-pubkey:
 	@env $(DEV_ENV) go run ./tools/relsign pubkey -key "$(RELEASE_KEY)"
+
+release-pubkey-pq:
+	@env $(DEV_ENV) go run ./tools/relsign pubkey -pq -key "$(RELEASE_PQ_KEY)"
 
 # release-publish makes a draft release public, and only once the release
 # as GitHub holds it verifies: downloaded fresh, every archive and SBOM

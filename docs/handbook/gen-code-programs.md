@@ -236,8 +236,10 @@ Command relsign writes, and checks, SPEC 4.3's detached signature per release ar
 It runs after \`make dist\` has written dist/SHA256SUMS and, in the release this is for, after the two builders in release.yml have held that manifest equal and the attestation has named it. It is driven by an operator from a workstation rather than by the workflow, because the one thing a detached signature can say that the keyless attestation does not is that a person with the key looked first. Three subcommands:
 
 	relsign pubkey -key alias/halite-release -region <region> > halite-release.pub
-	relsign sign   -dist dist -key alias/halite-release -region <region> -pub halite-release.pub
-	relsign verify -dist dist -pub halite-release.pub
+	relsign pubkey -pq -key alias/halite-release-mldsa87 -region <region> > halite-release-mldsa87.pub
+	relsign sign   -dist dist -key alias/halite-release -pub halite-release.pub \
+	               -pq-key alias/halite-release-mldsa87 -pq-pub halite-release-mldsa87.pub
+	relsign verify -dist dist -pub halite-release.pub -pq-pub halite-release-mldsa87.pub
 
 ### What is signed
 
@@ -254,6 +256,17 @@ SHA-384 because the key is ECC\_NIST\_P384 and KMS signs ECDSA\_SHA\_384 with it
 \`sign\` refuses before the first KMS call if any file the manifest names is missing or does not match its line, if the manifest lists nothing, if a \`.sig\` already exists, or if the key KMS holds is not the one in \`-pub\`. The last is the important one. The public key file is what every operator verifies against, and a release signed with a key whose public half is not the committed one is a release nobody can check. \`-pub\` is required for that reason: there is no mode in which the tool picks a key and reports what it was afterwards.
 
 The signatures are not listed in the manifest -- they are made after it, over it -- and \`make dist\` removes any that are lying about before it sums the directory, so a stale \`.sig\` cannot become a line in a fresh manifest.
+
+### The ML-DSA-87 half
+
+Since DIVERGENCE 5.807 a release is signed twice: the P-384 \`.sig\` above, and \`\<name>.mldsa87.sig\` beside it, ML-DSA-87 by a second KMS key (\`ML\_DSA\_87\`, \`alias/halite-release-mldsa87\`), over the same files and the manifest. It is pure ML-DSA with an empty context over the file itself -- not over a digest -- which is the form OpenSSL 3.5 and later check with nothing from this repository:
+
+	openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+	    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
+
+KMS takes at most 4 KB of message, and an archive is megabytes, so the file never goes to KMS: relsign computes μ, FIPS 204's 64-byte message representative, and KMS signs that with MessageType EXTERNAL\_MU, which makes the signature RAW would have made over the whole file (internal/pki.MLDSAMu says how). μ is taken in the same read as the file's SHA-256 and SHA-384, so the bytes checked against the manifest are the bytes the ML-DSA half covers, as they are for the P-384 half. KMS's answer to a μ cannot be checked over μ -- Go verifies ML-DSA over a message -- so the file is read again and the signature checked over it before it is written; a file that changed between the two reads is a signature that does not verify, and is refused, not written.
+
+Both halves are separate files, rather than one file holding both, because each is then the plain form its own OpenSSL command reads. Given -pq-pub, \`verify\` requires the ML-DSA-87 half of every signature it checks as well as the P-384 one, and refuses a set missing either; without it, it checks the P-384 half alone and says so in its summary. \`sign\` holds both KMS keys to their committed files before its first Sign call, and takes -pq-key and -pq-pub together or not at all.
 
 **Files:** `main.go`; with tests.
 

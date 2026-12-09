@@ -78,11 +78,15 @@ gh attestation verify halite-$v-$p.tar.gz --repo edlitmus/halite \
     --signer-workflow edlitmus/halite/.github/workflows/release.yml \
     --source-ref refs/tags/v$v
 openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 ```
 
 The first checks the digest, the second the build provenance, the third the
 maintainers' signature over the whole manifest (`halite-release.pub`, whose
-fingerprint is in `docs/releasing.md`). An SBOM
+fingerprint is in `docs/releasing.md`), and the fourth its ML-DSA-87 half
+(`halite-release-mldsa87.pub`, OpenSSL 3.5 or later; from the first release
+signed after DIVERGENCE 5.807). An SBOM
 (`halite-$v-$p.cdx.json`, CycloneDX) lists exactly what was linked. A release
 is built twice on different runners and the digests must agree before it is
 attested, so a mismatch anywhere means do not install.

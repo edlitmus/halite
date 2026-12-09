@@ -572,8 +572,10 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
 - `KeyID` (func): KeyID names a CA by its subject key identifier, and IssuerID names the CA that issued cert by its authority key identifier: the two agree when one issued the other.
 - `MLDSAMu` (func): MLDSAMu computes μ, the 64-byte message representative that FIPS 204 signs (section 6.2 / Algorithm 7, line 6), for pure ML-DSA with an empty context over message:
+- `MLDSAMuHash` (type): MLDSAMuHash computes μ over a message written to it in pieces, for a message too large to want in memory whole: tools/relsign takes μ of a release archive in the same read that takes its SHA-256 and SHA-384, so that the three are of one set of bytes (DIVERGENCE 5.807).
 - `Names` (func): Names is the common names of certs, for a message.
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
+- `NewMLDSAMu` (func): NewMLDSAMu starts μ for pub, which must be ML-DSA-87; MLDSAMu says what μ is.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.
 - `NewPQCA` (func): NewPQCA creates a self-signed ML-DSA-87 enrollment CA, with the constraints NewCA gives the P-384 one.
 - `NodeIDFromCSR` (func): NodeIDFromCSR reads the identity a request asks for.
