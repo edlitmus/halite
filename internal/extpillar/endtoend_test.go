@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/edlitmus/halite/internal/extension"
+	"github.com/edlitmus/halite/internal/jobsign"
 	"github.com/edlitmus/halite/internal/pillar"
 	"github.com/edlitmus/halite/internal/state"
 	"github.com/edlitmus/halite/internal/template"
@@ -120,7 +121,7 @@ func installBundle(t *testing.T, exePath string) (string, extension.TrustKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signature, err := extension.Sign(private, root)
+	signature, err := extension.Sign(&jobsign.PrivateKey{EC: private}, root)
 	if err != nil {
 		t.Fatal(err)
 	}

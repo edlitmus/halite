@@ -276,7 +276,7 @@ thin binary separately.
 signs -- not the hub; see below:
 
 ```sh
-halite-hub extensions key create release        # once; prints the trust line
+halite-hub extensions key create release        # once; prints the trust lines
 halite-hub extensions sign ./build \
   --name aws_secrets_manager --ext-version 1.2.0 --kind pillar \
   --exe aws-secrets --declares network --key release \
@@ -284,7 +284,9 @@ halite-hub extensions sign ./build \
 ```
 
 `key create` writes `<pki_dir>/extension-release.key` and refuses to
-replace one. `sign` refuses a key that does not exist, rather than
+replace one. The file holds two keys, P-384 and ML-DSA-87, and the command
+prints a trust line for each (DIVERGENCE 5.802); `--key-algorithm
+ecdsa-p384` makes the P-384 key alone. `sign` refuses a key that does not exist, rather than
 making one nobody trusts, and prints the root and the `extension_pins`
 entry. `--publish` copies the bundle to `_ext/<name>/<version>/` under
 the tree and refuses a version that is already there.
@@ -305,19 +307,32 @@ go run ./tools/extbundle \
 ```
 
 That writes `manifest.json` — the digest of every file — and
-`manifest.sig`, an ECDSA P-384 signature over a root that covers those files
-and every other field of the manifest. It prints the trust key to put in
-`hub.yaml` and the root to pin:
+`manifest.sig`, an ECDSA P-384 signature and an ML-DSA-87 signature over a
+root that covers those files and every other field of the manifest. It
+prints the trust keys to put in `hub.yaml` and the root to pin (the lines
+are shortened here):
 
 ```
-trust_key: lab MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY
-root: ea85c30e6620270f310c9ac172a9b9cb24b6b8a9ab5897f9c84e41eaf858df08a09d97fc42d144b46dea42d9c247015f
+trust_key: lab MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEeFaLJ047Sxy9GubDAIOZZazGZO1m21L+GtnY8Etej2KZVZ+AGQISm+W3rhyOZUObeHR…
+trust_key: lab MIIKMjALBglghkgBZQMEAxMDggohAIeOPGt50gyU06F+rrdPlANlV0yqkdixm8AERi0sXkJ5HtTJGL+Ga5dlJfjJaFiOiQyjBWu…
+root: 20dc4eb62e6826bafb0eb213ad1662330a079cf0c37b88efe694e814a9aeb117a4463890bbec4ae503f4f929f86d1454
 ```
 
-The key is an ECDSA P-384 public key, DER SubjectPublicKeyInfo in
-base64 -- what `openssl pkey -pubout -outform DER` prints, so a key held
-in an HSM or a KMS can be trusted without this binary -- and the key file
-is PKCS #8 PEM. `lab` is only the name `extbundle` always
+The first key is an ECDSA P-384 public key and the second an ML-DSA-87
+one, each DER SubjectPublicKeyInfo in base64 -- what `openssl pkey
+-pubout -outform DER` prints, so a key held in an HSM or a KMS can be
+trusted without this binary -- and the key file is PKCS #8 PEM, one block
+per key.
+
+**Two keys, one publisher** (DIVERGENCE 5.802). A node checks the P-384
+signature always. Once it trusts *any* ML-DSA-87 key, it requires the
+ML-DSA-87 signature too, by the key with the same name, on every bundle,
+which is the rule jobs and trees follow (5.801). So the order of a
+rollout is: upgrade the hub and the nodes, which an older build needs
+because it refuses a `manifest.sig` with anything after its P-384
+signature; sign every bundle again with a key made by this release; and
+only then add the ML-DSA-87 lines to `extension_trust_keys`. From then on
+a bundle signed before is refused, and says it has only a P-384 half. `lab` is only the name `extbundle` always
 prints; the name in `hub.yaml` is yours to choose. Keep `ext-signing.key` off the hub: a machine holding both the
 signing key and the extensions it verifies is verifying its own
 signature.
@@ -355,7 +370,15 @@ metadata = "halite-extension-manifest-v2\x00", then for each of
 root     = SHA-384("halite-extension-root-v3\x00" || files || SHA-384(metadata))
 signed   = ECDSA P-384 over SHA-384("halite-extension-bundle-v3\x00" || root),
            ASN.1 DER, which `openssl dgst -sha384 -verify` reads
+pq       = ML-DSA-87 (FIPS 204, pure, empty context) over
+           "halite-extension-bundle-v3\x00" || root, unhashed: 4,627
+           bytes, which `openssl pkeyutl -verify -rawin` reads (3.5 or later)
+manifest.sig = signed, then pq for a hybrid key; nothing else
 ```
+
+The DER says its own length, so the two halves need no separator. A
+`manifest.sig` with anything after `signed` that is not one `pq` is
+refused by name.
 
 `root` is also what a pin's `root` holds. `TestTheSigningFormatIsPinned`
 in `internal/extension` fixes one reference manifest's root, and it
@@ -388,7 +411,8 @@ Then tell the hub which key to trust and pin what may run:
 ```yaml
 # hub.yaml
 extension_trust_keys:
-  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY'   # from extbundle's trust_key line
+  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEeFaLJ047Sxy9GubDAIOZZazGZO1m21L+GtnY8Etej2KZVZ+AGQISm+W3rhyOZUObeHR…'   # from extbundle's first trust_key line
+  - 'release MIIKMjALBglghkgBZQMEAxMDggohAIeOPGt50gyU06F+rrdPlANlV0yqkdixm8AERi0sXkJ5HtTJGL+Ga5dlJfjJaFiOiQyjBWu…'   # and its second, the ML-DSA-87 key
 extension_require_signature: true
 extension_pins:
   aws_secrets_manager:

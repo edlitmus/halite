@@ -256,6 +256,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 
 - `Canonical` (func): Canonical is the byte string a signature is computed over.
 - `CheckPQ` (func): CheckPQ is the ML-DSA half of the check, after the P-384 half has verified under name: nothing if this node trusts no ML-DSA-87 key, and otherwise one of pq verifying over message against an ML-DSA-87 key named name.
+- `CheckPQRemedy` (func): CheckPQRemedy is CheckPQ for a signature made with some other command's key: an extension bundle's, from `halite-hub extensions key create` (DIVERGENCE 5.802).
 - `DecodePrivateKey` (func): DecodePrivateKey reads the P-384 half of a signing key, ignoring an ML-DSA-87 half beside it.
 - `DecodeSigningKey` (func): DecodeSigningKey reads every half of a signing key: exactly one P-384 key, and at most one ML-DSA-87 key, each its own PEM block.
 - `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-384 for P-384, the one curve job signing takes.

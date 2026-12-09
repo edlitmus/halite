@@ -21,6 +21,9 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Extension bundles are signed with ML-DSA-87 as well as P-384.** `extensions key create` (and `tools/extbundle`) now make both keys in one file and print two `extension_trust_keys` lines. `manifest.sig` holds the P-384 signature followed by the ML-DSA-87 one. A hub or node checks the P-384 signature as before, and **once it trusts any ML-DSA-87 extension key it requires both, from the same publisher, on every bundle**. (DIVERGENCE 5.802)
+  - Roll out in this order: upgrade the hub and nodes, which an older build needs because it refuses a `manifest.sig` with an ML-DSA half; make a new key with `extensions key create` and sign every bundle again; then add the ML-DSA-87 lines to `extension_trust_keys`. Pins stay as they are: the root covers the files and the manifest, not the signature.
+  - A key file from before this release still signs, with the P-384 half only. `--key-algorithm ecdsa-p384` makes a P-384 key alone.
 - **Jobs and state trees are signed with ML-DSA-87 as well as P-384.** `keys signer create` now makes both keys, writes them into one `.key` file, and prints two lines for `job_signer_keys` or `state_signer_keys`. A signature from that key has two halves. A node checks the P-384 half as before, and **once it trusts any ML-DSA-87 key it requires both halves, from the same signer, for every job and every tree**. (DIVERGENCE 5.801)
   - Roll out in this order: upgrade the nodes; make every signer's key again with `keys signer create` and sign with it; then add the ML-DSA-87 lines to the nodes. A node older than this release refuses a two-half job signature.
   - `--key-algorithm ecdsa-p384` still makes a P-384 key alone, for signing while nodes are being upgraded.

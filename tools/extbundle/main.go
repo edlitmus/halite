@@ -7,13 +7,13 @@
 package main
 
 import (
-	"crypto/ecdsa"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
 
 	"github.com/edlitmus/halite/internal/extension"
+	"github.com/edlitmus/halite/internal/jobsign"
 )
 
 func main() {
@@ -38,7 +38,7 @@ func main() {
 	_, err := extension.ExecutablePlatform(filepath.Join(*dir, *exe), *platform)
 	check(err)
 
-	private, public := loadOrCreateKey(*keyFile)
+	private := loadOrCreateKey(*keyFile)
 
 	root, err := extension.SignBundle(extension.SignOptions{
 		Dir: *dir, Name: *name, Version: *version, Kind: *kind, Exe: *exe,
@@ -46,16 +46,18 @@ func main() {
 	})
 	check(err)
 
-	line, err := extension.FormatTrustKey("lab", public)
+	lines, err := extension.FormatTrustKeys("lab", private)
 	check(err)
-	fmt.Println("trust_key:", line)
+	for _, line := range lines {
+		fmt.Println("trust_key:", line)
+	}
 	fmt.Printf("root: %x\n", root)
 }
 
-func loadOrCreateKey(path string) (*ecdsa.PrivateKey, *ecdsa.PublicKey) {
+func loadOrCreateKey(path string) *jobsign.PrivateKey {
 	if path != "" {
 		if private, err := extension.LoadSigningKey(path); err == nil {
-			return private, &private.PublicKey
+			return private
 		} else if !os.IsNotExist(err) {
 			check(err)
 		}
@@ -68,11 +70,11 @@ func loadOrCreateKey(path string) (*ecdsa.PrivateKey, *ecdsa.PublicKey) {
 		defer os.RemoveAll(dir)
 		path = filepath.Join(dir, "key")
 	}
-	public, err := extension.CreateSigningKey(path)
+	_, err := extension.CreateSigningKey(path, "")
 	check(err)
 	private, err := extension.LoadSigningKey(path)
 	check(err)
-	return private, public
+	return private
 }
 
 func check(err error) {

@@ -11,6 +11,7 @@ import (
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/extension"
 	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/edlitmus/halite/internal/jobsign"
 )
 
 // Signing extensions with the shipped binary.
@@ -47,18 +48,27 @@ func extensionsKeyCreate(args *cli.Args) int {
 	if err := fileperm.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		cli.Fatalf("%v", err)
 	}
-	public, err := extension.CreateSigningKey(path)
+	key, err := extension.CreateSigningKey(path, args.Flag("key-algorithm", jobsign.AlgorithmHybrid))
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	line, err := extension.FormatTrustKey(name, public)
+	lines, err := extension.FormatTrustKeys(name, key)
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
 	fmt.Printf("key       %s\n", path)
 	fmt.Println("\nTrust it on the hub and on every node that runs what it signs:")
+	if len(lines) > 1 {
+		// The order of a rollout, because a node given the second line
+		// refuses every bundle without an ML-DSA half (DIVERGENCE 5.802).
+		fmt.Println("(the second line is the ML-DSA-87 key: a node holding any ML-DSA-87 key")
+		fmt.Println("requires both halves of every bundle's signature, so add it only once every")
+		fmt.Println("bundle the node runs is signed with a key made like this one)")
+	}
 	fmt.Println("extension_trust_keys:")
-	fmt.Printf("  - '%s'\n", line)
+	for _, line := range lines {
+		fmt.Printf("  - '%s'\n", line)
+	}
 	return 0
 }
 

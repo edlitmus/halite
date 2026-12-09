@@ -2508,7 +2508,10 @@ declare it, and the declaration is visible in `halite-node call sys.list_extensi
   other field of the manifest (name, version, kind, executables, declares, description). The
   declarations the sandbox is built from are therefore signed, and a pin's root fixes them too.
   The signature is ECDSA P-384 over SHA-384, and the file digests, the Merkle tree and the root are
-  SHA-384. Until DIVERGENCE 5.791 they were Ed25519 and SHA-256; a bundle, a pin, a trust key or a
+  SHA-384. From a hybrid key, which `extensions key create` makes since DIVERGENCE 5.802, an ML-DSA-87
+  signature over the domain and the root follows the ECDSA one in `manifest.sig`; a node that trusts
+  any ML-DSA-87 extension key requires both, from one publisher, the rule of section 25.6. Until
+  DIVERGENCE 5.791 they were Ed25519 and SHA-256; a bundle, a pin, a trust key or a
   signing key from before then is refused by name and must be made again.
 - `extension_trust_keys` lists the keys a node will accept. An unsigned or badly-signed extension is
   refused. `extension_require_signature: false` exists for development and logs a warning on every
@@ -2630,7 +2633,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384, and beside it ML-DSA-87 (FIPS 204, pure, empty context) over the same message unhashed; a node that trusts any ML-DSA-87 key requires both, from one signer (section 25.6, DIVERGENCE 5.801). A P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789), and an ML-DSA-44 or -65 key (5.801). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
+| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384, and beside it ML-DSA-87 (FIPS 204, pure, empty context) over the same message unhashed; a node that trusts any ML-DSA-87 key requires both, from one signer (section 25.6, DIVERGENCE 5.801). A P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789), and an ML-DSA-44 or -65 key (5.801). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), with ML-DSA-87 beside it under the same rule (5.802), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
 | SHA-1 a standard fixes | RFC 6455's WebSocket accept key and RFC 9562's version 5 UUID behind the `uuid` filter. Neither rests on collision resistance, and both are computed in FIPS mode too (DIVERGENCE 5.796). The x509 module's subject key identifier was the third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it to RFC 7093's truncated SHA-256, which is what Go writes |

@@ -151,7 +151,11 @@ halite-hub extensions key create release
 ```
 
 It writes `extension-release.key` (readable by its owner alone, refusing to
-replace one) and prints the `extension_trust_keys` line.
+replace one) and prints two `extension_trust_keys` lines: the P-384 key
+and the ML-DSA-87 key. Every bundle it signs carries a signature from
+each. A node that trusts any ML-DSA-87 key requires both on every bundle,
+so give nodes the second line only after every bundle they run has been
+signed again with a key like this one (DIVERGENCE 5.802).
 
 **4. Sign a bundle:**
 
@@ -175,7 +179,8 @@ sandbox is built from.
 
 ```yaml
 extension_trust_keys:
-  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE19znHd1ohYUNG0isoG7jEiSEzjrf8OwQgoOzo4vQaCqwoialltcG0zQhKkFzCXooVbsf3zl0mKmz5xfmo6KnAD+zT3yCJIaAHZxVWsOjjvRB1MoLesUOZ9WCRHCvz/SY'
+  - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEBNjjgXPdd17aycRQt3k2/T18DWyr9G75gx5OY/eOTbDJkzC…'
+  - 'release MIIKMjALBglghkgBZQMEAxMDggohANIi8Fp0m+33uGTmOOFuu9XBMev4pWIyjSBL/QOQUC9oM7SzsaZ…'
 extension_require_signature: true
 extension_pins:
   aws_secrets_manager:

@@ -13,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/edlitmus/halite/internal/jobsign"
 )
 
 // What a node meets on the day bundles moved to P-384 and SHA-384
@@ -97,21 +99,24 @@ func TestAnEd25519SigningKeyFileIsRefusedByName(t *testing.T) {
 
 func TestASigningKeyRoundTripsAndIsP384(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "k")
-	public, err := CreateSigningKey(path)
+	made, err := CreateSigningKey(path, "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if public.Curve != elliptic.P384() {
-		t.Fatalf("a new signing key is on %s", public.Curve.Params().Name)
+	if made.EC.Curve != elliptic.P384() {
+		t.Fatalf("a new signing key is on %s", made.EC.Curve.Params().Name)
+	}
+	if made.PQ == nil {
+		t.Fatal("a new signing key has no ML-DSA-87 half (5.802)")
 	}
 	private, err := LoadSigningKey(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !private.PublicKey.Equal(public) {
+	if !private.EC.Equal(made.EC) || private.PQ == nil || !private.PQ.Equal(made.PQ) {
 		t.Error("the key read back is not the key made")
 	}
-	if _, err := CreateSigningKey(path); err == nil {
+	if _, err := CreateSigningKey(path, ""); err == nil {
 		t.Error("a signing key was replaced")
 	}
 }
@@ -121,7 +126,7 @@ func TestAP256SigningKeyDoesNotSign(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Sign(key, make([]byte, 48)); err == nil || !strings.Contains(err.Error(), "P-384") {
+	if _, err := Sign(&jobsign.PrivateKey{EC: key}, make([]byte, 48)); err == nil || !strings.Contains(err.Error(), "P-384") {
 		t.Errorf("a P-256 key signed a bundle: %v", err)
 	}
 }
