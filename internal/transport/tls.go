@@ -39,7 +39,7 @@ const ALPN = "halite/1"
 // either giving up HTTP/2 or vendoring an HTTP/2 implementation, and
 // SPEC section 6.1 wants HTTP/2 more than it wants the string.
 //
-// So halite/1 stays mandatory in the offer -- requireProtocol below
+// So halite/1 stays mandatory in the offer -- RequireProtocol below
 // refuses a ClientHello without it, at the handshake, which is the
 // effect section 6.1 asks the identifier for -- and h2 is what gets
 // selected. Recorded in DIVERGENCE.md.
@@ -116,7 +116,7 @@ func ServerConfig(cert tls.Certificate, cas Roots, denied *Denylist) *tls.Config
 		ClientCAs:        pool,
 		VerifyConnection: verifyNotRevoked(denied),
 	}
-	cfg.GetConfigForClient = requireProtocol
+	cfg.GetConfigForClient = RequireProtocol
 	return approvedCurves(cfg)
 }
 
@@ -211,12 +211,19 @@ func Groups() []tls.CurveID {
 // package's comment says why it is a number rather than tls.MLKEM1024.
 const MLKEM1024 = fips.MLKEM1024
 
-// requireProtocol refuses a ClientHello that does not offer halite/1.
+// RequireProtocol refuses a ClientHello that does not offer halite/1.
 //
 // Returning a nil configuration keeps the one the listener was built
 // with; returning an error ends the handshake before a certificate is
 // exchanged, so a stray HTTPS client never reaches an endpoint.
-func requireProtocol(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+//
+// Exported because ServerConfig installing it is not enough on its own.
+// crypto/tls calls GetConfigForClient on the listener's configuration
+// only, never on the one that callback returns, so a listener that sets
+// its own callback -- hub.Listen, to follow a CA rotation -- has to call
+// this from it. hub.Listen did not, from 5.788 until 5.803, and the
+// hub's port answered any client at all (DIVERGENCE 5.803).
+func RequireProtocol(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 	if slices.Contains(hello.SupportedProtos, ALPN) {
 		return nil, nil
 	}

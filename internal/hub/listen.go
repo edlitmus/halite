@@ -29,6 +29,13 @@ import (
 // while the hub runs, and a listener built once with the CA of the day it
 // started refused every node the new CA issued until it was restarted.
 // The configuration is rebuilt only when the answer changes.
+//
+// The callback calls transport.RequireProtocol before anything else.
+// ServerConfig installs that check as the configuration's own
+// GetConfigForClient, but this callback replaces it, and crypto/tls never
+// calls the callback of the configuration it returns: from 5.788, when
+// this callback was added, until 5.803, a client that did not offer
+// halite/1 -- curl, Prometheus, a browser -- completed the handshake.
 func Listen(addr string, cert *ServingCert, cas func() transport.Roots, denied *transport.Denylist) (net.Listener, error) {
 	if addr == "" {
 		addr = fmt.Sprintf(":%d", transport.DefaultPort)
@@ -45,7 +52,10 @@ func Listen(addr string, cert *ServingCert, cas func() transport.Roots, denied *
 		current = build(roots)
 	)
 	cfg := build(roots)
-	cfg.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
+	cfg.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
+		if _, err := transport.RequireProtocol(hello); err != nil {
+			return nil, err
+		}
 		now := cas()
 		mu.Lock()
 		defer mu.Unlock()
