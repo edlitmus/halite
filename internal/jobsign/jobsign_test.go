@@ -33,7 +33,7 @@ func TestASignedJobVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := FormatSignerKey("ops", &k.PublicKey)
+	line, err := FormatSignerKey("ops", &k.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,17 +67,17 @@ func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, err := Digest(k.Curve, p)
+	digest, err := Digest(k.EC.Curve, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, k, digest)
+	der, err := ecdsa.SignASN1(rand.Reader, k.EC, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
 	sig := base64.StdEncoding.EncodeToString(der)
 
-	line, err := FormatSignerKey("ops", &k.PublicKey)
+	line, err := FormatSignerKey("ops", &k.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -94,7 +94,7 @@ func TestDigestIsWhatSignAndVerifyActuallySignOver(t *testing.T) {
 	// here at the level a bridged signer actually sees.
 	other := p
 	other.Target = "db*"
-	if od, _ := Digest(k.Curve, other); bytes.Equal(od, digest) {
+	if od, _ := Digest(k.EC.Curve, other); bytes.Equal(od, digest) {
 		t.Error("two payloads with a different target produced the same digest")
 	}
 }
@@ -109,7 +109,7 @@ func TestEveryCoveredFieldChangesTheSignature(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, _ := FormatSignerKey("ops", &k.PublicKey)
+	line, _ := FormatSignerKey("ops", &k.EC.PublicKey)
 	trusted, _ := ParseSignerKey(line)
 	sig, err := Sign(k, payload())
 	if err != nil {
@@ -202,7 +202,7 @@ func TestTheDomainSeparatorIsPresent(t *testing.T) {
 func TestAnUntrustedKeyDoesNotVerify(t *testing.T) {
 	signer, _ := GenerateKey("ecdsa-p384")
 	other, _ := GenerateKey("ecdsa-p384")
-	line, _ := FormatSignerKey("someone-else", &other.PublicKey)
+	line, _ := FormatSignerKey("someone-else", &other.EC.PublicKey)
 	trusted, _ := ParseSignerKey(line)
 
 	sig, err := Sign(signer, payload())
@@ -230,7 +230,7 @@ func TestKeysRoundTripThroughTheirConfigurationLine(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", algorithm, err)
 		}
-		line, err := FormatSignerKey("ops", &k.PublicKey)
+		line, err := FormatSignerKey("ops", &k.EC.PublicKey)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -238,7 +238,7 @@ func TestKeysRoundTripThroughTheirConfigurationLine(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", algorithm, err)
 		}
-		if !parsed.Key.Equal(&k.PublicKey) {
+		if !parsed.Key.Equal(&k.EC.PublicKey) {
 			t.Errorf("%s: the key did not survive the round trip", algorithm)
 		}
 
@@ -250,7 +250,7 @@ func TestKeysRoundTripThroughTheirConfigurationLine(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", algorithm, err)
 		}
-		if !back.PublicKey.Equal(&k.PublicKey) {
+		if !back.PublicKey.Equal(&k.EC.PublicKey) {
 			t.Errorf("%s: the private key did not survive the round trip", algorithm)
 		}
 	}
@@ -416,15 +416,18 @@ func TestTheDefaultSigningKeyIsP384AndVerifies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if k.Curve != elliptic.P384() {
-		t.Fatalf("the default signing key is on %s; want P-384", k.Curve.Params().Name)
+	if k.EC.Curve != elliptic.P384() {
+		t.Fatalf("the default signing key is on %s; want P-384", k.EC.Curve.Params().Name)
+	}
+	if k.PQ == nil {
+		t.Fatal("the default signing key has no ML-DSA-87 half (5.801)")
 	}
 	if _, err := GenerateKey("ecdsa-p384"); err != nil {
 		t.Errorf("GenerateKey(%q): %v", "ecdsa-p384", err)
 	}
 	if k, err := GenerateKey("ecdsa-p256"); err == nil {
 		t.Errorf("GenerateKey(\"ecdsa-p256\") made a key on %s; P-256 is no longer a signing algorithm (5.789)",
-			k.Curve.Params().Name)
+			k.EC.Curve.Params().Name)
 	}
 }
 
@@ -445,14 +448,14 @@ func TestAP256SigningKeyIsRefusedEverywhere(t *testing.T) {
 	if _, err := ParseSignerKey(line); err == nil || !strings.Contains(err.Error(), "P-384") {
 		t.Errorf("a P-256 trusted key parsed, or was refused without naming P-384: %v", err)
 	}
-	pemBytes, err := EncodePrivateKey(k)
+	pemBytes, err := EncodePrivateKey(&PrivateKey{EC: k})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := DecodePrivateKey(pemBytes); err == nil {
 		t.Error("a P-256 signing key file was read")
 	}
-	if sig, err := Sign(k, payload()); err == nil {
+	if sig, err := Sign(&PrivateKey{EC: k}, payload()); err == nil {
 		t.Errorf("a P-256 key signed a job: %s", sig)
 	}
 }

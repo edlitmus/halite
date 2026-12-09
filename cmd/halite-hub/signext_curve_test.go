@@ -46,7 +46,7 @@ func TestTheSignerExtensionIsHandedItsCurvesDigest(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pemBytes, err := jobsign.EncodePrivateKey(key)
+			pemBytes, err := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: key})
 			if err != nil {
 				t.Fatal(err)
 			}

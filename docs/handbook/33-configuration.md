@@ -299,13 +299,16 @@ tree applies nothing.
    ```
 
    The directory must exist. If it does not, the command stops with `open
-   signer/tree-ci.key: no such file or directory`. The command prints a line
-   for `job_signer_keys`. For a tree, put the same line in `state_signer_keys`.
+   signer/tree-ci.key: no such file or directory`. The command prints two
+   lines for `job_signer_keys`, the P-384 key and the ML-DSA-87 key. For a
+   tree, put the same lines in `state_signer_keys`, under the same rule: the
+   ML-DSA-87 line only once every tree signer has one (DIVERGENCE 5.801).
 
    Keep `signer/tree-ci.key` where CI can use it and the hub cannot. Or keep
    the key in AWS KMS behind `halite-ext-signer-kms`, as for jobs, so that
-   nothing on disk can sign. Put the printed public line in a file, here
-   `trusted-tree-keys`, one line per key.
+   nothing on disk can sign, though a KMS signer makes the P-384 line only.
+   Put the printed public lines in a file, here `trusted-tree-keys`, one
+   line per key.
 
 2. **Sign in CI, on every change to a branch the hub serves.** Sign the tree
    as the hub serves it. For a git-backed tree, that is the commit as

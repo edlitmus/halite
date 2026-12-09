@@ -169,11 +169,11 @@ func treeSign(args *cli.Args, dir string) int {
 		if err != nil {
 			cli.Fatalf("--sign-key %s: %v", keyPath, err)
 		}
-		key, err := jobsign.DecodePrivateKey(pem)
+		key, err := jobsign.DecodeSigningKey(pem)
 		if err != nil {
 			cli.Fatalf("--sign-key %s: %v", keyPath, err)
 		}
-		if line, err = treesign.SignatureLine(key, raw); err != nil {
+		if line, err = treesign.SignatureLines(key, raw); err != nil {
 			cli.Fatalf("%v", err)
 		}
 	} else {

@@ -45,7 +45,7 @@ func TestAManifestSignedWithEitherCurveVerifies(t *testing.T) {
 	raw := sampleManifest(t)
 	for _, curve := range []elliptic.Curve{elliptic.P256(), elliptic.P384()} {
 		priv, pub := key(t, curve)
-		line, err := SignatureLine(priv, raw)
+		line, err := SignatureLines(&jobsign.PrivateKey{EC: priv}, raw)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestAManifestSignedWithEitherCurveVerifies(t *testing.T) {
 func TestAFlippedByteInEitherFileFailsVerification(t *testing.T) {
 	raw := sampleManifest(t)
 	priv, pub := key(t, elliptic.P256())
-	line, _ := SignatureLine(priv, raw)
+	line, _ := SignatureLines(&jobsign.PrivateKey{EC: priv}, raw)
 	changed := append([]byte(nil), raw...)
 	changed[len(changed)/2] ^= 1
 	if _, err := Verify([]jobsign.SignerKey{pub}, changed, []byte(line)); err == nil {
@@ -76,7 +76,7 @@ func TestAKeyTheNodeDoesNotTrustIsRefused(t *testing.T) {
 	raw := sampleManifest(t)
 	priv, _ := key(t, elliptic.P256())
 	_, other := key(t, elliptic.P256())
-	line, _ := SignatureLine(priv, raw)
+	line, _ := SignatureLines(&jobsign.PrivateKey{EC: priv}, raw)
 	if _, err := Verify([]jobsign.SignerKey{other}, raw, []byte(line)); err == nil {
 		t.Fatal("a signature by an untrusted key verified")
 	}
@@ -101,7 +101,7 @@ func TestATreeSignatureAndAJobSignatureCannotStandInForEachOther(t *testing.T) {
 	// And a tree signature presented as a job's.
 	payload := jobsign.Payload{JID: "1", Target: "*", TargetKind: "glob", Fun: "test.ping", Env: "base",
 		Expires: time.Now().Add(time.Minute)}
-	line, _ := SignatureLine(priv, jobsign.Canonical(payload))
+	line, _ := SignatureLines(&jobsign.PrivateKey{EC: priv}, jobsign.Canonical(payload))
 	if _, err := jobsign.Verify([]jobsign.SignerKey{pub}, payload, line); err == nil {
 		t.Error("a tree signature verified as a job signature")
 	}
@@ -113,8 +113,8 @@ func TestAnyOneVerifyingLineOfSeveralIsEnough(t *testing.T) {
 	raw := sampleManifest(t)
 	priv, pub := key(t, elliptic.P256())
 	other, _ := key(t, elliptic.P256())
-	good, _ := SignatureLine(priv, raw)
-	foreign, _ := SignatureLine(other, raw)
+	good, _ := SignatureLines(&jobsign.PrivateKey{EC: priv}, raw)
+	foreign, _ := SignatureLines(&jobsign.PrivateKey{EC: other}, raw)
 	if _, err := Verify([]jobsign.SignerKey{pub}, raw, []byte(foreign+"\n"+good+"\n")); err != nil {
 		t.Fatalf("two lines, one trusted: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestASignatureOpenSSLMadeVerifies(t *testing.T) {
 func openSSLSigned(t *testing.T, openssl string, curve elliptic.Curve, dgst string) {
 	dir := t.TempDir()
 	priv, pub := key(t, curve)
-	pemBytes, _ := jobsign.EncodePrivateKey(priv)
+	pemBytes, _ := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: priv})
 	keyPath := filepath.Join(dir, "k.pem")
 	if err := os.WriteFile(keyPath, pemBytes, 0o600); err != nil {
 		t.Fatal(err)

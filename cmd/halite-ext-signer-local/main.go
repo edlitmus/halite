@@ -49,7 +49,15 @@ import (
 )
 
 // Version is what the handshake and `sys.list_extensions` report.
-const Version = "2.0.0"
+//
+// 2.0.1 reads a key file made by `keys signer create` since DIVERGENCE
+// 5.801, which holds an ML-DSA-87 key after the P-384 one, and signs with
+// the P-384 key: it is handed a digest, and ML-DSA signs a message. 2.0.0
+// read the first PEM block alone, which is also the P-384 key, so that
+// file worked there too. What 2.0.1 refuses and 2.0.0 did not is a file of
+// two P-384 keys, or of a P-384 key and an ML-DSA key other than -87: 2.0.0
+// signed with the first block and ignored the rest.
+const Version = "2.0.1"
 
 func main() {
 	// SPEC 24.3's self-applied limits, the way every extension in this

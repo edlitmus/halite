@@ -69,7 +69,7 @@ func (s *signedLab) sign(t *testing.T, env string, issued time.Time, mutate func
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := treesign.SignatureLine(s.key, raw)
+	line, err := treesign.SignatureLines(&jobsign.PrivateKey{EC: s.key}, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

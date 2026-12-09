@@ -33,6 +33,7 @@ import (
 	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
@@ -319,11 +320,17 @@ func normalise(v any) any {
 }
 
 // SignerKey is a public key a node will accept a signed job from.
+//
+// Exactly one of Key and PQ is set. A signer that signs with both
+// halves is two lines of `job_signer_keys` with the same name, and the
+// name is what binds them: see Verify, and hybrid.go.
 type SignerKey struct {
 	// Name is how an operator refers to it, and what the node records
 	// when a signature verifies.
 	Name string
 	Key  *ecdsa.PublicKey
+	// PQ is the ML-DSA-87 half (DIVERGENCE 5.801).
+	PQ *mldsa.PublicKey
 }
 
 // ParseSignerKey reads `<name> <base64 public key>`, the form
@@ -347,9 +354,15 @@ func ParseSignerKey(line string) (SignerKey, error) {
 		return SignerKey{}, fmt.Errorf("the key for %s is not a public key in DER SubjectPublicKeyInfo form: %w",
 			fields[0], err)
 	}
+	if pq, ok := parsed.(*mldsa.PublicKey); ok {
+		if err := checkPQ(pq.Parameters()); err != nil {
+			return SignerKey{}, fmt.Errorf("the key for %s: %w", fields[0], err)
+		}
+		return SignerKey{Name: fields[0], PQ: pq}, nil
+	}
 	pub, ok := parsed.(*ecdsa.PublicKey)
 	if !ok {
-		return SignerKey{}, fmt.Errorf("the key for %s is %T and job signing is ECDSA", fields[0], parsed)
+		return SignerKey{}, fmt.Errorf("the key for %s is %T and job signing is ECDSA P-384 and ML-DSA-87", fields[0], parsed)
 	}
 	if err := checkCurve(pub.Curve); err != nil {
 		return SignerKey{}, fmt.Errorf("the key for %s: %w", fields[0], err)
@@ -413,8 +426,9 @@ func checkCurve(curve elliptic.Curve) error {
 	return fmt.Errorf("the curve is %s and job signing accepts only P-384", name)
 }
 
-// FormatSignerKey renders a public key as the configuration line for it.
-func FormatSignerKey(name string, pub *ecdsa.PublicKey) (string, error) {
+// FormatSignerKey renders a public key, *ecdsa.PublicKey or
+// *mldsa.PublicKey, as the configuration line for it.
+func FormatSignerKey(name string, pub any) (string, error) {
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	if err != nil {
 		return "", fmt.Errorf("encoding the public key: %w", err)
@@ -422,52 +436,157 @@ func FormatSignerKey(name string, pub *ecdsa.PublicKey) (string, error) {
 	return name + " " + base64.StdEncoding.EncodeToString(der), nil
 }
 
-// GenerateKey makes a signing key. `algorithm` is "ecdsa-p384" or "",
-// the spellings `--key-algorithm` takes; "ecdsa-p256" was the other
-// until 5.789.
-func GenerateKey(algorithm string) (*ecdsa.PrivateKey, error) {
+// FormatSignerKeys renders every half of a signing key as the lines a
+// node's `job_signer_keys` or `state_signer_keys` takes: the P-384 line
+// and, for a hybrid key, the ML-DSA-87 line, under one name.
+func FormatSignerKeys(name string, key *PrivateKey) ([]string, error) {
+	line, err := FormatSignerKey(name, &key.EC.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	lines := []string{line}
+	if key.PQ != nil {
+		pq, err := FormatSignerKey(name, key.PQ.PublicKey())
+		if err != nil {
+			return nil, err
+		}
+		lines = append(lines, pq)
+	}
+	return lines, nil
+}
+
+// PrivateKey is a signer's private key: the P-384 half every signature
+// has, and the ML-DSA-87 half a hybrid signer adds (DIVERGENCE 5.801).
+// PQ is nil for a signer made before it, or with
+// `--key-algorithm ecdsa-p384`.
+type PrivateKey struct {
+	EC *ecdsa.PrivateKey
+	PQ *mldsa.PrivateKey
+}
+
+// The spellings `--key-algorithm` takes. "ecdsa-p256" was one until
+// 5.789.
+const (
+	AlgorithmHybrid = "ecdsa-p384+ml-dsa-87"
+	AlgorithmP384   = "ecdsa-p384"
+)
+
+// GenerateKey makes a signing key. The default, "", is the hybrid: a
+// P-384 key and an ML-DSA-87 key, which is what the crypto profile asks
+// for (CNSA 1.0 now, a post-quantum signature beside it). "ecdsa-p384"
+// makes the P-384 half alone, for an estate whose nodes are not yet on a
+// build that reads a hybrid signature -- a node older than 5.801 refuses
+// one, because it reads the signature as a single base64 string.
+func GenerateKey(algorithm string) (*PrivateKey, error) {
 	switch algorithm {
-	case "", "ecdsa-p384":
-		return ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	case "", AlgorithmHybrid, AlgorithmP384:
+		ec, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+		if err != nil {
+			return nil, err
+		}
+		key := &PrivateKey{EC: ec}
+		if algorithm != AlgorithmP384 {
+			if key.PQ, err = mldsa.GenerateKey(mldsa.MLDSA87()); err != nil {
+				return nil, fmt.Errorf("making the ML-DSA-87 half: %w", err)
+			}
+		}
+		return key, nil
 	case "ecdsa-p256":
 		return nil, fmt.Errorf("%q is no longer a signing algorithm: job and tree signing accept only ecdsa-p384 (CNSA 1.0, DIVERGENCE 5.789)", algorithm)
 	}
-	return nil, fmt.Errorf("%q is not a signing algorithm; use ecdsa-p384", algorithm)
+	return nil, fmt.Errorf("%q is not a signing algorithm; use %s or %s", algorithm, AlgorithmHybrid, AlgorithmP384)
 }
 
-// EncodePrivateKey writes a PKCS#8 PEM block, which is what the rest of
-// this project's key material is in.
-func EncodePrivateKey(key *ecdsa.PrivateKey) ([]byte, error) {
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return nil, fmt.Errorf("encoding the signing key: %w", err)
+// EncodePrivateKey writes a PKCS#8 PEM block per half, P-384 first,
+// which is what the rest of this project's key material is in. One file
+// holds both, so that `--sign-key` names one thing and an operator
+// cannot sign with one signer's P-384 half and another's ML-DSA half.
+func EncodePrivateKey(key *PrivateKey) ([]byte, error) {
+	if key == nil || key.EC == nil {
+		return nil, fmt.Errorf("a signing key has a P-384 half")
 	}
-	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
+	var out []byte
+	for _, k := range []any{key.EC, key.PQ} {
+		if pq, ok := k.(*mldsa.PrivateKey); ok && pq == nil {
+			continue
+		}
+		der, err := x509.MarshalPKCS8PrivateKey(k)
+		if err != nil {
+			return nil, fmt.Errorf("encoding the signing key: %w", err)
+		}
+		out = append(out, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der})...)
+	}
+	return out, nil
 }
 
-// DecodePrivateKey reads one back.
+// DecodePrivateKey reads the P-384 half of a signing key, ignoring an
+// ML-DSA-87 half beside it. It is what a signer that signs a digest
+// uses -- `halite-ext-signer-local` -- because ML-DSA signs the message,
+// not a digest of it, and a digest is all such a signer is handed.
 func DecodePrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
-	block, _ := pem.Decode(data)
-	if block == nil {
-		return nil, fmt.Errorf("the signing key is not PEM")
-	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	key, err := DecodeSigningKey(data)
 	if err != nil {
-		// An operator with an `openssl ecparam` key has SEC 1 rather
-		// than PKCS#8, and "not PKCS#8" is not a useful thing to be told
-		// when the other form is one line away from working.
-		if sec1, sec1Err := x509.ParseECPrivateKey(block.Bytes); sec1Err == nil {
-			parsed = sec1
-		} else {
-			return nil, fmt.Errorf("the signing key is not a PKCS#8 or SEC 1 private key: %w", err)
+		return nil, err
+	}
+	return key.EC, nil
+}
+
+// DecodeSigningKey reads every half of a signing key: exactly one P-384
+// key, and at most one ML-DSA-87 key, each its own PEM block.
+//
+// Two of either is refused rather than the first taken, because a file
+// holding two signers' keys signs as whichever comes first, and which
+// that is is not something an operator should have to know.
+func DecodeSigningKey(data []byte) (*PrivateKey, error) {
+	key := &PrivateKey{}
+	rest := data
+	blocks := 0
+	for {
+		var block *pem.Block
+		block, rest = pem.Decode(rest)
+		if block == nil {
+			break
+		}
+		blocks++
+		parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			// An operator with an `openssl ecparam` key has SEC 1 rather
+			// than PKCS#8, and "not PKCS#8" is not a useful thing to be told
+			// when the other form is one line away from working.
+			if sec1, sec1Err := x509.ParseECPrivateKey(block.Bytes); sec1Err == nil {
+				parsed = sec1
+			} else {
+				return nil, fmt.Errorf("the signing key is not a PKCS#8 or SEC 1 private key: %w", err)
+			}
+		}
+		switch k := parsed.(type) {
+		case *ecdsa.PrivateKey:
+			if err := checkCurve(k.Curve); err != nil {
+				return nil, err
+			}
+			if key.EC != nil {
+				return nil, fmt.Errorf("the signing key file holds two P-384 keys; a file holds one signer")
+			}
+			key.EC = k
+		case *mldsa.PrivateKey:
+			if err := checkPQ(k.PublicKey().Parameters()); err != nil {
+				return nil, err
+			}
+			if key.PQ != nil {
+				return nil, fmt.Errorf("the signing key file holds two ML-DSA keys; a file holds one signer")
+			}
+			key.PQ = k
+		default:
+			return nil, fmt.Errorf("the signing key is %T and job signing is ECDSA P-384 and ML-DSA-87", parsed)
 		}
 	}
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("the signing key is %T and job signing is ECDSA", parsed)
+	if blocks == 0 {
+		return nil, fmt.Errorf("the signing key is not PEM")
 	}
-	if err := checkCurve(key.Curve); err != nil {
-		return nil, err
+	if key.EC == nil {
+		// An ML-DSA key alone is refused: every signature has a P-384
+		// half, which is what a node that trusts no ML-DSA key checks.
+		return nil, fmt.Errorf("the signing key file holds no P-384 key; a signer has one, and an ML-DSA-87 key beside it")
 	}
 	return key, nil
 }
@@ -485,26 +604,37 @@ func Digest(curve elliptic.Curve, p Payload) ([]byte, error) {
 	return pki.SignatureDigest(curve, Canonical(p))
 }
 
-// Sign produces the detached signature for a job, base64 of ASN.1 DER.
-func Sign(key *ecdsa.PrivateKey, p Payload) (string, error) {
-	if key == nil {
+// Sign produces the detached signature for a job: base64 of the P-384
+// signature's ASN.1 DER, and for a hybrid key a space and base64 of the
+// ML-DSA-87 signature over Canonical(p) itself (hybrid.go says why the
+// message and not a digest).
+func Sign(key *PrivateKey, p Payload) (string, error) {
+	if key == nil || key.EC == nil {
 		return "", fmt.Errorf("signing a job needs a key")
 	}
-	if err := checkCurve(key.Curve); err != nil {
+	if err := checkCurve(key.EC.Curve); err != nil {
 		return "", err
 	}
 	if p.Expires.IsZero() {
 		return "", ErrNoExpiry
 	}
-	digest, err := Digest(key.Curve, p)
+	digest, err := Digest(key.EC.Curve, p)
 	if err != nil {
 		return "", err
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
+	der, err := ecdsa.SignASN1(rand.Reader, key.EC, digest)
 	if err != nil {
 		return "", fmt.Errorf("signing the job: %w", err)
 	}
-	return base64.StdEncoding.EncodeToString(der), nil
+	out := base64.StdEncoding.EncodeToString(der)
+	if key.PQ != nil {
+		pq, err := signPQ(key.PQ, Canonical(p))
+		if err != nil {
+			return "", fmt.Errorf("signing the job: %w", err)
+		}
+		out += " " + pq
+	}
+	return out, nil
 }
 
 // ErrNoExpiry is the refusal of a signature without an expiry, on either
@@ -531,6 +661,10 @@ var ErrOldDigest = errors.New("the job is signed over SHA-256 with a P-384 key, 
 // says which key checks it is a signature that can ask to be checked
 // against a key the attacker chose. The cost is a few microseconds per
 // key, once per job.
+//
+// The P-384 half always has to verify. Once this node trusts any
+// ML-DSA-87 key, the ML-DSA half has to as well, by a key of the same
+// name as the P-384 key that verified (CheckPQ, DIVERGENCE 5.801).
 func Verify(keys []SignerKey, p Payload, signature string) (string, error) {
 	if len(keys) == 0 {
 		return "", fmt.Errorf("this node trusts no job signer keys; set job_signer_keys")
@@ -544,16 +678,30 @@ func Verify(keys []SignerKey, p Payload, signature string) (string, error) {
 		// signed it.
 		return "", ErrNoExpiry
 	}
-	der, err := base64.StdEncoding.DecodeString(signature)
+	sigs, err := ParseSignatures(strings.Fields(signature))
 	if err != nil {
-		return "", fmt.Errorf("the job's signature is not base64: %w", err)
+		return "", fmt.Errorf("the job's signature: %w", err)
 	}
+	if len(sigs.EC) != 1 || len(sigs.PQ) > 1 {
+		// A job is signed by one signer. More than one of either half is
+		// refused rather than tried, so that what verified is never a
+		// question of which of several signatures was looked at.
+		return "", fmt.Errorf("the job's signature holds %d P-384 and %d ML-DSA-87 signatures; a signed job carries one P-384 signature and at most one ML-DSA-87 signature",
+			len(sigs.EC), len(sigs.PQ))
+	}
+	der := sigs.EC[0]
 	for _, key := range keys {
+		if key.Key == nil {
+			continue
+		}
 		digest, err := Digest(key.Key.Curve, p)
 		if err != nil {
 			continue
 		}
 		if ecdsa.VerifyASN1(key.Key, digest, der) {
+			if err := CheckPQ(keys, key.Name, Canonical(p), sigs.PQ); err != nil {
+				return "", fmt.Errorf("the job: %w", err)
+			}
 			return key.Name, nil
 		}
 	}
@@ -564,13 +712,13 @@ func Verify(keys []SignerKey, p Payload, signature string) (string, error) {
 	// the key.
 	old := sha256.Sum256(canonicalV1(p))
 	for _, key := range keys {
-		if ecdsa.VerifyASN1(key.Key, old[:], der) {
+		if key.Key != nil && ecdsa.VerifyASN1(key.Key, old[:], der) {
 			return "", fmt.Errorf("%w (it verifies against %s's key in that format)", ErrOldFormat, key.Name)
 		}
 	}
 	short := sha256.Sum256(Canonical(p))
 	for _, key := range keys {
-		if key.Key.Curve == elliptic.P384() && ecdsa.VerifyASN1(key.Key, short[:], der) {
+		if key.Key != nil && key.Key.Curve == elliptic.P384() && ecdsa.VerifyASN1(key.Key, short[:], der) {
 			return "", fmt.Errorf("%w (it verifies against %s's key over SHA-256)", ErrOldDigest, key.Name)
 		}
 	}

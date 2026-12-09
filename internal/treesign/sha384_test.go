@@ -24,7 +24,7 @@ func TestAP384ManifestIsSHA384AndTheOldFormIsRefused(t *testing.T) {
 	}
 	keys := []jobsign.SignerKey{{Name: "ops", Key: &k.PublicKey}}
 
-	line, err := SignatureLine(k, raw)
+	line, err := SignatureLines(&jobsign.PrivateKey{EC: k}, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

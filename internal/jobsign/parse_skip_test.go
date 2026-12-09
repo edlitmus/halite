@@ -13,7 +13,7 @@ func TestParseSignerKeysKeepsWhatParsesAndReportsTheRest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	good, err := FormatSignerKey("ops", &key.PublicKey)
+	good, err := FormatSignerKey("ops", &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}

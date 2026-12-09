@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ecdsa"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,13 +16,13 @@ import (
 
 // signedNode builds a node that requires signatures and trusts one key,
 // and hands back the key to sign with.
-func signedNode(t *testing.T, require string) (*node, *ecdsa.PrivateKey) {
+func signedNode(t *testing.T, require string) (*node, *jobsign.PrivateKey) {
 	t.Helper()
 	key, err := jobsign.GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := jobsign.FormatSignerKey("ops", &key.PublicKey)
+	line, err := jobsign.FormatSignerKey("ops", &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +42,7 @@ func signedNode(t *testing.T, require string) (*node, *ecdsa.PrivateKey) {
 // signedMessage builds the message a hub would deliver for a job the
 // operator signed, through the same functions the hub and the operator
 // use, so that a disagreement between them fails here.
-func signedMessage(t *testing.T, key *ecdsa.PrivateKey, jid, fun, target, kind string, kwargs map[string]any) transport.Message {
+func signedMessage(t *testing.T, key *jobsign.PrivateKey, jid, fun, target, kind string, kwargs map[string]any) transport.Message {
 	t.Helper()
 	nonce, err := job.Nonce()
 	if err != nil {

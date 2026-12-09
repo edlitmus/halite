@@ -250,21 +250,29 @@ It is the second half of the compromised-hub row of SPEC 25.1's threat model, th
 
 The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a test drives that, because a signature format checked only against the code that produced it is a format nobody else can produce.
 
-**Files:** `jobsign.go`; with tests.
+**Files:** `hybrid.go`, `jobsign.go`; with tests.
 
 **Exports.**
 
 - `Canonical` (func): Canonical is the byte string a signature is computed over.
-- `DecodePrivateKey` (func): DecodePrivateKey reads one back.
+- `CheckPQ` (func): CheckPQ is the ML-DSA half of the check, after the P-384 half has verified under name: nothing if this node trusts no ML-DSA-87 key, and otherwise one of pq verifying over message against an ML-DSA-87 key named name.
+- `DecodePrivateKey` (func): DecodePrivateKey reads the P-384 half of a signing key, ignoring an ML-DSA-87 half beside it.
+- `DecodeSigningKey` (func): DecodeSigningKey reads every half of a signing key: exactly one P-384 key, and at most one ML-DSA-87 key, each its own PEM block.
 - `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-384 for P-384, the one curve job signing takes.
-- `EncodePrivateKey` (func): EncodePrivateKey writes a PKCS#8 PEM block, which is what the rest of this project's key material is in.
-- `FormatSignerKey` (func): FormatSignerKey renders a public key as the configuration line for it.
+- `EncodePrivateKey` (func): EncodePrivateKey writes a PKCS#8 PEM block per half, P-384 first, which is what the rest of this project's key material is in.
+- `FormatSignerKey` (func): FormatSignerKey renders a public key, *ecdsa.PublicKey or *mldsa.PublicKey, as the configuration line for it.
+- `FormatSignerKeys` (func): FormatSignerKeys renders every half of a signing key as the lines a node's `job_signer_keys` or `state_signer_keys` takes: the P-384 line and, for a hybrid key, the ML-DSA-87 line, under one name.
 - `GenerateKey` (func): GenerateKey makes a signing key.
+- `ParseSignatures` (func): ParseSignatures decodes base64 signatures and sorts them by kind.
 - `ParseSignerKey` (func): ParseSignerKey reads `<name> <base64 public key>`, the form `job_signer_keys` takes.
 - `ParseSignerKeys` (func): ParseSignerKeys reads every line of a signer-key list -- the node's `job_signer_keys` or `state_signer_keys` -- and keeps the ones that parse.
 - `Payload` (type): Payload is what a signature covers: SPEC 25.6's list, plus the target's kind.
-- `Sign` (func): Sign produces the detached signature for a job, base64 of ASN.1 DER.
+- `PrivateKey` (type): PrivateKey is a signer's private key: the P-384 half every signature has, and the ML-DSA-87 half a hybrid signer adds (DIVERGENCE 5.801).
+- `Sign` (func): Sign produces the detached signature for a job: base64 of the P-384 signature's ASN.1 DER, and for a hybrid key a space and base64 of the ML-DSA-87 signature over Canonical(p) itself (hybrid.go says why the message and not a digest).
+- `SignPQ` (func): SignPQ makes the ML-DSA-87 half over a message, base64, for a caller that signs something other than a Payload: treesign signs a manifest.
+- `Signatures` (type): Signatures is a signature set split by kind.
 - `SignerKey` (type): SignerKey is a public key a node will accept a signed job from.
+- `TrustsPQ` (func): TrustsPQ reports whether any key is an ML-DSA-87 key, which is what makes a node require the ML-DSA half.
 - `Verify` (func): Verify checks a signature against every trusted key and answers with the name of the one that verified.
 - `WireValues` (func): WireValues puts keyword arguments through the JSON round trip they will take on the way to a node.
 
@@ -282,7 +290,9 @@ The manifest names each file's path, digest, size and mode, the environment, and
 
 \`\_halite/manifest.json\` is JSON of schema \`halite.tree/1\`, strictly parsed: an unknown field or schema is refused, because a field this build does not understand could be one that narrows what the manifest authorises. \`\_halite/manifest.sig\` holds one or more lines, each the base64 of an ASN.1 DER ECDSA signature over
 
-	SHA-256( "halite-tree-v1\x00" || <the exact bytes of manifest.json> )
+	SHA-384( "halite-tree-v1\x00" || <the exact bytes of manifest.json> )
+
+(SHA-256 before DIVERGENCE 5.786), or of an ML-DSA-87 signature over the same bytes unhashed -- ML-DSA hashes internally -- with an empty FIPS 204 context. A hybrid signer writes one line of each (DIVERGENCE 5.801); jobsign's hybrid.go has the rule a node applies.
 
 The signature is over the bytes, not a canonical re-encoding: the node verifies the bytes it received and only then parses them, so there is no canonicaliser to get wrong at either end (the job signature's v1 history, DIVERGENCE 5.330, is the cost of needing one).
 
@@ -313,7 +323,7 @@ This version accepts a manifest when any line of the signature file verifies aga
 - `Record` (type): Record is an environment's high-water mark: the newest manifest this node has accepted for it.
 - `Refusal` (type): Refusal is a refusal with its reason, so a caller can count it.
 - `Refuse` (func): Refuse builds one.
-- `SignatureLine` (func): SignatureLine signs a manifest's bytes with a local key.
+- `SignatureLines` (func): SignatureLines signs a manifest's bytes with a local key: one line for the P-384 half and, for a hybrid key, a second for the ML-DSA-87 half, newline-separated and without a final newline.
 - `Store` (type): Store keeps the high-water marks, and the manifest each one names, so that an outage can apply the last accepted revision whole.
 - `Verify` (func): Verify checks the signature file against every trusted key and answers with the name of the key that verified.
 

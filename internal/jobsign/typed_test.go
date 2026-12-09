@@ -57,7 +57,7 @@ func TestADryRunTamperedToAStringDoesNotVerify(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	trusted := SignerKey{Name: "ops", Key: &k.PublicKey}
+	trusted := SignerKey{Name: "ops", Key: &k.EC.PublicKey}
 	signed := payload()
 	signed.Kwarg = map[string]any{"test": true}
 	sig, err := Sign(k, signed)
@@ -122,11 +122,11 @@ func TestAVersionOneSignatureIsRefusedByName(t *testing.T) {
 	}
 	p := payload()
 	digest := sha256.Sum256(canonicalV1(p))
-	der, err := ecdsa.SignASN1(rand.Reader, k, digest[:])
+	der, err := ecdsa.SignASN1(rand.Reader, k.EC, digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Verify([]SignerKey{{Name: "ops", Key: &k.PublicKey}}, p, base64.StdEncoding.EncodeToString(der))
+	_, err = Verify([]SignerKey{{Name: "ops", Key: &k.EC.PublicKey}}, p, base64.StdEncoding.EncodeToString(der))
 	if err == nil {
 		t.Fatal("a v1 signature verified")
 	}
@@ -148,15 +148,15 @@ func TestASignatureWithoutAnExpiryIsRefused(t *testing.T) {
 	}
 	// Signed directly over the digest, as a bridged signer or an
 	// external one would, so that Verify is what is tested.
-	digest, err := Digest(k.Curve, p)
+	digest, err := Digest(k.EC.Curve, p)
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, k, digest[:])
+	der, err := ecdsa.SignASN1(rand.Reader, k.EC, digest[:])
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Verify([]SignerKey{{Name: "ops", Key: &k.PublicKey}}, p, base64.StdEncoding.EncodeToString(der))
+	_, err = Verify([]SignerKey{{Name: "ops", Key: &k.EC.PublicKey}}, p, base64.StdEncoding.EncodeToString(der))
 	if !errors.Is(err, ErrNoExpiry) {
 		t.Errorf("Verify accepted, or refused for another reason, a signature with no expiry: %v", err)
 	}

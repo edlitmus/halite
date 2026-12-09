@@ -18,7 +18,7 @@ func p384Line(t *testing.T, name string) (line, mangled string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err = jobsign.FormatSignerKey(name, &key.PublicKey)
+	line, err = jobsign.FormatSignerKey(name, &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}
