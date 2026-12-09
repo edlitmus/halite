@@ -19,7 +19,9 @@
 // `halite-hub run --sign-extension`, which hands it the operator's own
 // environment:
 //
-//	HALITE_EXT_SIGNER_KMS_KEY  the key: an id, alias/<name>, or an ARN
+//	HALITE_EXT_SIGNER_KMS_KEY     the key: an id, alias/<name>, or an ARN
+//	HALITE_EXT_SIGNER_KMS_PQ_KEY  optional: an ML_DSA_87 key, for the
+//	                              ML-DSA-87 half (DIVERGENCE 5.806)
 //	AWS_REGION                 the key's region, unless the key is an ARN
 //	AWS_ACCESS_KEY_ID, ...     credentials, as awsauth reads them: the
 //	                           environment, a container's, or an instance role
@@ -36,6 +38,19 @@
 // until December 2026 -- is refused by name when the extension starts,
 // with what to do about it; internal/awskms says why there is no
 // transition.
+//
+// # The ML-DSA-87 half
+//
+// With HALITE_EXT_SIGNER_KMS_PQ_KEY naming an ML_DSA_87 SIGN_VERIFY key,
+// `public_key` answers with that key as `pq_public_key` too, and
+// `sign_mu` signs μ -- the 64-byte message representative of FIPS 204,
+// which the hub computes from the message -- with KMS's EXTERNAL_MU, so
+// the job never reaches the service. Two KMS keys rather than one because
+// KMS keys are one algorithm each; the hub pairs them, and the operator
+// gives the two `job_signer_keys` lines one name, as `keys signer create`
+// does for a key file. Without the variable this signs the P-384 half
+// alone, as 2.1.0 did, and a node that trusts any ML-DSA-87 key refuses
+// that.
 package main
 
 import (
@@ -66,7 +81,10 @@ import (
 // 2.1.0: built for FIPS mode, or run with AWS_USE_FIPS_ENDPOINT=true, it
 // signs through kms-fips and exchanges credentials with sts-fips, and its
 // TLS connections offer only the approved groups (DIVERGENCE 5.796).
-const Version = "2.1.0"
+//
+// 2.2.0: HALITE_EXT_SIGNER_KMS_PQ_KEY and `sign_mu`, the ML-DSA-87 half
+// (DIVERGENCE 5.806). Minor: without the variable it behaves as 2.1.0.
+const Version = "2.2.0"
 
 // callTimeout bounds one call to KMS. A `run` waits on it, so a service
 // that does not answer should fail the submission in seconds rather
@@ -80,6 +98,12 @@ type kmsKey interface {
 	PublicKey(ctx context.Context) (*awskms.PublicKey, error)
 }
 
+// kmsPQKey is the same seam for the ML-DSA-87 key.
+type kmsPQKey interface {
+	SignMu(ctx context.Context, mu []byte) ([]byte, error)
+	PQPublicKey(ctx context.Context) (*awskms.PublicKey, error)
+}
+
 func main() {
 	// SPEC 24.3's self-applied limits, as every extension in this tree
 	// applies them.
@@ -90,6 +114,15 @@ func main() {
 		fmt.Fprintln(os.Stderr, "halite-ext-signer-kms:", err)
 		os.Exit(1)
 	}
+	h := &handler{key: client}
+	if name := os.Getenv("HALITE_EXT_SIGNER_KMS_PQ_KEY"); name != "" {
+		pq, err := newPQKey(name)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "halite-ext-signer-kms:", err)
+			os.Exit(1)
+		}
+		h.pq = pq
+	}
 
 	e := &ext.Extension{
 		Name:      "signer_kms",
@@ -97,7 +130,7 @@ func main() {
 		Kind:      ext.KindSigner,
 		Declares:  []string{"network"},
 		Functions: functions(),
-		Handler:   (&handler{key: client}).handle,
+		Handler:   h.handle,
 	}
 	if err := e.Serve(); err != nil {
 		fmt.Fprintln(os.Stderr, "halite-ext-signer-kms:", err)
@@ -125,6 +158,21 @@ func newKey(name string) (*awskms.Client, error) {
 	return client, nil
 }
 
+// newPQKey is newKey for the ML-DSA-87 key: asked for its public half at
+// start, so a key of the wrong kind is refused before anything is signed.
+func newPQKey(name string) (*awskms.Client, error) {
+	client, err := awskms.NewClient(name, "", "")
+	if err != nil {
+		return nil, fmt.Errorf("HALITE_EXT_SIGNER_KMS_PQ_KEY=%s: %w", name, err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), callTimeout)
+	defer cancel()
+	if _, err := client.PQPublicKey(ctx); err != nil {
+		return nil, fmt.Errorf("HALITE_EXT_SIGNER_KMS_PQ_KEY=%s: %w", name, err)
+	}
+	return client, nil
+}
+
 func functions() []ext.Signature {
 	return []ext.Signature{
 		{
@@ -137,17 +185,28 @@ func functions() []ext.Signature {
 		},
 		{
 			Module: "signer_kms", Function: "public_key",
-			Doc: "Return the base64 DER SubjectPublicKeyInfo of the KMS key's public half.",
+			Doc: "Return the base64 DER SubjectPublicKeyInfo of the KMS key's public half, and as pq_public_key the ML-DSA-87 key's when HALITE_EXT_SIGNER_KMS_PQ_KEY names one.",
+		},
+		{
+			Module: "signer_kms", Function: "sign_mu",
+			Doc: "Sign a base64 64-byte ML-DSA message representative (μ, FIPS 204) with the ML_DSA_87 KMS key (EXTERNAL_MU), answering with the base64 signature.",
+			Params: []ext.Param{
+				{Name: "mu", Type: ext.TypeString, Required: true,
+					Doc: "The base64-encoded μ: 64 bytes."},
+			},
 		},
 	}
 }
 
 type handler struct {
 	key kmsKey
+	// pq is the ML-DSA-87 key, or nil without HALITE_EXT_SIGNER_KMS_PQ_KEY.
+	pq kmsPQKey
 }
 
 type signRequest struct {
 	Digest string `json:"digest"`
+	Mu     string `json:"mu"`
 }
 
 // handle answers `sign` and `public_key`, as halite-ext-signer-local
@@ -189,12 +248,41 @@ func (h *handler) handle(call ext.Call) (any, error) {
 			return nil, err
 		}
 		return map[string]any{"signature": base64.StdEncoding.EncodeToString(der)}, nil
+	case "sign_mu":
+		// Not verified here: KMS signed μ, and Go verifies ML-DSA over the
+		// message, which the hub has and this does not. The hub verifies.
+		if h.pq == nil {
+			return nil, fmt.Errorf("HALITE_EXT_SIGNER_KMS_PQ_KEY is not set, so this signer has no ML-DSA-87 key")
+		}
+		var req signRequest
+		if len(call.Kwargs) > 0 {
+			if err := json.Unmarshal(call.Kwargs, &req); err != nil {
+				return nil, fmt.Errorf("the request is not readable: %w", err)
+			}
+		}
+		mu, err := base64.StdEncoding.DecodeString(req.Mu)
+		if err != nil {
+			return nil, fmt.Errorf("μ is not base64: %w", err)
+		}
+		sig, err := h.pq.SignMu(ctx, mu)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"signature": base64.StdEncoding.EncodeToString(sig)}, nil
 	case "public_key":
 		pub, err := h.key.PublicKey(ctx)
 		if err != nil {
 			return nil, err
 		}
-		return map[string]any{"public_key": base64.StdEncoding.EncodeToString(pub.DER)}, nil
+		out := map[string]any{"public_key": base64.StdEncoding.EncodeToString(pub.DER)}
+		if h.pq != nil {
+			pq, err := h.pq.PQPublicKey(ctx)
+			if err != nil {
+				return nil, err
+			}
+			out["pq_public_key"] = base64.StdEncoding.EncodeToString(pq.DER)
+		}
+		return out, nil
 	}
-	return nil, fmt.Errorf("this extension provides sign and public_key, not %q", call.Function)
+	return nil, fmt.Errorf("this extension provides sign, sign_mu and public_key, not %q", call.Function)
 }

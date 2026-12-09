@@ -320,6 +320,7 @@ This version accepts a manifest when any line of the signature file verifies aga
 - `ID` (func): ID is a manifest's identity: the SHA-256 of its exact bytes, which no signer can choose and which does not depend on git's object ids.
 - `IsReserved` (func): IsReserved reports whether a tree path is under `_halite/`.
 - `Manifest` (type): Manifest is one signed revision of one environment.
+- `PQMessage` (func): PQMessage is pqMessage, for a signer that is handed μ of it rather than a key: halite-hub's bridged signing (DIVERGENCE 5.806).
 - `Parse` (func): Parse reads a manifest strictly.
 - `Reason` (type): Reason is why a manifest, or a read under one, was refused.
 - `ReasonOf` (func): ReasonOf is the reason an error carries, or "" for one that is not a refusal.
@@ -539,7 +540,7 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `mldsamu.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
@@ -570,6 +571,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `IssuerIDOfPEM` (func): IssuerIDOfPEM is IssuerID for a certificate held as PEM, as a key store record holds one, or "" when it does not parse.
 - `KeyAlgorithm` (type): KeyAlgorithm selects the key to generate.
 - `KeyID` (func): KeyID names a CA by its subject key identifier, and IssuerID names the CA that issued cert by its authority key identifier: the two agree when one issued the other.
+- `MLDSAMu` (func): MLDSAMu computes μ, the 64-byte message representative that FIPS 204 signs (section 6.2 / Algorithm 7, line 6), for pure ML-DSA with an empty context over message:
 - `Names` (func): Names is the common names of certs, for a message.
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.

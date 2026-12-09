@@ -95,12 +95,14 @@ glob, grain, pillar, list, regex or CIDR (anything a node can evaluate about
 itself). A nodegroup is resolved from the hub's configuration, which a node
 cannot check, so a node refuses a signed job targeted that way.
 
-The signature is ECDSA P-384 over a SHA-384 digest of a defined byte string, so
-any signer can produce one: a CI job, a hardware token, a KMS. The
-`--sign-extension` flag asks a **signer extension** for the signature instead
-of reading a key file, and `halite-ext-signer-kms` does it with a key that
-never leaves AWS KMS: neither the hub nor the machine running the command
-holds anything that can sign, and every signature is a cloud audit record.
+The signature is ECDSA P-384 over a SHA-384 digest of a defined byte string,
+and ML-DSA-87 over the same string. Any signer can produce one: a CI job, a
+hardware token, a KMS. The `--sign-extension` flag asks a **signer
+extension** for the signature instead of reading a key file.
+`halite-ext-signer-kms` does it with keys that never leave AWS KMS: one
+P-384 key, and an `ML_DSA_87` key for the second half. Neither the hub nor
+the machine running the command holds anything that can sign, and every
+signature is a cloud audit record.
 
 The requirement can be `true` for every job, `false` for none, or a list of
 function classes: `arbitrary_code`, `state`, `mutating`. The recommended

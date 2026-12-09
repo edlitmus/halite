@@ -21,6 +21,17 @@ import (
 // ML_DSA_44, _65 and _87 alike, so the algorithm cannot tell the
 // parameter sets apart and the key spec is what is checked
 // (DIVERGENCE 5.806).
+//
+// Run against the service: TestLiveKMSSignsWithMLDSA, 2026-12-09, on
+// beastie (FreeBSD 15.1), against alias/halite-release-mldsa87
+// (arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325,
+// fingerprint SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3).
+// GetPublicKey answered ML_DSA_87 and SIGN_VERIFY; KMS signed μ of an
+// 8 KiB message with EXTERNAL_MU; the 4,627-byte signature verified
+// over the message here, and OpenSSL 3.5.9's `pkeyutl -verify -rawin`
+// said "Signature Verified Successfully". Not seen from the service:
+// any refusal (a wrong key spec, a μ of the wrong length) -- those are
+// the fake's, from the documentation.
 const (
 	PQSpec      = "ML_DSA_87"
 	PQAlgorithm = "ML_DSA_SHAKE_256"

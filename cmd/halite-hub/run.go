@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/elliptic"
+	"crypto/mldsa"
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
@@ -619,44 +620,65 @@ func signJob(req *transport.SubmitRequest, path string, ttlSeconds int) {
 func signJobWithExtension(ctx context.Context, req *transport.SubmitRequest, path string, ttlSeconds int) {
 	signed := prepareSigning(req, ttlSeconds)
 	payload := job.SigningPayload(signed)
-	der, err := signDigestWithExtension(ctx, path, func(curve elliptic.Curve) ([]byte, error) {
-		return jobsign.Digest(curve, payload)
-	})
+	sigs, err := signWithExtension(ctx, path, []signItem{{
+		digest:  func(curve elliptic.Curve) ([]byte, error) { return jobsign.Digest(curve, payload) },
+		message: jobsign.Canonical(payload),
+	}})
 	if err != nil {
 		cli.Fatalf("--sign-extension %s: %v", path, err)
 	}
-	req.Signature = encodeSignature(der)
+	req.Signature = sigs[0].join(" ")
 }
 
 // encodeSignature is how both signatures travel: base64 of the DER.
 func encodeSignature(der []byte) string { return base64.StdEncoding.EncodeToString(der) }
 
-// signDigestWithExtension has a bridged signer sign one digest. The job
-// signature and the tree signature of `halite-hub tree sign` both come
-// through here, so a KMS signer that signs one signs the other, and the
-// two differ only in the digest they hand it.
-//
-// The digest is a function of the curve rather than bytes, because what
-// a key signs depends on the key (pki.SignatureHash: SHA-384 for P-384),
-// and only the extension knows which key it holds. It was 32 bytes of
-// SHA-256 whatever the key (DIVERGENCE 5.786).
-func signDigestWithExtension(ctx context.Context, path string, digest func(elliptic.Curve) ([]byte, error)) ([]byte, error) {
-	sigs, err := signDigestsWithExtension(ctx, path, func(curve elliptic.Curve) ([][]byte, error) {
-		d, err := digest(curve)
-		return [][]byte{d}, err
-	})
-	if err != nil {
-		return nil, err
-	}
-	return sigs[0], nil
+// signItem is one thing a bridged signer signs: the digest of its
+// P-384 half, as a function of the curve because what a key signs depends
+// on the key (pki.SignatureHash: SHA-384 for P-384) and only the
+// extension knows which key it holds (it was 32 bytes of SHA-256 whatever
+// the key, DIVERGENCE 5.786); and the message its ML-DSA-87 half signs,
+// which is the message itself and not a digest (5.801): a job's
+// Canonical(p), a manifest's domain and bytes.
+type signItem struct {
+	digest  func(elliptic.Curve) ([]byte, error)
+	message []byte
 }
 
-// signDigestsWithExtension is signDigestWithExtension for several digests
-// with one process, as `orch plan` signs every step of a plan: the same
-// "sign" call per digest, so a signer that signs one job signs a plan's.
-// It asks the extension for its public key first, and hands it the
-// digests for that key's curve.
-func signDigestsWithExtension(ctx context.Context, path string, digests func(elliptic.Curve) ([][]byte, error)) ([][]byte, error) {
+// signed is a signItem's two halves: ec, ASN.1 DER, always; pq, the raw
+// ML-DSA-87 signature, when the extension holds that key.
+type signed struct {
+	ec, pq []byte
+}
+
+// join renders the halves as their file or field holds them: base64 each,
+// separated by sep -- a space in a job's signature, a newline in a tree's
+// signature file, as jobsign.Sign and treesign.SignatureLines write them.
+func (s signed) join(sep string) string {
+	out := encodeSignature(s.ec)
+	if s.pq != nil {
+		out += sep + base64.StdEncoding.EncodeToString(s.pq)
+	}
+	return out
+}
+
+// signWithExtension has a bridged signer sign several items with one
+// process, as `orch plan` signs every step of a plan: the job signature,
+// a plan's steps and `halite-hub tree sign` all come through here, so a
+// KMS signer that signs one signs the others, and they differ only in
+// what they hand it.
+//
+// It asks the extension for its keys first. The P-384 half is a "sign"
+// call over the digest for that key's curve. When the extension holds an
+// ML-DSA-87 key too (DIVERGENCE 5.806), the ML-DSA half is a "sign_mu"
+// call over μ, which this computes from the message and the extension's
+// ML-DSA public key (pki.MLDSAMu), and **this verifies it over the
+// message before using it**: the extension was handed μ and cannot
+// verify it itself, so this is the one place the half is checked before a
+// node sees it. An extension without an ML-DSA key signs the P-384 half
+// alone, as every one did before 5.806, and a note says what a node that
+// trusts an ML-DSA-87 key will do with that.
+func signWithExtension(ctx context.Context, path string, items []signItem) ([]signed, error) {
 	dir, err := os.MkdirTemp("", "halite-sign-ext-*")
 	if err != nil {
 		return nil, err
@@ -682,21 +704,41 @@ func signDigestsWithExtension(ctx context.Context, path string, digests func(ell
 	defer proc.Close()
 
 	signer := &extsigner.Bridged{Name: path, Ext: proc}
-	pub, err := signer.PublicKey(ctx)
+	keys, err := signer.PublicKeys(ctx)
 	if err != nil {
 		return nil, err
 	}
-	list, err := digests(pub.Curve)
-	if err != nil {
-		return nil, fmt.Errorf("the %q signer extension's key: %w", path, err)
+	if keys.PQ == nil {
+		fmt.Fprintf(os.Stderr, "note: the %s signer extension holds no ML-DSA-87 key, so this signature has a P-384 half only; "+
+			"a node that trusts any ML-DSA-87 signer key refuses it (DIVERGENCE 5.801)\n", path)
 	}
-	out := make([][]byte, 0, len(list))
-	for _, digest := range list {
+	out := make([]signed, 0, len(items))
+	for _, item := range items {
+		digest, err := item.digest(keys.EC.Curve)
+		if err != nil {
+			return nil, fmt.Errorf("the %q signer extension's key: %w", path, err)
+		}
 		der, err := signer.Sign(ctx, digest)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, der)
+		s := signed{ec: der}
+		if keys.PQ != nil {
+			mu, err := pki.MLDSAMu(keys.PQ, item.message)
+			if err != nil {
+				return nil, fmt.Errorf("the %q signer extension's ML-DSA key: %w", path, err)
+			}
+			sig, err := signer.SignMu(ctx, mu)
+			if err != nil {
+				return nil, err
+			}
+			if err := mldsa.Verify(keys.PQ, item.message, sig, nil); err != nil {
+				return nil, fmt.Errorf("the %q signer extension's ML-DSA-87 signature does not verify over what it was asked to sign, "+
+					"against the key it reported; nothing was submitted", path)
+			}
+			s.pq = sig
+		}
+		out = append(out, s)
 	}
 	return out, nil
 }

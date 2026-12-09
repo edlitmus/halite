@@ -1557,11 +1557,15 @@ applies to every signer, so the order of a rollout matters:
    refuses a signature without an ML-DSA-87 half, with a message that
    says so.
 
-`--sign-extension` makes the P-384 half only: a bridged signer is handed
-a digest, and ML-DSA signs the message. So a node that holds ML-DSA-87
-keys refuses jobs signed through `halite-ext-signer-local` or
-`halite-ext-signer-kms`. A signer extension that makes the second half is
-not written yet.
+`--sign-extension` makes both halves when the signer extension holds an
+ML-DSA-87 key as well as a P-384 one (DIVERGENCE 5.806). The hub computes
+μ, the 64-byte value ML-DSA signs, from the message. The extension signs
+μ, and the hub checks the result over the message before it sends
+anything. `halite-ext-signer-local` 2.1.0 does this with the ML-DSA key in
+its key file, and `halite-ext-signer-kms` 2.2.0 with a second KMS key
+(below). A signer extension with a P-384 key alone still signs. The hub
+then prints a note, because a node that holds ML-DSA-87 keys refuses
+that signature.
 
 **A signer that is not a file on this machine either.** `--sign-key`
 still needs the private key readable by whoever runs `halite-hub run`,
@@ -1581,10 +1585,13 @@ signed `_ext/` cache, so there is no `ext_pillar`-shaped configuration
 block to carry the path in. It refuses a key file that any other account
 can read (`chmod 600` it), as the node does for its own secrets. Reading it does not deliver the property
 signing exists for; it demonstrates that the protocol does, and a
-signer actually backed by a hardware token or a KMS is the same two
-functions — `sign` a digest, report `public_key` — against a different
-`handle`. The hub asks for `public_key` first and hands `sign` the digest
-that key takes: 48 bytes of SHA-384 for the P-384 key it must be. A
+signer actually backed by a hardware token or a KMS is the same
+functions against a different `handle`: `sign` a digest, `sign_mu` a μ,
+and report `public_key`. The hub asks for `public_key` first. It hands
+`sign` the digest that key takes: 48 bytes of SHA-384 for the P-384 key
+it must be. When `public_key` also reports an ML-DSA-87 key
+(`pq_public_key`), the hub hands `sign_mu` the 64-byte μ of the message,
+as FIPS 204 section 6.2 defines it. A
 P-256 key is refused, by this extension at start and by every node
 (DIVERGENCE 5.789). `--sign-key` and `--sign-extension` name two different
 signers and refuse together.
@@ -1605,6 +1612,19 @@ export AWS_REGION=<region>                          # unless the key is an ARN
 halite-hub run '*' state.apply --sign-extension ./halite-ext-signer-kms
 ```
 
+For the ML-DSA-87 half, make a second key with key spec `ML_DSA_87` and
+usage `SIGN_VERIFY`, and name it in `HALITE_EXT_SIGNER_KMS_PQ_KEY`. KMS
+keys are one algorithm each, so the pair is two keys. KMS is sent μ with
+message type `EXTERNAL_MU`, so the job itself never reaches the service.
+The extension asks for this key when it starts too, and refuses a key of
+any other kind, an ML-DSA-44 or -65 key included:
+
+```sh
+aws kms create-key --key-spec ML_DSA_87 --key-usage SIGN_VERIFY --description 'halite job signing (ML-DSA-87)'
+aws kms create-alias --alias-name alias/halite-jobs-mldsa87 --target-key-id <the KeyId it printed>
+export HALITE_EXT_SIGNER_KMS_PQ_KEY=alias/halite-jobs-mldsa87
+```
+
 Credentials come from the environment, a container's credentials, or an
 instance role; with the AWS CLI, `eval "$(aws configure
 export-credentials --format env)"` puts a profile's where it looks.
@@ -1621,6 +1641,15 @@ DER, base64-encoded, so the line is:
 
 ```sh
 echo "halite-jobs $(aws kms get-public-key --key-id alias/halite-jobs \
+    --region <region> --query PublicKey --output text)"
+```
+
+With an ML-DSA-87 key, add its line under the **same name**. A node
+requires the ML-DSA half to be signed by the key that shares the P-384
+key's name (DIVERGENCE 5.801):
+
+```sh
+echo "halite-jobs $(aws kms get-public-key --key-id alias/halite-jobs-mldsa87 \
     --region <region> --query PublicKey --output text)"
 ```
 

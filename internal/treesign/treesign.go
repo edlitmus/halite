@@ -230,6 +230,12 @@ func pqMessage(raw []byte) []byte {
 	return append([]byte(domain), raw...)
 }
 
+// PQMessage is pqMessage, for a signer that is handed μ of it rather than
+// a key: halite-hub's bridged signing (DIVERGENCE 5.806).
+func PQMessage(raw []byte) []byte {
+	return pqMessage(raw)
+}
+
 // Verify checks the signature file against every trusted key and answers
 // with the name of the key that verified.
 //

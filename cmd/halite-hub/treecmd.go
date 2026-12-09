@@ -177,13 +177,14 @@ func treeSign(args *cli.Args, dir string) int {
 			cli.Fatalf("%v", err)
 		}
 	} else {
-		der, err := signDigestWithExtension(context.Background(), extPath, func(curve elliptic.Curve) ([]byte, error) {
-			return treesign.Digest(curve, raw)
-		})
+		sigs, err := signWithExtension(context.Background(), extPath, []signItem{{
+			digest:  func(curve elliptic.Curve) ([]byte, error) { return treesign.Digest(curve, raw) },
+			message: treesign.PQMessage(raw),
+		}})
 		if err != nil {
 			cli.Fatalf("--sign-extension %s: %v", extPath, err)
 		}
-		line = encodeSignature(der)
+		line = sigs[0].join("\n")
 	}
 	sigPath := filepath.Join(dir, filepath.FromSlash(treesign.SignaturePath))
 	if err := atomicfile.Write(sigPath, []byte(line+"\n"), 0o644); err != nil {

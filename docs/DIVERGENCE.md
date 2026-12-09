@@ -59635,6 +59635,132 @@ It was not measured against a real estate's segment sizes or rotation.
   x509 -pubkey`, before the probe that jobsign's check (5.801) already
   had was added here.
 
+### 5.806 Bridged signers make the ML-DSA-87 half too, through μ, and KMS signs it with EXTERNAL_MU (2026-12-09)
+
+The fifth ML-DSA-87 step of item 9. Since 5.801 a node that trusts any
+ML-DSA-87 signer key requires both halves on every job and tree.
+`--sign-extension` made the P-384 half only, so such a node refused
+everything signed through `halite-ext-signer-local` or
+`halite-ext-signer-kms`. The reason was the protocol: a bridged signer is
+handed a digest, and pure ML-DSA signs the message.
+
+**μ is the digest ML-DSA has.** FIPS 204 section 6.2 defines μ as
+`SHAKE256(SHAKE256(pk, 64) || 0x00 || 0x00 || message, 64)` for pure
+ML-DSA with an empty context. A signature over μ is byte for byte the
+signature over the message, so nothing that verifies needs to know μ
+existed. AWS KMS signs μ with message type `EXTERNAL_MU`; its `RAW` type
+takes 4 KB at most. Go 1.27 signs a μ it is given (`crypto.MLDSAMu`) but
+exports no function to compute one, so `pki.MLDSAMu` computes it. Not
+HashML-DSA (FIPS 204 section 5.4), whose signatures do not verify as
+pure ones.
+
+**The protocol** keeps the hub hashing and the signer signing:
+
+- `public_key` also answers `pq_public_key`, the signer's ML-DSA-87 key,
+  when it holds one. `extsigner.PublicKeys` refuses any other parameter
+  set by name.
+- `sign_mu` takes `{"mu": <base64, 64 bytes>}` and answers
+  `{"signature": ...}`.
+- The hub (`run`, `orch plan`, `tree sign`) computes μ over the message
+  each half covers: `jobsign.Canonical` for a job, the domain and the
+  bytes for a manifest (`treesign.PQMessage`). **It verifies the
+  signature over the message with `mldsa.Verify` before using it**,
+  because the extension had only μ and cannot.
+- A signer without an ML-DSA key still signs the P-384 half alone. The
+  hub prints a note that a node trusting an ML-DSA-87 key refuses it.
+
+**The two signers.**
+
+- `halite-ext-signer-local` 2.1.0 signs μ with the ML-DSA-87 key already
+  in its key file (5.801). It now reads that file with
+  `jobsign.DecodeSigningKey`.
+- `halite-ext-signer-kms` 2.2.0 takes a second key in
+  `HALITE_EXT_SIGNER_KMS_PQ_KEY`, which must be `ML_DSA_87`, and asks for
+  its public half at start. KMS keys are one algorithm each, so the pair
+  is two keys, and the operator gives their two `job_signer_keys` lines
+  one name.
+- `internal/awskms` gains `PQPublicKey`, `SignMu` (not verified: Go
+  verifies over a message, and the caller holds it) and `SignMLDSA` (μ,
+  sign, then verify over the message), the last for release signing.
+  KMS signs `ML_DSA_SHAKE_256` for all three ML-DSA key specs, so the key
+  spec is checked, and the key's own parameters too.
+
+Both extensions moved a minor version. A hub older than this entry
+ignores `pq_public_key` and never calls `sign_mu`. Operators re-sign and
+re-pin their bundles.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5 unless named:
+
+- **Against AWS KMS.** `TestLiveKMSSignsWithMLDSA` ran on 2026-12-09 on
+  beastie (FreeBSD 15.1), against `alias/halite-release-mldsa87`
+  (`arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325`,
+  `SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3`).
+  `GetPublicKey` answered `ML_DSA_87` and `SIGN_VERIFY`. KMS signed μ of
+  an 8 KiB message with `EXTERNAL_MU`, and the 4,627-byte signature
+  verified over the message in Go and in OpenSSL 3.5.9 (`pkeyutl -verify
+  -rawin`: "Signature Verified Successfully"). The user ran it, from
+  this branch's first push.
+- **μ:**
+  - a signature over μ verifies over messages of 0 B to 1 MiB;
+  - μ equals OpenSSL 4.1.1 running AWS's documented recipe, byte for
+    byte.
+- **`awskms`, against a fake written from AWS's documentation:** a 1 MiB
+  message is signed through `EXTERNAL_MU` over exactly μ. Refused: a
+  tampered signature, ML-DSA-44 and -65 keys (including a -65 key the
+  service calls `ML_DSA_87`), and either kind of key asked for as the
+  other.
+- **The hub, with the real reference extension built and driven:**
+  - two jobs through `signPayloads` (`orch plan`'s path) pass
+    `jobsign.Verify` with both keys trusted;
+  - one job's ML-DSA half on the other is refused;
+  - `tree manifest`, `tree sign --sign-extension` and `tree verify` run as
+    commands, and pass with both keys trusted.
+- **The KMS extension binary, over the real bridge**, against a fake
+  holding a P-384 and an `ML_DSA_87` key by alias, which signs
+  `EXTERNAL_MU` of 64 bytes only: both halves pass `jobsign.Verify`. A
+  P-384 key named as the ML-DSA key stops it at start, naming the
+  variable and `ML_DSA_87`.
+- **Broken on purpose**, and restored each time:
+  - μ with HashML-DSA's domain byte, and with `tr` of 32 bytes, failed
+    both μ tests;
+  - `awskms` without its self-check, without the spec and parameter
+    checks, and sending `RAW` each failed its test;
+  - the extension signing a wrong μ was caught by the hub's
+    verification: "does not verify ... nothing was submitted";
+  - the hub never asking for the ML-DSA half failed on the halves count;
+  - `tree sign` signing the bare bytes failed `tree verify`;
+  - the KMS extension leaving out `pq_public_key`, or checking its
+    ML-DSA key as P-384 at start, failed its tests;
+  - `extsigner` taking any ML-DSA parameter set failed on ML-DSA-65.
+  - The local extension's μ-length check is not what refuses a 48-byte
+    μ: without it, Go refuses with `mldsa: invalid message hash length`.
+    The check stays for its message, and the test now asserts the
+    message.
+- `pki`, `awskms`, `extsigner`, `jobsign`, `treesign`, both extensions
+  and the hub's signer tests pass with `GOFIPS140=v1.26.0-cd900eea
+  GODEBUG=fips140=only`.
+
+**Not run:**
+
+- `halite-ext-signer-kms` against real KMS keys. Its live test
+  (`TestLiveKMSJobSignature`) is P-384 only and was skipped. The ML-DSA
+  path through KMS was shown by `awskms`'s live test, not by the
+  extension.
+- `halite-hub run --sign-extension` and `orch plan --sign-extension` as
+  commands. Their shared function was driven, and `tree sign` was run as
+  a command.
+- Linux, and Windows. CI is the first run there.
+- A refusal from the service: a wrong key spec, or a μ of the wrong
+  length. Those come from the fake.
+
+**Found in passing.** Every `awskms` test that sends a request, and the
+KMS extension's binary tests, panicked under `GODEBUG=fips140=only`:
+`crypto/hmac: use of keys shorter than 112 bits is not allowed`. SigV4's
+first HMAC key is `AWS4` and the secret, and the fakes' secret was
+`secret`, 80 bits. The fakes now use a secret of a real one's length.
+CI never saw this, because `make fips-test` sets `GOFIPS140` but not
+`fips140=only`. That target is unchanged here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -21,12 +21,14 @@ package extsigner
 import (
 	"context"
 	"crypto/ecdsa"
+	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 
 	"github.com/edlitmus/halite/ext"
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // Caller is the part of a loaded extension this needs.
@@ -60,8 +62,29 @@ type signResponse struct {
 	Signature string `json:"signature"`
 }
 
+// publicKeyResponse is `public_key`'s answer. PQPublicKey is the
+// ML-DSA-87 key a signer also holds, or empty for a signer that signs the
+// P-384 half alone -- every signer before DIVERGENCE 5.806, which this
+// still takes.
 type publicKeyResponse struct {
-	PublicKey string `json:"public_key"`
+	PublicKey   string `json:"public_key"`
+	PQPublicKey string `json:"pq_public_key,omitempty"`
+}
+
+// signMuRequest is `sign_mu`'s request: μ, the 64-byte message
+// representative of FIPS 204 that pki.MLDSAMu computes, base64. A signer
+// is handed μ rather than the message for the reason it is handed a
+// digest rather than a job: a KMS or a token signs a short fixed-size
+// input (AWS KMS's EXTERNAL_MU), and nothing about the job need reach it.
+type signMuRequest struct {
+	Mu string `json:"mu"`
+}
+
+// Keys is what a signer extension signs with: the P-384 key always, and
+// the ML-DSA-87 key when it holds one.
+type Keys struct {
+	EC *ecdsa.PublicKey
+	PQ *mldsa.PublicKey
 }
 
 // Sign asks the extension to sign a digest and returns the ASN.1 DER
@@ -97,6 +120,18 @@ func (b *Bridged) Sign(ctx context.Context, digest []byte) ([]byte, error) {
 // with, so an operator can put it in a node's `job_signer_keys` without
 // ever having the private key leave wherever the extension keeps it.
 func (b *Bridged) PublicKey(ctx context.Context) (*ecdsa.PublicKey, error) {
+	keys, err := b.PublicKeys(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return keys.EC, nil
+}
+
+// PublicKeys is PublicKey with the ML-DSA-87 key as well, when the
+// extension holds one (DIVERGENCE 5.806). An ML-DSA key of another
+// parameter set is refused by name, as everywhere else that reads one:
+// a half signed with it is one every node refuses.
+func (b *Bridged) PublicKeys(ctx context.Context) (*Keys, error) {
 	if b.Ext == nil {
 		return nil, fmt.Errorf("the %q signer extension is not loaded", b.Name)
 	}
@@ -123,5 +158,57 @@ func (b *Bridged) PublicKey(ctx context.Context) (*ecdsa.PublicKey, error) {
 		return nil, fmt.Errorf("the %q signer extension's public key is %T and job signing is ECDSA",
 			b.Name, parsed)
 	}
-	return pub, nil
+	keys := &Keys{EC: pub}
+	if resp.PQPublicKey == "" {
+		return keys, nil
+	}
+	der, err = base64.StdEncoding.DecodeString(resp.PQPublicKey)
+	if err != nil {
+		return nil, fmt.Errorf("the %q signer extension's ML-DSA public key is not base64: %w", b.Name, err)
+	}
+	parsed, err = x509.ParsePKIXPublicKey(der)
+	if err != nil {
+		return nil, fmt.Errorf("the %q signer extension's ML-DSA public key is not DER SubjectPublicKeyInfo: %w",
+			b.Name, err)
+	}
+	pq, ok := parsed.(*mldsa.PublicKey)
+	if !ok || !pki.IsMLDSA87(pq) {
+		name := fmt.Sprintf("%T", parsed)
+		if ok {
+			name = pq.Parameters().String()
+		}
+		return nil, fmt.Errorf("the %q signer extension's second key is %s, and the second half is ML-DSA-87",
+			b.Name, name)
+	}
+	keys.PQ = pq
+	return keys, nil
+}
+
+// SignMu asks the extension to sign μ with its ML-DSA-87 key and returns
+// the raw signature. **It is not verified here**: Go verifies ML-DSA over
+// the message, which this does not have; the caller that computed μ from
+// the message verifies (cmd/halite-hub's signWithExtension), and must.
+func (b *Bridged) SignMu(ctx context.Context, mu []byte) ([]byte, error) {
+	if b.Ext == nil {
+		return nil, fmt.Errorf("the %q signer extension is not loaded", b.Name)
+	}
+	raw, err := b.Ext.Call(ctx, "sign_mu", nil, signMuRequest{
+		Mu: base64.StdEncoding.EncodeToString(mu),
+	}, nil)
+	if err != nil {
+		return nil, fmt.Errorf("the %q signer extension: %w", b.Name, err)
+	}
+	var resp signResponse
+	if err := json.Unmarshal(raw, &resp); err != nil {
+		return nil, fmt.Errorf("the %q signer extension answered with something that is not readable: %w",
+			b.Name, err)
+	}
+	if resp.Signature == "" {
+		return nil, fmt.Errorf("the %q signer extension answered with no ML-DSA signature", b.Name)
+	}
+	sig, err := base64.StdEncoding.DecodeString(resp.Signature)
+	if err != nil {
+		return nil, fmt.Errorf("the %q signer extension's ML-DSA signature is not base64: %w", b.Name, err)
+	}
+	return sig, nil
 }
