@@ -83,25 +83,31 @@ DEV_ENV     = CGO_ENABLED=0
 # The certified module is a source of truth in its own right: `go build`
 # refuses a version the toolchain does not carry, so a typo here is a
 # build failure rather than a non-FIPS binary named -fips.
-FIPS_MODULE ?= v1.0.0
+#
+# v1.26.0 replaced v1.0.0 (CMVP #5247) on 2026-12-08, once go1.27.5 carried
+# the snapshot CMVP #5581 certifies: it is the first certified module with
+# ML-DSA, which SPEC 25.3's move to ML-DSA-87 needs in the FIPS build too
+# (DIVERGENCE 5.800).
+FIPS_MODULE ?= v1.26.0
 FIPS_ENV     = $(RELEASE_ENV) GOFIPS140=$(FIPS_MODULE)
 
 # The module version is not what was certified: a snapshot of it is, and
 # one version can have more than one. Each security policy names its
 # snapshot's zip and that zip's SHA-256, and says a correctly built binary
 # shows `build GOFIPS140=<snapshot>` in `go version -m`. These two are
-# copied from the policy (CMVP #5247, section 11.1), and FIPS_CHECK makes
+# copied from the policy (CMVP #5581, section 11.1), and FIPS_CHECK makes
 # both of its checks on every -fips artifact, native and cross-compiled.
 #
 # They exist because the version alone was let through: go1.27.4's
 # GOFIPS140=v1.26.0 is not the snapshot CMVP #5581 certifies, and its
 # binaries report "module v1.26.0, self-tests passed" all the same
-# (tools/fipssnapshot says how). Moving FIPS_MODULE means moving these
+# (tools/fipssnapshot says how). go1.27.5 is the first toolchain that
+# carries v1.26.0-cd900eea. Moving FIPS_MODULE means moving these
 # with it, from the new module's security policy, and the toolchain must
 # carry that snapshot or the check fails, which is the point.
 # tools/fipssnapshot's tests hold the three and SPEC 27.4 together.
-FIPS_SNAPSHOT        ?= v1.0.0-c2097c7c
-FIPS_SNAPSHOT_SHA256 ?= daf3614e0406f67ae6323c902db3f953a1effb199142362a039e7526dfb9368b
+FIPS_SNAPSHOT        ?= v1.26.0-cd900eea
+FIPS_SNAPSHOT_SHA256 ?= 9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912
 FIPS_CHECK = env $(RELEASE_ENV) go run ./tools/fipssnapshot -goroot "`go env GOROOT`" \
 	-snapshot $(FIPS_SNAPSHOT) -sha256 $(FIPS_SNAPSHOT_SHA256)
 

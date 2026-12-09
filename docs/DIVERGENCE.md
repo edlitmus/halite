@@ -58603,6 +58603,125 @@ decided.
   shows the key is set where `serve` starts, not that a compile then
   draws from it.
 
+### 5.800 The FIPS build could not have ML-DSA, and the module that has it is now the pin (2026-12-08)
+
+The `-fips` set was built on Go Cryptographic Module v1.0.0 (CMVP #5247).
+That module has no ML-DSA: its `crypto/mldsa` returns "unavailable in
+FIPS 140-3 Go Cryptographic Module v1.0.0" from every call, which a
+probe built with `GOFIPS140=v1.0.0` showed. The move to ML-DSA-87
+signatures (issue 937, item 9 of the CNSA 1.0 + PQ hybrids order) would
+then have been a default-build feature that the FIPS build, the one
+with a compliance requirement behind it, could not run.
+
+v1.26.0 is certified (CMVP #5581, active, first validated
+2026-11-13) and approves ML-DSA-44, -65 and -87 for key generation,
+signing and verification, pure and with an external μ (CAVP A8028).
+It was not pinned before because go1.27.4 did not carry the certified
+snapshot: its `lib/fips140/v1.26.0.zip` is an earlier sealing, and a
+build from it reports "module v1.26.0, self-tests passed" all the same,
+which is why `tools/fipssnapshot` exists (SPEC 27.4). go1.27.5, released
+2026-12-08, ships `lib/fips140/v1.26.0-cd900eea.zip`. Its release branch
+and the tag both list the file; its `v1.26.0.txt` alias resolves to it.
+
+**The change.** The toolchain moves to go1.27.5 everywhere it is pinned:
+`go.mod`, the four workflows (including the FreeBSD tarball's
+`want_sha256`), the three Dockerfiles' `golang:1.27.5-bookworm` index
+digest, and the lab's `go_version` with both tarball digests. The
+digests came from go.dev's release list and Docker Hub's registry, and
+go.dev's values for go1.27.4 matched what the repository already pinned,
+which is the check that the source was the right one. `FIPS_MODULE`,
+`FIPS_SNAPSHOT`, `FIPS_SNAPSHOT_SHA256` and `internal/fips.CertifiedModule`
+move together to v1.26.0, `v1.26.0-cd900eea` and
+`9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912`.
+Those three values are copied from the #5581 security policy, section
+11.1, read from the PDF itself, not from Go's `fips140.sum`; they agree
+with it. SPEC 27.4 names the new module and keeps the old one's values
+as history. The `doctor` remedy that told an operator to install
+artifacts "built with GOFIPS140=v1.0.0" now reads `CertifiedModule`
+rather than repeating it, so the next move cannot leave it behind.
+
+The extension digests of `halite-ext-aws-secrets` 1.4.0 and
+`halite-ext-signer-kms` 2.1.0 are re-recorded at the same versions. Both
+import `internal/fips`, whose source changed; `CertifiedModule` is read
+only by `doctor` and tests, neither of which an extension links, so what
+either extension does is unchanged.
+
+go1.27.5 also carries security fixes to `encoding/json`, `mime/multipart`
+and `net/http`, all of which the API uses. That is a reason to take it
+on its own, but it is not why this entry exists, and nothing here
+measured those fixes.
+
+**go1.27.5 also changed the order of key exchange, and a test modelled
+old peers on the order.** `make fips-test` failed two cases of
+`TestRolloutKeyExchange`: "both old" got P-384 where it wanted P-256, and
+"new hub, old node" got P-384 without the second round trip it wanted.
+The same two failed with `GOFIPS140=v1.0.0` on go1.27.5 and passed on
+go1.27.4, so the toolchain moved them, not the module. go1.27.5's
+`crypto/tls` orders the classical groups P-384, P-521, X25519, P-256
+(the new `tlsdemote256ecc` setting, `defaults.go`), where go1.27.4 put
+X25519 and P-256 first, and Go ignores the order a configuration gives.
+The test built an "old" peer as the pre-5.783 list in this process, so
+on go1.27.5 that peer led with a P-384 share, which the real old build,
+compiled with go1.27.4, never did. The cases with an old peer now set
+`GODEBUG=tlsdemote256ecc=0` for the process, keeping whatever `GODEBUG`
+already holds, which reproduces go1.27.4's order. That is sound because
+in each of those cases the new peer shares at most P-384 with the old
+one, so the order changes nothing on the new side; the test says so
+where a later case could break it. All eleven cases pass in the default
+build and with v1.26.0 under `fips140=on` and `fips140=only`.
+
+What the new order changes for halite itself was not measured. Its own
+listeners and its connections between hub and node set their groups
+(`transport.Groups`, 5.783), as do outbound connections in FIPS mode
+(`fips.Client`, 5.796), and none of those lists has P-256 or X25519
+beside P-384. The default build's outbound connections -- LDAP, OIDC,
+SMTP, webhooks, AWS and the rest -- leave `CurvePreferences` to Go, so on
+go1.27.5 they send a P-384 share beside X25519MLKEM768 and rank X25519
+below P-384, so their ClientHello is larger and a server with no
+post-quantum group may now settle on P-384 where it took X25519. Which a
+given server does is its own choice, and none was tried.
+go1.27.5 also adds `tlskex` and `tlsauth` settings whose `pq` value
+refuses classical key exchange and classical certificates; `tlsauth=pq`
+panics on module v1.0.0 because nothing there could satisfy it. They are
+recorded for the ML-DSA entries, which may want them, and are not used
+here.
+
+**What an operator sees.** `halite-*-fips version` reports `module
+v1.26.0`. Anything that matched `module v1.0.0` in that output needs the
+new string. The ordinary build is unchanged apart from the toolchain.
+
+**Measured, on this Mac (darwin/arm64):**
+- The go1.27.5 toolchain module was fetched through the Go checksum
+  database, and its `lib/fips140/v1.26.0-cd900eea.zip` hashes to the
+  policy's digest.
+- `make fips` and `make fips-verify` built the three `-fips` binaries;
+  each reports module v1.26.0 with self-tests passed, and
+  `go version -m` shows `build GOFIPS140=v1.26.0-cd900eea`.
+- A program built the same way, run under `GODEBUG=fips140=only`,
+  generated ML-DSA-87 keys, made and verified an ML-DSA-87 CA and leaf
+  chain and a CSR, and completed a mutual TLS 1.3 handshake with
+  ML-DSA-87 certificates on both sides, with SecP384r1MLKEM1024 and with
+  P-384 key exchange.
+- The gate refused, each in its own words: the go1.27.4 toolchain (the
+  zip does not exist), a digest one hex digit off, and a binary built
+  with go1.27.4's uncertified `GOFIPS140=v1.26.0`.
+- `tools/fipssnapshot`'s tests failed when `CertifiedModule` was put
+  back to v1.0.0 alone, and when SPEC's digest was changed alone.
+- `make fips-test` (the whole suite with `GOFIPS140=v1.26.0`): every
+  package passed once `TestRolloutKeyExchange` was corrected, above, except
+  `cmd/halite-node`, which hit `go test`'s ten-minute default with the
+  suite running beside it. Run alone with `-timeout 30m` it passed in
+  624 s; the test running when the limit struck had been going 14 s.
+
+**Not run:**
+- A `-fips` binary on a host whose kernel is in FIPS mode. Every run in
+  handbook chapter 28 used v1.0.0; the chapter now says so.
+- The `-fips` set on Linux, which is the only place it is published.
+  CI's FIPS leg runs on Linux; nothing here did.
+- The full suite on the new toolchain. CI runs it.
+- Any ML-DSA in halite itself. This entry moves the pin only; the
+  signatures are the entries after it.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

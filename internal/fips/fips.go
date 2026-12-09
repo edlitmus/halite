@@ -17,7 +17,7 @@ import (
 
 // CertifiedModule is the module version SPEC 27.4 names, and the value
 // GOFIPS140 is set to for the parallel artifact set.
-const CertifiedModule = "v1.0.0"
+const CertifiedModule = "v1.26.0"
 
 // inTree is what crypto/fips140 reports when the process is using the
 // toolchain's own crypto rather than a frozen, certified module. A build

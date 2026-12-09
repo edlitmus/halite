@@ -132,8 +132,9 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 		}
 		// Generated in FIPS mode too. Ed25519 is an approved signature
 		// algorithm under FIPS 186-5 (February 2023), and the Go
-		// Cryptographic Module v1.0.0 (CMVP #5247, CAVP A6650) lists
-		// EdDSA key generation, signing and verification as approved,
+		// Cryptographic Module lists EdDSA key generation, signing and
+		// verification as approved: v1.0.0 (CMVP #5247, CAVP A6650) and
+		// v1.26.0, the pinned module since 5.800 (CMVP #5581, CAVP A8028),
 		// with its own self-tests in crypto/internal/fips140/ed25519.
 		// This used to refuse it, on SPEC 27.4's word that Ed25519 was
 		// not approved, which was true only before FIPS 186-5 (5.723).
