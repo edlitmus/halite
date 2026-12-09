@@ -163,7 +163,7 @@ If any of yours are that old, upgrade them
 
 The hub renews it at half its life, replaces it in memory, and keeps serving
 without a restart. If its **names** must change (a new DNS alias), stop the hub, remove
-`pki_dir/hub.crt` (keep `hub.key`), and start it with `--names` listing every
+`pki_dir/hub.crt` and `pki_dir/hub-mldsa87.crt` (keep the keys), and start it with `--names` listing every
 name nodes dial, `localhost` and `127.0.0.1` included: `--names` replaces the
 default names, it does not add to them. It issues a fresh certificate that
 chains to the same CA, so no node changes. **Restarting with new `--names` and

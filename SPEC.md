@@ -362,6 +362,8 @@ the Go standard library's `net/http` and `crypto/tls`, implemented once and revi
 security team.
 
 - ALPN protocol identifier: `halite/1`. A peer that does not offer it is rejected at handshake.
+  A node that trusts the hub's ML-DSA-87 CA also offers `halite/1+ml-dsa-87`, which the hub reads
+  to choose the chain it presents and never selects (section 7.6).
 - TLS 1.3 only. TLS 1.2 is not offered, in either direction.
 - HTTP/1.1 with chunked transfer is a documented fallback for environments with an HTTP/1-only
   middlebox. It costs multiplexing: the node then holds two connections instead of one.
@@ -492,7 +494,9 @@ P-384: the enrollment CA's, the hub's own, operators', job-signing keys from `ke
 (which since DIVERGENCE 5.801 also makes an ML-DSA-87 key beside the P-384 one, section 25.6),
 and a node's, at enrolment and at every renewal, whatever key it held before. The hub refuses a
 request for any other key, at enrolment, token enrolment, acceptance and renewal, so P-384 is
-also the only key it certifies (DIVERGENCE 5.782, 5.789).
+also the only key it certifies (DIVERGENCE 5.782, 5.789). Beside the P-384 CA the hub holds an
+ML-DSA-87 CA, which certifies the hub's own second serving certificate and nothing else (section
+7.6); every node and operator certificate is still the P-384 CA's.
 
 What already exists on P-256 is read, not made. An enrollment CA on P-256 -- every estate's before
 5.724 -- still loads and issues, P-384 certificates under a P-256 signature, so that `keys
@@ -595,6 +599,30 @@ node, the hub, or an operator certificate in the PKI directory still holds a liv
 the old CA. `abort` abandons a rotation before `switch`. Through a rotation `export-crl` signs one
 list for each CA, each naming what that CA issued. A relay's CA is its own, and is rotated on the
 relay.
+
+### 7.6 The ML-DSA-87 CA
+
+The hub holds a second enrollment CA, ML-DSA-87 (FIPS 204), beside the P-384 one, and a second
+serving certificate, ML-DSA-87 end to end, issued by it (DIVERGENCE 5.804). `halite-hub serve`
+makes both at its first start with a build that has them, and says so in its log; they are
+`ca-mldsa87.{key,crt}` and `hub-mldsa87.{key,crt}` in the PKI directory, and the serving
+certificate is renewed by the rule the P-384 one is (section 7.4).
+
+The CA is sent to every node in its CA bundle, after the P-384 CAs, and the node keeps it in
+`ca.crt`. The hub asks each node to renew when the CA first appears, as it does for a rotation's
+new CA (section 7.5). The P-384 CA is still the one that issues every node and operator
+certificate, that a client certificate is verified against, that `keys rotate-ca` rotates, and
+that `hub_fingerprint` pins: a node enrolls on the P-384 chain and learns the ML-DSA CA under it.
+
+The hub presents the ML-DSA chain to a client that offers `halite/1+ml-dsa-87` and lists ML-DSA-87
+among its signature algorithms, and the P-384 chain to every other. A node offers the token
+exactly when its `ca.crt` holds an ML-DSA-87 CA. The signature algorithms alone would not do: a
+Go client lists ML-DSA-87 whatever roots it holds, so a node not yet sent the CA would be shown a
+chain it cannot verify.
+
+Not built: a rotation of the ML-DSA CA (it is made for ten years, as the P-384 CA is); ML-DSA
+certificates for nodes and operators, so the client half of a handshake is still P-384; the
+ML-DSA chain on the API listener and `metrics_listen`; and enrolment pinned to the ML-DSA CA.
 
 ## 8. Targeting
 
@@ -2626,7 +2654,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Purpose | Primitive |
 |---|---|
 | Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's defaults outside FIPS mode and the FIPS list in it (DIVERGENCE 5.796) |
-| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS |
+| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a node that trusts that CA and asks for it (section 7.6, DIVERGENCE 5.804) |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |
