@@ -129,13 +129,22 @@ func TrustsPQ(keys []SignerKey) bool {
 // otherwise one of pq verifying over message against an ML-DSA-87 key
 // named name.
 func CheckPQ(keys []SignerKey, name string, message []byte, pq [][]byte) error {
+	return CheckPQRemedy(keys, name, message, pq, "`halite-hub keys signer create`")
+}
+
+// CheckPQRemedy is CheckPQ for a signature made with some other command's
+// key: an extension bundle's, from `halite-hub extensions key create`
+// (DIVERGENCE 5.802). The rule is the one rule, so that a node cannot
+// hold extensions to a weaker one than jobs; only the command a refusal
+// sends the operator to differs.
+func CheckPQRemedy(keys []SignerKey, name string, message []byte, pq [][]byte, command string) error {
 	if !TrustsPQ(keys) {
 		return nil
 	}
 	if len(pq) == 0 {
 		return fmt.Errorf("its signature has only a P-384 half (from %s), and this node trusts ML-DSA-87 keys, "+
 			"so it requires an ML-DSA-87 half too (DIVERGENCE 5.801); re-sign with a key from "+
-			"`halite-hub keys signer create`, which makes both", name)
+			"%s, which makes both", name, command)
 	}
 	named := false
 	for _, k := range keys {

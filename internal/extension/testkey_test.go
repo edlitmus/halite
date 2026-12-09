@@ -5,6 +5,8 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"testing"
+
+	"github.com/edlitmus/halite/internal/jobsign"
 )
 
 // newTestKey is a fresh P-384 signing key and the trust key for it.
@@ -20,7 +22,7 @@ func newTestKey(t *testing.T, name string) (*ecdsa.PrivateKey, TrustKey) {
 // mustSign is Sign for a test that has no use for the error.
 func mustSign(t *testing.T, key *ecdsa.PrivateKey, root []byte) []byte {
 	t.Helper()
-	signature, err := Sign(key, root)
+	signature, err := Sign(&jobsign.PrivateKey{EC: key}, root)
 	if err != nil {
 		t.Fatal(err)
 	}

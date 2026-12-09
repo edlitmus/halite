@@ -109,14 +109,15 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `Change` (type): Change is what happened to one bundle.
 - `CreateSigningKey` (func): CreateSigningKey makes a signing key at path, readable by its owner alone, and refuses to replace one: every extension signed with the old key would stop verifying the moment a node trusted only the new one.
 - `DigestFile` (func): DigestFile is the SHA-384 of a file, hexadecimal: 96 characters.
-- `EncodeSigningKey` (func): EncodeSigningKey is the file LoadSigningKey reads.
+- `EncodeSigningKey` (func): EncodeSigningKey is the file LoadSigningKey reads: a PKCS #8 block per half, P-384 first.
 - `EqualDigest` (func): EqualDigest compares two hex digests without a timing signal.
 - `ExecutablePlatform` (func): ExecutablePlatform answers with the `<goos>/<goarch>` key the manifest should file the executable under, read from the executable itself.
-- `FormatTrustKey` (func): FormatTrustKey renders one for the configuration.
+- `FormatTrustKey` (func): FormatTrustKey renders one for the configuration: key is an *ecdsa.PublicKey or an *mldsa.PublicKey.
+- `FormatTrustKeys` (func): FormatTrustKeys renders every half of a signing key, P-384 first.
 - `Installed` (type): Installed is one bundle in the cache, loaded or refused.
 - `Load` (func): Load verifies a bundle directory and answers with what it is.
 - `LoadOptions` (type): LoadOptions is how a bundle is verified.
-- `LoadSigningKey` (func): LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384 private key, PKCS #8 in PEM.
+- `LoadSigningKey` (func): LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384 private key, PKCS #8 in PEM, and since DIVERGENCE 5.802 an ML-DSA-87 key after it in a second block.
 - `Loaded` (type): Loaded is one extension the runtime knows about.
 - `Manifest` (type): Manifest describes a bundle.
 - `MerkleRoot` (func): MerkleRoot is the root of a bundle's file tree: the file half of what the signature covers.
@@ -128,7 +129,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `Platform` (func): Platform is the `<goos>/<goarch>` key for this build.
 - `Report` (type): Report is what a synchronization did.
 - `Runtime` (type): Runtime holds the extensions a node has loaded and running.
-- `Sign` (func): Sign produces the detached signature over a bundle's signing root (Manifest.SigningRoot): ECDSA P-384 over SHA-384 of the domain and the root, ASN.1 DER.
+- `Sign` (func): Sign produces the detached signature over a bundle's signing root (Manifest.SigningRoot): ECDSA P-384 over SHA-384 of the domain and the root, ASN.1 DER, and for a hybrid key the ML-DSA-87 signature over the domain and the root themselves, appended (DIVERGENCE 5.802).
 - `SignBundle` (func): SignBundle writes the manifest of everything in Dir and its signature, and answers with the Merkle root a node pins.
 - `SignOptions` (type): SignOptions is one bundle to sign.
 - `Source` (type): Source is the file server, as much of it as synchronization needs.

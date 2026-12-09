@@ -3,8 +3,7 @@ package extension
 import (
 	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/elliptic"
-	"crypto/rand"
+	"crypto/mldsa"
 	"crypto/x509"
 	"encoding/base64"
 	"encoding/pem"
@@ -14,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/edlitmus/halite/internal/jobsign"
 )
 
 // Signing a bundle, for whoever publishes an extension.
@@ -35,7 +35,7 @@ type SignOptions struct {
 	// than believed; empty reads it from the executable.
 	Platform string
 	Declares []string
-	Key      *ecdsa.PrivateKey
+	Key      *jobsign.PrivateKey
 }
 
 // SignBundle writes the manifest of everything in Dir and its signature,
@@ -47,7 +47,10 @@ func SignBundle(o SignOptions) ([]byte, error) {
 	if o.Dir == "" || o.Name == "" || o.Exe == "" {
 		return nil, fmt.Errorf("a bundle needs a directory, a name and an executable")
 	}
-	if err := checkSigningKey(o.Key); err != nil {
+	if o.Key == nil {
+		return nil, fmt.Errorf("there is no signing key")
+	}
+	if err := checkSigningKey(o.Key.EC); err != nil {
 		return nil, err
 	}
 	if o.Version == "" {
@@ -90,17 +93,19 @@ func SignBundle(o SignOptions) ([]byte, error) {
 }
 
 // LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384
-// private key, PKCS #8 in PEM.
+// private key, PKCS #8 in PEM, and since DIVERGENCE 5.802 an ML-DSA-87
+// key after it in a second block. A file from before 5.802 holds the
+// P-384 block alone and still loads; it signs with the P-384 half only.
 //
 // A key file from before DIVERGENCE 5.791 holds a 64-byte Ed25519 key in
 // base64. It is recognised and refused by name, because the remedy is a
 // new key and a new trust line on every node, not a repaired file.
-func LoadSigningKey(path string) (*ecdsa.PrivateKey, error) {
+func LoadSigningKey(path string) (*jobsign.PrivateKey, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
 	}
-	block, _ := pem.Decode(raw)
+	block, rest := pem.Decode(raw)
 	if block == nil {
 		if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw))); err == nil &&
 			len(decoded) == ed25519.PrivateKeySize {
@@ -110,42 +115,63 @@ func LoadSigningKey(path string) (*ecdsa.PrivateKey, error) {
 		}
 		return nil, fmt.Errorf("%s is not a signing key: it holds no PEM block", path)
 	}
-	if block.Type != "PRIVATE KEY" {
-		return nil, fmt.Errorf("%s holds a %q block and a signing key is a PRIVATE KEY", path, block.Type)
+	key := &jobsign.PrivateKey{}
+	for ; block != nil; block, rest = pem.Decode(rest) {
+		if block.Type != "PRIVATE KEY" {
+			return nil, fmt.Errorf("%s holds a %q block and a signing key is a PRIVATE KEY", path, block.Type)
+		}
+		parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+		if err != nil {
+			return nil, fmt.Errorf("%s is not a signing key: %w", path, err)
+		}
+		switch k := parsed.(type) {
+		case *ecdsa.PrivateKey:
+			if err := checkSigningKey(k); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+			if key.EC != nil {
+				return nil, fmt.Errorf("%s holds two P-384 keys; a key file holds one publisher's key", path)
+			}
+			key.EC = k
+		case *mldsa.PrivateKey:
+			if k.PublicKey().Parameters() != mldsa.MLDSA87() {
+				return nil, fmt.Errorf("%s holds an %s key, and extensions are signed with ML-DSA-87 only "+
+					"(DIVERGENCE 5.802)", path, k.PublicKey().Parameters())
+			}
+			if key.PQ != nil {
+				return nil, fmt.Errorf("%s holds two ML-DSA keys; a key file holds one publisher's key", path)
+			}
+			key.PQ = k
+		default:
+			return nil, fmt.Errorf("%s holds a %T, and extensions are signed with ECDSA P-384 and ML-DSA-87", path, parsed)
+		}
 	}
-	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("%s is not a signing key: %w", path, err)
-	}
-	key, ok := parsed.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, fmt.Errorf("%s holds a %T, and extensions are signed with ECDSA P-384", path, parsed)
-	}
-	if err := checkSigningKey(key); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
+	if key.EC == nil {
+		return nil, fmt.Errorf("%s holds no P-384 key; every extension signature has a P-384 half", path)
 	}
 	return key, nil
 }
 
-// EncodeSigningKey is the file LoadSigningKey reads.
-func EncodeSigningKey(key *ecdsa.PrivateKey) ([]byte, error) {
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		return nil, err
-	}
-	return pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), nil
+// EncodeSigningKey is the file LoadSigningKey reads: a PKCS #8 block
+// per half, P-384 first.
+func EncodeSigningKey(key *jobsign.PrivateKey) ([]byte, error) {
+	return jobsign.EncodePrivateKey(key)
 }
 
 // CreateSigningKey makes a signing key at path, readable by its owner
 // alone, and refuses to replace one: every extension signed with the old
 // key would stop verifying the moment a node trusted only the new one.
-func CreateSigningKey(path string) (*ecdsa.PublicKey, error) {
+//
+// algorithm is `--key-algorithm`: "" or "ecdsa-p384+ml-dsa-87" for the
+// hybrid, the default since DIVERGENCE 5.802, or "ecdsa-p384" for the
+// P-384 key alone -- jobsign.GenerateKey's spellings, for one vocabulary.
+func CreateSigningKey(path, algorithm string) (*jobsign.PrivateKey, error) {
 	if _, err := os.Stat(path); err == nil {
 		return nil, fmt.Errorf("%s already exists; a signing key is never replaced", path)
 	} else if !os.IsNotExist(err) {
 		return nil, err
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	key, err := jobsign.GenerateKey(algorithm)
 	if err != nil {
 		return nil, err
 	}
@@ -156,7 +182,7 @@ func CreateSigningKey(path string) (*ecdsa.PublicKey, error) {
 	if err := fileperm.WriteFile(path, encoded, 0o600); err != nil {
 		return nil, err
 	}
-	return &key.PublicKey, nil
+	return key, nil
 }
 
 // SplitDeclares reads `network,root`, on a comma.

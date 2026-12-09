@@ -40,8 +40,9 @@ language has to be checked against, because the host is written to run
 extensions rather than to diagnose them.
 
 key create writes <pki_dir>/extension-<name>.key, readable by its owner
-alone, refuses to replace one, and prints the extension_trust_keys line
-the hub and the nodes need. sign signs the executable in <dir> with a
+alone, refuses to replace one, and prints the extension_trust_keys lines
+the hub and the nodes need: one per key, the P-384 key and the ML-DSA-87
+key. sign signs the executable in <dir> with a
 key named that way, or with --key <path>, writing manifest.json and
 manifest.sig beside it, and prints the extension_pins entry to add.
 Neither opens the hub's state: run them on a machine that is not the
@@ -59,6 +60,8 @@ Flags for sign:
                      which must not exist yet
 Flags for key create:
   --out <path>       write the key here instead
+  --key-algorithm <a>  ecdsa-p384+ml-dsa-87 (the default: a P-384 key and
+                     an ML-DSA-87 key in one file), or ecdsa-p384 alone
 
 Flags for run and verify:
   --kwargs <json>    keyword arguments for the call

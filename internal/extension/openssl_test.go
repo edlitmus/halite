@@ -45,7 +45,10 @@ func TestOpenSSLAndThisPackageAgreeOnTheBundleFormat(t *testing.T) {
 
 	work := t.TempDir()
 	keyPath := filepath.Join(work, "extension.key")
-	public, err := CreateSigningKey(keyPath)
+	// The P-384 key alone: this test is about the P-384 half, which
+	// `openssl dgst` reads as the whole file only when there is no second
+	// half. TestOpenSSLVerifiesTheMLDSAHalfOfABundle has the other.
+	made, err := CreateSigningKey(keyPath, "ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -84,6 +87,7 @@ func TestOpenSSLAndThisPackageAgreeOnTheBundleFormat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	public := &made.EC.PublicKey
 	if _, err := Verify([]TrustKey{{Name: "k", Key: public}}, root, signature); err != nil {
 		t.Errorf("a signature openssl made over the documented message does not verify: %v", err)
 	}

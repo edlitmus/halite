@@ -58865,6 +58865,95 @@ signer's two public lines are 164 and 3,492 characters, so each
   the P-384 half, run with the certified module enforcing.
 - A KMS-backed ML-DSA signer, which does not exist yet.
 
+### 5.802 Extension bundles are signed with ML-DSA-87 beside P-384, under the job signer's rule (2026-12-09)
+
+The second ML-DSA-87 step of item 9, after jobs and trees (5.801).
+Extension bundles are code a node executes, and the owner's decision
+of 2026-12-08 covers them the same way: sign with both algorithms, and
+check both once a verifier holds an ML-DSA key.
+
+**Where the second signature goes.** In `manifest.sig`, after the
+ECDSA DER, rather than in a file of its own. Every node refuses a
+bundle that holds a file its manifest does not list, an older one
+included, so a second file would break an older node just as this does.
+It would also add a file to every copy, publish and sync path. DER
+states its own length, so the two halves split without a tag
+(`splitSignature`): the P-384 signature and nothing, or the P-384
+signature and exactly one ML-DSA-87 signature of 4,627 bytes. Anything
+else after the DER is refused, and the message says what follows the
+P-384 half.
+
+**The rule** is 5.801's, called rather than restated: the P-384 half
+must always verify; once the hub or node trusts any ML-DSA-87 extension
+key, the ML-DSA-87 half must too, by the key of the same name.
+`jobsign.CheckPQRemedy` is `CheckPQ` with the command named in a refusal
+given by the caller, so that an extension refusal sends the operator to
+`extensions key create` and not to `keys signer create`. Two copies of
+the rule would be two things that can disagree, and the one that
+disagreed would be the weaker check.
+
+**The change.**
+
+- `extensions key create` (and `tools/extbundle`, which shares the code)
+  makes a P-384 key and an ML-DSA-87 key in one PEM file and prints a
+  trust line for each, under one name. `--key-algorithm ecdsa-p384`
+  makes the P-384 key alone. A key file from before this entry, a single
+  P-384 block, still loads and signs with the P-384 half only. A file
+  with two keys of one kind, or with no P-384 key, is refused.
+- `extension_trust_keys` takes an ML-DSA-87 line. ML-DSA-44 and -65 are
+  refused by name, and skipped, as any unusable line is (5.792).
+- The ML-DSA half signs `"halite-extension-bundle-v3\x00" || root`
+  unhashed, with an empty FIPS 204 context. The domain is unchanged:
+  the P-384 half and the root are exactly what they were, so a bundle's
+  root, and the pin that names it, are the same whichever key signs it.
+  Signing one bundle with two different keys printed the same root,
+  `20dc4eb6…1454`.
+- `halite-ext-signer-local`'s digest is re-recorded and its version
+  stays 2.0.1. It imports `jobsign` and calls only `DecodePrivateKey`,
+  which did not change; what changed is that `CheckPQ` now calls
+  `CheckPQRemedy`, which the extension never reaches.
+
+**What an older build does with a hybrid bundle.** It refuses it. It
+passes the whole of `manifest.sig` to `ecdsa.VerifyASN1`, and on
+go1.27.5 that accepted a P-384 signature and refused the same signature
+with 4,627 bytes appended. That was run against the Go function, not
+against an old halite build. So the hub and the nodes are upgraded
+before any bundle is signed again with a hybrid key.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- `internal/extension` covers the rule:
+  - a hybrid bundle loads with and without the ML-DSA key;
+  - a P-384-only bundle is refused once an ML-DSA key is trusted, and
+    the refusal names `extensions key create`;
+  - an ML-DSA half carried over to a changed bundle is refused;
+  - halves from two publishers are refused;
+  - four malformed `manifest.sig` files are refused by name;
+  - key files load or are refused as described.
+- **Broken on purpose** twice. With `Verify` handing `CheckPQRemedy` no
+  keys, three tests failed. With `splitSignature` accepting any number
+  of trailing bytes, the malformed-file test failed. Both were restored.
+- **OpenSSL 4.1.1 verifies the ML-DSA half** with `pkeyutl -verify
+  -rawin` over the documented message, and refuses it under the `-v2`
+  domain. The existing P-384 OpenSSL test still passes, with a P-384-only
+  key, because `openssl dgst` reads the whole file as one signature.
+- A real `tools/extbundle` run on `halite-ext-aws-secrets` wrote a
+  4,730-byte `manifest.sig` and printed the two trust lines that
+  `docs/extensions.md` now quotes, shortened. A real `extensions key
+  create` printed the lines that handbook chapter 29 quotes, shortened.
+
+**Not run:**
+
+- An old hub or node given a hybrid bundle (see above).
+- A hub syncing a hybrid bundle from a real tree and a node loading it
+  through the file server. The `cmd/halite-hub` and `cmd/halite-node`
+  extension tests use P-384 keys.
+- Linux and FreeBSD, where CI is the first run, and a FIPS binary on a
+  FIPS-mode kernel. `internal/extension` does pass on darwin with
+  `GOFIPS140=v1.26.0-cd900eea GODEBUG=fips140=only`.
+- The shipped bundles (`halite-ext-aws-secrets`, `halite-ext-signer-kms`)
+  are not re-signed here; that was already an open item.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
