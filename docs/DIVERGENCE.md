@@ -55486,6 +55486,69 @@ say how much of its CPU the writes are. Neither the hub's
 `MaxConcurrentWrites` nor the order of the write and the stream's
 attachment was changed and measured.
 
+#### 5.770.2 simfleet can wait for the hub to admit the fleet before a first job (2026-12-09)
+
+5.770.1 found that "wait for N `ESTABLISHED` sockets, then submit" times a
+first job against admission still under way, and said a run should wait
+for a count of connected nodes instead. A multi-driver run had no way to:
+`simfleet submit` runs on the observer and cannot see the drivers' counts,
+so the FreeBSD kits since have submitted on the hub host's socket count,
+one with a fixed delay added: the first-job figures of 5.279 and of 5.797.1
+to 5.797.5 were taken that way. The relay runs on AWS (5.778.1, 5.779.1)
+did wait for the upstream's count of known nodes, read by the kit.
+
+**What changed.** `simfleet submit -admitted N` reads the hub's
+`halite_hub_nodes_connected` through the operator's `/v1/metrics` every
+`-admit-every` (2 s by default) until it is at least N, then sends the job.
+The gauge is `Fleet.ConnectedCount`: nodes with a live subscribe stream,
+and relayed nodes whose relay has one. A node is in it from the moment
+the hub answers its subscribe, which is what a single-process `run`
+already waited for through `SubscribeOpened`, so both paths now wait for
+the same thing. The submit's file and `merge`'s result carry an
+`admitted` record: wanted, seen, how long, how many scrapes and the
+slowest. A wait that runs out still submits, and prints and records
+`NOT ALL ADMITTED` with the count, because a lab run is too dear to throw
+away and a result that names its shortfall is still evidence. `simfleet
+wait -n N` is the wait on its own, for a first job sent by something else
+(the grain-target kit sends with `hubctl`); it exits 1 when the count is
+not reached.
+
+**Why polled, not continuous.** A scrape is not free: four other gauges
+list the key store, copying every node's record under the store's lock
+each time. So the wait reads every 2 s and stops before the submit,
+and nothing it does overlaps the job it times. The price is up to one
+interval between the last admission and the job. A first job timed from
+its own submit does not see that; a job meant to land during the node
+writes (5.797.5) lands up to 2 s later into them than one sent on the
+socket count, so the two are not directly comparable.
+
+**Shown.** `TestTwoDriversOneJob` now starts the two drivers and submits
+at once with `-admitted 20`, with nothing else waiting for them, and
+requires 20 admitted before the send and 20 matched with none absent.
+Before the drivers start, `simfleet wait -n 20` must run out, exit 1 and
+say the hub had 0 of 20. Three unit tests cover the wait itself: met on a
+later scrape, a shortfall reported as the count seen, and a hub that
+refuses for a while waited through while one that never answers is an
+error naming the scrape's own failure. Each was broken on purpose:
+
+| Break | What failed |
+|---|---|
+| the gauge's name misspelled | the real-hub test: "the hub exports no …" |
+| `submit` ignoring `-admitted` | the real-hub test: 20 matched, **16 absent**, no `admitted` record |
+| the first read taken as final | all three unit tests |
+
+The second break is the trap itself at 20 nodes on one machine: sent as
+soon as the drivers started, the job found 16 of 20 not yet attached.
+
+**Not covered.** No lab run uses it yet: the kits that produced 5.797.x
+are outside the repository and still submit on `ESTABLISHED`, and no
+first-job figure above has been re-measured with it. What a scrape costs
+a hub at 20,000 nodes during a connect burst has not been measured; the
+`slowest_scrape_seconds` the record carries is where that will show. A
+relay topology was not tried: the gauge counts relayed nodes only while
+their relay's stream is up, which is what a job to `r*` needs, but no test
+has a relay.
+
 ### 5.771 A hub sent a relay one message per node, and the relay's queue held 64 (2026-12-02)
 
 SPEC 5.3 has a relay present itself upstream as a single client, and it

@@ -53,11 +53,16 @@ func submitCmd(args []string) error {
 	fun := fs.String("fun", "test.ping", "the function to send to every simulated node")
 	out := fs.String("out", "", "write when the job was sent and accepted, as JSON, here")
 	batch := addBatchFlags(fs)
+	admitted := fs.Int("admitted", 0, "first wait until the hub has admitted this many nodes (0: send at once); see `simfleet wait`")
+	af := addAdmitFlags(fs)
 	_ = fs.Parse(args)
 	if *root == "" || *out == "" {
 		return errors.New("-root and -out are required")
 	}
 	if err := batch.check(); err != nil {
+		return err
+	}
+	if err := af.check(); err != nil {
 		return err
 	}
 	ca, err := pki.Files{Dir: filepath.Join(*root, "pki")}.ReadCert(pki.CACertFile)
@@ -72,6 +77,19 @@ func submitCmd(args []string) error {
 	if *targetFlag != "" {
 		target = *targetFlag
 	}
+	// A wait that runs out still submits, and says so in the file and on
+	// stdout: a lab run is too dear to throw away, and a result that
+	// records its shortfall is still evidence of something. `simfleet
+	// wait` is the form that stops instead.
+	var adm *admission
+	if *admitted > 0 {
+		a, err := waitAdmitted(context.Background(), connectedReader(op), *admitted, *af.every, *af.timeout)
+		if err != nil {
+			return err
+		}
+		adm = &a
+		fmt.Println(a)
+	}
 	start := time.Now()
 	resp, err := op.Submit(context.Background(), batch.request(target, *fun))
 	end := time.Now()
@@ -79,7 +97,7 @@ func submitCmd(args []string) error {
 		return fmt.Errorf("submitting %s: %w", *fun, err)
 	}
 	sub := submitFile{JID: resp.JID, Fun: *fun, Target: target, Matched: len(resp.Nodes), Absent: len(resp.Absent),
-		SubmitStart: start, SubmitEnd: end, Batch: resp.Batch}
+		SubmitStart: start, SubmitEnd: end, Batch: resp.Batch, Admitted: adm}
 	b, err := json.MarshalIndent(sub, "", "  ")
 	if err != nil {
 		return err
