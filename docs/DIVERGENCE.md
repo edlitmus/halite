@@ -59845,7 +59845,16 @@ command; that file is not changed here.
   One did not: a guard against a `Write` after `Sum`, which
   `crypto/sha3` already panics on. The guard was taken out, and the test
   of the behaviour stays.
-- The committed key file: KEYFILE-CHECK
+- **`relsign pubkey -pq` against the real key**, run by the user on
+  beastie (FreeBSD 15.1) on 2026-12-09 from this branch: KMS answered
+  `arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325`,
+  `ML_DSA_87`, `SIGN_VERIFY`, fingerprint
+  `SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3`,
+  the one 5.806's live test printed. Its PEM is
+  `contrib/keys/halite-release-mldsa87.pub`, checked here two ways:
+  OpenSSL 4.1.1 reads it as an ML-DSA-87 public key whose DER has that
+  SHA-256, and `awskms.ParsePQPEM` accepts it as ML-DSA-87 with that
+  fingerprint while `ParsePEM` refuses it.
 
 **Not run:**
 
