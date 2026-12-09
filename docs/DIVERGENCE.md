@@ -59137,6 +59137,60 @@ before any bundle is signed again with a hybrid key.
 - The shipped bundles (`halite-ext-aws-secrets`, `halite-ext-signer-kms`)
   are not re-signed here; that was already an open item.
 
+### 5.803 The hub's port answered clients that did not offer halite/1, from 5.788 (2026-12-09)
+
+SPEC 6.1 says a peer that does not offer `halite/1` is refused at the
+handshake. DIVERGENCE 1.7 records how, and `docs/metrics.md` quotes the
+alert curl gets. From 5.788 the hub's port did not refuse it. A Go
+client offering only `h2` completed the handshake with `hub.Listen` and
+negotiated `h2`. Measured while building the ML-DSA-87 CA, which reads
+ALPN too.
+
+**Why.** `transport.ServerConfig` installs the check as the
+configuration's own `GetConfigForClient`. 5.788 made `hub.Listen` read
+the CAs at every handshake, so that a rotation needs no restart. It did
+that by setting its own `GetConfigForClient` on the listener's
+configuration, and returning a configuration built by `ServerConfig`.
+crypto/tls calls the callback of the listener's configuration only, and
+never the callback of the configuration that the callback returns. The
+check therefore stayed in the configuration and never ran. Each half
+was right on its own. Nothing tested the port with a client that did not
+offer `halite/1`, which is why it went unnoticed.
+
+**The fix.** `Listen`'s callback calls the check first.
+`requireProtocol` becomes `transport.RequireProtocol`, so the callback
+calls the one function rather than a copy of it, and its comment says
+why a listener with its own callback has to call it. `cmd/halite-node`'s
+`metrics_listen` also sets `GetConfigForClient`. It does not use
+`ServerConfig` and is meant to accept ordinary clients (1.13), so it is
+not affected.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- **The test.** `TestTheHubPortRefusesAClientWithoutHaliteALPN` dials
+  `Listen` offering `h2`, `h2,http/1.1` and nothing, and expects each
+  to be refused. It then dials with `halite/1,h2`, expects to connect,
+  and expects `h2` to be negotiated.
+- **Broken on purpose.** With the check taken out of `Listen`, all
+  three refusals failed ("completed the handshake with the hub"). Put
+  back, the test passes.
+- **A real `halite-hub serve` built from this change:**
+  - The system curl (8.7.1, LibreSSL 3.3.6) gets `tlsv1 alert internal
+    error`, as `docs/metrics.md` quotes.
+  - OpenSSL 4.1.1 gets that alert with no ALPN and with `-alpn h2`.
+  - `-alpn halite/1,http/1.1` gets `HTTP/1.1 200 OK` from `/v1/health`.
+
+**Not run:**
+
+- Linux and FreeBSD (CI is the first run).
+- A relay's listener, which is the same `hub.Listen`.
+
+**What an operator sees.** Anything pointed at the hub's port that does
+not speak `halite/1` stops working again: curl, a browser, a load
+balancer's HTTPS check, or Prometheus. Each worked from 5.788 to here,
+contrary to the documentation. The documented way to reach the hub's
+metrics is `halite-api`, and that has not changed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

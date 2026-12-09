@@ -70,6 +70,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `RefusedError` (type): RefusedError is an answer that will not change on a retry: the hub understood the request and said no.
 - `Rejected` (func): Rejected reports whether the hub refused this node's certificate during the handshake, which is how a revoked or deleted node hears about it when it was not connected at the moment of revocation.
 - `RelayUpdate` (type): RelayUpdate is a relay telling its upstream that its fleet changed, at POST /v1/relay.
+- `RequireProtocol` (func): RequireProtocol refuses a ClientHello that does not offer halite/1.
 - `ResumeResponse` (type): ResumeResponse is the answer to POST /v1/jobs/{jid}/resume.
 - `Roots` (type): Roots is the set of enrollment CAs a connection is verified against: the hub's ClientCAs, a node's RootCAs.
 - `RunnerRequest` (type): RunnerRequest is an operator asking the hub to run one of its own functions, at POST /v1/runners.

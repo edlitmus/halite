@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **The hub's port again refuses a client that does not offer `halite/1`.** Since the release with `keys rotate-ca`, curl, a browser, a load balancer's HTTPS check or Prometheus pointed at port 4510 completed the handshake, contrary to SPEC 6.1 and `docs/metrics.md`; they get `tlsv1 alert internal error` again. Scrape the hub's metrics through `halite-api`, as documented. (DIVERGENCE 5.803)
 - **Extension bundles are signed with ML-DSA-87 as well as P-384.** `extensions key create` (and `tools/extbundle`) now make both keys in one file and print two `extension_trust_keys` lines. `manifest.sig` holds the P-384 signature followed by the ML-DSA-87 one. A hub or node checks the P-384 signature as before, and **once it trusts any ML-DSA-87 extension key it requires both, from the same publisher, on every bundle**. (DIVERGENCE 5.802)
   - Roll out in this order: upgrade the hub and nodes, which an older build needs because it refuses a `manifest.sig` with an ML-DSA half; make a new key with `extensions key create` and sign every bundle again; then add the ML-DSA-87 lines to `extension_trust_keys`. Pins stay as they are: the root covers the files and the manifest, not the signature.
   - A key file from before this release still signs, with the P-384 half only. `--key-algorithm ecdsa-p384` makes a P-384 key alone.
