@@ -291,6 +291,11 @@ func CheckAnchors(dir string, anchorsName string, anchors []Anchor, cas []*x509.
 		})
 		return res, nil
 	}
+	// hybrid is the ratchet of VerifyStoredReceiptFrom: set by the first
+	// receipt whose ML-DSA-87 half verified, after which every receipt in
+	// the chain needs one. receipts is in chain order -- the segments in
+	// order, each line by line -- which is the order the hub signed them.
+	hybrid := false
 	for _, rc := range receipts {
 		res.Receipts++
 		d := rc.rec.Detail
@@ -304,10 +309,15 @@ func CheckAnchors(dir string, anchorsName string, anchors []Anchor, cas []*x509.
 			fail(fmt.Sprintf("this anchor receipt's %s is %q, which is not a record number", ReceiptAnchoredSeq, d[ReceiptAnchoredSeq]))
 			continue
 		}
-		if err := VerifyStoredReceiptFrom(cas, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature]); err != nil {
+		pq, err := VerifyStoredReceiptFrom(cas, hybrid, d[ReceiptNode], seq, d[ReceiptAnchoredHash], d[ReceiptReceived], d[ReceiptSignature])
+		if err != nil {
+			if hybrid && errors.Is(err, ErrNoPQHalf) {
+				err = fmt.Errorf("%w; an earlier receipt in this chain carried one, and the hub signs every receipt after that with both", err)
+			}
 			fail("this anchor receipt does not hold: " + err.Error())
 			continue
 		}
+		hybrid = hybrid || pq
 		if rc.rec.NodeID != "" && d[ReceiptNode] != rc.rec.NodeID {
 			fail(fmt.Sprintf("this anchor receipt was signed for %s and is filed in the chain of %s",
 				d[ReceiptNode], rc.rec.NodeID))

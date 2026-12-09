@@ -2,12 +2,14 @@ package hub
 
 import (
 	"bytes"
+	"crypto"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -495,7 +497,24 @@ func (s *Server) evidenceAnchor(w http.ResponseWriter, r *http.Request, nodeID s
 		// so one signed by the new CA mid-rotation verifies on a node
 		// that has been sent the bundle -- and it has, or it could not
 		// have connected to a hub whose certificate the new CA issued.
-		return nodeevidence.SignReceipt(cas.Issuer.Key, nodeID, req.Seq, req.Hash, received)
+		//
+		// And the ML-DSA-87 CA, when the hub has one and the node says it
+		// reads that half (5.805): a node that trusts the CA requires both
+		// halves, and one that does not yet files the second half to be
+		// checked once it does. A node that does not say so is older than
+		// 5.805, and refuses a receipt with a second half outright
+		// (transport.EvidenceAnchorRequest.Receipts).
+		//
+		// A head reported again is answered with the receipt stored for
+		// it, whatever this request lists, so a node upgraded between two
+		// reports of one head is answered with its P-384 half alone, and
+		// once it holds the ML-DSA CA refuses it. Its next head is signed
+		// with both; nothing in the chain is lost but that one receipt.
+		var pq crypto.Signer
+		if cas.PQ != nil && slices.Contains(req.Receipts, transport.ReceiptMLDSA87) {
+			pq = cas.PQ.Key
+		}
+		return nodeevidence.SignReceipt(cas.Issuer.Key, pq, nodeID, req.Seq, req.Hash, received)
 	})
 	if err != nil {
 		s.m().evidenceAnchors.With("failed").Inc()

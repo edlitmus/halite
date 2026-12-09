@@ -124,6 +124,9 @@ func (n *node) reportHead(ctx context.Context, client *transport.Client) {
 	}
 	res, err := client.AnchorEvidence(ctx, transport.EvidenceAnchorRequest{
 		NodeID: n.nodeID, Seq: seq, Hash: hash,
+		// Always: this build reads a receipt's ML-DSA-87 half, and
+		// ignores it while it holds no ML-DSA-87 CA to check it with.
+		Receipts: []string{transport.ReceiptMLDSA87},
 	})
 	if err != nil {
 		if ctx.Err() != nil {
