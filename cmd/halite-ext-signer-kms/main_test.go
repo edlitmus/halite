@@ -160,7 +160,9 @@ func kmsEnv(endpoint string) []string {
 	return append(os.Environ(),
 		"HALITE_EXT_SIGNER_KMS_KEY=alias/halite-jobs", "AWS_REGION=us-west-2",
 		"AWS_ENDPOINT_URL_KMS="+endpoint,
-		"AWS_ACCESS_KEY_ID=AKIDEXAMPLE", "AWS_SECRET_ACCESS_KEY=secret", "AWS_SESSION_TOKEN=")
+		// A secret of a real one's length: SigV4's first HMAC key is "AWS4"
+		// and the secret, and FIPS-only mode refuses one under 112 bits.
+		"AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "AWS_SESSION_TOKEN=")
 }
 
 // The real binary, over the real bridge, against a stand-in for KMS: the
