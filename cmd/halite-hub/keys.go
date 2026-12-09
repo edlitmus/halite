@@ -38,7 +38,9 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
 signer create flags:
   --out <path>         where to write the key, default
                        <pki_dir>/signer-<name>.key and .pub
-  --key-algorithm <a>  ecdsa-p384, the only one (P-256 is no longer issued)
+  --key-algorithm <a>  ecdsa-p384+ml-dsa-87 (the default: a P-384 key
+                       and an ML-DSA-87 key, one signer), or ecdsa-p384
+                       alone; P-256 is no longer issued
 
 operator create flags:
   --out <path>         where to write the certificate and key, default
@@ -702,7 +704,7 @@ func runKeysSigner(args *cli.Args) int {
 		cli.Fatalf("a signer name may not contain spaces: %q", name)
 	}
 
-	key, err := jobsign.GenerateKey(args.Flag("key-algorithm", "ecdsa-p384"))
+	key, err := jobsign.GenerateKey(args.Flag("key-algorithm", jobsign.AlgorithmHybrid))
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
@@ -710,7 +712,7 @@ func runKeysSigner(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	line, err := jobsign.FormatSignerKey(name, &key.PublicKey)
+	lines, err := jobsign.FormatSignerKeys(name, key)
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
@@ -727,7 +729,7 @@ func runKeysSigner(args *cli.Args) int {
 	if err := fileperm.WriteFile(base+".key", keyPEM, 0o600); err != nil {
 		cli.Fatalf("%v", err)
 	}
-	if err := os.WriteFile(base+".pub", []byte(line+"\n"), 0o644); err != nil {
+	if err := os.WriteFile(base+".pub", []byte(strings.Join(lines, "\n")+"\n"), 0o644); err != nil {
 		cli.Fatalf("%v", err)
 	}
 
@@ -735,9 +737,21 @@ func runKeysSigner(args *cli.Args) int {
 	fmt.Printf("key       %s\n", base+".key")
 	fmt.Printf("public    %s\n", base+".pub")
 	fmt.Println()
-	fmt.Println("Put this line in job_signer_keys on every node that should accept it:")
+	if len(lines) == 1 {
+		fmt.Println("Put this line in job_signer_keys on every node that should accept it:")
+	} else {
+		// Both lines, and the order of the rollout, because a node that
+		// is given the second line refuses every signature without an
+		// ML-DSA half from then on (DIVERGENCE 5.801).
+		fmt.Println("Put these lines in job_signer_keys on every node that should accept it. The")
+		fmt.Println("first is the P-384 key and the second the ML-DSA-87 key; a node holding any")
+		fmt.Println("ML-DSA-87 key requires both halves from every signer, so add the second line")
+		fmt.Println("only once every signer the node trusts signs with a key made like this one:")
+	}
 	fmt.Println()
-	fmt.Printf("  %s\n", line)
+	for _, line := range lines {
+		fmt.Printf("  %s\n", line)
+	}
 	fmt.Println()
 	fmt.Println("Sign with `halite-hub run --sign-key " + base + ".key`, and keep the private")
 	fmt.Println("half off the hub: a signature the hub can produce protects nobody from a hub.")

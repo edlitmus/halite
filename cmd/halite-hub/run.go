@@ -595,7 +595,7 @@ func signJob(req *transport.SubmitRequest, path string, ttlSeconds int) {
 	if err != nil {
 		cli.Fatalf("--sign-key %s: %v", path, err)
 	}
-	key, err := jobsign.DecodePrivateKey(pem)
+	key, err := jobsign.DecodeSigningKey(pem)
 	if err != nil {
 		cli.Fatalf("--sign-key %s: %v", path, err)
 	}

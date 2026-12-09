@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/ecdsa"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,13 +16,13 @@ import (
 // with evidence off: these tests send thousands of jobs, and the chain's
 // synced writes would be most of their run time without being what they
 // test.
-func replayNode(t *testing.T, require string) (*node, *ecdsa.PrivateKey) {
+func replayNode(t *testing.T, require string) (*node, *jobsign.PrivateKey) {
 	t.Helper()
 	key, err := jobsign.GenerateKey("ecdsa-p384")
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := jobsign.FormatSignerKey("ops", &key.PublicKey)
+	line, err := jobsign.FormatSignerKey("ops", &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}

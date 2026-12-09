@@ -58722,6 +58722,149 @@ new string. The ordinary build is unchanged apart from the toolchain.
 - Any ML-DSA in halite itself. This entry moves the pin only; the
   signatures are the entries after it.
 
+### 5.801 Jobs and trees are signed with ML-DSA-87 beside P-384, and a node that trusts one requires both (2026-12-09)
+
+The crypto profile is CNSA 1.0 with a post-quantum signature beside it,
+and item 9 of that work is ML-DSA-87. This entry covers the two
+signatures an operator's signer makes: SPEC 25.6's job signature and
+25.8's tree manifest. Extension bundles, anchor receipts, TLS
+certificates and the release signature are later entries. The owner
+chose, on 2026-12-08, to sign with both algorithms and to check both
+once a node holds an ML-DSA key, rather than to move to ML-DSA alone.
+
+**Why both.** A job signed only with ML-DSA would be refused by every
+node that predates this entry, and would rest on an algorithm with a few
+years of public analysis. A job signed only with P-384 can be forged by
+whoever first has a quantum computer large enough to recover the private
+key from the public one in `job_signer_keys`. Recording signatures today
+gains an attacker nothing, because a job is checked when it runs and
+then expires. With two signatures, both checked, a forger has to break
+both.
+
+**The rule a node applies** (`internal/jobsign/hybrid.go`). The P-384
+signature has to verify, always. Once the node trusts *any* ML-DSA-87
+key, an ML-DSA-87 signature has to verify as well, by the key with the
+same name as the P-384 key that verified. "Any" and not "this signer's":
+if the second half were required only of signers that have one, a forger
+of P-384 would pick a signer that has none. The name is what makes two
+keys one signer. A P-384 half from one signer with an ML-DSA half from
+another is refused, and the message says so.
+
+So the order of a rollout is: upgrade the nodes; give every signer a
+hybrid key and sign with it; and only then add the ML-DSA lines to the
+nodes. `keys signer create` prints the two lines with that warning, and
+`docs/operations.md` has the steps.
+
+**The change.**
+
+- `keys signer create` makes a P-384 key and an ML-DSA-87 key by
+  default (`--key-algorithm ecdsa-p384+ml-dsa-87`) and writes both into
+  the one `.key` file as two PKCS#8 blocks. One file, so that `--sign-key`
+  names one signer and cannot mix two signers' halves. `--key-algorithm
+  ecdsa-p384` makes the P-384 key alone, for an estate whose nodes are
+  not yet upgraded. A file with two keys of one kind, or with an ML-DSA
+  key and no P-384 key, is refused.
+- A job's `signature` is the P-384 signature, a space, and the ML-DSA-87
+  signature. The field, the wire and the hub are unchanged: the hub holds
+  no signer key, and it stores and relays the string as before. A job
+  carrying more than one signature of either kind is refused. A tree's
+  `manifest.sig` gets a second line, which is the form its package
+  comment had already reserved room for.
+- The ML-DSA half signs the message, not a digest of it: `Canonical(p)`
+  for a job, and the domain followed by the manifest's bytes for a tree.
+  ML-DSA is specified over the message (FIPS 204 "pure" mode, which is
+  what Go and RFC 9881 implement) and hashes it with SHAKE256 itself. The
+  FIPS 204 context is empty, because the message already begins with this
+  project's domain string. One separation is simpler than two that could
+  disagree, and the empty context is what `openssl pkeyutl -rawin`
+  checks without options.
+- A trusted-key line can be ML-DSA-87. ML-DSA-44 and -65 are refused by
+  name, as trusted keys and in key files. A signature whose length is
+  neither ECDSA's nor ML-DSA-87's (4,627 bytes) is refused by name
+  instead of being tried as ECDSA. The kind is told apart by length, so
+  there is no tag a forger could set.
+- `manifest.sig`'s cap is 128 KiB, up from 16 KiB. The old cap held
+  sixteen P-384 lines but only two ML-DSA ones (6,172 bytes of base64
+  each), so the "M of N" room the format reserved went with the first
+  post-quantum signer. Sixteen ML-DSA lines are 98,768 bytes.
+- `go.mod`'s `go` line is 1.27.0, up from 1.26.0, because `crypto/mldsa`
+  is new in Go 1.27 and a file cannot use it under an older language
+  version. SPEC 4.1 says 1.27. The toolchain was already go1.27.5 (5.800).
+- The `.pub` file `keys signer create` writes holds both lines. The
+  end-to-end orchestration test read that file as one `job_signer_keys`
+  entry, so its node skipped the two lines as one unusable key and
+  refused every job: the first full run of `cmd/halite-node` on this
+  change failed on it. The test now writes one entry per line. An
+  operator who did the same would see the same refusal: none of the lines
+  in `job_signer_keys` is usable, and each was skipped at startup with a
+  warning saying why. The CHANGELOG says so.
+- `halite-ext-signer-local` is 2.0.1. It reads a hybrid key file and
+  signs with its P-384 key. It now refuses a file with two P-384 keys,
+  which 2.0.0 signed with the first of. Its digest is re-recorded.
+
+**What a bridged signer cannot do yet.** `--sign-extension` hands the
+extension a digest, and ML-DSA signs a message. So
+`halite-ext-signer-local` and `halite-ext-signer-kms` make the P-384 half
+only, and a node holding ML-DSA keys refuses what they sign, saying that
+the ML-DSA half is missing. AWS KMS offers ML-DSA-87 signing over the raw
+message (up to 4 KB) or over FIPS 204's external mu. A tree manifest can
+be far larger than 4 KB, so the extension would have to use external mu.
+That is a later change, and until it lands the documentation says a KMS
+signer is P-384 only.
+
+**Sizes.** An ML-DSA-87 signature adds 6,172 characters of base64 to a
+job, which is well inside the 1 MiB WebSocket message and the 64 MiB
+submission caps. An orchestration plan of hybrid steps reaches the 16
+MiB plan cap at roughly 2,500 steps; `orchplan.MaxBytes`'s comment says
+"a few thousand steps", which still roughly holds and was not changed. A
+signer's two public lines are 164 and 3,492 characters, so each
+`job_signer_keys` entry for the ML-DSA key is about 3.5 KB.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- `internal/jobsign` and `internal/treesign` cover the rules above: a
+  hybrid signature verifies with and without the ML-DSA key; a P-384-only
+  one is refused once an ML-DSA key is trusted; a signer the node has no
+  ML-DSA key for is refused; halves from two signers are refused; an
+  ML-DSA half for one job does not verify on another; more than one
+  signature of a kind is refused; ML-DSA-44 and -65 are refused; key
+  files round-trip; and sixteen ML-DSA lines fit the tree cap.
+- **Broken on purpose** three times. With `CheckPQ` accepting
+  everything, four tests failed. With the name binding taken out, the two
+  tests about signers failed. With the tree cap put back to 16 KiB, the
+  cap test failed at 92,736 bytes. Each was restored and passes.
+- **OpenSSL verifies the ML-DSA half.** OpenSSL 4.1.1 (Homebrew)
+  verified it with `pkeyutl -verify -rawin` against the public key from
+  the configuration line, and refused the same signature on a message one
+  byte longer. The test skips on an OpenSSL without ML-DSA-87, which
+  means macOS's LibreSSL and Ubuntu 22.04's 3.0, so on those machines it
+  does not run.
+- **Through the real binaries.** Two `cmd/halite-node` tests build
+  `halite-hub` and `halite-node`. The signed-tree test signs with a
+  hybrid key and gives the node both lines, and the node applies the tree
+  through `tree sign` and `tree verify`. The orchestration test makes its
+  key with `keys signer create`, gives the node both lines from the
+  `.pub` file, and the node runs the plan's signed steps. With `Sign`
+  made to drop the ML-DSA half, that test failed, and the node's refusal
+  said the job had "only a P-384 half". A `keys signer create` run
+  printed the two lines that handbook chapter 28 now quotes, shortened.
+
+**Not run:**
+
+- An old node given a hybrid job signature. It should refuse it as not
+  base64, because it decodes the whole string, and the documentation says
+  so from reading the old code, not from running it.
+- An old node given a two-line `manifest.sig`. Reading the old code, it
+  tries every line as ECDSA, and the P-384 line verifies. Not run.
+- Any of this on FreeBSD or Linux, where CI is the first run. A FIPS
+  binary on a FIPS-mode kernel. The FIPS run that was made is a test
+  binary on darwin: `internal/jobsign` and `internal/treesign` pass with
+  `GOFIPS140=v1.26.0-cd900eea GODEBUG=fips140=only`, and a probe in that
+  run reported `fips140.Enabled()` and `Enforced()` true and module
+  `v1.26.0`. So ML-DSA-87 key generation, signing and verification, and
+  the P-384 half, run with the certified module enforcing.
+- A KMS-backed ML-DSA signer, which does not exist yet.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

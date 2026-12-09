@@ -2,7 +2,6 @@ package hub
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -57,7 +56,7 @@ announce:
 
 // planSigner holds the key a test signs plans with.
 type planSigner struct {
-	key  *ecdsa.PrivateKey
+	key  *jobsign.PrivateKey
 	keys []jobsign.SignerKey
 }
 
@@ -67,7 +66,7 @@ func newPlanSigner(t *testing.T) *planSigner {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := jobsign.FormatSignerKey("ops", &key.PublicKey)
+	line, err := jobsign.FormatSignerKey("ops", &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}

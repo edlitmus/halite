@@ -1501,6 +1501,29 @@ Keep the private half off the hub. A signature the hub can produce
 protects nobody from the hub; the command prints the reminder because
 generating it on the hub is the convenient thing to do and the wrong one.
 
+**Two keys, one signer.** `keys signer create` makes a P-384 key and an
+ML-DSA-87 key, writes both into the one `.key` file, and prints two lines
+under the signer's name (DIVERGENCE 5.801). Every signature it makes has
+two halves, which travel as one string separated by a space. A node checks
+the P-384 half always. Once it holds *any* ML-DSA-87 line, it requires
+the ML-DSA-87 half too, from the same signer as the P-384 half. That
+applies to every signer, so the order of a rollout matters:
+
+1. Upgrade the nodes. A node older than 5.801 reads the signature as one
+   base64 string and refuses a two-half signature as not base64.
+2. Make every signer's key with `keys signer create` (or
+   `--key-algorithm ecdsa-p384` for a P-384 key alone, while step 1 is
+   under way), and sign with it.
+3. Add the ML-DSA-87 lines to `job_signer_keys`. From then on a node
+   refuses a signature without an ML-DSA-87 half, with a message that
+   says so.
+
+`--sign-extension` makes the P-384 half only: a bridged signer is handed
+a digest, and ML-DSA signs the message. So a node that holds ML-DSA-87
+keys refuses jobs signed through `halite-ext-signer-local` or
+`halite-ext-signer-kms`. A signer extension that makes the second half is
+not written yet.
+
 **A signer that is not a file on this machine either.** `--sign-key`
 still needs the private key readable by whoever runs `halite-hub run`,
 which a hardware token or a KMS does not allow. `--sign-extension` asks
@@ -1644,7 +1667,11 @@ kwargc:2;kwarg:6:pillar;map:1;key:1:n;num:1:3;kwarg:4:test;bool:true;
 The signature is ECDSA P-384, ASN.1 DER, base64, over SHA-384 of those
 bytes. `openssl dgst -sha384 -sign key.pem` over exactly those bytes
 produces one this build accepts; the test that says so runs `openssl`
-rather than trusting that it would. A P-256 key is refused when it is
+rather than trusting that it would. The ML-DSA-87 half, after a space, is
+base64 of a FIPS 204 signature over the same bytes, not hashed, with an
+empty context: `openssl pkeyutl -sign -rawin` with OpenSSL 3.5 or later
+makes one, and the test that checks this half runs `openssl pkeyutl
+-verify -rawin` on it. A P-256 key is refused when it is
 read, before any signature (DIVERGENCE 5.789). A node refuses a P-384 signature over
 SHA-256, which signers before DIVERGENCE 5.786 made, and says so: sign
 with a hub of the same version as the nodes.

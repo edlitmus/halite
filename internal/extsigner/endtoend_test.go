@@ -53,7 +53,7 @@ func signerRoundTrip(t *testing.T, exe string, curve elliptic.Curve) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pemBytes, err := jobsign.EncodePrivateKey(key)
+	pemBytes, err := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -188,7 +188,7 @@ func TestTheReferenceSignerRefusesAP256Key(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pemBytes, err := jobsign.EncodePrivateKey(key)
+	pemBytes, err := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: key})
 	if err != nil {
 		t.Fatal(err)
 	}

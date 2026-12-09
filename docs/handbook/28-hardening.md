@@ -43,22 +43,27 @@ signer    ops
 key       signer/ops.key
 public    signer/ops.pub
 
-Put this line in job_signer_keys on every node that should accept it:
+Put these lines in job_signer_keys on every node that should accept it. The
+first is the P-384 key and the second the ML-DSA-87 key; a node holding any
+ML-DSA-87 key requires both halves from every signer, so add the second line
+only once every signer the node trusts signs with a key made like this one:
 
-  ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE5l8h8mPzSK+7HYI6nDBr6KrWI…
+  ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEJ7p2Xn64/XiNCX684oVbPsu2o4qxoQcE6obijJV1y8u…
+  ops MIIKMjALBglghkgBZQMEAxMDggohANitEBwEnk60MsvRTWjCmqmuF6KKNdkiMrpVTnSnHullf8x…
 
 Sign with `halite-hub run --sign-key signer/ops.key`, and keep the private
 half off the hub: a signature the hub can produce protects nobody from a hub.
 ```
 
-The key is ECDSA P-384, the only algorithm job and tree signing accept. `--key-algorithm ecdsa-p256` is refused, and so is a P-256 key a node is given to trust (DIVERGENCE 5.789).
+The file holds two keys: ECDSA P-384, and ML-DSA-87 beside it (DIVERGENCE 5.801). Every signature has a P-384 half, and from this key an ML-DSA-87 half as well. A node checks the P-384 half always. Once it trusts any ML-DSA-87 key, it requires the ML-DSA-87 half from every signer. So give nodes the second line only after every signer signs with a key like this one, and after the nodes run a build of 5.801 or later: an older node refuses a two-half job signature. `--key-algorithm ecdsa-p384` makes the P-384 key alone. `--key-algorithm ecdsa-p256` is refused, and so is a P-256 key a node is given to trust (DIVERGENCE 5.789). [Signing a job](../operations.md#signing-a-job) has the order of the rollout.
 
 On each node that should enforce it, in `node.yaml`:
 
 ```yaml
 require_job_signature: true
 job_signer_keys:
-  - 'ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE5l8h8mPzSK+7HYI6nDBr6KrWI…'
+  - 'ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEJ7p2Xn64/XiNCX684oVbPsu2o4qxoQcE6obijJV1y8u…'
+  - 'ops MIIKMjALBglghkgBZQMEAxMDggohANitEBwEnk60MsvRTWjCmqmuF6KKNdkiMrpVTnSnHullf8x…'
 ```
 
 Run in the lab, against a node that requires signatures:
@@ -289,7 +294,8 @@ How it works:
 - A signer off the hub, usually CI, lists an environment's tree into
   `_halite/manifest.json`. The manifest names every file with its digest,
   size and mode, the environment, and the time it was issued. The signer
-  signs those exact bytes into `_halite/manifest.sig` with an ECDSA key.
+  signs those exact bytes into `_halite/manifest.sig`: one line with the
+  P-384 key and one with the ML-DSA-87 key, under the job signer's rule.
   The hub serves the two files like any others.
 - On its first read of an environment in a run, the node fetches the two
   files and checks them against `state_signer_keys`. It refuses the

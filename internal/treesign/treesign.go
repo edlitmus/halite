@@ -22,7 +22,12 @@
 // authorises. `_halite/manifest.sig` holds one or more lines, each the
 // base64 of an ASN.1 DER ECDSA signature over
 //
-//	SHA-256( "halite-tree-v1\x00" || <the exact bytes of manifest.json> )
+//	SHA-384( "halite-tree-v1\x00" || <the exact bytes of manifest.json> )
+//
+// (SHA-256 before DIVERGENCE 5.786), or of an ML-DSA-87 signature over
+// the same bytes unhashed -- ML-DSA hashes internally -- with an empty
+// FIPS 204 context. A hybrid signer writes one line of each
+// (DIVERGENCE 5.801); jobsign's hybrid.go has the rule a node applies.
 //
 // The signature is over the bytes, not a canonical re-encoding: the node
 // verifies the bytes it received and only then parses them, so there is
@@ -89,10 +94,13 @@ const (
 //
 // The manifest's is arithmetic, not a measurement: 50,000 entries
 // (MaxEntries) of a few hundred bytes each. The signature file's allows
-// MaxSignatures lines of a P-384 signature, about 140 bytes of base64.
+// MaxSignatures lines of an ML-DSA-87 signature, 6,172 bytes of base64
+// and a newline each, which is 98,768 bytes; it was 16 KiB, which held
+// sixteen P-384 lines of about 140 bytes and only two ML-DSA ones
+// (DIVERGENCE 5.801).
 const (
 	MaxManifestBytes  = 16 << 20
-	MaxSignatureBytes = 16 << 10
+	MaxSignatureBytes = 128 << 10
 	MaxSignatures     = 16
 	// MaxEntries is fileserver.MaxManifestEntries, the bound on the
 	// hub's own listing. A tree larger than that cannot be signed in this
@@ -190,27 +198,45 @@ func Encode(m *Manifest) ([]byte, error) {
 	return raw, nil
 }
 
-// SignatureLine signs a manifest's bytes with a local key.
-func SignatureLine(key *ecdsa.PrivateKey, raw []byte) (string, error) {
-	if key == nil {
+// SignatureLines signs a manifest's bytes with a local key: one line for
+// the P-384 half and, for a hybrid key, a second for the ML-DSA-87 half,
+// newline-separated and without a final newline.
+func SignatureLines(key *jobsign.PrivateKey, raw []byte) (string, error) {
+	if key == nil || key.EC == nil {
 		return "", errors.New("signing a manifest needs a key")
 	}
-	digest, err := Digest(key.Curve, raw)
+	digest, err := Digest(key.EC.Curve, raw)
 	if err != nil {
 		return "", err
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
+	der, err := ecdsa.SignASN1(rand.Reader, key.EC, digest)
 	if err != nil {
 		return "", fmt.Errorf("signing the manifest: %w", err)
 	}
-	return base64.StdEncoding.EncodeToString(der), nil
+	out := base64.StdEncoding.EncodeToString(der)
+	if key.PQ != nil {
+		pq, err := jobsign.SignPQ(key.PQ, pqMessage(raw))
+		if err != nil {
+			return "", fmt.Errorf("signing the manifest: %w", err)
+		}
+		out += "\n" + pq
+	}
+	return out, nil
+}
+
+// pqMessage is what the ML-DSA half signs: the domain and the bytes, the
+// same input the P-384 half hashes.
+func pqMessage(raw []byte) []byte {
+	return append([]byte(domain), raw...)
 }
 
 // Verify checks the signature file against every trusted key and answers
 // with the name of the key that verified.
 //
 // Every key is tried against every line, so the signature cannot name its
-// own checker -- jobsign.Verify's rule, for its reason.
+// own checker -- jobsign.Verify's rule, for its reason. A P-384 line has
+// to verify, and once this node trusts any ML-DSA-87 key an ML-DSA line
+// has to verify too, against the key of the same name (jobsign.CheckPQ).
 func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 	if len(keys) == 0 {
 		return "", errors.New("this node trusts no state signer keys; set state_signer_keys")
@@ -218,31 +244,38 @@ func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 	if len(sig) > MaxSignatureBytes {
 		return "", fmt.Errorf("%s is %d bytes, over the %d this node reads", SignaturePath, len(sig), MaxSignatureBytes)
 	}
-	var lines [][]byte
+	var fields []string
 	for _, line := range strings.Split(string(sig), "\n") {
 		line = strings.TrimSpace(line)
 		if line == "" {
 			continue
 		}
-		der, err := base64.StdEncoding.DecodeString(line)
-		if err != nil {
-			return "", fmt.Errorf("%s holds a line that is not base64: %w", SignaturePath, err)
-		}
-		lines = append(lines, der)
+		fields = append(fields, line)
 	}
-	if len(lines) == 0 {
+	if len(fields) == 0 {
 		return "", fmt.Errorf("%s holds no signature", SignaturePath)
 	}
-	if len(lines) > MaxSignatures {
-		return "", fmt.Errorf("%s holds %d signatures, over the %d this node reads", SignaturePath, len(lines), MaxSignatures)
+	if len(fields) > MaxSignatures {
+		return "", fmt.Errorf("%s holds %d signatures, over the %d this node reads", SignaturePath, len(fields), MaxSignatures)
 	}
+	sigs, err := jobsign.ParseSignatures(fields)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", SignaturePath, err)
+	}
+	lines := sigs.EC
 	for _, key := range keys {
+		if key.Key == nil {
+			continue
+		}
 		digest, err := Digest(key.Key.Curve, raw)
 		if err != nil {
 			continue
 		}
 		for _, der := range lines {
 			if ecdsa.VerifyASN1(key.Key, digest, der) {
+				if err := jobsign.CheckPQ(keys, key.Name, pqMessage(raw), sigs.PQ); err != nil {
+					return "", fmt.Errorf("the manifest: %w", err)
+				}
 				return key.Name, nil
 			}
 		}
@@ -254,7 +287,7 @@ func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 	short.Write(raw)
 	old := short.Sum(nil)
 	for _, key := range keys {
-		if key.Key.Curve != elliptic.P384() {
+		if key.Key == nil || key.Key.Curve != elliptic.P384() {
 			continue
 		}
 		for _, der := range lines {

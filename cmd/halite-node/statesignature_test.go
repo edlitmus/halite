@@ -23,7 +23,7 @@ func signedLocalNode(t *testing.T, extra string) (*node, string, func(dir string
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, _ := jobsign.FormatSignerKey("tree-ci", &key.PublicKey)
+	line, _ := jobsign.FormatSignerKey("tree-ci", &key.EC.PublicKey)
 	states, devStates, pillars := filepath.Join(dir, "states"), filepath.Join(dir, "dev"), filepath.Join(dir, "pillar")
 	for path, body := range map[string]string{
 		filepath.Join(states, "top.sls"):     "base:\n  '*':\n    - web\n",
@@ -65,7 +65,7 @@ func signedLocalNode(t *testing.T, extra string) (*node, string, func(dir string
 		if err != nil {
 			t.Fatal(err)
 		}
-		sig, _ := treesign.SignatureLine(key, raw)
+		sig, _ := treesign.SignatureLines(key, raw)
 		if err := os.MkdirAll(filepath.Join(root, "_halite"), 0o700); err != nil {
 			t.Fatal(err)
 		}

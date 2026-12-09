@@ -126,7 +126,7 @@ func TestLoadKeyNeedsThePathSet(t *testing.T) {
 
 func TestLoadKeyReadsAPKCS8PEMFile(t *testing.T) {
 	key := testKey(t)
-	pemBytes, err := jobsign.EncodePrivateKey(key)
+	pemBytes, err := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: key})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -159,7 +159,7 @@ func TestLoadKeyRefusesAKeyOthersCanRead(t *testing.T) {
 		t.Skip("a mode says nothing about who can read a file on Windows; the check reads its access list")
 	}
 	key := testKey(t)
-	pemBytes, err := jobsign.EncodePrivateKey(key)
+	pemBytes, err := jobsign.EncodePrivateKey(&jobsign.PrivateKey{EC: key})
 	if err != nil {
 		t.Fatal(err)
 	}

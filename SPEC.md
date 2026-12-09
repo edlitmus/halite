@@ -4,7 +4,7 @@
 - Date: 2026-08-19
 - Owner: edlitmus
 - Applies to: a replacement for SaltStack (Salt) in existing Salt estates
-- Language: Go 1.26 or later, standard library only, with a closed dependency allowlist
+- Language: Go 1.27 or later, standard library only, with a closed dependency allowlist
 
 ## 1. Purpose
 
@@ -157,7 +157,7 @@ build rather than raising a warning.
 
 ### 4.1 Language selection
 
-**Go 1.26 or later.**
+**Go 1.27 or later.** It was 1.26 until DIVERGENCE 5.801: `crypto/mldsa`, which signs jobs and trees, is new in 1.27.
 
 | Requirement | Go | Rust | Zig |
 |---|---|---|---|
@@ -488,7 +488,8 @@ not issue RSA or Ed25519 keys. An earlier version of this table listed RSA-3072 
 said that Ed25519 was permitted by configuration, and none of those was ever built (DIVERGENCE
 5.722). P-384 has been the default since DIVERGENCE 5.724, and the only one since 5.789; until
 then `ecdsa-p256` was a second row, and is now refused wherever it is named. Every new key is
-P-384: the enrollment CA's, the hub's own, operators', job-signing keys from `keys signer create`,
+P-384: the enrollment CA's, the hub's own, operators', job-signing keys from `keys signer create`
+(which since DIVERGENCE 5.801 also makes an ML-DSA-87 key beside the P-384 one, section 25.6),
 and a node's, at enrolment and at every renewal, whatever key it held before. The hub refuses a
 request for any other key, at enrolment, token enrolment, acceptance and renewal, so P-384 is
 also the only key it certifies (DIVERGENCE 5.782, 5.789).
@@ -2629,7 +2630,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Key derivation | HKDF-SHA-256 |
 | Last known good pillar on a node | HKDF-SHA-256 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
-| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384; a P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
+| Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384, and beside it ML-DSA-87 (FIPS 204, pure, empty context) over the same message unhashed; a node that trusts any ML-DSA-87 key requires both, from one signer (section 25.6, DIVERGENCE 5.801). A P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789), and an ML-DSA-44 or -65 key (5.801). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |
 | Evidence anchor receipts | ECDSA by the enrollment CA key over the hash that key takes, SHA-384 for the default P-384 CA, of a domain-separated text payload (section 25.7). A node still accepts the SHA-256 receipts it filed before 5.786 |
 | TOTP | HMAC-SHA-1 per RFC 6238, where the RFC requires it; off in FIPS mode |
 | SHA-1 a standard fixes | RFC 6455's WebSocket accept key and RFC 9562's version 5 UUID behind the `uuid` filter. Neither rests on collision resistance, and both are computed in FIPS mode too (DIVERGENCE 5.796). The x509 module's subject key identifier was the third, RFC 5280's SHA-1 method, until DIVERGENCE 5.798 moved it to RFC 7093's truncated SHA-256, which is what Go writes |
@@ -2676,8 +2677,14 @@ that.
 
 For estates where hub compromise must not equal fleet compromise:
 
-- An operator or a CI signer holds an ECDSA key. The public key is distributed to nodes as part of
-  their configuration, not through the file server.
+- An operator or a CI signer holds an ECDSA P-384 key and, since DIVERGENCE 5.801, an ML-DSA-87 key
+  beside it, in one file. The public keys are distributed to nodes as part of their configuration,
+  not through the file server: one line each, under the signer's name.
+- A signature is the P-384 one and, from a signer with both keys, the ML-DSA-87 one over the same
+  canonical bytes. A node checks the P-384 signature always, and once it trusts any ML-DSA-87 key
+  it also requires an ML-DSA-87 signature by the key of the same name: of every signer, not only of
+  those it has an ML-DSA key for, or a forger of P-384 would choose a signer without one. A bridged
+  signer is handed a digest and makes the P-384 signature only.
 - A job, or an orchestration, is signed over a canonical encoding of `jid`, target, function,
   arguments, environment, and expiry. An orchestration is signed as a plan made off the hub
   (section 19.1): every step that sends a job is a signed job, and a node verifies each one as it
@@ -2742,11 +2749,14 @@ already accepted, and all from one revision within a run.
   listing rule the hub serves from) into `_halite/manifest.json`: schema `halite.tree/1`, the
   environment, an `issued` time in UTC with nanoseconds, an optional `expires`, a `source` that is
   signed and decides nothing, the `hash_type`, and every file but `_halite/` itself with its
-  digest, size and permission bits. `_halite/manifest.sig` holds base64 ASN.1 DER ECDSA
-  signatures, one per line, each over SHA-384 with a P-384 key of `halite-tree-v1\x00` followed by the manifest's
-  exact bytes. The domain is not the job signature's, and the keys, `state_signer_keys`, are not
+  digest, size and permission bits. `_halite/manifest.sig` holds base64 signatures, one per line:
+  ASN.1 DER ECDSA over SHA-384 with a P-384 key, and ML-DSA-87 over the bytes unhashed, of
+  `halite-tree-v1\x00` followed by the manifest's exact bytes. A hybrid signer writes one line of
+  each (DIVERGENCE 5.801). The domain is not the job signature's, and the keys, `state_signer_keys`, are not
   `job_signer_keys`: a tree signer and a job signer are different authorities.
-- One valid signature from one trusted key is enough. The signature file already takes several
+- One valid signature from one trusted key is enough: a P-384 one, and once the node trusts any
+  ML-DSA-87 key an ML-DSA-87 one by the same signer as well, the rule of section 25.6. The file holds
+  sixteen lines at most and 128 KiB, which is sixteen ML-DSA-87 lines. The signature file already takes several
   lines, so that requiring two signers later needs no change of format and does not make an older
   node refuse a manifest that carries two.
 - The node verifies the signature before it parses the bytes, then parses strictly: an unknown

@@ -31,10 +31,10 @@ func TestAJobSignatureUsesTheHashItsCurveTakes(t *testing.T) {
 			t.Fatal(err)
 		}
 		der, _ := base64.StdEncoding.DecodeString(sig)
-		if !ecdsa.VerifyASN1(&k.PublicKey, c.hash(Canonical(p)), der) {
+		if !ecdsa.VerifyASN1(&k.EC.PublicKey, c.hash(Canonical(p)), der) {
 			t.Errorf("%s: the signature is not over the hash its curve takes", c.alg)
 		}
-		if _, err := Verify([]SignerKey{{Name: "ops", Key: &k.PublicKey}}, p, sig); err != nil {
+		if _, err := Verify([]SignerKey{{Name: "ops", Key: &k.EC.PublicKey}}, p, sig); err != nil {
 			t.Errorf("%s: %v", c.alg, err)
 		}
 	}

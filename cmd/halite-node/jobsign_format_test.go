@@ -17,7 +17,7 @@ import (
 // test, signed straight over the digest so that an expiry Sign itself
 // would refuse -- none at all -- can still reach the node, as it could
 // from a signer that is not this program.
-func signedMessageExpiring(t *testing.T, key *ecdsa.PrivateKey, jid string, kwargs map[string]any, expires time.Time) transport.Message {
+func signedMessageExpiring(t *testing.T, key *jobsign.PrivateKey, jid string, kwargs map[string]any, expires time.Time) transport.Message {
 	t.Helper()
 	nonce, err := job.Nonce()
 	if err != nil {
@@ -29,11 +29,11 @@ func signedMessageExpiring(t *testing.T, key *ecdsa.PrivateKey, jid string, kwar
 	}
 	j := &job.Job{JID: job.ID(jid), Fun: "test.ping", Kwarg: wire, Nonce: nonce,
 		Expires: expires, Target: "web1.example", TargetKind: "glob"}
-	digest, err := jobsign.Digest(key.Curve, job.SigningPayload(j))
+	digest, err := jobsign.Digest(key.EC.Curve, job.SigningPayload(j))
 	if err != nil {
 		t.Fatal(err)
 	}
-	der, err := ecdsa.SignASN1(rand.Reader, key, digest)
+	der, err := ecdsa.SignASN1(rand.Reader, key.EC, digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestTheSignedExpiryBoundIsConfigurable(t *testing.T) {
 	// signedNode's configuration plus the setting: rebuilt the same way
 	// so that the key is read from configuration, not poked into a
 	// field.
-	line, err := jobsign.FormatSignerKey("ops", &key.PublicKey)
+	line, err := jobsign.FormatSignerKey("ops", &key.EC.PublicKey)
 	if err != nil {
 		t.Fatal(err)
 	}

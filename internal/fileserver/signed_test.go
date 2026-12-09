@@ -41,7 +41,7 @@ func signLocal(t *testing.T, roots *Roots, dir string, key *ecdsa.PrivateKey) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	line, err := treesign.SignatureLine(key, raw)
+	line, err := treesign.SignatureLines(&jobsign.PrivateKey{EC: key}, raw)
 	if err != nil {
 		t.Fatal(err)
 	}

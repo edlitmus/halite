@@ -238,9 +238,20 @@ func newPlanLab(t *testing.T, bin string) *planLab {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// One list entry per line of the .pub file: since 5.801 it holds the
+	// P-384 line and the ML-DSA-87 line, so this node requires both halves
+	// and the plan's steps are checked as hybrid signatures end to end.
+	// Read as one entry, the two lines were one key that did not parse.
+	var trusted strings.Builder
+	for _, line := range strings.Split(strings.TrimSpace(string(public)), "\n") {
+		fmt.Fprintf(&trusted, "  - '%s'\n", line)
+	}
+	if strings.Count(trusted.String(), "\n") != 2 {
+		t.Fatalf("keys signer create wrote %q; want a P-384 line and an ML-DSA-87 line", public)
+	}
 	p.write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: plan1\npki_dir: %[2]s/node/pki\nstate_dir: %[2]s/node/state\n"+
 		"cache_dir: %[2]s/node/cache\nfile_roots: {base: [%[2]s/node/local]}\npillar_roots: {base: [%[2]s/node/localp]}\n"+
-		"require_job_signature: true\njob_signer_keys:\n  - '%[3]s'\n", addr, dir, strings.TrimSpace(string(public))))
+		"require_job_signature: true\njob_signer_keys:\n%[3]s", addr, dir, trusted.String()))
 
 	// The first serve makes the enrollment CA, which the operator's
 	// certificate is issued from; the hub reads the policy `--admin`

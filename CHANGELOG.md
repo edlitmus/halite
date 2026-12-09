@@ -21,6 +21,13 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Jobs and state trees are signed with ML-DSA-87 as well as P-384.** `keys signer create` now makes both keys, writes them into one `.key` file, and prints two lines for `job_signer_keys` or `state_signer_keys`. A signature from that key has two halves. A node checks the P-384 half as before, and **once it trusts any ML-DSA-87 key it requires both halves, from the same signer, for every job and every tree**. (DIVERGENCE 5.801)
+  - Roll out in this order: upgrade the nodes; make every signer's key again with `keys signer create` and sign with it; then add the ML-DSA-87 lines to the nodes. A node older than this release refuses a two-half job signature.
+  - `--key-algorithm ecdsa-p384` still makes a P-384 key alone, for signing while nodes are being upgraded.
+  - The `.pub` file `keys signer create` writes now has two lines. Anything that copies it into `job_signer_keys` or `state_signer_keys` as one entry must make one entry per line; as a single entry, the node skips it as unusable.
+  - `--sign-extension` (`halite-ext-signer-local`, `halite-ext-signer-kms`) makes the P-384 half only. A node that trusts an ML-DSA-87 key refuses jobs and trees signed that way.
+  - `halite-ext-signer-local` is 2.0.1: it reads the new two-key file, and refuses a file holding two P-384 keys. Re-sign and re-pin its bundle.
+  - Building halite needs Go 1.27 or later; `go.mod` says `go 1.27.0`.
 - **The `-fips` binaries are built on Go Cryptographic Module v1.26.0, not v1.0.0.** v1.26.0 (CMVP #5581) is the first certified module with ML-DSA, which halite's move to ML-DSA-87 signatures needs in the FIPS build as well. The build uses the certified snapshot `v1.26.0-cd900eea` and checks its SHA-256 against the security policy. `halite-*-fips version` now reports `module v1.26.0`. The toolchain moves from go1.27.4 to go1.27.5, the first release that carries that snapshot; go1.27.5 also has security fixes to `encoding/json`, `mime/multipart` and `net/http`. (DIVERGENCE 5.800)
   - If anything checks for `module v1.0.0` in a FIPS binary's `version` output, change it to `v1.26.0`.
 - **Template randomness is keyed by a secret the node holds.** `random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from `math/rand` seeded with the node ID and the template's path, so anyone who knew those two names could compute what a template drew, including a password made with `random_hash`. They now draw from AES-256-CTR keyed by `pki_dir/template-random.key`, which a node or hub makes on its first render. Values still repeat run after run, so `--test` still agrees with the real run. (DIVERGENCE 5.799)

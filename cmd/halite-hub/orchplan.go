@@ -204,7 +204,7 @@ func signPayloads(keyPath, extPath string, payloads []jobsign.Payload) ([]string
 		if err != nil {
 			return nil, fmt.Errorf("--sign-key %s: %w", keyPath, err)
 		}
-		key, err := jobsign.DecodePrivateKey(pem)
+		key, err := jobsign.DecodeSigningKey(pem)
 		if err != nil {
 			return nil, fmt.Errorf("--sign-key %s: %w", keyPath, err)
 		}

@@ -129,7 +129,9 @@ func newSignedTreeLab(t *testing.T, bin string) (*signedTreeLab, string) {
 		nodeArgs: []string{"--config", dir + "/node/node.yaml", "--root", dir + "/node"},
 	}}
 
-	key, err := jobsign.GenerateKey("ecdsa-p384")
+	// The default key, which is the hybrid (5.801), so that the real
+	// `tree sign` writes both lines and the real node checks both.
+	key, err := jobsign.GenerateKey("")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,8 +140,11 @@ func newSignedTreeLab(t *testing.T, bin string) (*signedTreeLab, string) {
 	if err := fileperm.WriteFile(keyPath, pemBytes, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	line, _ := jobsign.FormatSignerKey("tree-ci", &key.PublicKey)
-	r.write("trusted", line+"\n")
+	lines, _ := jobsign.FormatSignerKeys("tree-ci", key)
+	if len(lines) != 2 {
+		t.Fatalf("the default signer key has %d halves; want 2", len(lines))
+	}
+	r.write("trusted", strings.Join(lines, "\n")+"\n")
 
 	r.write("hub/states/top.sls", "base:\n  '*':\n    - app\n")
 	r.write("hub/states/app/init.sls", "marker:\n  file.managed:\n    - name: "+r.marker+
@@ -150,8 +155,8 @@ func newSignedTreeLab(t *testing.T, bin string) (*signedTreeLab, string) {
 		addr, dir))
 	r.write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: signed1\npki_dir: %[2]s/node/pki\nstate_dir: %[2]s/node/state\n"+
 		"cache_dir: %[2]s/node/cache\nfile_roots: {base: [%[2]s/node/local]}\npillar_roots: {base: [%[2]s/node/localp]}\n"+
-		"require_state_signature: true\nstate_signer_keys:\n  - %q\n"+
-		"schedule:\n  hs:\n    function: state.apply\n    seconds: 1\n", addr, dir, line))
+		"require_state_signature: true\nstate_signer_keys:\n  - %q\n  - %q\n"+
+		"schedule:\n  hs:\n    function: state.apply\n    seconds: 1\n", addr, dir, lines[0], lines[1]))
 
 	r.start(r.hubBin, nil, append([]string{"serve", "--names", "127.0.0.1,localhost"}, r.hubArgs...)...)
 	fingerprint := ""
