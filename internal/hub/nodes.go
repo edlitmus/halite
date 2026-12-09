@@ -73,28 +73,39 @@ type NodeCache struct {
 	// memo is what Matchable has read, so that a dispatch does not read
 	// and decode every node's file again. See NodeView.
 	memo nodeMemo
-	// reads counts node files Matchable has read, for the tests that
-	// show it does not read them again.
+	// reads counts node files Matchable has read, and looks the files it
+	// has stat'ed, for the tests that show it does not look at them again.
 	reads atomic.Int64
+	looks atomic.Int64
 	// margin is how long after a file's mtime it must have been read
 	// for what was read to be trusted again. nodeMemoMargin, except in
 	// the tests that change it to show what it is for.
 	margin time.Duration
 
-	// pending is what nodes reported that is not yet in their files: see
-	// Report. writers counts the goroutines writing it, for Flush.
+	// pending is what nodes reported that is not yet in their files, and
+	// what they reported that is, while other reports are still being
+	// written: see Report. writers counts the goroutines writing it, for
+	// Flush, and active is the same count, read under pmu.
 	pmu     sync.Mutex
 	pending map[string]*nodePending
 	writers sync.WaitGroup
+	active  int
 }
 
-// nodePending is one node's report on its way to its file.
+// nodePending is one node's report on its way to its file, or in it
+// while other nodes' reports are still on their way (Report).
 type nodePending struct {
-	// data is the latest report. deleted is that Delete forgot the node
-	// after it was reported; the writer then removes the file again
-	// once its write, which may land after Delete's removal, is done.
+	// data is the latest report not yet written: nil once it is in the
+	// file. deleted is that Delete forgot the node after it was reported;
+	// the writer then removes the file again once its write, which may
+	// land after Delete's removal, is done. writing is that a writer is
+	// running for this node.
 	data    *NodeData
 	deleted bool
+	writing bool
+	// entry is the report as a dispatch matches it, decoded once rather
+	// than for every dispatch, and kept once data is written.
+	entry *nodeEntry
 	// waiters are told when a write that covers their report is done:
 	// theirs, or a later one that replaced it before it was written.
 	waiters []chan recordResult
@@ -277,6 +288,26 @@ func (c *NodeCache) Record(data *NodeData) (bool, error) {
 // unless the write failed, when the node is left as a failed write always
 // left it: with whatever its file held before, or no file.
 //
+// **Kept until the writes go quiet.** A report whose write is done stays
+// in memory, as what the file now holds, until no node's write is left
+// running; then every such report is dropped at once. Dropped as soon as
+// its own write was done, it left a dispatch to find the node in the
+// directory, and while writes are running the directory's mtime keeps
+// changing, so the memo's shortcut (NodeView) is off and every such node
+// costs a stat, and a read if its file changed -- in the directory a
+// hundred and more writers are renaming into. On a UFS hub with 20,000
+// nodes connecting for the first time, a grain target sent 40 s after the
+// first job took 10.5 to 12.7 s, and goroutine dumps found its handler in
+// those stats and opens (DIVERGENCE 5.797.3, 5.797.5). Kept, a node the
+// hub wrote itself is answered from memory for as long as the writes run.
+//
+// What that costs is a file changed by hand while the hub was writing the
+// same node's report: the change is not seen until the writes go quiet,
+// when the report is dropped and the next dispatch looks at the file as it
+// always did. A file the hub is not writing is looked at as before. Quiet
+// comes between any two writes on an estate that is not reconnecting en
+// masse, since a write takes milliseconds.
+//
 // **What it does not do** is make the report durable before the node is
 // admitted. A hub that stops in between keeps the file as it was; Flush
 // waits for the writes when a hub stops in order, and a node reports
@@ -292,14 +323,16 @@ func (c *NodeCache) Report(data *NodeData) <-chan recordResult {
 		c.pending = map[string]*nodePending{}
 	}
 	e := c.pending[data.NodeID]
-	start := e == nil
-	if start {
+	if e == nil {
 		e = &nodePending{}
 		c.pending[data.NodeID] = e
 	}
-	e.data, e.deleted = data, false
+	e.data, e.deleted, e.entry = data, false, nil
 	e.waiters = append(e.waiters, done)
+	start := !e.writing
 	if start {
+		e.writing = true
+		c.active++
 		c.writers.Add(1)
 	}
 	c.pmu.Unlock()
@@ -312,11 +345,13 @@ func (c *NodeCache) Report(data *NodeData) <-chan recordResult {
 // writePending writes a node's reports until none is left unwritten.
 func (c *NodeCache) writePending(nodeID string, e *nodePending) {
 	defer c.writers.Done()
+	defer c.wrote()
 	for {
 		c.pmu.Lock()
 		if e.deleted {
 			waiters := e.waiters
 			e.waiters = nil
+			e.writing = false
 			delete(c.pending, nodeID)
 			c.pmu.Unlock()
 			err := c.removeFile(nodeID)
@@ -333,10 +368,22 @@ func (c *NodeCache) writePending(nodeID string, e *nodePending) {
 		wrote, err := c.record(data)
 		<-nodeWriteSlots
 		result := recordResult{wrote: wrote, err: err}
+		// Decoded here, outside the lock, so that what is kept once the
+		// write is done is the form a dispatch uses.
+		var kept *nodeEntry
+		if err == nil {
+			kept = pendingEntry(nodeID, data)
+		}
 
 		c.pmu.Lock()
 		if e.data == data && !e.deleted {
-			delete(c.pending, nodeID)
+			e.writing = false
+			if err != nil {
+				delete(c.pending, nodeID)
+			} else {
+				// In the file now; kept until the writes go quiet (Report).
+				e.data, e.entry = nil, kept
+			}
 			c.pmu.Unlock()
 			for _, w := range waiters {
 				w <- result
@@ -348,6 +395,23 @@ func (c *NodeCache) writePending(nodeID string, e *nodePending) {
 		// is next, and these waiters' report is covered by it.
 		for _, w := range waiters {
 			w <- result
+		}
+	}
+}
+
+// wrote is a writer's end: the last one to end drops every report that
+// is already in its file, since nothing is being written any more and the
+// directory can be trusted to say what changed (Report).
+func (c *NodeCache) wrote() {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	c.active--
+	if c.active > 0 {
+		return
+	}
+	for id, e := range c.pending {
+		if !e.writing {
+			delete(c.pending, id)
 		}
 	}
 }
@@ -384,7 +448,8 @@ var nodeWriteSlots = make(chan struct{}, maxNodeWriters)
 func (c *NodeCache) Flush() { c.writers.Wait() }
 
 // pendingFor is a node's report that is not yet in its file, if any.
-// forgotten is that the node was deleted since it reported.
+// forgotten is that the node was deleted since it reported. A report
+// already written is not one: Get reads it from the file.
 func (c *NodeCache) pendingFor(nodeID string) (data *NodeData, forgotten, ok bool) {
 	c.pmu.Lock()
 	defer c.pmu.Unlock()
@@ -395,8 +460,41 @@ func (c *NodeCache) pendingFor(nodeID string) (data *NodeData, forgotten, ok boo
 	if e.deleted {
 		return nil, true, true
 	}
+	if e.data == nil {
+		return nil, false, false
+	}
 	copied := *e.data
 	return &copied, false, true
+}
+
+// heldEntry is a node's report as a dispatch matches it, whether or not
+// it is in its file yet, while the hub holds it (Report). It is decoded
+// once per report, not once per dispatch.
+func (c *NodeCache) heldEntry(nodeID string) (entry *nodeEntry, forgotten, ok bool) {
+	c.pmu.Lock()
+	e := c.pending[nodeID]
+	if e == nil {
+		c.pmu.Unlock()
+		return nil, false, false
+	}
+	if e.deleted {
+		c.pmu.Unlock()
+		return nil, true, true
+	}
+	if e.entry != nil {
+		entry = e.entry
+		c.pmu.Unlock()
+		return entry, false, true
+	}
+	data := e.data
+	c.pmu.Unlock()
+	entry = pendingEntry(nodeID, data)
+	c.pmu.Lock()
+	if c.pending[nodeID] == e && e.data == data && e.entry == nil {
+		e.entry = entry
+	}
+	c.pmu.Unlock()
+	return entry, false, true
 }
 
 // record is Record as it was before Report: compare with the node's file,
@@ -636,15 +734,16 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 	if err != nil {
 		return n, err
 	}
-	// A report not yet in its file is answered from memory, and the node
-	// is not counted as seen: what the memo holds for it was not checked
-	// against the file, which the write is about to change, so Close must
+	// A report the hub holds -- not yet in its file, or in it while other
+	// writes run (Report) -- is answered from memory, and the node is not
+	// counted as seen: what the memo holds for it was not checked against
+	// the file, which the write is changing or has changed, so Close must
 	// drop it rather than trust it.
-	if data, forgotten, ok := c.pendingFor(nodeID); ok {
+	if entry, forgotten, ok := c.heldEntry(nodeID); ok {
 		if forgotten {
 			return n, nil
 		}
-		return v.from(n, nodeID, pendingEntry(nodeID, data))
+		return v.from(n, nodeID, entry)
 	}
 	v.seen[nodeID] = true
 
@@ -654,6 +753,7 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 	if v.fast && e != nil && e.solid {
 		return v.from(n, nodeID, e)
 	}
+	c.looks.Add(1)
 	info, statErr := os.Stat(path)
 	if errors.Is(statErr, fs.ErrNotExist) {
 		c.memo.mu.Lock()
