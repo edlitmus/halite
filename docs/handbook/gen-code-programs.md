@@ -288,8 +288,10 @@ A fleet larger than one machine can hold is several drivers, each running its ow
 
 	simfleet run -root DIR -hub H -first 1 -n 5000 -no-submit -out a.json
 	simfleet run -root DIR -hub H -first 5001 -n 5000 -no-submit -out b.json
-	simfleet submit -root DIR -hub H -fun test.ping -out ping.json
+	simfleet submit -root DIR -hub H -fun test.ping -out ping.json -admitted 10000
 	simfleet merge -submit ping.json a.json b.json
+
+\-admitted holds the submit until the hub's own count of attached nodes reaches N, and the result says what it saw. Without it the job goes at once, and a first job sent when the hub host's sockets are ESTABLISHED is timed against admission still under way (DIVERGENCE 5.770.1). \`simfleet wait -n N\` is the same wait on its own, for a first job sent by something else; it exits 1 if the count is not reached.
 
 \-batch, -batch-wait and -batch-timeout, on run or submit, send the job a slice at a time as \`halite-hub run --batch\` does. A batched result has no SPEC 30 verdict, and reports instead the most nodes that had the job at once and the time from one slice's last return to the next slice's first arrival.
 
@@ -312,7 +314,7 @@ files -timeline FILE writes the payload of each 100 ms with its wall-clock time,
 
 \-json appends each result as one JSON line, for a run's archive.
 
-**Files:** `batch.go`, `cpu_other.go`, `cpu_unix.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
+**Files:** `admit.go`, `batch.go`, `cpu_other.go`, `cpu_unix.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
 
 ## `tools/fipssnapshot`
 

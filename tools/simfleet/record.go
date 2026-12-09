@@ -113,6 +113,10 @@ type submitFile struct {
 	// Batch is the slice size the hub resolved -batch to, as it answered
 	// the submit; zero for an unbatched job.
 	Batch int `json:"batch,omitempty"`
+	// Admitted is what `submit -admitted` waited for and saw; nil when
+	// the job was sent without waiting, as every multi-driver run before
+	// 5.770.2 was (a single-process `run` waits for its own count).
+	Admitted *admission `json:"admitted,omitempty"`
 }
 
 // latency is one distribution, in seconds from the start of the submit.
@@ -146,6 +150,7 @@ type result struct {
 	ReceivedAfterAccept float64      `json:"last_received_after_accept_seconds"`
 	Verdict             *spec30      `json:"verdict,omitempty"`
 	Batch               *batchResult `json:"batch,omitempty"`
+	Admitted            *admission   `json:"admitted,omitempty"`
 }
 
 type spec30 struct {
@@ -182,6 +187,7 @@ func summarize(sub submitFile, expected int, received, returned []int64, returnE
 		Drivers:       drivers,
 		SubmitSeconds: sub.SubmitEnd.Sub(sub.SubmitStart).Seconds(),
 		Received:      dist(recv), Returned: dist(rets), ReturnErrors: returnErrs,
+		Admitted: sub.Admitted,
 	}
 	if len(recv) > 0 {
 		r.ReceivedAfterAccept = (time.Duration(t0) + pct(recv, 100) - time.Duration(sub.SubmitEnd.UnixNano())).Seconds()
@@ -249,6 +255,9 @@ func secs(s float64) time.Duration {
 func (r result) print(w io.Writer) {
 	fmt.Fprintf(w, "\n%s: jid %s, %d nodes matched, %d absent, the submit took %s\n",
 		r.Fun, r.JID, r.Matched, r.Absent, secs(r.SubmitSeconds))
+	if a := r.Admitted; a != nil {
+		fmt.Fprintf(w, "  sent once %s\n", a)
+	}
 	fmt.Fprintf(w, "  received by %d of %d: p50 %s, p95 %s, last %s (last %s after the hub accepted the job)\n",
 		r.Received.Count, r.Expected, secs(r.Received.P50), secs(r.Received.P95), secs(r.Received.Last),
 		secs(r.ReceivedAfterAccept))

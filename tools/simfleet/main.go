@@ -55,8 +55,15 @@
 //
 //	simfleet run -root DIR -hub H -first 1 -n 5000 -no-submit -out a.json
 //	simfleet run -root DIR -hub H -first 5001 -n 5000 -no-submit -out b.json
-//	simfleet submit -root DIR -hub H -fun test.ping -out ping.json
+//	simfleet submit -root DIR -hub H -fun test.ping -out ping.json -admitted 10000
 //	simfleet merge -submit ping.json a.json b.json
+//
+// -admitted holds the submit until the hub's own count of attached nodes
+// reaches N, and the result says what it saw. Without it the job goes at
+// once, and a first job sent when the hub host's sockets are ESTABLISHED
+// is timed against admission still under way (DIVERGENCE 5.770.1).
+// `simfleet wait -n N` is the same wait on its own, for a first job sent
+// by something else; it exits 1 if the count is not reached.
 //
 // -batch, -batch-wait and -batch-timeout, on run or submit, send the job
 // a slice at a time as `halite-hub run --batch` does. A batched result has
@@ -140,6 +147,8 @@ func main() {
 		err = submitCmd(os.Args[2:])
 	case "merge":
 		err = mergeCmd(os.Args[2:])
+	case "wait":
+		err = waitCmd(os.Args[2:])
 	case "enroll-storm":
 		err = stormCmd(os.Args[2:])
 	case "events":
@@ -164,7 +173,8 @@ func usage() {
 		"                     -tiers 2 -fanout F puts F leaf relays of N nodes behind each of the R\n"+
 		"  simfleet run   -root DIR -hub ADDR -n N [flags] connect N simulated nodes and measure\n"+
 		"  simfleet run   -root DIR -hub ADDR -first F -n N -no-submit -out FILE   one driver of several\n"+
-		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE   send one job to the whole fleet\n"+
+		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE [-admitted N]   send one job to the whole fleet\n"+
+		"  simfleet wait  -root DIR -hub ADDR -n N   until the hub has admitted N nodes (exit 1 if it never does)\n"+
 		"  simfleet merge -submit FILE DRIVER.json...   time that job across every driver\n"+
 		"  simfleet enroll-storm -root DIR -hub ADDR -n N [-token-file F]   N enrolment requests over the wire\n"+
 		"  simfleet events -root DIR -hub ADDR -n N -rate R -duration D [-reaction noop|ping]   events through the reactor\n"+

@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`simfleet submit -admitted N` waits until the hub has admitted N nodes before sending the job**, reading the hub's own `halite_hub_nodes_connected`, and records what it saw in the submit's file and `merge`'s result; a wait that runs out still submits and says `NOT ALL ADMITTED`. `simfleet wait -n N` is the same wait alone, exiting 1 when the count is not reached. A first job sent when the hub host's sockets were `ESTABLISHED` was timed against admission still under way: at 20 nodes on one machine, 16 were absent. DIVERGENCE 5.770.2.
 - **Evidence anchor receipts are signed with ML-DSA-87 as well as P-384**, by a hub that has its ML-DSA-87 CA, for a node of this release or later. **A node whose `ca.crt` holds that CA requires both signatures**, on a fresh receipt and, in `verify-evidence`, on every receipt in its chain after the first that had both. Receipts filed with P-384 alone before that still verify. (DIVERGENCE 5.805)
   - Nothing to configure, and no order to upgrade in. An older node is answered with P-384 alone, as before. It would refuse a receipt with two signatures.
   - A receipt is 6,173 bytes larger, in the node's chain and in the hub's `evidence-anchors/` file, which is one more of each per job per node.

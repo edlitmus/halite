@@ -120,6 +120,15 @@ func TestTwoDriversOneJob(t *testing.T) {
 	})
 
 	common := []string{"-root", root, "-hub", addr, "-server-name", "127.0.0.1"}
+
+	// No node has connected, so a wait for them runs out, exits 1 and
+	// says how many the hub had: the form a kit uses to stop rather than
+	// time a job against a fleet that is not all there (5.770.2).
+	out, err := exec.Command(sf, append([]string{"wait", "-n", "20", "-admit-every", "100ms", "-admit-timeout", "500ms"}, common...)...).CombinedOutput()
+	if err == nil || !strings.Contains(string(out), "NOT ALL ADMITTED: the hub had 0 of 20") {
+		t.Fatalf("wait with no nodes: %v\n%s", err, out)
+	}
+
 	type driver struct {
 		cmd *exec.Cmd
 		out string
@@ -143,17 +152,26 @@ func TestTwoDriversOneJob(t *testing.T) {
 		_ = readJSON(p, &d)
 		return d
 	}
-	for _, d := range drivers {
-		waitFor(t, "a driver to connect its 10 nodes", func() bool { return readDriver(d.out).Connected == 10 })
-	}
-
+	// The submit is sent straight after the drivers start, with nothing
+	// here waiting for them: -admitted is what holds it until the hub has
+	// attached all 20, read from the hub's own gauge. A gauge renamed in
+	// the hub reads as nothing, and this fails rather than waiting out
+	// the timeout and sending to a partial fleet.
 	subOut := filepath.Join(dir, "ping.json")
-	if out, err := exec.Command(sf, append([]string{"submit", "-fun", "test.ping", "-out", subOut}, common...)...).CombinedOutput(); err != nil {
+	out, err = exec.Command(sf, append([]string{"submit", "-fun", "test.ping", "-out", subOut,
+		"-admitted", "20", "-admit-every", "50ms", "-admit-timeout", "60s"}, common...)...).CombinedOutput()
+	if err != nil {
 		t.Fatalf("submit: %v\n%s\nhub:\n%s", err, out, hubLog.String())
 	}
 	var sub submitFile
 	if err := readJSON(subOut, &sub); err != nil {
 		t.Fatal(err)
+	}
+	if a := sub.Admitted; a == nil || !a.Met || a.Seen != 20 || sub.Matched != 20 || sub.Absent != 0 {
+		t.Fatalf("submit wrote %+v, admitted %+v; want 20 admitted before it was sent, and 20 matched\n%s", sub, sub.Admitted, out)
+	}
+	for _, d := range drivers {
+		waitFor(t, "a driver to connect its 10 nodes", func() bool { return readDriver(d.out).Connected == 10 })
 	}
 	for _, d := range drivers {
 		waitFor(t, "a driver to record 10 returns", func() bool {
@@ -179,7 +197,7 @@ func TestTwoDriversOneJob(t *testing.T) {
 	}
 
 	merged := filepath.Join(dir, "merged.jsonl")
-	out, err := exec.Command(sf, "merge", "-submit", subOut, "-json", merged, drivers[0].out, drivers[1].out).CombinedOutput()
+	out, err = exec.Command(sf, "merge", "-submit", subOut, "-json", merged, drivers[0].out, drivers[1].out).CombinedOutput()
 	if err != nil {
 		t.Fatalf("merge: %v\n%s", err, out)
 	}
@@ -188,7 +206,8 @@ func TestTwoDriversOneJob(t *testing.T) {
 		res.Verdict == nil || !res.Verdict.Met || res.Verdict.Want != 20 {
 		t.Fatalf("merged result %+v, verdict %+v; want 20 of 20 from 2 drivers, MET\n%s", res, res.Verdict, out)
 	}
-	if !strings.Contains(string(out), "returned by 20 of 20") {
+	if !strings.Contains(string(out), "returned by 20 of 20") || !strings.Contains(string(out), "sent once the hub had admitted 20 of 20") ||
+		res.Admitted == nil || !res.Admitted.Met {
 		t.Fatalf("merge printed:\n%s", out)
 	}
 
