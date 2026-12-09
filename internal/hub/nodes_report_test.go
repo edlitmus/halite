@@ -275,3 +275,152 @@ func TestNodeWritesLeaveWriteSlotsForOtherWrites(t *testing.T) {
 		t.Fatalf("%d of %d nodes were written once released", len(known), nodes)
 	}
 }
+
+// holdOneNodeWrite makes the write of one node's file wait until release
+// is called, and lets every other write through: the writes as a whole do
+// not go quiet while it is held.
+func holdOneNodeWrite(t *testing.T, nodeID string) (release func(), held <-chan struct{}) {
+	t.Helper()
+	gate := make(chan struct{})
+	announce := make(chan struct{}, 1)
+	was := writeNodeFile
+	writeNodeFile = func(path string, data []byte, mode os.FileMode) error {
+		if filepath.Base(path) == nodeID+".json" {
+			select {
+			case announce <- struct{}{}:
+			default:
+			}
+			<-gate
+		}
+		return was(path, data, mode)
+	}
+	var once sync.Once
+	release = func() { once.Do(func() { close(gate) }) }
+	t.Cleanup(func() { release(); writeNodeFile = was })
+	return release, announce
+}
+
+// waitWritten waits until each node's file holds role.
+func waitWritten(t *testing.T, cache *NodeCache, role string, ids ...string) {
+	t.Helper()
+	eventually(t, "the reports to reach their files", func() bool {
+		for _, id := range ids {
+			data, err := cache.getFile(id)
+			if err != nil || roleOf(t, data.Grains) != role {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// A dispatch while node writes are still running looks at no node file
+// the hub has just written: it answers those nodes from what they
+// reported.
+//
+// Before, a report left memory as soon as its own write was done, and
+// every write changes the directory's mtime, which turns the memo's
+// shortcut off (NodeView). So while writes ran, a target that reads grains
+// stat'ed every node and read every one whose file had changed, in the
+// directory the writers were renaming into. On a UFS hub with 20,000
+// nodes connecting for the first time, a grain target sent 40 s after the
+// first job took 10.5 to 12.7 s, its handler in those stats and opens in
+// goroutine dumps (DIVERGENCE 5.797.3, 5.797.5). Here one write is held,
+// so the writes never go quiet, and the other nineteen have landed.
+func TestADispatchDuringNodeWritesLooksAtNoFileTheHubWrote(t *testing.T) {
+	s, cache := memoHub(t, 20)
+	settle()
+	if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 0 {
+		t.Fatalf("role:db matched %v before any node was db", got)
+	}
+	release, held := holdOneNodeWrite(t, "n00.example")
+	var ids []string
+	for i := range 20 {
+		id := fmt.Sprintf("n%02d.example", i)
+		ids = append(ids, id)
+		cache.Report(&NodeData{NodeID: id, Grains: grainsOf("db"), LastSeen: time.Now()})
+	}
+	<-held
+	waitWritten(t, cache, "db", ids[1:]...)
+
+	reads, looks := cache.reads.Load(), cache.looks.Load()
+	for i := range 2 {
+		if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 20 {
+			t.Fatalf("dispatch %d during the writes matched %d of 20 as role:db", i+1, len(got))
+		}
+	}
+	if r, l := cache.reads.Load()-reads, cache.looks.Load()-looks; r != 0 || l != 0 {
+		t.Fatalf("two dispatches while one write was still running stat'ed %d node files and read %d; want none", l, r)
+	}
+
+	// Quiet: what the files hold is what a dispatch matches, read from them.
+	release()
+	cache.Flush()
+	reads = cache.reads.Load()
+	if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 20 {
+		t.Fatalf("once the writes were done, role:db matched %d of 20", len(got))
+	}
+	if r := cache.reads.Load() - reads; r != 20 {
+		t.Fatalf("the first dispatch once the writes were done read %d node files; want all 20", r)
+	}
+}
+
+// What that costs, and no more: a node's file changed by hand while the
+// hub was writing that node is not seen until the writes go quiet, and is
+// seen then.
+func TestAFileChangedByHandDuringTheWritesIsSeenWhenTheyStop(t *testing.T) {
+	s, cache := memoHub(t, 3)
+	settle()
+	release, held := holdOneNodeWrite(t, "n00.example")
+	cache.Report(&NodeData{NodeID: "n00.example", Grains: grainsOf("db"), LastSeen: time.Now()})
+	cache.Report(&NodeData{NodeID: "n01.example", Grains: grainsOf("db"), LastSeen: time.Now()})
+	<-held
+	waitWritten(t, cache, "db", "n01.example")
+	byHand, _ := json.Marshal(NodeData{NodeID: "n01.example", Grains: grainsOf("cache"), LastSeen: time.Now()})
+	if err := os.WriteFile(filepath.Join(cache.dir, "n01.example.json"), byHand, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 2 {
+		t.Fatalf("during the writes role:db matched %v; want n00 and n01, from what they reported", got)
+	}
+	release()
+	cache.Flush()
+	if got := resolveOn(t, s, target.Grain, "role:cache"); len(got) != 1 || got[0] != "n01.example" {
+		t.Fatalf("once the writes stopped, role:cache matched %v; want n01.example, changed by hand", got)
+	}
+}
+
+// A node forgotten while its written report is still held matches on its
+// ID alone at once, and a report it makes afterwards is written.
+func TestADeleteOfAHeldReportIsSeenAndALaterReportWritten(t *testing.T) {
+	s, cache := memoHub(t, 3)
+	release, held := holdOneNodeWrite(t, "n00.example")
+	cache.Report(&NodeData{NodeID: "n00.example", Grains: grainsOf("db"), LastSeen: time.Now()})
+	cache.Report(&NodeData{NodeID: "n01.example", Grains: grainsOf("db"), LastSeen: time.Now()})
+	<-held
+	waitWritten(t, cache, "db", "n01.example")
+	if err := cache.Delete("n01.example"); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveOn(t, s, target.Grain, "role:db"); len(got) != 1 || got[0] != "n00.example" {
+		t.Fatalf("after n01 was forgotten, role:db matched %v; want n00.example alone", got)
+	}
+	if _, err := cache.Get("n01.example"); err == nil {
+		t.Fatal("Get found n01 after it was forgotten")
+	}
+	done := cache.Report(&NodeData{NodeID: "n01.example", Grains: grainsOf("web"), LastSeen: time.Now()})
+	select {
+	case r := <-done:
+		if r.err != nil || !r.wrote {
+			t.Fatalf("n01's report after the delete: wrote %v, %v", r.wrote, r.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("n01's report after the delete was never written")
+	}
+	release()
+	cache.Flush()
+	data, err := cache.getFile("n01.example")
+	if err != nil || roleOf(t, data.Grains) != "web" {
+		t.Fatalf("n01's file after the delete and a new report: %+v, %v", data, err)
+	}
+}

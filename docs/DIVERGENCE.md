@@ -58585,6 +58585,101 @@ first connection only. The outage case on Linux was not run. The lab was
 torn down after the runs. Its records are kept with the lab kit, not in
 this repository.
 
+#### 5.797.5 A grain job during the node writes no longer reads every node file (2026-12-09)
+
+5.797.3 found that a grain target sent while the node writes were still
+running took 10.5 to 12.7 s on UFS. Goroutine dumps put its handler in a
+`stat` or `open` of node file after node file. This is the fix.
+
+**What it was.** 5.797 kept a node's report in memory only until its own
+write landed. After that, a dispatch found the node through its file. A
+dispatch skips the files only while the `cache_dir/nodes` directory's
+mtime is unchanged (NodeView, 5.670), and every write changes it. So for
+as long as writes ran, a target that needs grains cost one `stat` per
+node, plus a read for every node whose file had changed. All of that
+happened in the directory 128 writers were renaming into.
+
+**The change** (`internal/hub/nodes.go`).
+- **A written report stays in memory** until no node's write is left
+  running, and the last writer to finish then drops all of them at once.
+  Until then, a node the hub has written itself is answered from what it
+  reported, with no `stat` and no read. Once the writes are quiet, the
+  next dispatch looks at the files exactly as before.
+- **A held report is decoded once,** not once per dispatch. Once its
+  write lands, only the decoded form is kept, which is what the memo
+  holds for every node anyway.
+- **A node with a held, written report starts a new writer when it
+  reports again.** Before, a writer started only when the node had no
+  entry at all, and a held entry would have stopped the new report from
+  ever being written.
+- `Get` reads the file for a held, written report, since the file holds
+  the same report.
+
+**What it costs.** A node's file changed by hand while the hub was
+writing that same node is not seen until the writes go quiet. It is
+seen by the first dispatch after that. A file the hub is not writing is
+looked at as before. On an estate that is not reconnecting en masse,
+quiet comes between any two writes.
+
+**Tests.** Three new tests in `nodes_report_test.go` hold one node's
+write open so that the writes never go quiet:
+- `TestADispatchDuringNodeWritesLooksAtNoFileTheHubWrote`: with 19 of 20
+  reports written, two grain dispatches must stat and read nothing, and
+  the first dispatch once the writes are done must read all 20.
+- `TestAFileChangedByHandDuringTheWritesIsSeenWhenTheyStop`.
+- `TestADeleteOfAHeldReportIsSeenAndALaterReportWritten`.
+
+Each was broken on purpose:
+- Dropping a report as soon as its own write landed failed the first
+  test: 38 stats and 38 reads, 19 nodes over two dispatches. It also
+  failed the second, as it should, because that test checks the cost.
+- Never dropping held reports failed the first test (0 reads once quiet)
+  and the second (the hand edit was never seen).
+- Not starting a writer while a written report was held failed the
+  third: the later report was never written.
+
+The hub package and `cmd/halite-hub` pass under `-race`.
+
+**Measured** in the lab of 5.797.3, raised again: c7g.4xlarge FreeBSD
+15.1-p8 hubs on UFS and on ZFS, four drivers of 5,000 simfleet nodes, and
+every node connecting for the first time. Both builds were built here,
+`main` at `2371518b` and the same with this change. The lab's identities
+were made by the same simfleet. As in 5.797.3, the first job was
+`G@os:Simulated` sent with `hubctl run --async` as soon as all 20,000
+were ESTABLISHED, and the second 40 s later.
+
+| Hub | Build | Runs | First job | Second job | Writes done at |
+|---|---|---|---|---|---|
+| UFS | `main` | 3 | 0.99, 1.6, 1.8 s | **7.2, 8.0, 9.9 s** | 86–129 s |
+| UFS | with this change | 4 | 0.52, 1.3, 2.2, 3.2 s | **0.43, 0.47, 0.53, 0.61 s** | 73–107 s |
+| ZFS | `main` | 2 | 1.5, 2.5 s | 0.27, 0.28 s | 22–24 s |
+| ZFS | with this change | 2 | 0.68, 0.86 s | 0.28, 0.33 s | 19 s |
+
+No node was absent in any run. On UFS every second job was sent at 58 to
+66 s, while the writes were still running.
+
+**So on UFS a grain job during the writes is down from 7.2–9.9 s to
+0.43–0.61 s.** On ZFS the writes are done before the second job, so only
+the first job overlaps them. With this change it took 0.68 and 0.86 s,
+against 1.5 and 2.5 s: likely the same effect, but from two runs each.
+
+The hub's peak resident memory was 2,483–2,523 MiB with the change and
+2,565–2,608 MiB without it on UFS, so keeping the reports cost nothing
+visible.
+
+One of the four UFS runs with the change took goroutine dumps every 5 s.
+Its second job lasted 0.53 s, and no dump fell inside it. The evidence
+here is the timing, not the dumps.
+
+**Not covered.**
+- First connection only. The outage case, where every node rewrites,
+  should behave the same and was not run.
+- The first job on UFS still varies, 0.52–3.2 s, and was not looked into.
+- Linux was not rerun. In 5.797.4, no job there overlapped the writes.
+
+The lab was torn down after the runs. Its records are kept with the lab
+kit, not in this repository.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
