@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -37,16 +38,29 @@ func TestTheWaitEndsWhenTheHubHasAdmittedEnough(t *testing.T) {
 
 // A wait that runs out reports the shortfall rather than claiming the
 // fleet: this is the case the socket count got wrong.
+//
+// It reports the last count the hub gave, whichever that was. The test
+// used to want 11, the script's third value, from a 1 ms interval inside
+// 50 ms; Windows' timers tick in about 15 ms steps, so CI's Windows race
+// leg scraped twice, saw 9, and failed (PR 988's run 48592180325). How
+// many scrapes fit in the timeout is the clock's business, not what is
+// being tested.
 func TestAWaitThatRunsOutSaysHowManyWereAdmitted(t *testing.T) {
-	a, err := waitAdmitted(context.Background(), counts(3, 9, 11), 20, time.Millisecond, 50*time.Millisecond)
+	script, last := counts(3, 9, 11), -1
+	hub := func(ctx context.Context) (int, error) {
+		n, err := script(ctx)
+		last = n
+		return n, err
+	}
+	a, err := waitAdmitted(context.Background(), hub, 20, time.Millisecond, 50*time.Millisecond)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Met || a.Seen != 11 {
-		t.Fatalf("%+v: want not met, 11 seen", a)
+	if a.Met || a.Scrapes < 1 || a.Seen != last {
+		t.Fatalf("%+v: want not met, and the last count the hub gave (%d)", a, last)
 	}
-	if !strings.HasPrefix(a.String(), "NOT ALL ADMITTED: the hub had 11 of 20") {
-		t.Fatalf("printed %q", a)
+	if want := fmt.Sprintf("NOT ALL ADMITTED: the hub had %d of 20", last); !strings.HasPrefix(a.String(), want) {
+		t.Fatalf("printed %q, want it to begin %q", a, want)
 	}
 }
 
