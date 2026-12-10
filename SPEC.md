@@ -3004,7 +3004,7 @@ named; MD5 and SHA-1 are refused wherever an operator chooses the digest (`sourc
 `hashutil.md5` and `hashutil.sha1`, the `md5` and `sha1` filters) and TOTP, which needs HMAC-SHA-1,
 is disabled; and `halite-*-fips version` reports the module version and self-test status. Before
 DIVERGENCE 5.796 this section said SHA-1 was unavailable, and it was available everywhere: the
-outbound groups, the AWS endpoints and the digest refusals are that entry's. The three uses of
+outbound groups, the AWS endpoints and the digest refusals are that entry's. The two uses of
 SHA-1 that a standard fixes stay (25.3). Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
 Cryptographic Module certifies EdDSA, v1.0.0 (CMVP #5247) and v1.26.0 (CMVP #5581, CAVP A8028)
 alike. ML-DSA-44, -65 and -87 are available as well, which they were not before DIVERGENCE 5.800:

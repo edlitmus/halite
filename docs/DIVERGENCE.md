@@ -59001,6 +59001,15 @@ before the change keeps issuing until it is moved.
 - An estate. No tree outside this repository was upgraded to see the
   P-256 replacement described above happen to a real key.
 
+### 5.798.1 SPEC 27.4 still counted three uses of SHA-1 a standard fixes (2026-12-10)
+
+5.798 moved the x509 module's subject key identifier from SHA-1 to RFC
+7093's truncated SHA-256 and rewrote SPEC 25.3's row to say so: two uses
+are left, the WebSocket accept key and the version 5 UUID. SPEC 27.4,
+which points at that row, still said "the three uses of SHA-1 that a
+standard fixes stay". Found while writing 5.809, which names the two;
+now it says two. A prose fix, so nothing to break but the count.
+
 ### 5.799 Anyone who knew a node's ID and a template's path could compute what the template drew (2026-12-08)
 
 `random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from
