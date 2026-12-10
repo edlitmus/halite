@@ -373,8 +373,27 @@ func TestAFileChangedByHandDuringTheWritesIsSeenWhenTheyStop(t *testing.T) {
 	settle()
 	release, held := holdOneNodeWrite(t, "n00.example")
 	cache.Report(&NodeData{NodeID: "n00.example", Grains: grainsOf("db"), LastSeen: time.Now()})
-	cache.Report(&NodeData{NodeID: "n01.example", Grains: grainsOf("db"), LastSeen: time.Now()})
+	n01 := cache.Report(&NodeData{NodeID: "n01.example", Grains: grainsOf("db"), LastSeen: time.Now()})
 	<-held
+	// Wait for the hub's write of n01 to be over, not for its contents to
+	// be visible: on Windows those are two moments. The rename is done
+	// through a handle with DELETE access (atomicfile.renamePOSIX, and
+	// MoveFileEx the same way), the new name is readable as soon as the
+	// rename lands, and the handle is closed after that. A reader that
+	// shares delete, as atomicfile.Read and so waitWritten do, sees the
+	// new file in between; os.WriteFile opens without FILE_SHARE_DELETE
+	// and is refused with a sharing violation until the close. Polling the
+	// file let this test write into that gap once, on the windows-2022
+	// race leg. The result on n01's channel is sent only once record has
+	// returned, by which time the handle is closed.
+	select {
+	case r := <-n01:
+		if r.err != nil || !r.wrote {
+			t.Fatalf("n01's report: wrote %v, %v", r.wrote, r.err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("n01's report was never written")
+	}
 	waitWritten(t, cache, "db", "n01.example")
 	byHand, _ := json.Marshal(NodeData{NodeID: "n01.example", Grains: grainsOf("cache"), LastSeen: time.Now()})
 	if err := os.WriteFile(filepath.Join(cache.dir, "n01.example.json"), byHand, 0o600); err != nil {
