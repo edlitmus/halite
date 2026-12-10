@@ -240,6 +240,12 @@ func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID str
 		return
 	}
 	s.fleet().RelayChange(relayID, req.Reset, names, req.Left)
+	if len(names) > 0 {
+		// Jobs queued for these nodes while their relay was away. With no
+		// stream yet the send fails and the job stays queued, and the
+		// stream's opening looks again.
+		s.goBackground(func() { s.deliverQueuedVia(names) })
+	}
 	s.info("relay fleet changed",
 		"relay", relayID, "joined", len(names), "left", len(req.Left), "reset", req.Reset)
 	transport.WriteJSON(w, http.StatusOK, map[string]any{"subordinates": len(names)})
@@ -280,12 +286,16 @@ func (s *Server) targetableNodes() ([]string, error) {
 	for _, id := range accepted {
 		seen[id] = true
 	}
-	for node := range s.fleet().Relayed() {
-		if seen[node] {
-			continue
+	// With the nodes of a relay that is down: they match, and the job
+	// reports them absent (DIVERGENCE 5.808).
+	for _, relayed := range []map[string]string{s.fleet().Relayed(), s.fleet().Lost()} {
+		for node := range relayed {
+			if seen[node] {
+				continue
+			}
+			seen[node] = true
+			out = append(out, node)
 		}
-		seen[node] = true
-		out = append(out, node)
 	}
 	sort.Strings(out)
 	return out, nil
@@ -306,7 +316,7 @@ func (s *Server) targetableAmong(named []string) ([]string, error) {
 		if _, accepted := slices.BinarySearch(out, id); accepted {
 			continue
 		}
-		if _, relayed := s.fleet().RelayFor(id); relayed {
+		if s.fleet().Targetable(id) {
 			out = append(out, id)
 		}
 	}
