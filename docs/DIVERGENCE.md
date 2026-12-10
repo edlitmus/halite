@@ -60415,6 +60415,25 @@ KMS signers; FIPS builds; the trees and monitoring changes the page lists
 from 5.783, 5.793, 5.796, 5.798, 5.799 and 5.803; a node upgraded before
 the hub; and more than two nodes.
 
+### 5.811 A highstate that restarted the hub made `run` report a failure for a job that had worked (2026-12-10)
+
+On the estate, `halite-hub run '*' state.highstate` changed `hub.yaml`,
+the state restarted `halite_hub`, and the command exited with `connection
+refused` on its next read of the job. All four nodes had run it and the
+job cache held every return. `gather` called `Fatalf` on the first failed
+poll, and `POST /v1/run` answered 502 on one, with no jid.
+
+The wait for an orchestration already did this properly
+(`AwaitRunnerReturn`). Its loop is now `transport.Client.AwaitJob`, and
+`run`, `/v1/run` and the runner wait all use it. A refusal still ends the
+wait at once; a hub that does not answer is waited for up to a minute.
+
+**Tested** against a stub hub that answers some reads with a 503, in
+`cmd/halite-hub` and `internal/api`, and the new tests fail with the retry
+removed. **Not run** against a real hub restarted mid-job. The rest of
+what a restart breaks is listed in issue 999, including that a node drops
+a return it cannot post within about 15 seconds.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

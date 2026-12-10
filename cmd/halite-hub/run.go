@@ -7,6 +7,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/netip"
@@ -337,50 +338,71 @@ func seconds(v, name string, zeroOK bool) int {
 	return int(d / time.Second)
 }
 
+// How often gather reads the job, and how long the hub may fail to answer
+// before it stops waiting: `orch run`'s minute.
+var (
+	gatherEvery       = 250 * time.Millisecond
+	gatherGiveUpAfter = time.Minute
+)
+
 func gather(client *transport.Client, sub *transport.SubmitResponse, timeout time.Duration, args *cli.Args) int {
-	deadline := time.Now().Add(timeout)
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
 	// Only the nodes the job was delivered to. Waiting the full gather
 	// window for a node the hub has already reported as not connected
 	// means `run '*' test.ping` blocks for five minutes because one
 	// machine is off, which is exactly the case an operator runs it in.
 	expected := len(sub.Nodes) - len(sub.Absent)
-	var status *transport.JobStatus
 
 	progress := args.Bool("progress", false)
 	seen := 0
-	for {
-		var err error
-		status, err = client.JobStatus(context.Background(), sub.JID)
-		if err != nil {
-			cli.Fatalf("%v", err)
-		}
-		if progress && len(status.Returns) != seen {
-			seen = len(status.Returns)
-			// Dispatched, returned, and still to be reached are three
-			// different things, and a batched run is the case where an
-			// operator most needs them apart.
-			fmt.Fprintf(os.Stderr, "\r%d returned, %d dispatched, %d of %d nodes    ",
-				seen, len(status.Delivered), len(status.Delivered), len(status.Nodes))
-		}
-		// A batched job is not finished when the delivered slice has
-		// answered; it is finished when every node has. The hub says
-		// which by the job's state.
-		done := len(status.Returns) >= expected
-		if status.State == "batching" {
-			done = false
-		}
-		if status.State == "aborted" {
-			fmt.Fprintf(os.Stderr, "\nthe batch was stopped by its safe limit with %d node(s) never reached\n",
-				len(status.Nodes)-len(status.Delivered))
-			break
-		}
-		if done || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
+	status, err := client.AwaitJob(ctx, sub.JID, gatherEvery, gatherGiveUpAfter,
+		func(status *transport.JobStatus) bool {
+			if progress && len(status.Returns) != seen {
+				seen = len(status.Returns)
+				// Dispatched, returned, and still to be reached are three
+				// different things, and a batched run is the case where an
+				// operator most needs them apart.
+				fmt.Fprintf(os.Stderr, "\r%d returned, %d dispatched, %d of %d nodes    ",
+					seen, len(status.Delivered), len(status.Delivered), len(status.Nodes))
+			}
+			if status.State == "aborted" {
+				return true
+			}
+			// A batched job is not finished when the delivered slice has
+			// answered; it is finished when every node has. The hub says
+			// which by the job's state.
+			return len(status.Returns) >= expected && status.State != "batching"
+		},
+		func(err error) {
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "\nthe hub is not answering (restarting?); still waiting for job %s\n  %v\n", sub.JID, err)
+				return
+			}
+			fmt.Fprintf(os.Stderr, "the hub is answering again\n")
+		})
 	if progress {
 		fmt.Fprintln(os.Stderr)
+	}
+	lost := errors.Is(err, transport.ErrHubSilent)
+	if err != nil && !lost && !errors.Is(err, transport.ErrStoppedWaiting) {
+		cli.Fatalf("job %s: %v", sub.JID, err)
+	}
+	if lost {
+		fmt.Fprintf(os.Stderr, "lost contact with the hub, and job %s may not have finished; see its results with:\n"+
+			"  halite-hub jobs show %s\n", sub.JID, sub.JID)
+	}
+	if status == nil {
+		return 3
+	}
+	if status.State == "aborted" {
+		fmt.Fprintf(os.Stderr, "\nthe batch was stopped by its safe limit with %d node(s) never reached\n",
+			len(status.Nodes)-len(status.Delivered))
+	}
+	if status.State == "batching" && !lost {
+		// A hub that restarted does not resume its batches by itself.
+		fmt.Fprintf(os.Stderr, "job %s is still batching; if the hub restarted, resume it with:\n"+
+			"  halite-hub jobs resume %s\n", sub.JID, sub.JID)
 	}
 
 	returns := make([]*job.Return, 0, len(status.Returns))
@@ -422,7 +444,7 @@ func gather(client *transport.Client, sub *transport.SubmitResponse, timeout tim
 		return 1
 	case failed > 0:
 		return 1
-	case len(status.Missing) > 0:
+	case lost || len(status.Missing) > 0:
 		// Distinct from a failure: nothing said no, and something did
 		// not say anything, and an operator needs to tell those apart.
 		return 3

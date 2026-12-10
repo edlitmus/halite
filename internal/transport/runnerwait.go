@@ -108,44 +108,83 @@ var ErrStoppedWaiting = errors.New("stopped waiting")
 // poll a job nothing will ever answer.
 var ErrRunnerAborted = errors.New("the hub restarted")
 
-// AwaitRunnerReturn polls a runner call's job until its return is filed,
-// every `every`, each poll an ordinary request.
+// ErrHubSilent is a wait that ended with the hub not answering, whether
+// it was given up on or the caller's context ran out first. What was last
+// read may be out of date, and the job may still be running.
+var ErrHubSilent = errors.New("the hub has not answered")
+
+// AwaitJob polls a job until done says its status is final, every `every`,
+// each poll an ordinary request.
 //
-// It gives up when the hub has not answered for giveUpAfter, poll after
-// poll: a network blip should not end a wait of hours, and a hub that
-// has gone for good would otherwise be waited on for ever. A refusal ends
-// it at once.
-func (c *Client) AwaitRunnerReturn(ctx context.Context, jid string, every, giveUpAfter time.Duration) (*RunnerReturn, error) {
+// A hub that does not answer is waited for: a highstate can restart the
+// hub it was submitted to, and the job is in the hub's job cache either
+// side of that. It gives up when the hub has not answered for giveUpAfter,
+// poll after poll, so a hub that has gone for good is not waited on for
+// ever. A refusal ends it at once. outage, if not nil, is told the error
+// when the hub stops answering and nil when it answers again.
+//
+// The status returned is the last one read, nil if none was. With an error
+// it is not final: ErrStoppedWaiting is the caller's context ending, and
+// ErrHubSilent, which may accompany it, says the hub was not answering.
+func (c *Client) AwaitJob(ctx context.Context, jid string, every, giveUpAfter time.Duration,
+	done func(*JobStatus) bool, outage func(error)) (*JobStatus, error) {
+	var last *JobStatus
 	var failingSince time.Time
+	var failure error
 	for {
 		status, err := c.JobStatus(ctx, jid)
 		switch {
 		case ctx.Err() != nil:
-			return nil, ErrStoppedWaiting
+			// This poll's error is the context's, not the hub's.
 		case err != nil && Permanent(err):
-			return nil, fmt.Errorf("the hub refused to say how it went: %w", err)
+			return last, fmt.Errorf("the hub refused to say how it went: %w", err)
 		case err != nil:
+			failure = err
 			if failingSince.IsZero() {
 				failingSince = time.Now()
+				if outage != nil {
+					outage(err)
+				}
 			}
 			if time.Since(failingSince) > giveUpAfter {
-				return nil, fmt.Errorf("the hub has not answered for %s: %w", giveUpAfter, err)
+				return last, fmt.Errorf("%w for %s: %w", ErrHubSilent, giveUpAfter, err)
 			}
-		case len(status.Returns) > 0:
-			var ret RunnerReturn
-			if err := json.Unmarshal(status.Returns[0], &ret); err != nil {
-				return nil, fmt.Errorf("the hub's answer is not readable: %w", err)
-			}
-			return &ret, nil
-		case status.State == "aborted":
-			return nil, ErrRunnerAborted
 		default:
+			if !failingSince.IsZero() && outage != nil {
+				outage(nil)
+			}
 			failingSince = time.Time{}
+			last = status
+			if done(status) {
+				return last, nil
+			}
 		}
 		select {
 		case <-ctx.Done():
-			return nil, ErrStoppedWaiting
+			if !failingSince.IsZero() {
+				return last, fmt.Errorf("%w: %w: %w", ErrStoppedWaiting, ErrHubSilent, failure)
+			}
+			return last, ErrStoppedWaiting
 		case <-time.After(every):
 		}
 	}
+}
+
+// AwaitRunnerReturn waits, as AwaitJob does, until a runner call's job has
+// its return filed.
+func (c *Client) AwaitRunnerReturn(ctx context.Context, jid string, every, giveUpAfter time.Duration) (*RunnerReturn, error) {
+	status, err := c.AwaitJob(ctx, jid, every, giveUpAfter, func(s *JobStatus) bool {
+		return len(s.Returns) > 0 || s.State == "aborted"
+	}, nil)
+	switch {
+	case err != nil:
+		return nil, err
+	case len(status.Returns) == 0:
+		return nil, ErrRunnerAborted
+	}
+	var ret RunnerReturn
+	if err := json.Unmarshal(status.Returns[0], &ret); err != nil {
+		return nil, fmt.Errorf("the hub's answer is not readable: %w", err)
+	}
+	return &ret, nil
 }
