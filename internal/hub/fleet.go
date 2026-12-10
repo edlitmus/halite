@@ -22,6 +22,23 @@ type Fleet struct {
 	// client, so a job for a node behind one is written to the relay's
 	// stream and the relay dispatches it onward.
 	via map[string]string
+	// lost holds the nodes a relay reached when its stream ended, by that
+	// relay. They are not routes: nothing is sent through them, nothing
+	// counts them connected, and RelayFor does not answer for them. They
+	// are kept so that a job sent during the relay's outage matches them
+	// and reports them absent, as it does a node connected directly that
+	// has gone, whose accepted key keeps it targetable. Forgetting them
+	// made a ping during a leaf relay's restart report "75,000 matched, 0
+	// absent" with 25,000 nodes missing (DIVERGENCE 5.808).
+	//
+	// An entry ends when the relay comes back and names its nodes again
+	// (route, on its reset), when a relay says the node left, or when the
+	// node is routed through another relay. A relay that never comes back
+	// leaves its nodes here, absent from every job, until the hub
+	// restarts; that is the same as a directly connected node whose
+	// machine was thrown away with its key still accepted, and it is the
+	// loud failure rather than the quiet one.
+	lost map[string]string
 	// pending holds the subordinates a relay announced while it had no
 	// stream here, until it has one or they are too old to believe. See
 	// Relay.
@@ -82,6 +99,7 @@ func newFleet() *Fleet {
 	return &Fleet{
 		streams: map[string]*stream{},
 		via:     map[string]string{},
+		lost:    map[string]string{},
 		pending: map[string]pendingRelay{},
 		now:     time.Now,
 	}
@@ -221,6 +239,9 @@ func (f *Fleet) RelayChange(relayID string, reset bool, add, left []string) {
 		if f.via[node] == relayID {
 			delete(f.via, node)
 		}
+		if f.lost[node] == relayID {
+			delete(f.lost, node)
+		}
 	}
 	for _, node := range add {
 		// The rule route applies: a node connected directly is not
@@ -229,6 +250,7 @@ func (f *Fleet) RelayChange(relayID string, reset bool, add, left []string) {
 			continue
 		}
 		f.via[node] = relayID
+		delete(f.lost, node)
 	}
 }
 
@@ -258,6 +280,13 @@ func (f *Fleet) route(relayID string, subordinates []string) {
 			delete(f.via, node)
 		}
 	}
+	// What the relay names now is the whole of what it has, so what it
+	// was remembered to have while it was away is replaced too.
+	for node, via := range f.lost {
+		if via == relayID {
+			delete(f.lost, node)
+		}
+	}
 	for _, node := range subordinates {
 		// A relay may not claim a node that is connected directly.
 		// Otherwise a relay could take over delivery for any node in
@@ -267,6 +296,7 @@ func (f *Fleet) route(relayID string, subordinates []string) {
 			continue
 		}
 		f.via[node] = relayID
+		delete(f.lost, node)
 	}
 }
 
@@ -278,7 +308,9 @@ func (f *Fleet) RelayFor(nodeID string) (string, bool) {
 	return via, ok
 }
 
-// dropRelay forgets the subordinates of a relay that has gone.
+// dropRelay ends the routes of a relay that has gone, and remembers the
+// nodes they reached as lost (see Fleet.lost) so that a job sent before
+// the relay returns reports them absent instead of not matching them.
 func (f *Fleet) dropRelay(relayID string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -286,6 +318,7 @@ func (f *Fleet) dropRelay(relayID string) {
 	for node, via := range f.via {
 		if via == relayID {
 			delete(f.via, node)
+			f.lost[node] = relayID
 		}
 	}
 }
@@ -520,6 +553,31 @@ func (f *Fleet) Relayed() map[string]string {
 		out[node] = via
 	}
 	return out
+}
+
+// Lost is every node remembered from a relay whose stream has ended, with
+// that relay: targetable, and absent from every job until the relay
+// returns (see Fleet.lost).
+func (f *Fleet) Lost() map[string]string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make(map[string]string, len(f.lost))
+	for node, via := range f.lost {
+		out[node] = via
+	}
+	return out
+}
+
+// Targetable reports whether a node not accepted here is one a job may
+// match: routed through a relay, or remembered from one that has gone.
+func (f *Fleet) Targetable(nodeID string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, ok := f.via[nodeID]; ok {
+		return true
+	}
+	_, ok := f.lost[nodeID]
+	return ok
 }
 
 // Connected is every node a job can reach: directly connected ones, and

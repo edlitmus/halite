@@ -33,6 +33,15 @@ func (s *Server) deliverQueued(nodeID string) {
 		s.warn("could not look for queued jobs", "node_id", nodeID, "error", err.Error())
 		return
 	}
+	// One delivery per node at a time. A relayed node's queue is looked at
+	// both when its relay's stream opens and when the relay names it in an
+	// update, which can run together; each reads the job, sends, and only
+	// then takes the node off the job's queue, so two at once sent the job
+	// twice.
+	if !s.queued.begin(nodeID) {
+		return
+	}
+	defer s.queued.end(nodeID)
 	now := s.now()
 	for _, id := range s.queued.candidates(nodeID) {
 		j, err := s.Jobs.Get(id)
@@ -91,6 +100,27 @@ func (s *Server) deliverQueued(nodeID string) {
 	}
 }
 
+// deliverQueuedVia is deliverQueued for nodes behind a relay, when the
+// relay's stream opens or it names them in an update.
+//
+// A job with the `queue` policy is spooled for a relayed node whose relay is
+// down, since the hub remembers that relay's nodes and reports them absent
+// (DIVERGENCE 5.808). Nothing else would deliver it: deliverQueued runs for
+// the node whose stream opens, and a relayed node has no stream here, so the
+// job would wait out its TTL and expire for a node that had been back since
+// the relay was.
+func (s *Server) deliverQueuedVia(nodes []string) {
+	if s.Jobs == nil {
+		return
+	}
+	for _, node := range nodes {
+		if !s.queued.has(node) {
+			continue
+		}
+		s.deliverQueued(node)
+	}
+}
+
 // queueIndex finds the jobs spooled for a node.
 //
 // deliverQueued used to take the node's queued jobs from the 200 most recent
@@ -110,6 +140,38 @@ type queueIndex struct {
 	mu     sync.Mutex
 	seeded bool
 	by     map[string]map[job.ID]struct{}
+	// busy is the nodes a delivery is running for; see deliverQueued.
+	busy map[string]bool
+}
+
+// begin claims a node for one delivery, and reports false if another is
+// running for it.
+func (q *queueIndex) begin(node string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.busy[node] {
+		return false
+	}
+	if q.busy == nil {
+		q.busy = map[string]bool{}
+	}
+	q.busy[node] = true
+	return true
+}
+
+func (q *queueIndex) end(node string) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	delete(q.busy, node)
+}
+
+// has reports whether any job may be spooled for a node, without the
+// copy candidates makes. An index not yet seeded answers true, since it
+// cannot tell.
+func (q *queueIndex) has(node string) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return !q.seeded || len(q.by[node]) > 0
 }
 
 // seed fills the index from the cache, once. A failure is retried on the next

@@ -59865,6 +59865,81 @@ command; that file is not changed here.
   script was not run against a real release.
 - Linux, FreeBSD and Windows. CI is the first run there.
 
+### 5.808 A job sent while a relay was down did not match its nodes, so none were reported absent (2026-12-10)
+
+Issue 718, the relay row (`internal/hub/fleet.go`, `relay.go`, `queue.go`, `subscribe.go`).
+
+**The defect.** On AWS on 2026-12-09 (run RL7), 100,000 nodes sat behind four
+leaf relays behind two middle relays, and a ping went out every 15 s while one
+leaf relay of 25,000 restarted. The ping sent during the restart reported
+"75,000 matched, 0 absent". A middle relay's restart gave "50,000 matched, 0
+absent". Nothing the operator saw said that a quarter, then half, of the
+estate had missed the job.
+
+The upstream forgets a relay's routes when its stream ends: `dropRelay`
+deleted every `via` entry for that relay, and `targetableNodes` adds relayed
+nodes only from `via`, since a relayed node has no key on the upstream (the
+rule recorded in 5.14). `Absent` already treats a relayed node whose relay has
+no stream as absent, but by then nothing asked it about one. A node connected
+directly keeps its accepted key while it is away, so a job matches it and
+reports it absent; a relayed node just disappeared from the job.
+
+5.533 called it a defect that `targetableNodes` listed nodes "no job could
+reach". That was about routes left behind by a late update, which stayed
+routes. This entry makes a down relay's nodes targetable on purpose, as
+remembered nodes and not routes: matched, absent, and never sent anything.
+
+**The change.**
+
+- The fleet keeps a second map, `lost`, beside `via`. `dropRelay` moves a
+  relay's nodes into it. Nothing sends through it, `ConnectedCount` and
+  `Connected` do not count it, and `RelayFor` does not answer for it, so a
+  relay cannot file a return for a node it no longer reaches.
+- `targetableNodes` and `targetableAmong` match `lost` nodes as they match
+  routed ones, and the dispatch's `Absent` reports them. With `offline:
+  require` such a job is now refused; with `queue` it is spooled for them.
+- An entry ends when the relay returns and names its nodes again (its reset
+  replaces what was remembered, so a node it no longer has stops matching),
+  when a relay says the node left, or when another relay routes the node.
+- A relay that never returns leaves its nodes absent from every job until
+  the hub restarts. That is the same as a directly connected machine thrown
+  away with its key still accepted, and it is the loud failure, not the
+  quiet one. The map is in memory only: a hub restarted during a relay's
+  outage does not know that relay's nodes until it returns.
+- **A queued job reaches a relayed node.** Before this, no job could be
+  queued for one, since it never matched while its relay was down. Now one
+  can, and `deliverQueued` ran only for the node whose own stream opened; a
+  relayed node has none on the upstream, so the job would have waited out
+  its TTL and expired for a node that was back. The hub now runs it for a
+  relay's nodes when the relay's stream opens and when an update names them.
+  Those two can run together, so a delivery claims its node first and a
+  second one for the same node is skipped; otherwise both could read the
+  job, both send it, and the node run it twice.
+
+**Shown.** Five new tests in `internal/hub/relay_outage_test.go`: a down
+relay's nodes are targetable (all of them, and by name) and absent, not
+connected, and not routed; a returning relay's reset replaces what was
+remembered; a node that moves to another relay is not absent, and one that
+relay says has left stops matching; a job queued for a relayed node is sent
+to the relay when its update names the node, and when its stream opens
+naming it. Each part of the change was broken on its own and its test
+failed: `dropRelay` not remembering, the reset not replacing, a move not
+clearing, `targetableNodes` ignoring `lost`, and either delivery call
+removed. The whole `internal/hub` package passes (210 s, darwin/arm64).
+
+**Not verified.**
+
+- No lab run. The figures above are from RL7, before this change; nobody has
+  restarted a relay under load with it.
+- The guard against two deliveries at once was not broken on purpose: no
+  test runs two at once.
+- `targetableAmong`'s change was not broken on its own; the first test asks
+  it for one node by name.
+- What a relay does with a job for a node it lost while the upstream thought
+  it had it: unchanged here.
+- Memory: about one map entry per node of a down relay, 25,000 for a leaf in
+  RL7; not measured.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

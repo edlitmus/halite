@@ -161,6 +161,19 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 	// `queue` policy. After the stream is open, so a delivery has
 	// somewhere to go.
 	s.goBackground(func() { s.deliverQueued(nodeID) })
+	if req.Relay {
+		// And for the nodes behind a relay, routed when its stream
+		// attached (DIVERGENCE 5.808).
+		s.goBackground(func() {
+			var behind []string
+			for node, via := range s.fleet().Relayed() {
+				if via == nodeID {
+					behind = append(behind, node)
+				}
+			}
+			s.deliverQueuedVia(behind)
+		})
+	}
 
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
