@@ -61,8 +61,15 @@ func (b batchFlags) check() error {
 
 // request is the job simfleet submits, batched or not.
 func (b batchFlags) request(target, fun string) transport.SubmitRequest {
+	return b.requestKind(target, "", fun)
+}
+
+// requestKind is request with a target kind, as `halite-hub run -G` and
+// its siblings send it ("grain", "list", ...; "" is a glob).
+func (b batchFlags) requestKind(target, kind, fun string) transport.SubmitRequest {
 	return transport.SubmitRequest{
 		Target:           target,
+		TargetKind:       kind,
 		Fun:              fun,
 		Batch:            *b.spec,
 		BatchWaitSeconds: int(*b.wait / time.Second),

@@ -50,6 +50,7 @@ func submitCmd(args []string) error {
 	serverName := fs.String("server-name", "localhost", "the name to verify in the hub's certificate")
 	prefix := fs.String("prefix", "sim", "the node id prefix setup used")
 	targetFlag := fs.String("target", "", "the target glob (default: PREFIX-*); `r*` is every relay's nodes in a `setup-relays` topology")
+	kind := fs.String("target-kind", "", "how the hub reads -target: grain, list, pcre, compound... as `halite-hub run` names them (default: a glob)")
 	fun := fs.String("fun", "test.ping", "the function to send to every simulated node")
 	out := fs.String("out", "", "write when the job was sent and accepted, as JSON, here")
 	batch := addBatchFlags(fs)
@@ -91,12 +92,12 @@ func submitCmd(args []string) error {
 		fmt.Println(a)
 	}
 	start := time.Now()
-	resp, err := op.Submit(context.Background(), batch.request(target, *fun))
+	resp, err := op.Submit(context.Background(), batch.requestKind(target, *kind, *fun))
 	end := time.Now()
 	if err != nil {
 		return fmt.Errorf("submitting %s: %w", *fun, err)
 	}
-	sub := submitFile{JID: resp.JID, Fun: *fun, Target: target, Matched: len(resp.Nodes), Absent: len(resp.Absent),
+	sub := submitFile{JID: resp.JID, Fun: *fun, Target: target, TargetKind: *kind, Matched: len(resp.Nodes), Absent: len(resp.Absent),
 		SubmitStart: start, SubmitEnd: end, Batch: resp.Batch, Admitted: adm}
 	b, err := json.MarshalIndent(sub, "", "  ")
 	if err != nil {

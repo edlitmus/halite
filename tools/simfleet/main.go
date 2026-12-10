@@ -173,7 +173,7 @@ func usage() {
 		"                     -tiers 2 -fanout F puts F leaf relays of N nodes behind each of the R\n"+
 		"  simfleet run   -root DIR -hub ADDR -n N [flags] connect N simulated nodes and measure\n"+
 		"  simfleet run   -root DIR -hub ADDR -first F -n N -no-submit -out FILE   one driver of several\n"+
-		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE [-admitted N]   send one job to the whole fleet\n"+
+		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE [-admitted N] [-target-kind grain -target os:Simulated]   send one job to the whole fleet\n"+
 		"  simfleet wait  -root DIR -hub ADDR -n N   until the hub has admitted N nodes (exit 1 if it never does)\n"+
 		"  simfleet merge -submit FILE DRIVER.json...   time that job across every driver\n"+
 		"  simfleet enroll-storm -root DIR -hub ADDR -n N [-token-file F]   N enrolment requests over the wire\n"+
