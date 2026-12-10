@@ -865,11 +865,13 @@ on the relay.
 no P-256 key and certifies none. What that means for an estate made
 before 5.724, whose CA and node keys are P-256:
 
-- Upgrade the nodes before the hub, or with it. A node of an older
-  build renews on its P-256 key, and the new hub refuses that request.
-  Its certificate keeps working until it expires, so the deadline is
-  the node's next renewal, not the hub's upgrade. A node of this build
-  makes a P-384 key at every renewal.
+- Upgrade each node before its next renewal. A node of an older build
+  renews on its P-256 key, and the new hub refuses that request. Its
+  certificate keeps working until it expires, so the deadline is the
+  node's next renewal, not the hub's upgrade, and the hub can go first.
+  A node of this build makes a P-384 key at every renewal.
+  [Upgrading from 0.2.0](upgrading-from-0.2.0.md) is the whole order,
+  run end to end, signer keys and extensions included.
 - Remove `key_algorithm: ecdsa-p256` from the hub's configuration. The
   hub refuses to start with it.
 - At its first start the hub replaces its own serving key, if P-256, and

@@ -24,6 +24,10 @@ a record of what changed, and a rehearsed way back.
   than leave the estate mixed for long. The skew rules below say how the
   current releases behave when versions are mixed, not what the next
   release will keep.
+- **From 0.2.0, read [Upgrading from 0.2.0](../upgrading-from-0.2.0.md)
+  first.** Its crypto changes include flag days, and the order that
+  page gives is the one that was run; this chapter's says how to replace
+  each binary.
 - **Read what changed.** The release's section of `CHANGELOG.md` (operator-visible
   changes), the [divergence ledger](../DIVERGENCE.md) entries it cites, and
   `EVIDENCE.md` in the archive (what has and has not been demonstrated for each
@@ -40,7 +44,7 @@ a record of what changed, and a rehearsed way back.
   | A **newer node** and an **older hub** | Nothing rejects unknown fields; a request carrying fields the hub never heard of is accepted and the fields ignored. |
   | **The transport identifier** (ALPN `halite/1`) | The one place skew is fatal. A change to it breaks both directions at once. Expect it to be called out in the release notes as a breaking change. |
   | A **newer API** (or `halite-hub runner`) and an **older hub** | A hub older than DIVERGENCE 5.713 refuses the `async` argument that `runner state.orchestrate` and `POST /v1/orch` now send. Every orchestration then fails before it runs. Upgrade the hub first (DIVERGENCE 5.717). |
-  | **P-256 and P-384 keys**, mixed | A hub from DIVERGENCE 5.789 on makes and certifies only P-384, and refuses a request on a P-256 key. A node of an older build renews on its P-256 key and is refused, so upgrade nodes before the hub or with it; a node of this build makes a P-384 key at every renewal. An existing P-256 CA keeps issuing P-384 certificates until `keys rotate-ca` moves it. "Moving an estate off P-256" in `docs/operations.md` is the procedure. |
+  | **P-256 and P-384 keys**, mixed | A hub from DIVERGENCE 5.789 on makes and certifies only P-384, and refuses a request on a P-256 key. A node of an older build renews on its P-256 key and is refused, so upgrade each node before its next renewal; the hub can go first. A node of this build makes a P-384 key at every renewal. An existing P-256 CA keeps issuing P-384 certificates until `keys rotate-ca` moves it. [Upgrading from 0.2.0](../upgrading-from-0.2.0.md) is the order, run end to end. |
   | A **hub rolled back** over data a newer hub wrote | Records stamped with a schema the old hub does not know are **readable but not writable**: `jobs list` still works, and writes are refused (`ErrForeignRecord`) rather than truncating the record. |
 
   So **neither upgrade order is forced**, and a rolled-back hub does not
