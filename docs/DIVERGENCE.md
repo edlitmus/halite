@@ -58905,6 +58905,41 @@ kit, outside the repository.
 unexplained. Per-node receipt (above). Linux (5.797.4 had no race to
 remove: admission kept pace with the sockets there).
 
+#### 5.797.7 The same, with each node's receipt and return: every first job inside the row but one, a ZFS return p95 of 10.7 s (2026-12-10)
+
+Issue 718. 5.797.6 again, in the RL8 lab of 5.808.2, built from `main` at 3f78e323: two FreeBSD
+15.1-p8 hubs on c7g.4xlarge (one UFS, one ZFS), four Linux drivers of 5,000 nodes, every node's first
+connection with an empty node cache, the first job sent once the hub had admitted all 20,000
+(`simfleet submit -admitted`), and a warm job 40 s later. Twelve runs, three for each hub and
+target, run in turn: UFS `*`, UFS grain, ZFS `*`, ZFS grain. Each run's records were taken off the
+hub and drivers as soon as it ended, so unlike 5.797.6 each job has every node's receipt and return.
+
+**First jobs** (submit time; receipt p95; return p95, all from the submit):
+
+| Hub, target | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| UFS, `*` | 0.14 s; 0.23 s; 0.41 s | 2.35 s; 0.24 s; 2.41 s | 1.28 s; 0.66 s; 3.30 s |
+| UFS, grain | 1.94 s; 1.57 s; 2.01 s | 0.77 s; 0.63 s; 0.82 s | 2.54 s; 0.89 s; 2.61 s |
+| ZFS, `*` | 0.24 s; 0.25 s; 0.37 s | 0.12 s; 0.16 s; 0.30 s | 4.05 s; 1.46 s; **10.75 s** |
+| ZFS, grain | 0.50 s; 0.55 s; 0.71 s | 0.50 s; 0.60 s; 0.87 s | 2.88 s; 2.93 s; 3.13 s |
+
+Every job matched 20,000 with none absent, and every node received and returned it with no return
+error. Warm jobs: return p95 0.30–1.16 s, except UFS run 3's grain job, 4.69 s. The hubs admitted
+all 20,000 within 16–23 s of starting in eleven runs and 57 s in one (UFS run 3, `*`); the node files were all
+written between 17 and 99 s.
+
+**One miss of the row.** ZFS run 3's first job to `*`: 95% of returns within 10.75 s, against
+SPEC 30's 10 s, though 95% of nodes had the job within 1.46 s. So the hub took the job out quickly
+and was slow to take the returns back, while the node files were still being written. That run's
+hub used the most CPU of the twelve (5 min 50 s by the end, against 1 min 24 s to 5 min 14 s). Not
+explained; nothing was captured during it. The slow submits of 5.797.6 (10.0 s once on ZFS) were
+not repeated, but run 3 on each hub was the slowest of its three, and why is not known. The four
+drivers were four of leaf L1's in 5.808.2, whose RL8 nodes the first run stopped; the RL8 lab was
+otherwise still up, delivering 5.808.2's queued job, throughout.
+
+**Not covered.** Three runs each. One hub instance per file system. The ZFS miss was not repeated
+or profiled.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
@@ -60145,6 +60180,71 @@ the wait not recorded in the driver's file.
 **Not shown.** The flags have not run in a lab; the test is 20 nodes on one
 machine. It is skipped on Windows, as the other multi-driver tests are,
 because it stops a driver with an interrupt.
+
+#### 5.808.2 On AWS (RL8): 5.808 holds only while the relay's own stream is down; the spool lost nothing but drained at about 30 returns a second; a queued job reached relayed nodes at 16 a second (2026-12-10)
+
+Issue 718, the relay row. RL6's layout again (5.779.1): 100,000 simulated nodes behind four leaf
+relays of 25,000 behind two middle relays, an upstream, 20 drivers and an observer, every host a
+Graviton instance on Linux, built from `main` at 3f78e323 (5.808 and 5.808.1 in, nothing
+uncommitted). The upstream counted all 100,006 6 min 47 s after the drivers started, and every job
+below waited for that count where it says so. The run waited for nothing else. One run; records
+in the lab kit's `results/RL8`, which is outside this repository.
+
+**The rows again, a second run.** Two rounds of a ping to `r*`, a grain target
+(`os:Simulated`) and a `state.apply`, merged across every driver's records: every job reached and
+returned from all 100,000, with no return error. Return p95 0.59–0.79 s for each, except the first
+grain job, 2.47 s (its submit took 2.08 s; the second took 0.33 s). RL7's figures (5.779.2) were
+0.66–0.68 s for pings.
+
+**5.808 in the lab.** Three outages, each under a ping every 15 s:
+
+- **Middle relay M2 stopped, its stream gone:** the two jobs sent while it was down each reported
+  100,000 matched and 50,000 absent. This is the case 5.808 built for, and it worked.
+- **Middle relay M1 restarted (5 s down):** the ping 10 s after the restart began matched 50,000
+  with 0 absent. M1 had already reconnected, and a relay's first update of a session is a reset
+  naming what it has; it had none of its leaves back yet, so the upstream's log shows `"reset":true,
+  "joined":0` at 19:17:25, and `route` replaced what was remembered with nothing. The same happened
+  3 s after M2 was started again (19:27:25): 50,000 matched, 0 absent.
+- **Leaf relay L1 stopped:** pings matched 75,000 with 0 absent, as before 5.808. L1's stream is
+  to M1, not to the upstream; M1 told the upstream its 25,000 nodes and L1 itself had left (`"left":
+  25001` at 19:14:11), and `RelayChange` drops a node a relay says has left. A queued ping sent
+  then matched 75,000 too.
+
+So the fix holds only while the relay whose nodes they are has no stream to the upstream. Behind a
+second tier, or once a relay is back and still gathering its own nodes, the nodes go as they did
+before it. The unit tests of 5.808 covered the first case only. A relay cannot tell the upstream
+"gone for now" from "gone": it says `left` for a node that disconnects and a reset when it starts.
+**Found, not fixed.** The likely change is for the upstream to remember nodes named in `left` and
+missing from a reset the way it remembers those of a relay that has gone, but that keeps a node the
+relay has really let go absent from every job until the hub restarts. That trade has not been
+decided.
+
+**A queued job through a relay.** The ping sent with `-offline queue` while M2 was down (jid
+20261210T192707563381) had 50,000 nodes queued. Once M2 and its leaves were back, the upstream
+delivered it to all 50,000, at a steady 16 nodes a second: the first at 19:27:35, the last at
+20:19:14, 51 min 40 s later (48,368 missing at 19:29:25, 22,859 at 19:56:41, 0 at 20:20:22; the
+hub logged 50,000 deliveries). Every one it reached took it and returned it. Likely cause, from the code and not
+profiled: each delivery, one node at a time, reads the job's record (100,000 node names, 50,000
+queued) and rewrites it through `Jobs.Update` to take that node off the queue.
+
+**The spool, the first time at scale.** L2's five drivers were restarted with `-return-after 30s`
+(5.808.1), a ping was sent, and the upstream was stopped 5 s later for 67 s. M1's spool held L2's
+returns: `halite_relay_spool_entries` 24,898 at 19:24:43 and 25,000 at its peak, none dropped
+(`halite_relay_spool_dropped_total` 0 on both middle relays). At the drivers all 100,000 returned,
+L2's after 30.6–30.8 s. At the upstream, `jobs missing` gave 23,182 at 19:25:47, 16,136 at
+19:29:26 and 0 at 19:33:07: nothing was lost, and the last of it had arrived within 8.6 minutes of
+the upstream starting again. The spool drained at 26–38 returns a second (400 to 430 in each 15 s
+metrics sample). Likely cause, from the code and not profiled: `drain` sends one return at a time
+and waits for each, and `Spool.Next` lists and sorts the whole spool directory for every entry, so
+25,000 entries list the directory 25,000 times.
+
+**Restarts under load, again.** L1 back in full by the fourth ping after it started (+50 s);
+M1's 50,000 by the next ping; L2's drivers' 25,000 by +24 s. Upstream resident memory 317 MiB after the
+leaf restart, 661 MiB after the driver restart, 861 MiB after its own restart and the spool.
+
+**Not covered.** Each outage once. The queue and the spool were each seen through one relay.
+What a node sees for a queued job past its TTL. Whether the spool's or the queue's rate is the
+cause named above. Linux only; no FreeBSD relay.
 
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
