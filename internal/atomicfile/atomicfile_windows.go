@@ -393,7 +393,22 @@ func renamePOSIX(oldpath, newpath string) error {
 		return fail(err)
 	}
 	// The source shares everything, so that a reader who opens the new
-	// name the moment the rename lands is not refused by this handle.
+	// name the moment the rename lands, sharing delete as Read does, is
+	// not refused by this handle.
+	//
+	// Only that reader. This handle has DELETE access, and once the
+	// rename lands it is a handle on the file at newpath until the
+	// deferred close below. Windows refuses any open that does not share
+	// delete while another handle holds DELETE access, whatever this
+	// handle shares. So for that instant os.ReadFile and os.WriteFile,
+	// which share read and write only, fail on newpath with
+	// ERROR_SHARING_VIOLATION, and so does an editor or another process.
+	// MoveFileEx opens its source for delete too, so the fallback has the
+	// same window. It cannot be closed from here: renaming needs the access.
+	// The cost was a hub test that saw the new contents through Read and
+	// then wrote the file with os.WriteFile inside the window, once, on the
+	// windows-2022 race leg. TestTheRenameHandleRefusesOnlyOpenersThatDoNotShareDelete
+	// holds this paragraph to that runner.
 	h, err := windows.CreateFile(
 		from,
 		windows.DELETE|windows.SYNCHRONIZE,
