@@ -60102,6 +60102,41 @@ removed. The whole `internal/hub` package passes (210 s, darwin/arm64).
 - Memory: about one map entry per node of a down relay, 25,000 for a leaf in
   RL7; not measured.
 
+#### 5.808.1 simfleet can hold a return and queue a job, for the lab that checks 5.808 and the relay's spool (2026-12-10)
+
+Issue 718 (`tools/simfleet`). The fix above is shown by unit tests only, and the
+relay row's spool (SPEC 5.3: an upstream outage does not lose returns) has never
+been exercised at scale (5.779.1, 5.779.2). The next lab needs two things simfleet
+could not do:
+
+- **`simfleet run -return-after D`.** A simulated node answered a job at once,
+  and returns reached the upstream through two relay tiers in under a second
+  (5.779.2), so there was no moment to stop the upstream between a job going
+  out and its returns coming back, which is when the spool holds anything. With
+  it, each node waits D after the job arrives before filing its return. Receipt
+  is recorded on arrival and the return when the hub takes it, so the wait
+  shows in the return latency and not in receipt. A driver stopped during the
+  wait files nothing, as a node stopped mid-job does not. The driver's file
+  records it as `return_after_seconds`.
+- **`simfleet submit -offline skip|queue|require`.** `submit` always sent the
+  hub's default, `skip`, so a job sent during a relay's outage could not be one
+  that waits for that relay's nodes. The policy is checked with
+  `job.ParseOffline` before anything is sent, and recorded in the submit's
+  file as `offline`.
+
+**Shown.** `TestReturnAfterAndAQueuedJob` runs a real hub and two drivers. One
+driver connects nodes 1–10 with `-return-after 700ms`; a submit with `-offline
+queue` matches 20 with 10 absent; each of the 10 returns is filed at least
+700 ms after its job arrived; then the second driver connects nodes 11–20 and
+all ten are sent the queued job and return it. `-offline later` is refused.
+Three breaks, each failing the test: no wait before the return (a return 19 ms
+after arrival), the policy not sent (the queued job never reached 11–20), and
+the wait not recorded in the driver's file.
+
+**Not shown.** The flags have not run in a lab; the test is 20 nodes on one
+machine. It is skipped on Windows, as the other multi-driver tests are,
+because it stops a driver with an interrupt.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

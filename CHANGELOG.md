@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`simfleet run -return-after D` and `simfleet submit -offline queue`**, for lab runs: the first holds each simulated node's return D after its job arrives, so a hub or relay can be stopped while returns are still to come; the second sends a job that waits for matched nodes that are not connected. Both are recorded in the run's files. DIVERGENCE 5.808.1.
 - **A job sent while a relay is down reports that relay's nodes absent.** The hub used to forget a relay's nodes when its connection ended, so a job sent before it came back did not match them and said nothing about them: on AWS, a ping during a leaf relay's restart reported "75,000 matched, 0 absent" with 25,000 nodes missing. They now match and are counted absent, as a directly connected node that has gone is. So `--offline require` refuses such a job, and `--offline queue` spools it and delivers it when the relay returns. A relay that never returns leaves its nodes absent until the hub restarts. DIVERGENCE 5.808.
 - **Releases are signed with ML-DSA-87 as well as P-384**, from the next release on: beside each `<name>.sig`, a `<name>.mldsa87.sig` by a second KMS key, whose public half is `contrib/keys/halite-release-mldsa87.pub` (DIVERGENCE 5.807).
   - Check it with OpenSSL 3.5 or later: `openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig`.

@@ -72,12 +72,15 @@ type driverJob struct {
 
 // driverFile is what `simfleet run -no-submit -out FILE` writes.
 type driverFile struct {
-	Driver         string      `json:"driver"`
-	First          int         `json:"first"`
-	N              int         `json:"n"`
-	Connected      int64       `json:"connected"`
-	ConnectSeconds float64     `json:"connect_seconds"`
-	Jobs           []driverJob `json:"jobs"`
+	Driver         string  `json:"driver"`
+	First          int     `json:"first"`
+	N              int     `json:"n"`
+	Connected      int64   `json:"connected"`
+	ConnectSeconds float64 `json:"connect_seconds"`
+	// ReturnAfterSeconds is -return-after: every return in Jobs was filed
+	// this long after its job arrived, on purpose.
+	ReturnAfterSeconds float64     `json:"return_after_seconds,omitempty"`
+	Jobs               []driverJob `json:"jobs"`
 }
 
 func (j *jobs) snapshot(sims []*sim) []driverJob {
@@ -109,7 +112,11 @@ type submitFile struct {
 	// TargetKind is -target-kind, "" for a glob. A grain target matches
 	// only the nodes whose grains the hub holds, so its Matched is the
 	// number to read beside merge's count of who received it.
-	TargetKind  string    `json:"target_kind,omitempty"`
+	TargetKind string `json:"target_kind,omitempty"`
+	// Offline is -offline, the job's policy for a matched node that is not
+	// connected; "" is the hub's default, skip. With queue, the nodes in
+	// Absent are sent the job when they, or their relay, come back.
+	Offline     string    `json:"offline,omitempty"`
 	Matched     int       `json:"matched"`
 	Absent      int       `json:"absent"`
 	SubmitStart time.Time `json:"submit_start"`
