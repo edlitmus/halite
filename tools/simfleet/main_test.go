@@ -173,6 +173,23 @@ func TestTwoDriversOneJob(t *testing.T) {
 	for _, d := range drivers {
 		waitFor(t, "a driver to connect its 10 nodes", func() bool { return readDriver(d.out).Connected == 10 })
 	}
+
+	// A grain target, as `halite-hub run -G` sends it: every simulated
+	// node reports os: Simulated, so it matches all 20. Sent as a glob,
+	// "os:Simulated" names no node at all.
+	grainOut := filepath.Join(dir, "grain.json")
+	out, err = exec.Command(sf, append([]string{"submit", "-fun", "test.ping", "-out", grainOut,
+		"-target-kind", "grain", "-target", "os:Simulated"}, common...)...).CombinedOutput()
+	if err != nil {
+		t.Fatalf("submit -target-kind grain: %v\n%s", err, out)
+	}
+	var gsub submitFile
+	if err := readJSON(grainOut, &gsub); err != nil {
+		t.Fatal(err)
+	}
+	if gsub.Matched != 20 || gsub.Absent != 0 || gsub.TargetKind != "grain" {
+		t.Fatalf("grain submit wrote %+v; want 20 matched by os:Simulated\n%s", gsub, out)
+	}
 	for _, d := range drivers {
 		waitFor(t, "a driver to record 10 returns", func() bool {
 			for _, j := range readDriver(d.out).Jobs {

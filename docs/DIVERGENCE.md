@@ -56258,6 +56258,86 @@ not measured. The middle relays' instance size is not a measured
 requirement. A third tier was not built. The lab was torn down after the
 run; its evidence is kept with the lab kit, not in this repository.
 
+#### 5.779.2 On AWS: the relay row beyond test.ping -- grain targets, state.apply, and restarts under load at 100,000 (2026-12-09)
+
+5.779.1 met the relay row with `test.ping` only, and issue 718 kept three
+things open against it: a grain target through relays, a `state.apply`,
+and nodes reconnecting while jobs flow. Run RL7, 2026-12-09, on RL6's
+shape: an upstream, two middle relays and four leaf relays, each a
+c7g.4xlarge on Linux, and twenty c7g.xlarge drivers of 5,000 simulated
+nodes, five behind each leaf, with an observer. The build was `main` at
+`d2d5b470` (5.770.2 in) with this entry's `submit -target-kind`, then
+uncommitted. The upstream knew all 100,006 by 5 min 37 s after the
+drivers started (6 min 29 s in RL6). Every job below was sent from the
+observer with `-admitted 100006`, so none was timed against a fleet the
+upstream had not finished learning (5.770.2); each wait was met on its
+first read, in 15 to 18 ms.
+
+**`simfleet submit -target-kind`.** `submit` sent only globs, so a grain
+target through relays could not be timed per node. `-target-kind grain
+-target os:Simulated` sends what `halite-hub run -G` sends, and the submit
+file records the kind. `TestTwoDriversOneJob` sends it to the two drivers'
+20 nodes and requires 20 matched; with the kind dropped from the request,
+the same submit matched 0 and the test failed.
+
+**Two rounds, every node, every row met.** Merged across all twenty
+drivers' records:
+
+| Job | Target | Submit | Received p95 | Returned p95 | Last return | Of 100,000 |
+|---|---|---|---|---|---|---|
+| ping 1 | `r*` | 0.256 s | 0.41 s | 0.68 s | 0.74 s | all |
+| grain 1 | `G@os:Simulated` | 1.906 s | 2.05 s | 2.28 s | 2.42 s | all |
+| apply 1 | `r*`, `state.apply` | 0.247 s | 0.38 s | 0.71 s | 0.83 s | all |
+| ping 2 | `r*` | 0.247 s | 0.40 s | 0.66 s | 0.74 s | all |
+| grain 2 | `G@os:Simulated` | 0.309 s | 0.45 s | 0.67 s | 0.74 s | all |
+| apply 2 | `r*`, `state.apply` | 0.242 s | 0.38 s | 0.70 s | 0.83 s | all |
+
+No return error in any job. The grain target matched all 100,000 on the
+upstream from the grains the relays forwarded, so the relayed node cache
+is complete enough to target on. The first grain job's 1.9 s submit is
+the upstream's first read of 100,000 node files into the memo (issue 718
+item 6, 5.670); the second took 0.31 s. A simulated node answers
+`state.apply` with an empty return, so this is the row's dispatch through
+two tiers, not a state run.
+
+**Restarts under load.** In each case the observer sent a ping to `r*`
+every 15 s for 2 minutes, with no wait, and 20 s in one thing restarted:
+
+| Restarted | What went | Pings short | Matched in them | Back to 100,000 |
+|---|---|---|---|---|
+| leaf relay `r1x1` (stop, 5 s, start) | 25,000 nodes | 2 | 75,000, then 90,605 | by the ping 39 s after the stop |
+| middle relay 1 (stop, 5 s, start) | 50,000 nodes and two leaves | 1 | 50,000 | by the ping 24 s after the stop |
+| leaf `r1x2`'s five drivers (stopped, started 21 s later) | 25,000 nodes, reconnecting at once | 2 | 75,000, 75,000 | by the ping 18 s after they started |
+
+Every job reached every node it matched, and returned, including the
+jobs sent mid-restart. After each restart `simfleet wait` found the
+upstream at 100,006 on its first read, and a ping then reached all
+100,000. Each restart cost the upstream about 140 s of CPU (its total:
+120 s after the two rounds, 259 s after the leaf, 396 s after the
+middle, 535 s after the drivers), and its resident memory rose from
+340 to 593 MiB; leaf `r1x1` held 3.2 GiB after the two rounds. Neither
+was looked into.
+
+**Found, not fixed: a relay's nodes are not absent while it is down; they
+are not there.** Every short ping above said "0 absent". The upstream
+targets a relayed node only while it holds a route to it
+(`targetableNodes`, from `Fleet.via`), and a relay that goes drops every
+route through it (`dropRelay`), as does a relay's update naming nodes that
+left. A direct node has an accepted key on the hub, stays a candidate,
+and is reported absent. So "75,000 matched, 0 absent" was the whole of
+what an operator would have seen of a job that missed 25,000 machines.
+The fix recorded in 5.14 made relayed nodes targetable at all; it did
+not make them missable. This needs the upstream to remember the relayed nodes it has
+known, and is its own change.
+
+**Not covered.** A relay restarted mid-job reached every node the job had
+matched; a job in flight across the restart was not arranged, so what
+happens to one is not shown. No state was applied. The reconnect pacing
+of a real `halite-node` behind a relay was not used (simfleet's nodes
+use the same pacer). One run of each restart. Linux only; no FreeBSD
+relay. The leaf restart's 90,605 is a moment in the reconnect, not a
+rate.
+
 ### 5.780 A relay never knew how deep it was, so relay_max_depth stopped nothing past the first tier (2026-12-03)
 
 **What was assumed.** SPEC 5.3 limits relay depth to 2 by default, and the
@@ -58742,6 +58822,88 @@ here is the timing, not the dumps.
 
 The lab was torn down after the runs. Its records are kept with the lab
 kit, not in this repository.
+
+#### 5.797.6 Every node's first connection on FreeBSD, the first job sent after admission: every job matched every node, and one ZFS submit took 10 s (2026-12-09)
+
+5.797, 5.797.3 and 5.797.5 timed the first job after every node's first
+connection on FreeBSD by sending it once the hub host had 20,000
+`ESTABLISHED` sockets. That is before the hub has admitted the nodes
+(5.770.1), and the kits' own logs show how far before. In 5.797.3's ZFS
+`*` runs with 5.797 in, the hub had admitted 19,538, 20,000 and 20,000
+when the job was sent (19,481 in a profiled run); on the build before it,
+16,667, 5,905 and 19,122 (2,544 profiled). A `*` job's "20,000
+matched, 0 absent" still shows every node was attached by the time the
+target was resolved, since an ID target matches every accepted key; but
+its time included the admission it raced. The grain jobs recorded no
+match count at all (`hubctl run --async` prints only the JID), the
+drivers' records were not kept, and the hub's job records were removed
+between runs, so whether they reached every node was never shown.
+
+**Run.** In the lab of 5.779.2, after it was shrunk to its upstream host
+and four c7g.xlarge drivers of 5,000 nodes: two c7g.4xlarge FreeBSD
+15.1-RELEASE-p8 arm64 hubs, one UFS and one ZFS, launched beside them in
+the same placement group. The build was 5.779.2's. In each run the hub's
+node cache was emptied, the hub started and the drivers started, and the
+first job was sent by `simfleet submit -admitted 20000` (5.770.2), to
+`sim-*` or, with `-target-kind grain`, to `G@os:Simulated`; a warm one
+followed 40 s later. Times are seconds from the hub's start.
+
+| Run | Hub | Target | All admitted | First job: submit | Matched | Node files written then | Warm |
+|---|---|---|---|---|---|---|---|
+| Ux1 | UFS | `*` | 21.5 s | 0.221 s | 20,000 | 1,845 | 0.228 s |
+| Ux2 | UFS | `*` | 17.7 s | 0.178 s | 20,000 | 6,499 | 0.169 s |
+| Ux3 | UFS | `*` | 16.1 s | 0.134 s | 20,000 | 3,852 | 2.978 s |
+| UX1 | UFS | grain | 17.5 s | 3.918 s | 20,000 | 11,163 | 0.939 s |
+| UX2 | UFS | grain | 17.4 s | 1.140 s | 20,000 | 3,992 | 0.807 s |
+| UX3 | UFS | grain | 17.4 s | 2.907 s | 20,000 | 6,530 | 0.256 s |
+| Zx1 | ZFS | `*` | 40.1 s | **10.003 s** | 20,000 | 12,533 | 0.342 s |
+| Zx2 | ZFS | `*` | 18.4 s | 0.108 s | 20,000 | 20,000 | 0.229 s |
+| ZX1 | ZFS | grain | 19.7 s | 1.025 s | 20,000 | 20,000 | 0.384 s |
+| ZX2 | ZFS | grain | 22.5 s | 4.936 s | 20,000 | 19,751 | 0.594 s |
+
+No node was absent in any job. A grain job now records what it matched,
+and all six matched every node: the hub held every node's grains by the
+time it resolved the target, which is what 5.797's reports held in
+memory are for.
+
+**Against the runs that raced admission.** UFS `*`: 0.13 to 0.22 s,
+against 0.6 to 3.7 s (5.797). UFS grain: 1.1 to 3.9 s, against 0.86 to
+5.3 s (5.797.3); the runs then were sent during the admission storm, these
+after it but during the node writes. ZFS: `*` 0.11 s once, and 10.0 s
+once, against 0.14 to 1.9 s; grain 1.0 and 4.9 s, against 5.6 to 6.5 s
+(5.797.3).
+
+**Zx1 is the exception, and is not explained.** All 20,000 were
+`ESTABLISHED` at 18 s, but the hub's count reached 20,000 only at 40 s,
+and the first job's submit then took 10.0 s. The hub used 11 min 14 s of
+CPU in the run, against 1 min 36 s to 4 min 32 s in the other ZFS runs:
+this is the ZFS connect-time CPU spike of 5.770.1 and 5.797.3, which
+here delayed admission itself as well as the job. The submit's 10 s
+leaves no room in SPEC 30's 10 s row for the nodes to receive the job,
+so this run very likely missed the row; per-node receipt was not kept
+(below), so that is not shown.
+
+**What a read of the count costs.** The wait polls the hub's
+`/v1/metrics` every second here, and the run kit's sampler polled it
+every 2 s besides. During the admission burst a single read took up to
+7.08 s (Ux1) and 8.70 s (Zx1); 2.86 s and 2.76 s in two more; under 0.9 s
+in the rest. 5.770.2 expected a read to be costly and kept the wait
+sparse for that reason; it is costlier than that entry could say. Two
+pollers made the burst heavier, by how much was not measured.
+
+**What was lost.** The lab's AWS session expired during the eleventh run
+(a third ZFS `*`), and was renewed only after every instance had halted
+on its timer. The two remaining ZFS runs were not made, and the drivers'
+records and the hubs' run directories, which were to be collected at the
+end, went with the instances. So these figures are each submit's own:
+what it matched and how long it took. Per-node receipt and return, the
+SPEC 30 p95, were not measured for any FreeBSD run here. The table is
+the log of the run on the Mac, `kit-fbadm/results/phaseF.txt` in the lab
+kit, outside the repository.
+
+**Not covered.** Two ZFS runs of each target instead of three, and Zx1
+unexplained. Per-node receipt (above). Linux (5.797.4 had no race to
+remove: admission kept pace with the sockets there).
 
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 

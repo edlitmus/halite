@@ -103,9 +103,13 @@ func (j *jobs) snapshot(sims []*sim) []driverJob {
 // submitFile is what `simfleet submit -out FILE` writes: when the job was
 // sent, when the hub accepted it, and what the hub said it matched.
 type submitFile struct {
-	JID         string    `json:"jid"`
-	Fun         string    `json:"fun"`
-	Target      string    `json:"target"`
+	JID    string `json:"jid"`
+	Fun    string `json:"fun"`
+	Target string `json:"target"`
+	// TargetKind is -target-kind, "" for a glob. A grain target matches
+	// only the nodes whose grains the hub holds, so its Matched is the
+	// number to read beside merge's count of who received it.
+	TargetKind  string    `json:"target_kind,omitempty"`
 	Matched     int       `json:"matched"`
 	Absent      int       `json:"absent"`
 	SubmitStart time.Time `json:"submit_start"`
