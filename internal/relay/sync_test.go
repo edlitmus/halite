@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/edlitmus/halite/internal/keystore"
 	"github.com/edlitmus/halite/internal/transport"
 )
 
@@ -18,6 +19,8 @@ import (
 type syncRelay struct {
 	*Relay
 	nodes   map[string]time.Time
+	absent  []string
+	absErr  error
 	sent    []transport.RelayUpdate
 	fail    func(part int) bool
 	grains  json.RawMessage
@@ -40,6 +43,7 @@ func newSyncRelay(t *testing.T, n, grainBytes int) *syncRelay {
 		}
 		return out
 	}
+	sr.absentFn = func() ([]string, error) { return sr.absent, sr.absErr }
 	sr.subordinateFn = func(id string) transport.Subordinate {
 		return transport.Subordinate{NodeID: id, Grains: sr.grains, Version: "0.1"}
 	}
@@ -188,5 +192,114 @@ func TestANodeWithLargeGrainsGoesInAPartOfItsOwn(t *testing.T) {
 		if body, _ := json.Marshal(u); len(body) > transport.MaxRelayUpdateBody {
 			t.Errorf("part %d is %d bytes, past %d", i+1, len(body), transport.MaxRelayUpdateBody)
 		}
+	}
+}
+
+// **A node that disconnects is told absent, not left.** The relay said
+// `left` for every node without a stream, and the upstream forgot it: on
+// AWS a middle relay whose leaf relay of 25,000 had stopped said all 25,001
+// had left, and pings matched 75,000 with none absent (DIVERGENCE 5.808.2).
+// A node is now told absent while the relay still counts it, told left
+// only when it does not, and told again when it is back.
+func TestARelayTellsADisconnectedNodeAbsentNotLeft(t *testing.T) {
+	sr := newSyncRelay(t, 3, 10)
+	ctx := context.Background()
+	if err := sr.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+
+	delete(sr.nodes, "r1-00002.simfleet")
+	sr.absent = []string{"r1-00002.simfleet"}
+	n := len(sr.sent)
+	if err := sr.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if len(sr.sent) != n+1 {
+		t.Fatalf("a node going sent %d update(s), want 1", len(sr.sent)-n)
+	}
+	if u := sr.sent[n]; fmt.Sprint(u.Absent) != "[r1-00002.simfleet]" || len(u.Left) != 0 {
+		t.Errorf("a node that disconnected was sent as absent %v, left %v; want absent only", u.Absent, u.Left)
+	}
+	if err := sr.sync(ctx); err != nil || len(sr.sent) != n+1 {
+		t.Errorf("an absent node was told again (%d updates), error %v", len(sr.sent)-n-1, err)
+	}
+
+	// Back, with a new stream: told as joined.
+	sr.nodes["r1-00002.simfleet"] = sr.started.Add(time.Minute)
+	sr.absent = nil
+	n = len(sr.sent)
+	if err := sr.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if told := sr.told(n); !told["r1-00002.simfleet"] {
+		t.Error("a node back from absent was not told as joined")
+	}
+
+	// Gone altogether, its key no longer accepted here: told as left.
+	delete(sr.nodes, "r1-00003.simfleet")
+	n = len(sr.sent)
+	if err := sr.sync(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if u := sr.sent[n]; fmt.Sprint(u.Left) != "[r1-00003.simfleet]" || len(u.Absent) != 0 {
+		t.Errorf("a node gone altogether was sent as left %v, absent %v; want left only", u.Left, u.Absent)
+	}
+}
+
+// A session's reset names the absent nodes too, so an upstream that
+// restarted, or forgot, learns them again from the relay.
+func TestARelaysResetNamesItsAbsentNodes(t *testing.T) {
+	sr := newSyncRelay(t, 2, 10)
+	sr.absent = []string{"r1-00009.simfleet", sr.opts.ID, "r1-00001.simfleet"}
+	if err := sr.sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	u := sr.sent[0]
+	if !u.Reset || fmt.Sprint(u.Absent) != "[r1-00009.simfleet]" {
+		t.Errorf("the reset named absent %v (reset %v); want only r1-00009, not the relay itself or a connected node",
+			u.Absent, u.Reset)
+	}
+}
+
+// **No sync without the absent nodes.** One that went ahead would send
+// every node told absent before as left, and the upstream would forget
+// them: the failure this exists to stop, made by an unreadable key store.
+func TestARelayDoesNotSyncWithoutItsAbsentNodes(t *testing.T) {
+	sr := newSyncRelay(t, 2, 10)
+	sr.absent = []string{"r1-00009.simfleet"}
+	if err := sr.sync(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	sr.absent, sr.absErr = nil, errors.New("the key store could not be read")
+	n := len(sr.sent)
+	if err := sr.sync(context.Background()); err == nil {
+		t.Error("a sync that could not list the absent nodes reported success")
+	}
+	if len(sr.sent) != n {
+		t.Errorf("a sync that could not list the absent nodes sent %d update(s)", len(sr.sent)-n)
+	}
+}
+
+// The real lists, not absentFn's: a node whose key is accepted here and has
+// no stream is absent; one with a stream, or the relay itself, is not.
+func TestARelaysAbsentNodesAreItsAcceptedNodesWithNoStream(t *testing.T) {
+	r := relayForTest(t)
+	store, err := keystore.Open(t.TempDir() + "/keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"web1.example", "web2.example", r.opts.ID} {
+		if err := store.Put(&keystore.Record{NodeID: id, State: keystore.Accepted,
+			Fingerprint: "aa", NotAfter: r.opts.now().Add(time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.opts.Server.Authority = &keystore.Authority{Store: store}
+	got, err := r.absentNodes(map[string]time.Time{"web1.example": r.opts.now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(got) != "map[web2.example:true]" {
+		t.Errorf("absent = %v, want web2.example only", got)
 	}
 }

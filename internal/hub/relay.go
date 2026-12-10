@@ -122,15 +122,7 @@ func (s *Server) recordSubordinates(relayID string, subordinates []transport.Sub
 			// The id becomes a cache path and a tag segment.
 			return nil, fmt.Errorf("%q is not a usable node id", sub.NodeID)
 		}
-		if why := s.relayMayNotClaim(relayID, sub.NodeID); why != "" {
-			// Left out rather than failing the relay's whole list: one
-			// stray name must not take every other node behind it out of
-			// reach. Said, because a node nobody can target is an
-			// incident if nobody is told.
-			s.warn("a relay named a node it may not claim", "relay", relayID, "node_id", sub.NodeID, "reason", why)
-			s.emit("halite/relay/"+relayID+"/refused", relayID, map[string]any{
-				"node_id": sub.NodeID, "reason": why,
-			})
+		if !s.relayMayClaim(relayID, sub.NodeID) {
 			continue
 		}
 		names = append(names, sub.NodeID)
@@ -147,6 +139,46 @@ func (s *Server) recordSubordinates(relayID string, subordinates []transport.Sub
 		}
 	}
 	return names, nil
+}
+
+// relayMayClaim reports whether relayID may claim nodeID, and when it may
+// not, says so. A refused name is left out rather than failing the relay's
+// whole list: one stray name must not take every other node behind it out
+// of reach. Said, because a node nobody can target is an incident if
+// nobody is told.
+func (s *Server) relayMayClaim(relayID, nodeID string) bool {
+	why := s.relayMayNotClaim(relayID, nodeID)
+	if why == "" {
+		return true
+	}
+	s.warn("a relay named a node it may not claim", "relay", relayID, "node_id", nodeID, "reason", why)
+	s.emit("halite/relay/"+relayID+"/refused", relayID, map[string]any{
+		"node_id": nodeID, "reason": why,
+	})
+	return false
+}
+
+// claimableNames is the names a relay gave as absent that it may claim.
+// The same rules as a reachable node's (relayMayNotClaim): a relay that
+// could name any node absent could make a job report as missing a node
+// that is not behind it at all. A name that could not be a node's refuses
+// the update, as recordSubordinates does.
+func (s *Server) claimableNames(relayID string, ids []string) ([]string, error) {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		switch {
+		case id == "":
+			return nil, errors.New("a relay named an absent node with no id")
+		case id == relayID:
+			return nil, fmt.Errorf("%s named itself as its own absent subordinate", relayID)
+		case strings.ContainsAny(id, "/\\ \t"):
+			return nil, fmt.Errorf("%q is not a usable node id", id)
+		}
+		if s.relayMayClaim(relayID, id) {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // relayMayNotClaim says why relayID may not claim nodeID, or "".
@@ -239,7 +271,12 @@ func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID str
 		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
 		return
 	}
-	s.fleet().RelayChange(relayID, req.Reset, names, req.Left)
+	absent, err := s.claimableNames(relayID, req.Absent)
+	if err != nil {
+		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
+		return
+	}
+	s.fleet().RelayChange(relayID, req.Reset, names, absent, req.Left)
 	if len(names) > 0 {
 		// Jobs queued for these nodes while their relay was away. With no
 		// stream yet the send fails and the job stays queued, and the
@@ -247,7 +284,7 @@ func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID str
 		s.goBackground(func() { s.deliverQueuedVia(names) })
 	}
 	s.info("relay fleet changed",
-		"relay", relayID, "joined", len(names), "left", len(req.Left), "reset", req.Reset)
+		"relay", relayID, "joined", len(names), "absent", len(absent), "left", len(req.Left), "reset", req.Reset)
 	transport.WriteJSON(w, http.StatusOK, map[string]any{"subordinates": len(names)})
 }
 

@@ -2,6 +2,7 @@ package hub
 
 import (
 	"encoding/json"
+	"slices"
 	"sync"
 	"time"
 
@@ -31,13 +32,26 @@ type Fleet struct {
 	// made a ping during a leaf relay's restart report "75,000 matched, 0
 	// absent" with 25,000 nodes missing (DIVERGENCE 5.808).
 	//
-	// An entry ends when the relay comes back and names its nodes again
-	// (route, on its reset), when a relay says the node left, or when the
-	// node is routed through another relay. A relay that never comes back
-	// leaves its nodes here, absent from every job, until the hub
-	// restarts; that is the same as a directly connected node whose
-	// machine was thrown away with its key still accepted, and it is the
-	// loud failure rather than the quiet one.
+	// A relay that is up puts nodes here too: the ones it names as absent
+	// (its own nodes that have gone, with their keys still accepted there,
+	// and the nodes of its relays that have gone), and the ones a reset of
+	// its list no longer names. Both were forgotten, which made 5.808 hold
+	// only while the relay itself had no stream: on AWS a middle relay that
+	// came back reset its list to nothing, its leaves not yet back, and a
+	// leaf relay's middle said the leaf's 25,000 nodes had left, and each
+	// time the ping matched without reporting the missing nodes absent
+	// (DIVERGENCE 5.808.2, 5.808.3).
+	//
+	// An entry ends when a relay names the node as reachable, when the
+	// relay it is held for says the node left, or when the hub restarts.
+	// `left` is now a relay saying the node is gone from it, its key no
+	// longer accepted there, and not that it disconnected. A node the
+	// relay let go while it had no session here, or that a relay restarted
+	// without, cannot be told apart from one still coming back, so it
+	// stays here, absent from every job, until the hub restarts; that is
+	// the same as a directly connected node whose machine was thrown away
+	// with its key still accepted, and it is the loud failure rather than
+	// the quiet one.
 	lost map[string]string
 	// pending holds the subordinates a relay announced while it had no
 	// stream here, until it has one or they are too old to believe. See
@@ -50,7 +64,9 @@ type Fleet struct {
 // pendingRelay is one relay's announcement waiting for its stream.
 type pendingRelay struct {
 	subordinates []string
-	at           time.Time
+	// absent is the nodes it named as absent (see Fleet.lost).
+	absent []string
+	at     time.Time
 }
 
 // relayAnnounceGrace is how long an announcement from a relay with no stream
@@ -148,7 +164,7 @@ func (f *Fleet) attachLimited(nodeID string, now time.Time, max int) (*stream, b
 	if p, ok := f.pending[nodeID]; ok {
 		delete(f.pending, nodeID)
 		if f.now().Sub(p.at) <= relayAnnounceGrace {
-			f.route(nodeID, p.subordinates)
+			f.route(nodeID, p.subordinates, p.absent)
 		}
 	}
 	return st, true
@@ -199,11 +215,12 @@ func (f *Fleet) Relay(relayID string, subordinates []string) {
 		return
 	}
 	delete(f.pending, relayID)
-	f.route(relayID, subordinates)
+	f.route(relayID, subordinates, nil)
 }
 
 // RelayChange applies one RelayUpdate: with reset, the relay's nodes
-// become add; without, add joins them and left leaves them.
+// become add, and absent (see Fleet.lost); without, add joins them,
+// absent become absent and left leaves them.
 //
 // Relay replaced the whole set on every call, which made every update
 // carry every node, and an update of 25,000 nodes was refused for its size
@@ -215,25 +232,33 @@ func (f *Fleet) Relay(relayID string, subordinates []string) {
 // what is already waiting: a relay sends a session's first update
 // concurrently with opening the stream, and its later parts can arrive
 // before the stream does too.
-func (f *Fleet) RelayChange(relayID string, reset bool, add, left []string) {
+func (f *Fleet) RelayChange(relayID string, reset bool, add, absent, left []string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	if f.pending == nil {
 		f.pending = map[string]pendingRelay{}
 	}
 	if _, live := f.streams[relayID]; !live {
-		var held []string
+		var held, heldAbsent []string
 		if p, ok := f.pending[relayID]; ok && !reset {
-			held = p.subordinates
+			held, heldAbsent = p.subordinates, p.absent
 		}
-		f.pending[relayID] = pendingRelay{subordinates: changed(held, add, left), at: f.now()}
+		// A node is in one list or the other: the later update says which.
+		f.pending[relayID] = pendingRelay{
+			subordinates: changed(held, add, append(slices.Clone(absent), left...)),
+			absent:       changed(heldAbsent, absent, append(slices.Clone(add), left...)),
+			at:           f.now(),
+		}
 		return
 	}
 	// Anything that waited for the stream was applied when it attached.
 	delete(f.pending, relayID)
 	if reset {
-		f.route(relayID, add)
+		f.route(relayID, add, absent)
 		return
+	}
+	for _, node := range absent {
+		f.markAbsent(relayID, node)
 	}
 	for _, node := range left {
 		if f.via[node] == relayID {
@@ -273,19 +298,26 @@ func changed(held, add, left []string) []string {
 	return out
 }
 
-// route replaces a relay's subordinates. The caller holds the lock.
-func (f *Fleet) route(relayID string, subordinates []string) {
+// route replaces a relay's subordinates, and names the ones it holds
+// absent. The caller holds the lock.
+//
+// A node the relay held before and does not name now is kept as absent
+// rather than forgotten (see Fleet.lost). This used to forget it, and also
+// what was remembered while the relay was away, on the reasoning that a
+// reset is the whole of what the relay has. It is the whole of what the
+// relay has *now*: on AWS a middle relay that restarted reset its list to
+// nothing three seconds after it came back, before any of its leaf relays
+// had, and the ping sent then matched 50,000 with none absent while 50,000
+// were behind it (DIVERGENCE 5.808.2).
+func (f *Fleet) route(relayID string, subordinates, absent []string) {
 	for node, via := range f.via {
 		if via == relayID {
 			delete(f.via, node)
+			f.lost[node] = relayID
 		}
 	}
-	// What the relay names now is the whole of what it has, so what it
-	// was remembered to have while it was away is replaced too.
-	for node, via := range f.lost {
-		if via == relayID {
-			delete(f.lost, node)
-		}
+	for _, node := range absent {
+		f.markAbsent(relayID, node)
 	}
 	for _, node := range subordinates {
 		// A relay may not claim a node that is connected directly.
@@ -298,6 +330,21 @@ func (f *Fleet) route(relayID string, subordinates []string) {
 		f.via[node] = relayID
 		delete(f.lost, node)
 	}
+}
+
+// markAbsent holds a node a relay names as absent (see Fleet.lost). The
+// caller holds the lock. A node connected directly is not claimed, as
+// route does not claim one; nor is a node another relay reaches now,
+// which is where it is.
+func (f *Fleet) markAbsent(relayID, node string) {
+	if _, direct := f.streams[node]; direct {
+		return
+	}
+	if via, ok := f.via[node]; ok && via != relayID {
+		return
+	}
+	delete(f.via, node)
+	f.lost[node] = relayID
 }
 
 // RelayFor answers with the relay a node is reached through, if any.
@@ -555,9 +602,10 @@ func (f *Fleet) Relayed() map[string]string {
 	return out
 }
 
-// Lost is every node remembered from a relay whose stream has ended, with
-// that relay: targetable, and absent from every job until the relay
-// returns (see Fleet.lost).
+// Lost is every node held as absent for a relay, with that relay: the nodes
+// of a relay whose stream has ended, and the ones a relay that is up names
+// as absent. Targetable, and absent from every job until a relay names them
+// as reachable (see Fleet.lost).
 func (f *Fleet) Lost() map[string]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -569,7 +617,7 @@ func (f *Fleet) Lost() map[string]string {
 }
 
 // Targetable reports whether a node not accepted here is one a job may
-// match: routed through a relay, or remembered from one that has gone.
+// match: routed through a relay, or held as absent for one (see Fleet.lost).
 func (f *Fleet) Targetable(nodeID string) bool {
 	f.mu.Lock()
 	defer f.mu.Unlock()

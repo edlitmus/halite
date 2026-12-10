@@ -60246,6 +60246,112 @@ leaf restart, 661 MiB after the driver restart, 861 MiB after its own restart an
 What a node sees for a queued job past its TTL. Whether the spool's or the queue's rate is the
 cause named above. Linux only; no FreeBSD relay.
 
+#### 5.808.3 A relayed node is absent while it is gone, not only while its relay is (2026-12-10)
+
+5.808.2's "found, not fixed". 5.808 kept a down relay's nodes so that a job
+matched them and counted them absent, and that held only while the relay
+whose nodes they were had no stream to the upstream. Two things undid it:
+
+- **A reset forgot.** A middle relay that restarted reset its list three
+  seconds after coming back, before any of its leaf relays had, and `route`
+  replaced what the upstream held, and what it remembered, with that empty
+  list.
+- **`left` meant disconnected.** A relay told the upstream `left` for every
+  node with no stream to it, and the upstream forgot what it was told had
+  left. A leaf relay that stopped was gone from its middle relay, which said
+  its 25,000 nodes had left; a node behind a leaf relay that disconnected from
+  it was told the same way.
+
+The decision 5.808.2 left open was what a relay's silence means: forget the
+node, which is quiet, or keep it absent, which keeps a node that has really
+gone absent from every job until something says otherwise. **A relayed node
+now follows the rule a directly connected node does**: it is absent while
+the hub has reason to count it, and forgotten when its key goes. A relay
+cannot hand its keystore upstream, so it says which nodes it still counts:
+
+- **`RelayUpdate.Absent`**, new: the nodes a relay still counts and cannot
+  reach now. Its own nodes whose keys are accepted there and that have no
+  stream, and the nodes of its own relays that have gone (its fleet's
+  `Lost`). Sent in the session's reset too, so an upstream that restarted
+  learns them again from the edge. Claimed under the same rules as a
+  reachable node (`relay_subordinates`, and no node enrolled upstream), so a
+  relay cannot make a job count a node that is not behind it as missing.
+- **`Left` now means gone from the relay altogether**: in neither list, its
+  key no longer accepted there.
+- **The upstream keeps what a reset does not name as absent**, rather than
+  forgetting it. A reset is what the relay has now, not all it will have.
+- **A relay that cannot list its accepted keys does not sync**: one that
+  went ahead would send every node it had told absent as left, which is the
+  failure this exists to stop.
+
+What a node now stays absent for that it did not before: one let go while
+its relay had no session upstream, or behind a relay that restarted without
+remembering it (a middle relay holds its leaves' nodes in memory only). The
+upstream cannot tell those from a node still coming back, so they stay
+absent until the upstream hub restarts, as a relay that never returns
+already left its nodes (5.808). That is the loud failure. A leaf relay's own
+nodes are not among them: its keys are on disk, and it says `left` for one
+whose key it no longer accepts.
+
+**Tests**, each broken on purpose and seen to fail:
+
+- `TestARelayThatReturnsKeepsWhatItDoesNotNameAbsent` replaces 5.808's test
+  that a returning relay's list replaced what was remembered, which held the
+  old rule.
+- `TestARelayThatResetsToNothingKeepsItsNodesAbsent` is the lab's middle
+  relay.
+- `TestALiveRelaysAbsentNodesAreMatchedAndAbsent` is its stopped leaf relay,
+  through the handler.
+- `TestARelayMayNameAbsentOnlyWhatItMayClaim` and
+  `TestAbsentNamesThatArriveBeforeTheStreamWait` cover the claim rules and an
+  update that arrives before the relay's stream.
+- In the relay: `TestARelayTellsADisconnectedNodeAbsentNotLeft`,
+  `TestARelaysResetNamesItsAbsentNodes`,
+  `TestARelayDoesNotSyncWithoutItsAbsentNodes` and
+  `TestARelaysAbsentNodesAreItsAcceptedNodesWithNoStream`, the last on a
+  real key store.
+
+The breaks: `route` forgetting the relay's nodes again (the first two fail);
+the relay sending a disconnected node as left (the first relay test fails);
+and the handler dropping `Absent` (the live-relay and claim tests fail).
+
+**Run on one machine**, a Mac, `GOMAXPROCS=2`, built from this change and
+from `main` at 2e9944d0: an upstream, two middle relays and four leaf relays
+of 20 simulated nodes each, laid out by `simfleet setup-relays -tiers 2`,
+seven hubs on loopback. The same script each time, a ping to `r*` after
+each step; matched and absent:
+
+| Step | `main` | this change |
+|---|---|---|
+| all up | 80, 0 | 80, 0 |
+| leaf relay `relay1x1` stopped, its middle relay up | **60, 0** | 80, 20 |
+| it is back, 20 s later | 80, 0 | 80, 0 and 80, 6 |
+| a leaf's driver stopped: 20 nodes disconnected, keys still accepted | **60, 0** | 80, 20 |
+| the driver back | 80, 0 | 80, 0 |
+| both leaves of `relay1` stopped, then `relay1` restarted: its reset names none of their nodes | **40, 0** | 80, 40 |
+| the leaves back | 80, 0 | 80, 0 |
+
+This change ran twice; the second run is the one with 6 absent 20 s after
+the leaf came back. A node's return to the upstream's view now waits for
+both relays' five-second checks after it reconnects, and until then it is
+absent, where `main` did not match it. With info logs the leaf relays'
+first reset named their 20 nodes absent, before the drivers had connected,
+and then joined. `main` reproduces each of the lab's three cases.
+
+**Seen in both builds and not looked into:** a leaf relay's return refused
+by its middle relay as "the certificate says p1x-00002.simfleet and the
+return says r1x2-…", spooled and sent again. 23 in the first run of this
+change (19 of them for one job), none in its second, and 5 in `main`'s run. A middle relay accepts a
+return only for a node it routes to that leaf, so it had no route for the
+node then.
+
+**Not verified.** At scale, or on AWS. FreeBSD. A relay of this change
+behind an upstream from before it, or the reverse: the field is ignored by
+an older upstream, and an older relay still sends `left`. A queued job for a
+node absent behind a relay that stayed up, which takes the same path as one
+behind a relay that went (5.808), and is not tested on its own. What the
+upstream's memory of absent nodes costs at 100,000.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

@@ -292,6 +292,16 @@ Things to know before deploying one:
   setting, so set it on the middle relays too. A middle relay refuses relays
   until its upstream has told it how deep it is, which its upstream does as soon
   as it connects (ledger 5.780).
+- **A node behind a relay that has gone is absent, not forgotten**, as a node
+  connected directly is. A job sent upstream matches it and counts it absent
+  while its relay, or a relay between, is down or restarting, while its leaf
+  relay is down, and while the node itself is disconnected with its key still
+  accepted at the relay; `--offline queue` delivers to it when it is back
+  (ledger 5.808, 5.808.3). The upstream forgets it only when the relay says
+  it has gone, its key no longer accepted there. A node let go while its
+  relay had no session upstream, or behind a relay that never returns, stays
+  absent until the upstream hub restarts. Upgrade relays with their hub for
+  this: a relay from before 5.808.3 still says a disconnected node has left.
 - A relay is not high availability for the upstream. It is a closer, more
   patient ear for one segment.
 

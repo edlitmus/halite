@@ -306,8 +306,17 @@ type RelayUpdate struct {
 	// Subordinates are nodes that joined, or reconnected and may carry new
 	// grains. The upstream adds them to what it holds for the relay.
 	Subordinates []Subordinate `json:"subordinates"`
-	// Left names nodes that have gone, so the upstream stops
-	// dispatching to them rather than reporting them unresponsive.
+	// Absent names nodes the relay still counts and cannot reach now: its
+	// own nodes that have disconnected with their keys still accepted
+	// there, and the nodes of its own relays that have gone. The upstream
+	// matches them and reports them absent, as it does a node connected to
+	// it directly that has gone. A relay said Left for these, and the
+	// upstream forgot them, so a job matched without reporting them
+	// (DIVERGENCE 5.808.2, 5.808.3).
+	Absent []string `json:"absent,omitempty"`
+	// Left names nodes that have gone from the relay altogether, their
+	// keys no longer accepted there, so the upstream stops matching them.
+	// A node that has only disconnected is Absent.
 	Left []string `json:"left,omitempty"`
 	// Reset begins the relay's list again: the upstream forgets every
 	// node it held for the relay before applying this update. A relay
