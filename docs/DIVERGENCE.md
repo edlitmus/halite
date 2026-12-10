@@ -59001,6 +59001,15 @@ before the change keeps issuing until it is moved.
 - An estate. No tree outside this repository was upgraded to see the
   P-256 replacement described above happen to a real key.
 
+### 5.798.1 SPEC 27.4 still counted three uses of SHA-1 a standard fixes (2026-12-10)
+
+5.798 moved the x509 module's subject key identifier from SHA-1 to RFC
+7093's truncated SHA-256 and rewrote SPEC 25.3's row to say so: two uses
+are left, the WebSocket accept key and the version 5 UUID. SPEC 27.4,
+which points at that row, still said "the three uses of SHA-1 that a
+standard fixes stay". Found while writing 5.809, which names the two;
+now it says two. A prose fix, so nothing to break but the count.
+
 ### 5.799 Anyone who knew a node's ID and a template's path could compute what the template drew (2026-12-08)
 
 `random`, `shuffle`, `random_hash`, `rand_str` and `gen_mac` drew from
@@ -60136,6 +60145,82 @@ the wait not recorded in the driver's file.
 **Not shown.** The flags have not run in a lab; the test is 20 nodes on one
 machine. It is skipped on Windows, as the other multi-driver tests are,
 because it stops a driver with an interrupt.
+
+### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
+
+**The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
+the suite in the mode that implies, which is `on`. It does not set
+`GODEBUG=fips140=only`. Two test fakes this month had panicked under
+`only` and not under `on` (5.806), and 5.799 left "what `only` should do"
+undecided. The question was whether the gate should run under `only`.
+
+**It should not, because nothing ships `only`.** SPEC 27.4 and every
+service unit and rc.d script in `contrib` set `on`, and halite applies
+its own restrictions on top, because `on` refuses nothing (1.10). A test
+binary built with `GOFIPS140` and no `GODEBUG` reports FIPS mode enabled
+and not enforced, measured on 2026-12-10, so `fips-test` already tests
+the mode that ships.
+
+**What `only` does, measured.** The whole suite ran with
+`GOFIPS140=v1.26.0 GODEBUG=fips140=only` on 2026-12-10, on darwin/arm64,
+go1.27.5, `-p 2`. 80 packages passed and 10 failed. A probe program
+showed `only` panicking on every SHA-1 and MD5 call, `sha1.Sum`
+included. The failures fall into three groups:
+
+- **The two SHA-1 uses a standard fixes** (SPEC 25.3), kept on purpose
+  by 5.796. The API's WebSocket handshake panicked in its handler, so the
+  event stream never answered (`internal/websocket`, `internal/api`).
+  The `uuid` filter failed rendering (`internal/template`). Neither can be
+  made without SHA-1.
+- **Test keys and fakes under 112 bits**, which `only` refuses for HMAC
+  and HKDF: `awsauth`, `s3fs`, `pillarstore` (a 3-byte test key; the
+  node's real key is its private key's DER), `returner`,
+  `halite-ext-aws-secrets`, and `builtin`'s MD5 test set-up. One of these
+  could bite outside a test: a webhook secret an operator makes shorter
+  than 14 bytes would panic the returner under `only`.
+- **Not explained.** `halite-node`'s hub-outage test found no pillar
+  cache written, and the package reached the 10-minute test timeout.
+  Neither was investigated, because `only` is not supported.
+
+**Decided 2026-12-10: keep `on`, and say so where it is seen.** The
+other choice was to support `only` as well: a second CI leg, the fakes
+fixed, `uuid` refused by name, and the event stream documented as
+absent. The owner chose the first.
+
+- `doctor`'s `FIPS mode consistency` check warns when the process runs
+  `only`, whatever the kernel comparison found. It keeps that finding in
+  the same line, and its remedy names `GODEBUG=fips140=on` and what
+  fails without it. It is one check rather than a new one, so the
+  `doctor` output quoted in the handbook does not change for anyone on
+  `on`. `FIPSState` gains `Enforced`, which the hub, node and API set
+  from `fips.Enforced()`.
+- SPEC 27.4 and `docs/operations.md` say `on` is the one supported
+  setting and why. The Makefile's comment on `fips-test` says which mode
+  it runs and why not `only`.
+
+**Demonstrated**, on darwin/arm64 with go1.27.5:
+
+- **Real binaries.** `halite-node`, `halite-hub` and `halite-api`, built
+  with `GOFIPS140=v1.26.0`, ran `doctor`. Under `fips140=only` each
+  printed `warn FIPS mode consistency ... darwin has no kernel FIPS mode;
+  and this process runs GODEBUG=fips140=only, which halite does not
+  support`. Under `on` the node printed the kernel comparison's line
+  alone, with no mention of `fips140`.
+- **Unit tests.** All three kernel states with `only` warn, keep the
+  kernel finding, and name `fips140=on`, WebSocket and `uuid` in the
+  remedy. `on` is unchanged.
+- **Broken on purpose**, and restored:
+  - the warning never applied, and the kernel finding dropped, each
+    failed the test;
+  - a reworded remedy outside the words asserted was not caught, as
+    intended;
+  - **a caller not setting `Enforced` is caught by no test.** Under
+    `go test` `fips.Enforced()` is false, so such a test passes broken.
+    The node built without that line printed no warning under `only`,
+    which is how it was seen.
+
+**Not run:** Linux, where the `-fips` set ships, and a kernel in FIPS
+mode; `doctor` from a real service unit.
 
 ## 6. Everything else not started
 

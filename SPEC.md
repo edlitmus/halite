@@ -3004,7 +3004,7 @@ named; MD5 and SHA-1 are refused wherever an operator chooses the digest (`sourc
 `hashutil.md5` and `hashutil.sha1`, the `md5` and `sha1` filters) and TOTP, which needs HMAC-SHA-1,
 is disabled; and `halite-*-fips version` reports the module version and self-test status. Before
 DIVERGENCE 5.796 this section said SHA-1 was unavailable, and it was available everywhere: the
-outbound groups, the AWS endpoints and the digest refusals are that entry's. The three uses of
+outbound groups, the AWS endpoints and the digest refusals are that entry's. The two uses of
 SHA-1 that a standard fixes stay (25.3). Ed25519 *is* available: FIPS 186-5 (2023) approves it for signatures, and the Go
 Cryptographic Module certifies EdDSA, v1.0.0 (CMVP #5247) and v1.26.0 (CMVP #5581, CAVP A8028)
 alike. ML-DSA-44, -65 and -87 are available as well, which they were not before DIVERGENCE 5.800:
@@ -3014,6 +3014,13 @@ Ed25519 was unavailable, and the x509 module refused it on that word (DIVERGENCE
 built on an older OpenSSL FIPS provider may still not accept an Ed25519 key. The
 `fips_mode` grain reports the host's FIPS state, `fips_build`, `fips_enabled` and `fips_module`
 report the binary's own, and a mismatch is a `doctor` warning.
+
+**`fips140=on` is the one supported setting.** `on` refuses nothing by itself, which is why the
+restrictions above are halite's own (DIVERGENCE 1.10). `GODEBUG=fips140=only` refuses every
+non-approved algorithm, by panicking, and so breaks the two uses of SHA-1 a standard fixes (25.3):
+the API's WebSocket event stream and the `uuid` filter. `doctor`'s FIPS check warns when a process
+runs `only`, and `make fips-test` runs the suite as the service units do, under `on`. Measured, and
+decided, on 2026-12-10 (DIVERGENCE 5.809).
 
 **What is certified is a snapshot of the module, not its version.** The security policy for v1.26.0
 (CMVP #5581, section 11.1) names the source as `lib/fips140/v1.26.0-cd900eea.zip`, with SHA-256

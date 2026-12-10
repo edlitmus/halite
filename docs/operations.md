@@ -959,6 +959,13 @@ On FreeBSD, set the matching knob in `rc.conf` — `halite_hub_fips`,
 runs the `-fips` artifact with `GODEBUG=fips140=on` stated rather than
 inherited, so a `GODEBUG` already in the environment cannot turn it off.
 
+Keep it `on`. `fips140=only` is the stricter-sounding setting and is not
+supported: it refuses SHA-1 by panicking, and the API's WebSocket event
+stream (RFC 6455's accept key) and the `uuid` template filter (RFC 9562's
+version 5 UUID) cannot be made without it. `doctor` warns when a process
+runs `only` (DIVERGENCE 5.809). The restrictions FIPS mode is meant to
+bring are applied by halite itself under `on`; SPEC 27.4 lists them.
+
 Two things change in FIPS mode, and each is refused rather than
 silently substituted:
 
