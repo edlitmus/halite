@@ -513,6 +513,7 @@ func hubFIPSCheck() doctor.Check {
 	state := doctor.FIPSState{
 		Artifact: fips.Artifact(),
 		Enabled:  fips.Enabled(),
+		Enforced: fips.Enforced(),
 		Module:   fips.Module(),
 		Platform: runtime.GOOS,
 	}

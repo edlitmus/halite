@@ -531,6 +531,15 @@ fips-verify:
 # primitive routes through the certified module. Running it found three
 # tests that assumed SHA-1 and Ed25519 were always available, which is
 # the same assumption a caller would have made.
+#
+# It runs in FIPS mode as `on`, which is what a GOFIPS140 build defaults
+# to and what the service units state (measured 2026-12-10: Enabled true,
+# Enforced false, test binaries included). Not `only`, deliberately:
+# halite does not support it, because the API's WebSocket accept key and
+# the `uuid` filter are SHA-1 by their RFCs and `only` panics on SHA-1.
+# The whole suite run under `only` on 2026-12-10 failed ten packages for
+# that and for test keys under 112 bits (DIVERGENCE 5.809); `doctor`
+# warns where a process runs it.
 fips-test:
 	env $(FIPS_ENV) go test -count=1 ./...
 

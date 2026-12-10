@@ -3015,6 +3015,13 @@ built on an older OpenSSL FIPS provider may still not accept an Ed25519 key. The
 `fips_mode` grain reports the host's FIPS state, `fips_build`, `fips_enabled` and `fips_module`
 report the binary's own, and a mismatch is a `doctor` warning.
 
+**`fips140=on` is the one supported setting.** `on` refuses nothing by itself, which is why the
+restrictions above are halite's own (DIVERGENCE 1.10). `GODEBUG=fips140=only` refuses every
+non-approved algorithm, by panicking, and so breaks the two uses of SHA-1 a standard fixes (25.3):
+the API's WebSocket event stream and the `uuid` filter. `doctor`'s FIPS check warns when a process
+runs `only`, and `make fips-test` runs the suite as the service units do, under `on`. Measured, and
+decided, on 2026-12-10 (DIVERGENCE 5.809).
+
 **What is certified is a snapshot of the module, not its version.** The security policy for v1.26.0
 (CMVP #5581, section 11.1) names the source as `lib/fips140/v1.26.0-cd900eea.zip`, with SHA-256
 `9d85129ac28dfceee1634777673d2f712557d16da31534e608dd36a507be2912`, and says a correctly built

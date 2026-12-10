@@ -211,6 +211,8 @@ func everyOutcome(t *testing.T) []Result {
 		FIPSConsistency(FIPSState{Kernel: &yes, Platform: "linux"}),
 		FIPSConsistency(FIPSState{Kernel: &no, Artifact: true, Enabled: true, Module: "v1.0.0", Platform: "linux"}),
 		FIPSConsistency(FIPSState{Kernel: &no, Platform: "linux"}),
+		FIPSConsistency(FIPSState{Kernel: &yes, Artifact: true, Enabled: true, Enforced: true, Module: "v1.0.0", Platform: "linux"}),
+		FIPSConsistency(FIPSState{Kernel: nil, Artifact: true, Enabled: true, Enforced: true, Module: "v1.0.0", Platform: "freebsd"}),
 
 		ModuleVerification(nil),
 		ModuleVerification([]ModuleTrust{{Module: "apparmor", Root: true}, {Module: "pkg", Demonstrated: true, Root: true}}),
@@ -471,5 +473,49 @@ func TestAnUnreadableCertificateIsReportedAsUnreadable(t *testing.T) {
 		if strings.Contains(res.Detail, nonsense) {
 			t.Errorf("detail %q says %q of a certificate nobody could read", res.Detail, nonsense)
 		}
+	}
+}
+
+// **fips140=only is a warning, whatever the kernel says**, and the line
+// keeps what the kernel comparison found: a host that is otherwise
+// consistent still warns, a host that is not says both things. The
+// remedy names the supported setting and what fails without it, because
+// "unsupported" with no reason is a warning an operator learns to ignore
+// (DIVERGENCE 5.809).
+func TestFIPSOnlyIsAWarningThatNamesWhatFails(t *testing.T) {
+	yes, no := true, false
+	for name, c := range map[string]struct {
+		state  FIPSState
+		kernel string
+	}{
+		"consistent otherwise": {FIPSState{Kernel: &yes, Artifact: true, Enabled: true, Enforced: true,
+			Module: "v1.26.0", Platform: "linux"}, "the kernel is in FIPS mode and this is a FIPS build"},
+		"kernel not in FIPS mode": {FIPSState{Kernel: &no, Artifact: true, Enabled: true, Enforced: true,
+			Module: "v1.26.0", Platform: "linux"}, "the kernel is not in FIPS mode"},
+		"no kernel FIPS mode": {FIPSState{Kernel: nil, Artifact: true, Enabled: true, Enforced: true,
+			Module: "v1.26.0", Platform: "freebsd"}, "freebsd has no kernel FIPS mode"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			got := FIPSConsistency(c.state).Run(context.Background())
+			if got.Status != Warn {
+				t.Errorf("status %v, want warn", got.Status)
+			}
+			if !strings.Contains(got.Detail, c.kernel) {
+				t.Errorf("the kernel finding is gone: %q", got.Detail)
+			}
+			if !strings.Contains(got.Detail, "GODEBUG=fips140=only, which halite does not support") {
+				t.Errorf("the detail does not say what is wrong: %q", got.Detail)
+			}
+			for _, want := range []string{"GODEBUG=fips140=on", "WebSocket", "`uuid`"} {
+				if !strings.Contains(got.Remedy, want) {
+					t.Errorf("the remedy does not name %s: %q", want, got.Remedy)
+				}
+			}
+		})
+	}
+	// The same states under `on` are what they were before.
+	on := FIPSConsistency(FIPSState{Kernel: &yes, Artifact: true, Enabled: true, Module: "v1.26.0", Platform: "linux"}).Run(context.Background())
+	if on.Status != Pass || strings.Contains(on.Detail, "fips140") {
+		t.Errorf("under on: %v %q", on.Status, on.Detail)
 	}
 }
