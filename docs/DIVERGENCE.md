@@ -60540,6 +60540,19 @@ removed. **Not run** against a real hub restarted mid-job. The rest of
 what a restart breaks is listed in issue 999, including that a node drops
 a return it cannot post within about 15 seconds.
 
+### 5.812 A node dropped a return the hub could not take within about 15 seconds (2026-12-10)
+
+Found by reading the restart paths after 999's first report, not observed.
+`sendReturn` logged `giving up on a return` and nothing held it, so a job
+that had run was reported as unanswered for ever. A full return queue
+dropped the same way. The relay already had a durable spool for exactly
+this; the node now uses it, and drains it when its stream reopens and
+every 30 seconds.
+
+A return that finishes after the node has begun to stop can still be
+lost. **Tested** with a poster that fails and then succeeds. **Not run**
+against a real hub that was away.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

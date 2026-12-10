@@ -519,10 +519,15 @@ func runConnect(args *cli.Args) int {
 	// 9.6, so a state run that takes ten minutes does not stop the node
 	// hearing a revocation.
 	returns := make(chan *job.Return, 64)
+	n.openReturnSpool()
+	n.reconnected = make(chan struct{}, 1)
 	exec := newExecutor(n, int(n.cfg.Int("job_queue_depth", 16)), func(ret *job.Return) {
 		select {
 		case returns <- ret:
 		default:
+			if n.keepReturn(n.fitReturn(ret)) {
+				return
+			}
 			n.log.Error("dropping a return because the return queue is full",
 				"jid", string(ret.JID))
 			n.metrics.countDroppedReturn()
@@ -553,7 +558,11 @@ func runConnect(args *cli.Args) int {
 	})
 	go exec.Run(ctx.Done())
 	n.streams = &streamReturns{}
-	go n.postReturns(ctx, args, returns)
+	posted := make(chan struct{})
+	go func() {
+		defer close(posted)
+		n.postReturns(ctx, args, returns)
+	}()
 	go n.refreshGrains(ctx, args)
 	go n.keepRenewed(ctx, args)
 	n.startBeacons(ctx)
@@ -589,6 +598,10 @@ func runConnect(args *cli.Args) int {
 			// ends (streamReturns).
 			n.streams.opened(n, client)
 			n.requestAnchor()
+			select {
+			case n.reconnected <- struct{}{}:
+			default:
+			}
 		}, func(msg transport.Message) error {
 			return n.handle(msg)
 		})
@@ -648,6 +661,8 @@ func runConnect(args *cli.Args) int {
 		case <-ctx.Done():
 		}
 	}
+	// A stop waits for postReturns to write down what it had not sent.
+	<-posted
 	n.log.Info("stopped")
 	return 0
 }
@@ -1148,10 +1163,21 @@ func (n *node) postReturns(ctx context.Context, args *cli.Args, returns <-chan *
 		kept := via.use(fresh)
 		return n.streams.poster(fresh, kept)
 	}
+	again := time.NewTicker(respoolEvery)
+	defer again.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			for len(returns) > 0 {
+				n.keepReturn(n.fitReturn(<-returns))
+			}
 			return
+		case <-n.reconnected:
+			n.sendSpooled(ctx, client())
+		case <-again.C:
+			if n.returnSpool != nil && n.returnSpool.Count() > 0 {
+				n.sendSpooled(ctx, client())
+			}
 		case ret := <-returns:
 			n.sendReturn(ctx, client(), ret)
 		case ret := <-n.refusals:
@@ -1332,9 +1358,13 @@ func (n *node) sendReturn(ctx context.Context, client returnPoster, ret *job.Ret
 		n.log.Warn("could not post a return", "jid", string(ret.JID), "error", err.Error())
 	})
 	switch {
-	case err == nil, ctx.Err() != nil:
+	case err == nil:
+	case ctx.Err() != nil:
+		n.keepReturn(ret)
 	case errors.Is(err, nodelink.ErrGaveUp):
-		n.log.Error("giving up on a return", "jid", string(ret.JID))
+		if !n.keepReturn(ret) {
+			n.log.Error("giving up on a return", "jid", string(ret.JID))
+		}
 	default:
 		// The hub understood and said no. Retrying a refusal is how a
 		// node spends its evening arguing with a hub that has already
