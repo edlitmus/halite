@@ -172,8 +172,8 @@ func usage() {
 		"  simfleet setup-relays -root DIR -relays R -n N   an upstream hub and R relays of N nodes each (SPEC 5.3);\n"+
 		"                     -tiers 2 -fanout F puts F leaf relays of N nodes behind each of the R\n"+
 		"  simfleet run   -root DIR -hub ADDR -n N [flags] connect N simulated nodes and measure\n"+
-		"  simfleet run   -root DIR -hub ADDR -first F -n N -no-submit -out FILE   one driver of several\n"+
-		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE [-admitted N] [-target-kind grain -target os:Simulated]   send one job to the whole fleet\n"+
+		"  simfleet run   -root DIR -hub ADDR -first F -n N -no-submit -out FILE [-return-after D]   one driver of several\n"+
+		"  simfleet submit -root DIR -hub ADDR -fun F -out FILE [-admitted N] [-target-kind grain -target os:Simulated] [-offline queue]   send one job to the whole fleet\n"+
 		"  simfleet wait  -root DIR -hub ADDR -n N   until the hub has admitted N nodes (exit 1 if it never does)\n"+
 		"  simfleet merge -submit FILE DRIVER.json...   time that job across every driver\n"+
 		"  simfleet enroll-storm -root DIR -hub ADDR -n N [-token-file F]   N enrolment requests over the wire\n"+
@@ -366,9 +366,12 @@ type fleet struct {
 	reuse              bool
 	separate           bool
 	perReturn          bool
-	sims               []*sim
-	connected          atomic.Int64
-	jobs               *jobs
+	// returnAfter is -return-after: how long a node waits between taking a
+	// job and filing its return. Zero, the default, answers at once.
+	returnAfter time.Duration
+	sims        []*sim
+	connected   atomic.Int64
+	jobs        *jobs
 }
 
 func runCmd(args []string) error {
@@ -387,6 +390,7 @@ func runCmd(args []string) error {
 	reuse := fs.Bool("reuse-client", false, "file returns on the stream's own connection, rather than on a second one per node as a real node does")
 	perReturn := fs.Bool("client-per-return", false, "file each return on a new connection, never closed, as a node before DIVERGENCE 5.641 does")
 	separate := fs.Bool("separate-returns", false, "file returns on one separate client per node, never the stream's, as a node between DIVERGENCE 5.641 and 5.768 does")
+	returnAfter := fs.Duration("return-after", 0, "wait this long after a job arrives before filing its return, so that returns are still to come while a hub or relay is stopped (a relay's spool, SPEC 5.3)")
 	hold := fs.Duration("hold", 0, "stay connected this long after measuring; with -no-submit, how long to run (0: until interrupted)")
 	jsonOut := fs.String("json", "", "also append each measurement, as one JSON line, to this file")
 	noSubmit := fs.Bool("no-submit", false, "submit nothing: answer whatever jobs arrive, and write what each node saw to -out for `simfleet merge`")
@@ -424,7 +428,7 @@ func runCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	f := &fleet{hubURL: "https://" + *hub, serverName: *serverName, ca: ca, reuse: *reuse, separate: *separate, perReturn: *perReturn, jobs: newJobs(*n)}
+	f := &fleet{hubURL: "https://" + *hub, serverName: *serverName, ca: ca, reuse: *reuse, separate: *separate, perReturn: *perReturn, returnAfter: *returnAfter, jobs: newJobs(*n)}
 	for i := *first; i < *first+*n; i++ {
 		id := nodeID(*prefix, i)
 		base := filepath.Join(*root, "fleet", id)
@@ -453,7 +457,8 @@ func runCmd(args []string) error {
 	fmt.Printf("connected: %d of %d in %s\n", f.connected.Load(), *n, connectTook.Round(time.Millisecond))
 
 	if *noSubmit {
-		return f.serve(*hold, *out, driverFile{Driver: *driver, First: *first, N: *n, ConnectSeconds: connectTook.Seconds()})
+		return f.serve(*hold, *out, driverFile{Driver: *driver, First: *first, N: *n, ConnectSeconds: connectTook.Seconds(),
+			ReturnAfterSeconds: returnAfter.Seconds()})
 	}
 
 	time.Sleep(2 * time.Second)
@@ -597,6 +602,17 @@ func (f *fleet) connect(ctx context.Context, s *sim) {
 func (f *fleet) answer(ctx context.Context, c nodelink.Poster, s *sim, msg transport.Message) {
 	rec := f.jobs.get(string(msg.JID), msg.Fun)
 	rec.received[s.idx].Store(time.Now().UnixNano())
+	if f.returnAfter > 0 {
+		// Received is when the job arrived; returned, below, is when the
+		// hub took the return, so the wait shows in the return latency
+		// and not in receipt. A driver stopped during the wait files
+		// nothing, as a node stopped mid-job does not.
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(f.returnAfter):
+		}
+	}
 	body := json.RawMessage(`{}`)
 	if msg.Fun == "test.ping" {
 		body = json.RawMessage(`true`)

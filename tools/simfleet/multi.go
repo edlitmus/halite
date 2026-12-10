@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/transport"
 )
@@ -52,6 +53,7 @@ func submitCmd(args []string) error {
 	targetFlag := fs.String("target", "", "the target glob (default: PREFIX-*); `r*` is every relay's nodes in a `setup-relays` topology")
 	kind := fs.String("target-kind", "", "how the hub reads -target: grain, list, pcre, compound... as `halite-hub run` names them (default: a glob)")
 	fun := fs.String("fun", "test.ping", "the function to send to every simulated node")
+	offline := fs.String("offline", "", "the job's policy for a matched node that is not connected: skip (the hub's default), queue, or require, as `halite-hub run --offline`")
 	out := fs.String("out", "", "write when the job was sent and accepted, as JSON, here")
 	batch := addBatchFlags(fs)
 	admitted := fs.Int("admitted", 0, "first wait until the hub has admitted this many nodes (0: send at once); see `simfleet wait`")
@@ -65,6 +67,11 @@ func submitCmd(args []string) error {
 	}
 	if err := af.check(); err != nil {
 		return err
+	}
+	if *offline != "" {
+		if _, err := job.ParseOffline(*offline); err != nil {
+			return err
+		}
 	}
 	ca, err := pki.Files{Dir: filepath.Join(*root, "pki")}.ReadCert(pki.CACertFile)
 	if err != nil {
@@ -92,12 +99,14 @@ func submitCmd(args []string) error {
 		fmt.Println(a)
 	}
 	start := time.Now()
-	resp, err := op.Submit(context.Background(), batch.requestKind(target, *kind, *fun))
+	req := batch.requestKind(target, *kind, *fun)
+	req.Offline = *offline
+	resp, err := op.Submit(context.Background(), req)
 	end := time.Now()
 	if err != nil {
 		return fmt.Errorf("submitting %s: %w", *fun, err)
 	}
-	sub := submitFile{JID: resp.JID, Fun: *fun, Target: target, TargetKind: *kind, Matched: len(resp.Nodes), Absent: len(resp.Absent),
+	sub := submitFile{JID: resp.JID, Fun: *fun, Target: target, TargetKind: *kind, Offline: *offline, Matched: len(resp.Nodes), Absent: len(resp.Absent),
 		SubmitStart: start, SubmitEnd: end, Batch: resp.Batch, Admitted: adm}
 	b, err := json.MarshalIndent(sub, "", "  ")
 	if err != nil {
