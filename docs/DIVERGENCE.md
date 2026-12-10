@@ -60222,6 +60222,99 @@ absent. The owner chose the first.
 **Not run:** Linux, where the `-fips` set ships, and a kernel in FIPS
 mode; `doctor` from a real service unit.
 
+### 5.810 The upgrade from 0.2.0 needed an order nobody had run, and the old CLI to sign for old nodes (2026-12-10)
+
+**The question.** Between 0.2.0 and this release, 5.782 to 5.809 changed
+every key and signature halite makes. Each entry says what to do before
+upgrading, and several say what order to upgrade in. Read together, they
+did not agree, and nobody had run them together:
+
+- `docs/operations.md` ("Moving an estate off P-256") said to upgrade the
+  nodes before the hub, or with it;
+- 5.786 said to upgrade the hub and nodes together, because a node of one
+  version cannot check the other's job signatures;
+- handbook chapter 36 says hub, API, nodes, and 5.717 needs the hub before
+  the API;
+- 5.783 said a FIPS estate should upgrade nodes first.
+
+The estate is on 0.2.0, with a P-256 CA and P-256 node keys. 0.2.0 made
+P-256 by default, and its example `hub.yaml` set `key_algorithm:
+ecdsa-p256`.
+
+**Run, 2026-12-10**, on macOS arm64, unprivileged, one hub and two nodes
+on one machine, 0.2.0 (`13efcb54`) against `main` at `e6d2d842`. The
+estate was made by 0.2.0 with its example's `key_algorithm`, manual
+enrolment, and one node requiring every job signed by a P-256 key. What
+happened:
+
+- **The new hub on the old configuration does not start:** `key_algorithm
+  "ecdsa-p256" is P-256, and this build issues only ecdsa-p384`. Without
+  the line it starts, makes the ML-DSA-87 CA, replaces its own serving
+  key, and asks the nodes to renew. The 0.2.0 nodes log the `renew`
+  message and do nothing (5.788 said they would).
+- **0.2.0 nodes work under the new hub.** They reconnected, ran
+  `test.version` and a highstate, and checked the new hub's evidence
+  receipts (7 on one node), which a P-256 CA still signs over SHA-256.
+  A forced renewal was refused on the P-256 key, as 5.789 says.
+- **Signing, by binary and node version.** This is what no entry said:
+
+  | Signed by | Key | 0.2.0 node | New node |
+  |---|---|---|---|
+  | 0.2.0 `halite-hub` | P-256 | accepted | refused: the key is skipped |
+  | 0.2.0 `halite-hub` | P-384 | accepted | refused: signed over SHA-256 |
+  | new `halite-hub` | P-256 | the CLI refuses the key | the same |
+  | new `halite-hub` | P-384, or P-384 with ML-DSA-87 | refused: does not verify | accepted |
+
+  So the new CLI cannot sign for a 0.2.0 node at all, and the old one
+  can, through the new hub. The 0.2.0 CLI read the first key of a new
+  two-key file and signed with it.
+- **What a 0.2.0 node does with the new lines.** It starts with a P-384
+  `job_signer_keys` line. It does **not** start with the ML-DSA-87 line
+  (`the key for opsdual is *mldsa.PublicKey and job signing is ECDSA`),
+  nor with a P-384 `extension_trust_keys` line (`the key for pub2 is 120
+  bytes and an Ed25519 public key is 32`): 0.2.0 stopped on a line it
+  could not read (5.792, 5.793 changed that, from this release).
+- **An upgraded node with only its P-256 signer key** skips it with a
+  warning and is left with none, so it refuses every signed job. Given
+  the P-384 line before its upgrade, it accepted the new CLI's signatures
+  at once; given the ML-DSA-87 line after, it refused a P-384 signature
+  alone (5.801).
+- **An upgraded node did not renew at once.** It had been asked while it
+  was still 0.2.0, and the hub asks a node that is behind again only after
+  `caRenewRetry`, 10 minutes. A hub restart asked both nodes at once, and
+  both renewed on P-384 keys and received the ML-DSA-87 CA. The
+  10-minute retry itself was not waited for.
+- **The CA rotation** (5.788) ran `begin`, `switch` and `finish`.
+  `finish` waited for the operator certificate from the old CA, which
+  `status` named, until it was issued again. After it, both nodes'
+  evidence chains held (22 and 12 receipts, across the P-256, P-384 and
+  ML-DSA-87 eras), and a node restarted on its old `hub_fingerprint`,
+  which matches the CA in `ca-retired.crt`.
+- **Enrolling a new node with `--key-algorithm ecdsa-p256`**, as a
+  bootstrap script written for 0.2.0 may, is refused by the new binary
+  after it fetches the CA.
+- **A rollback of the hub**, run on a fresh copy straight after the hub's
+  upgrade: the 0.2.0 hub started on the `pki/` the new hub had changed,
+  and its nodes ran signed and unsigned jobs and renewed.
+
+**So the order is hub first, and the signing is what decides it.** A
+node upgraded before the hub would need jobs signed by the new CLI and
+the old hub to carry them, which was not run, and the hub must precede
+the API anyway (5.717). With the hub first, the deadline for each node is
+its next renewal (5.789), and the old binary signs for the nodes not yet
+upgraded.
+
+**What changed.** `docs/upgrading-from-0.2.0.md` is the order, as run,
+with what was not run beside each step. Handbook chapter 36 and the
+README point to it. `docs/operations.md` and chapter 36's skew table no
+longer say the nodes must go before the hub.
+
+**Not run:** FreeBSD and Linux; the API; a relay; extension bundles,
+whose order is from 5.791 and 5.802 and the 0.2.0 node's refusal above;
+KMS signers; FIPS builds; the trees and monitoring changes the page lists
+from 5.783, 5.793, 5.796, 5.798, 5.799 and 5.803; a node upgraded before
+the hub; and more than two nodes.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
