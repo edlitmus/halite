@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`halite-hub run` and `POST /v1/run` wait out a hub restart.** A highstate that changes the hub's configuration restarts it, and `run` then exited with `connection refused` although the job completed. Both now keep asking for up to a minute without an answer. If the hub stays away, `run` names the job and `jobs show`, and exits 3; the API answers 502 with the jid, and its 504 now carries the jid too (issue 999).
 - **[Upgrading from 0.2.0](docs/upgrading-from-0.2.0.md) puts this release's crypto changes in the order an estate must take them**, run end to end from a 0.2.0 hub and nodes. Read it before upgrading. What it found that the entries below do not say (DIVERGENCE 5.810):
   - **Keep the 0.2.0 `halite-hub` binary until every node is upgraded.** The new `halite-hub run` refuses a P-256 `--sign-key` and signs a P-384 key over SHA-384, which a 0.2.0 node cannot check. The old binary still signs through the new hub, so jobs for 0.2.0 nodes are signed with it.
   - **Give every node a P-384 signer key before upgrading it**, beside its P-256 one. The new node skips the P-256 key, and with no other it refuses every signed job, including the one that would fix its configuration. A 0.2.0 node accepts the P-384 line, but does not start with the ML-DSA-87 line or a P-384 `extension_trust_keys` line, so those wait until it is upgraded.

@@ -42,7 +42,10 @@ type stubHub struct {
 	// refuse the scrape instead.
 	metricsBody  string
 	metricsFails string
-	server       *httptest.Server
+	// jobOutage is how many reads of a job are answered as a hub that is
+	// restarting would be, before one succeeds.
+	jobOutage int
+	server    *httptest.Server
 }
 
 type stubCall struct {
@@ -113,6 +116,11 @@ func newStubHub(t *testing.T) *stubHub {
 			})
 		default:
 			if strings.HasPrefix(r.URL.Path, transport.PathJob) {
+				if h.jobOutage > 0 {
+					h.jobOutage--
+					writeJSON(w, http.StatusServiceUnavailable, transport.Error{Error: "stopping"})
+					return
+				}
 				writeJSON(w, http.StatusOK, transport.JobStatus{
 					JID: "20260824T101500.000000", Fun: "test.ping",
 					Nodes: []string{"web1.example"}, State: "complete",
@@ -624,5 +632,32 @@ func TestTheParallelFieldReachesTheHub(t *testing.T) {
 		if hub.submitted.Parallel != c.want {
 			t.Errorf("%s %s reached the hub with parallel=%v", c.path, c.body, hub.submitted.Parallel)
 		}
+	}
+}
+
+// A highstate can restart the hub it was submitted to, and the job goes on
+// in the hub's cache either side of that.
+func TestASynchronousRunOutlastsAHubRestart(t *testing.T) {
+	l, hub := executeLab(t, operatorPolicy)
+	out := l.login(t, "ed", "hunter2")
+	hub.jobOutage = 2
+
+	res, body := l.post(t, PathRun, `{"tgt":"web1","fun":"test.ping"}`, out.Token)
+	if res.StatusCode != http.StatusOK || !strings.Contains(body, "pong") {
+		t.Fatalf("the run answered %d: %s", res.StatusCode, body)
+	}
+}
+
+func TestARunWhoseHubStaysGoneIsToldTheJid(t *testing.T) {
+	was := runnerGiveUpAfter
+	runnerGiveUpAfter = 300 * time.Millisecond
+	t.Cleanup(func() { runnerGiveUpAfter = was })
+	l, hub := executeLab(t, operatorPolicy)
+	out := l.login(t, "ed", "hunter2")
+	hub.jobOutage = 1 << 20
+
+	res, body := l.post(t, PathRun, `{"tgt":"web1","fun":"test.ping"}`, out.Token)
+	if res.StatusCode != http.StatusBadGateway || !strings.Contains(body, "20260824T101500.000000") {
+		t.Fatalf("the run answered %d: %s", res.StatusCode, body)
 	}
 }

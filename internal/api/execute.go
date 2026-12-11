@@ -185,30 +185,25 @@ func (s *Server) gather(w http.ResponseWriter, r *http.Request, sub *transport.S
 	// that was reported as not connected means a run against the
 	// estate blocks because a single machine is off.
 	expected := len(sub.Nodes) - len(sub.Absent)
-	var status *transport.JobStatus
-	for {
-		got, err := s.Hub.JobStatus(ctx, sub.JID)
-		if err != nil {
-			if ctx.Err() != nil {
-				break
-			}
+	status, err := s.Hub.AwaitJob(ctx, sub.JID, 250*time.Millisecond, runnerGiveUpAfter,
+		func(got *transport.JobStatus) bool {
+			return (len(got.Returns) >= expected && got.State != "batching") || got.State == "aborted"
+		}, nil)
+	// The window running out against a hub that is answering is not a
+	// failure: what has been returned is the answer.
+	if err != nil && (errors.Is(err, transport.ErrHubSilent) || !errors.Is(err, transport.ErrStoppedWaiting)) {
+		if transport.Permanent(err) {
 			s.hubError(w, "reading the job", err)
 			return
 		}
-		status = got
-		if (len(status.Returns) >= expected && status.State != "batching") ||
-			status.State == "aborted" {
-			break
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(250 * time.Millisecond):
-			continue
-		}
-		break
+		s.warn("the hub stopped answering a wait", "jid", sub.JID, "error", err.Error())
+		writeError(w, http.StatusBadGateway, fmt.Sprintf("the hub stopped answering while job %s was running, "+
+			"and it may still be; GET %s%s has it; the API's log has the detail", sub.JID, PathJob, sub.JID))
+		return
 	}
 	if status == nil {
-		writeError(w, http.StatusGatewayTimeout, "the job produced no answer in time")
+		writeError(w, http.StatusGatewayTimeout,
+			fmt.Sprintf("job %s produced no answer in time; GET %s%s has it", sub.JID, PathJob, sub.JID))
 		return
 	}
 
