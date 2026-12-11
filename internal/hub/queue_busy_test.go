@@ -84,3 +84,50 @@ func TestTheQueueIndexIsSeededFromTheWholeCache(t *testing.T) {
 		t.Errorf("a freshly seeded index holds %v for web1.example, want %s", got, queued.JID)
 	}
 }
+
+// The index is read from the cache once, however many deliveries ask for it
+// before the first read has finished.
+//
+// seed checked whether it had been seeded and then read, so every caller
+// that arrived during the first read made its own. A relay's reconnection
+// starts a delivery for each part of its fleet update; on AWS 77 parts came
+// in eight seconds and up to 54 deliveries read every job record of a
+// 100,000-node estate at once, and the upstream went from 0.5 GB to 27.9 GB
+// and was killed (DIVERGENCE 5.808.8).
+func TestTheQueueIndexIsReadOnceByCallersThatRace(t *testing.T) {
+	l := newLab(t).withJobs(t).withEvents(t)
+	l.enrolled(t, "web1.example")
+	web2 := l.enrolled(t, "web2.example")
+	tr := &tracker{seen: map[string]time.Time{}}
+	defer l.connectTracking(t, web2, "web2.example", tr, nil)()
+	op := l.operator(t, "ed")
+	// Enough records that one read takes long enough for the others to
+	// arrive during it.
+	for i := 0; i < 200; i++ {
+		if _, err := op.Submit(context.Background(), transport.SubmitRequest{
+			Target: "web2.example", TargetKind: "L", Fun: "test.ping",
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	var fresh queueIndex // a hub that has just started
+	const callers = 32
+	start := make(chan struct{})
+	errs := make(chan error, callers)
+	for i := 0; i < callers; i++ {
+		go func() {
+			<-start
+			errs <- fresh.seed(l.server.Jobs)
+		}()
+	}
+	close(start)
+	for i := 0; i < callers; i++ {
+		if err := <-errs; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := fresh.reads.Load(); n != 1 {
+		t.Errorf("%d callers seeding at once read the cache %d times, want 1", callers, n)
+	}
+}
