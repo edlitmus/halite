@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/edlitmus/halite/internal/fileperm"
@@ -37,6 +38,9 @@ type Spool struct {
 	// seq orders returns spooled inside one clock tick, and keeps two
 	// of them from being the same file. See Put.
 	seq uint64
+	// listings counts directory listings, for a test that a drain does
+	// not list once per return (DIVERGENCE 5.808.5).
+	listings atomic.Int64
 }
 
 // Entry is one spooled return.
@@ -122,6 +126,26 @@ func (s *Spool) Next() (Entry, bool, error) {
 	return Entry{Name: names[0], Body: body}, true, nil
 }
 
+// List is the spooled returns' names, oldest first: what Next would give,
+// in turn, if nothing were added or removed.
+//
+// For a drain, which reads them in this order with Read. Next lists and
+// sorts the directory to find one entry, and a drain that called it for
+// every return listed the directory once per return: on a Mac, 25.8 ms a
+// return with 25,000 spooled, which on AWS held a drain of 25,000 to
+// about 30 a second (DIVERGENCE 5.808.2, 5.808.5).
+func (s *Spool) List() ([]string, error) { return s.names() }
+
+// Read reads one spooled return by the name List gave. A name that has
+// gone since, delivered by another drain, is fs.ErrNotExist.
+func (s *Spool) Read(name string) (Entry, error) {
+	body, err := os.ReadFile(filepath.Join(s.dir, name))
+	if err != nil {
+		return Entry{}, err
+	}
+	return Entry{Name: name, Body: body}, nil
+}
+
 // Remove deletes a spooled return that has been delivered.
 func (s *Spool) Remove(e Entry) error {
 	path := filepath.Join(s.dir, e.Name)
@@ -157,6 +181,7 @@ func (s *Spool) Dropped() int {
 }
 
 func (s *Spool) names() ([]string, error) {
+	s.listings.Add(1)
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return nil, err

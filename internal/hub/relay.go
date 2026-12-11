@@ -294,11 +294,18 @@ func (s *Server) relayUpdate(w http.ResponseWriter, r *http.Request, relayID str
 // A relay may post a return for its own subordinates and for nobody
 // else. Without this check a relay could file a return for any node in
 // the estate, which is a job that looks like it succeeded.
+//
+// A node the upstream holds absent for that relay counts too (Fleet.lost).
+// The relay spooled its return while its upstream was away, and the node
+// has disconnected from the relay since; the relay still speaks for it,
+// and says so (5.808.3). Refusing it held up every return spooled behind it:
+// on loopback, 2,000 returns from nodes that had gone, the first refused and
+// the rest waiting for the relay to reconnect (DIVERGENCE 5.808.6).
 func (s *Server) relayMayReturn(relayID, nodeID string) bool {
 	if relayID == nodeID {
 		return true
 	}
-	via, ok := s.fleet().RelayFor(nodeID)
+	via, ok := s.fleet().HeldBy(nodeID)
 	return ok && via == relayID
 }
 
