@@ -75,7 +75,22 @@ func (s *Server) renderReaction(path string, e *eventbus.Event) (*value.Map, err
 	// Salt's reaction SLS reads `data['id']` for the node that caused
 	// the event, and `data['_stamp']` and its neighbours for the
 	// envelope. Both are put where an existing reaction looks.
-	if e.Node != "" && !data.Has("id") {
+	//
+	// `id` is set over whatever the data said, not only where it said
+	// nothing. A node writes its event's data, and may be compromised
+	// (THREAT-MODEL.md, P3); it does not write e.Node, which the hub took
+	// from the certificate that posted the event. This used to fill `id`
+	// only when the data had none, so a node that sent `{"id": "db1"}`
+	// made `tgt: {{ data['id'] }}` -- the handbook's "react at the node
+	// that spoke", and Salt's usual idiom -- dispatch at db1, or at `*`,
+	// with the reactor principal's authority. DIVERGENCE 5.821.
+	//
+	// Only where there is an e.Node. An event the hub raised about no
+	// node, or that an operator or webhook sent through the API, has no
+	// certificate to speak for it, and an `id` in its data is all there
+	// is. The bus keeps the data as the node sent it, so `event listen`
+	// still shows what was claimed.
+	if e.Node != "" {
 		data.Set("id", e.Node)
 	}
 	data.Set("_tag", e.Tag)
