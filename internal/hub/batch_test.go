@@ -288,13 +288,13 @@ func TestABatchIsResumable(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// Resuming a job that has reached everyone is not an error, and
-	// resuming one that has not says how many are left.
-	again, err := op.ResumeJob(context.Background(), res.JID)
-	if err != nil {
-		t.Fatal(err)
+	// This hub still holds the batch, so there is nothing to resume, and
+	// starting a second loop would send the same nodes the job twice
+	// (DIVERGENCE 5.823).
+	if _, err := op.ResumeJob(context.Background(), res.JID); err == nil ||
+		!strings.Contains(err.Error(), "still being delivered") {
+		t.Errorf("resuming a batch this hub is delivering: %v", err)
 	}
-	_ = again
 
 	// An identifier that is not a job.
 	if _, err := op.ResumeJob(context.Background(), "20260101T000000000000"); err == nil {
@@ -486,5 +486,22 @@ func TestAQueuedJobThatExpiredIsNotRunAndIsRecorded(t *testing.T) {
 	}
 	if !found {
 		t.Errorf("nothing recorded the expiry; the bus holds %v", tagsOf(events))
+	}
+}
+
+// **One delivery loop per job** (issue 999, DIVERGENCE 5.823): a second
+// loop reads its own copy's remaining nodes and sends them the job again.
+func TestASecondBatchLoopForAJobDeliversNothing(t *testing.T) {
+	l := newLab(t).withJobs(t)
+	j := &job.Job{
+		JID: "20261211T120000000001", Fun: "test.ping", Nodes: []string{"web1.example", "web2.example"},
+		Batch:   job.Batch{Size: 1, Timeout: time.Second},
+		Created: l.server.now(), Expires: l.server.now().Add(time.Hour),
+	}
+	l.server.batching.Store(j.JID, struct{}{}) // a loop already running for it
+
+	l.server.runBatches(context.Background(), j, transport.Message{})
+	if len(j.Delivered) != 0 {
+		t.Errorf("a second loop delivered to %v", j.Delivered)
 	}
 }

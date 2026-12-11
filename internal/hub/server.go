@@ -218,6 +218,10 @@ type Server struct {
 	// heard from: what `halite_jobs_missing_returns` is the sum of.
 	// See owedReturns.
 	owed owedReturns
+
+	// batching is the jobs this process has a delivery loop running for,
+	// so that a resume of one does not start a second loop (runBatches).
+	batching sync.Map
 	// queued is, per node, the jobs spooled for it: a hint to find them
 	// by, not the record of them. See queueIndex.
 	queued queueIndex
