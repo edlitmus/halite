@@ -60976,6 +60976,27 @@ described under 5.707 is unchanged.
 `cmd/halite-node`'s hub-crash test. **Not run** against a hub killed on a
 real estate. One hub per `state_dir` is assumed, as it is everywhere.
 
+### 5.820 A state fetching a file the node had never held failed the moment the hub was down (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. A file in
+the cache is served when no hub answers; one the node has never held had
+nothing to fall back on and failed at once, so a highstate that restarted
+the hub failed on every new file it reached while the hub was coming back,
+though the hub was back in seconds.
+
+`Remote.fetchFile` now tries every two seconds for up to thirty. The wait
+is once per outage: after one has waited it out, the files after it fail at
+once for the hold-off, as they did, so a run over many new files against a
+hub that is gone does not wait thirty seconds for each. A file with a copy
+is unchanged. In the signed path a run already pinned offline is unchanged
+too.
+
+Not changed: the signed revision's own fetch (`remote_signed.go`, the
+manifest), and `salt://` listings, which fall back to the saved listing.
+
+**Tested** against a stub hub that comes back after a few tries, and that
+the wait is spent once. **Not run** against a real restarted hub.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

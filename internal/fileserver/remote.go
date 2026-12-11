@@ -84,6 +84,11 @@ type digestCache struct {
 	// the same thing.
 	retryAt time.Time
 	warned  bool
+	// waitedOutUntil is when a fetch with no copy to fall back on is next
+	// willing to wait for the hub: after one waited the whole of
+	// uncachedWait in vain, the files after it fail at once instead of
+	// each waiting as long.
+	waitedOutUntil time.Time
 }
 
 // offlineRetry is how long a hub that did not answer is left alone.
@@ -92,6 +97,49 @@ type digestCache struct {
 // rather than one per file, short enough that a hub coming back is noticed
 // within a run.
 const offlineRetry = 30 * time.Second
+
+// uncachedWait is how long a fetch of a file this node has never held
+// waits for a hub that is not answering, trying every uncachedEvery. A file
+// held already is served from the cache at once; this is for the other
+// kind, which a hub restarted by the run's own highstate would fail on
+// when it is back within seconds. Chosen, not measured: a restart takes a
+// few seconds, and a run is not left waiting minutes on a hub that is gone.
+// Vars so that a test need not wait it out.
+var (
+	uncachedWait  = 30 * time.Second
+	uncachedEvery = 2 * time.Second
+)
+
+// fetchFile is Client.FetchFile, which for a file with no copy here
+// (etag empty) waits out a hub that does not answer, once per outage.
+func (r *Remote) fetchFile(env, rel, etag string) ([]byte, string, bool, error) {
+	if etag != "" || r.Unreachable == nil {
+		return r.Client.FetchFile(r.context(), env, rel, etag)
+	}
+	r.cache.mu.Lock()
+	gaveUp := time.Now().Before(r.cache.waitedOutUntil)
+	r.cache.mu.Unlock()
+	if gaveUp {
+		return nil, "", false, fmt.Errorf("the hub cannot be reached and this node has no cached copy of %s/%s", env, rel)
+	}
+	for waited := time.Duration(0); ; waited += uncachedEvery {
+		body, digest, notModified, err := r.Client.FetchFile(r.context(), env, rel, etag)
+		if err == nil || !r.unreachable(err) {
+			return body, digest, notModified, err
+		}
+		if waited+uncachedEvery > uncachedWait {
+			r.cache.mu.Lock()
+			r.cache.waitedOutUntil = time.Now().Add(offlineRetry)
+			r.cache.mu.Unlock()
+			return nil, "", false, err
+		}
+		select {
+		case <-time.After(uncachedEvery):
+		case <-r.context().Done():
+			return nil, "", false, err
+		}
+	}
+}
 
 func (r *Remote) holdingOff() bool {
 	r.cache.mu.Lock()
@@ -347,13 +395,10 @@ func (r *Remote) cacheUnsigned(env, rel string) (string, error) {
 		etag = r.hashType() + ":" + existing
 	}
 
-	if r.Unreachable != nil && r.holdingOff() {
-		if etag != "" {
-			return path, nil
-		}
-		return "", fmt.Errorf("the hub cannot be reached and this node has no cached copy of %s/%s", env, rel)
+	if r.Unreachable != nil && r.holdingOff() && etag != "" {
+		return path, nil
 	}
-	body, published, notModified, err := r.Client.FetchFile(r.context(), env, rel, etag)
+	body, published, notModified, err := r.fetchFile(env, rel, etag)
 	if err != nil {
 		// A copy here was verified against the hub's digest before it was
 		// moved into place, and has been readable only by this account

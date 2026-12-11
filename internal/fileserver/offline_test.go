@@ -33,6 +33,7 @@ func (h *stubHub) FetchFile(context.Context, string, string, string) ([]byte, st
 
 func offlineRemote(t *testing.T, hub *stubHub) *Remote {
 	t.Helper()
+	quickly(t)
 	r := NewRemote(hub, t.TempDir(), []string{"base"})
 	r.Unreachable = func(err error) bool { return errors.Is(err, errDown) }
 	return r
