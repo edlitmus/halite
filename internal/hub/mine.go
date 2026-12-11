@@ -312,6 +312,12 @@ func (s *Server) mineFetch(w http.ResponseWriter, r *http.Request, nodeID string
 		"role", decision.Role, "rule", decision.RuleIndex)
 
 	out, err := s.MineGet(nodeID, req.Target, req.TargetKind, req.Function)
+	if errors.Is(err, errReaderTargetsPillar) {
+		s.warn("mine read refused: a node's target reads pillar",
+			"principal", principal, "target", req.Target, "fun", req.Function)
+		transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, err)
+		return
+	}
 	if err != nil {
 		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
 		return
@@ -325,6 +331,11 @@ func (s *Server) MineGet(reader, tgt, kind, function string) (map[string]json.Ra
 	matcher, err := target.Compile(kindOrGlob(kind), tgt, s.nodegroups())
 	if err != nil {
 		return nil, err
+	}
+	if reader != "" {
+		if err := readerMayTarget(matcher); err != nil {
+			return nil, err
+		}
 	}
 	// A pillar term reads each publisher's compiled pillar, by the same
 	// loader dispatch uses and with the same refusal: a publisher whose
@@ -446,6 +457,44 @@ func (s *Server) mineAllows(entry *MineEntry, reader string, readerPillar *pilla
 		return false, failed
 	}
 	return hit, nil
+}
+
+// errReaderTargetsPillar is a node's mine read refused for what its
+// target reads, which mineFetch answers as a refusal rather than as a
+// malformed request: the expression is well formed, and the node may not
+// ask it.
+var errReaderTargetsPillar = errors.New("a node's mine read may not target on pillar")
+
+// readerMayTarget refuses a target a node chose for its own mine read
+// when any leaf of it -- nodegroups expanded, either side of `not` --
+// reads pillar.
+//
+// A pillar term is evaluated against each publisher's compiled pillar,
+// and whether that publisher's entry comes back is the term's answer.
+// So `I@db_password:h*` asked "does db1's password start with h", and
+// the reply said: a node with the ordinary grant to read a mine function
+// across the estate could recover any publisher's pillar a prefix at a
+// time. That is W2 in THREAT-MODEL.md: SPEC 12.1 gives a node no way to
+// obtain another node's pillar, and this was one. The policy
+// could not stop it, because a rule's `*` target covers every kind.
+// DIVERGENCE 5.824.
+//
+// Refused rather than evaluated against something else: an empty pillar
+// puts every publisher inside `not I@...`, which is a wrong answer
+// rather than none, and the reader's own pillar is not what the
+// expression names. Grain terms stay: grains are what each node reports
+// about itself, not something the hub keeps from other nodes, and SPEC 8
+// matches on them knowing that. The operator's
+// read (`mine.get` as a runner, reader "") is unchanged here; whether an
+// operator without a pillar grant should be able to target pillar is a
+// separate question (the same audit's finding 18).
+func readerMayTarget(matcher *target.Matcher) error {
+	for _, term := range matcher.Terms() {
+		if term.Kind == target.Pillar || term.Kind == target.PillarRegex {
+			return fmt.Errorf("%w: %q has a %s term; target by node ID or grain", errReaderTargetsPillar, matcher.Expr(), term.Kind)
+		}
+	}
+	return nil
 }
 
 // pillarOnce is one node's pillar, compiled the first time it is asked

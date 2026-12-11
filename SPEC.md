@@ -2097,6 +2097,9 @@ learns its backend list.
 - Mine functions are configured in the node configuration or in pillar, with `mine_interval` and
   `mine_functions`, including the `allow_tgt` restriction that limits which nodes may read a given
   mine entry.
+- A node's own `mine.get` target may not read pillar: an `I@` or `J@` term anywhere in it, nodegroups
+  expanded, is refused. Whether an entry is returned would answer the term against the publisher's
+  pillar, which is another node's pillar: section 12.1 gives a node no way to obtain one.
 - The peer interface, `peer` and `peer_run` in Salt, is deny-by-default here and is expressed in the
   RBAC policy rather than in a separate configuration dialect. A node granted peer access may call
   only the named functions against only the target patterns granted, and every peer call is
