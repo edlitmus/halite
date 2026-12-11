@@ -68,6 +68,9 @@ const (
 	OrchRunning  = "running"
 	OrchComplete = "complete"
 	OrchFailed   = "failed"
+	// OrchInterrupted is a run whose hub stopped before it finished, set
+	// when the next hub starts. It resumes like a failed one.
+	OrchInterrupted = "interrupted"
 )
 
 // OrchStep is one step's outcome.
@@ -186,6 +189,31 @@ func (c *OrchStore) Get(id job.ID) (*OrchRun, error) {
 		return nil, fmt.Errorf("the record for %s is unreadable: %w", id, err)
 	}
 	return &run, nil
+}
+
+// MarkInterrupted sets every run still `running` to `interrupted` and
+// returns them. It is for a hub starting: no run of this process exists
+// yet, so one left running belongs to a hub that stopped. Its steps are
+// kept as they were, a step still out on the fleet included, which is what
+// a resume reads.
+func (c *OrchStore) MarkInterrupted(now time.Time) ([]*OrchRun, error) {
+	runs, _, err := c.List(0)
+	if err != nil {
+		return nil, err
+	}
+	var marked []*OrchRun
+	for _, run := range runs {
+		if run.State != OrchRunning {
+			continue
+		}
+		run.State = OrchInterrupted
+		run.DurationMS = now.Sub(run.Started).Milliseconds()
+		if err := c.Put(run); err != nil {
+			return marked, err
+		}
+		marked = append(marked, run)
+	}
+	return marked, nil
 }
 
 // OrchUnreadable is a record the store holds and could not read.
