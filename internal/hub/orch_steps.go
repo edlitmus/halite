@@ -357,6 +357,9 @@ func (o *orchRunner) dispatchAndWait(c *exec.Context, args *value.Map, sub Submi
 		return states.WouldChange(
 			fmt.Sprintf("Would run %s on the nodes matching %q.", sub.Fun, sub.Target), nil), nil
 	}
+	if stopped := hubStopping(c); stopped != nil {
+		return *stopped, nil
+	}
 
 	// A planned run sends the plan's signed job for the step. The policy
 	// is still asked, in dispatchFor, as for any step: the signature is in
@@ -423,6 +426,10 @@ func (o *orchRunner) dispatchAndWait(c *exec.Context, args *value.Map, sub Submi
 
 	_, returns, missing, err := o.server.awaitReturns(c.Ctx, j.JID, timeout)
 	if err != nil {
+		if c.Ctx.Err() != nil {
+			return states.False(fmt.Sprintf("The hub stopped while this waited for job %s, which the nodes "+
+				"may have finished; `halite-hub jobs show %s` says what came back.", j.JID, j.JID)), nil
+		}
 		return states.False(fmt.Sprintf("Waiting for %s: %v", j.JID, err)), nil
 	}
 	// Re-read the job: a batched one has been changing while we waited.
@@ -433,6 +440,18 @@ func (o *orchRunner) dispatchAndWait(c *exec.Context, args *value.Map, sub Submi
 	return stepOutcome(o, c.StateID, current, returns, missing, tolerated(args)), nil
 }
 
+// hubStopping is the result of a step that must not start because the hub
+// is stopping, or nil. A step that waited was failed by the stop, and the
+// steps after it that did not require it were then sent to a hub that was
+// going away, each one a job nobody was left to watch.
+func hubStopping(c *exec.Context) *states.Result {
+	if c.Ctx == nil || c.Ctx.Err() == nil || errors.Is(c.Ctx.Err(), context.DeadlineExceeded) {
+		return nil
+	}
+	r := states.False("The hub is stopping, so this step was not sent. Resume the run from here.")
+	return &r
+}
+
 // callRunner backs salt.runner and salt.wheel.
 func (o *orchRunner) callRunner(c *exec.Context, args *value.Map) (states.Result, error) {
 	fun := states.Str(args, "name", "")
@@ -441,6 +460,9 @@ func (o *orchRunner) callRunner(c *exec.Context, args *value.Map) (states.Result
 	}
 	if c.Test {
 		return states.WouldChange(fmt.Sprintf("Would call the runner %s.", fun), nil), nil
+	}
+	if stopped := hubStopping(c); stopped != nil {
+		return *stopped, nil
 	}
 
 	var arg []string
