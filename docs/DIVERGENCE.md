@@ -60783,6 +60783,66 @@ that gets no answer still fails, since a wrong address looks the same.
 **Tested** through a forwarder that hangs up while the hub is "down".
 **Not run** against a real hub restarted during a wait.
 
+### 5.815 A node could claim another node's `id` grain and be compiled that node's pillar (2026-12-11)
+
+**The defect.** A node sends its grains with `POST /v1/pillar`, and a node
+may be compromised (P3 in `THREAT-MODEL.md`). `pillarFor` checks the
+request's `node_id` against the certificate and then compiled with the
+grains exactly as sent. `id` is on SPEC 12.4's trusted list, so
+`targetNode` copied the node's own `id` claim into what a top file
+matches against. Two ways a tree reads it, and both were reached:
+
+- **Targeting.** A top entry `G@id:db1` (or `P@id:...`, or either inside a
+  compound or a nodegroup) matched any node that reported `id: db1`.
+- **Templates.** `grains['id']` in a top file or pillar SLS, and
+  `salt['grains.get']('id')`, which reads the dispatcher's copy of the same
+  map, both gave the reported value. `- nodes.{{ grains['id'] }}`, the
+  usual Salt idiom for per-node data, chose the other node's file.
+
+Either way the compiled pillar went back to the node that asked, with
+the other node's secrets in it. The glob form of a top entry (`'db1'`,
+`'db*'`) matches the node's ID, which comes from the certificate, and
+was never affected; `TestTheHubCompilesEachNodesOwnPillar` holds that.
+
+Found by a source audit on 2026-12-10 (the unit reviewer for targeting,
+the variant search for templates), both confirmed by a second reader.
+
+**Run, 2026-12-11**, on macOS arm64, `go test` against `main` at
+`5de0bc06`, through the hub's real handler with two enrolled nodes. web1,
+on its own certificate, sent `{"id":"db1"}`. It was sent db1's
+`db_password` through `G@id:db1`, and again through
+`nodes.{{ grains['id'] }}`, and `salt['grains.get']('id')` answered
+`db1`. The same run showed the other half: db1, sending no `id` grain,
+was not matched by `G@id:db1` at all.
+
+**The fix.** `withAuthenticatedID` in `internal/hub/pillar.go` gives the
+compile a copy of the grains with `id` set to the name the hub has for
+the node: the certificate's for an enrolled node, the roster's for an
+agentless target. It is called from `pillarConfigFor`, which every hub
+compile goes through (the node's request, a pillar target's match in
+`dispatch.go`, the tree runners, `ssh`), and the one map it returns is
+what targeting, the render context and the `salt` dispatcher all read. A
+copy, because `dispatch.go` passes the grains the hub stores for the node.
+
+**Tests.** `TestAForgedIDGrainDoesNotSelectAnotherNodesPillar` and
+`TestAForgedIDGrainIsNotWhatAPillarTemplateSees`. Both failed on `main` as
+described above; with the one call removed both failed again; restored,
+both pass.
+
+**What changes for an operator.** Nothing for a node that reports its own
+ID, which `halite-node` does (`internal/grains` sets `id` from its
+configured node ID). Where a node's reported `id` and the hub's name for
+it differ, the hub's now wins, for pillar. A top entry on `G@id` now
+matches a node that sends no `id` grain.
+
+**Not covered.** The compiler's own `targetNode` still reads `id` from the
+grains it is given; on the hub those are now corrected, and a node
+compiling its own pillar with `--local` is reading its own claim about
+itself, which is no boundary. The grains a node stores with `PUT
+/v1/grains` and that job targeting reads are a separate path and were not
+looked at here. **Not run:** a hub process serving a real node; FreeBSD
+or Linux.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
