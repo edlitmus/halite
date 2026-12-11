@@ -722,7 +722,7 @@ func (c *NodeCache) memoMargin() time.Duration {
 // Matchable is NodeCache.Matchable, through this view.
 func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 	c := v.c
-	n := target.Node{ID: nodeID, Grains: value.NewMap(0), Pillar: value.NewMap(0)}
+	n := target.Node{ID: nodeID, Grains: idGrains(nodeID), Pillar: value.NewMap(0)}
 	path, err := c.path(nodeID)
 	// A node the hub holds nothing about still matches on its own ID,
 	// and so does every node when the hub has no cache at all. Both are
@@ -784,15 +784,7 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 	}
 	if err == nil {
 		fresh.lastSeen = data.LastSeen
-		fresh.grains = value.NewMap(0)
-		if len(data.Grains) > 0 {
-			decoded, derr := value.DecodeJSON(data.Grains)
-			if derr != nil {
-				fresh.err = fmt.Errorf("the cached grains for %s are not readable: %w", nodeID, derr)
-			} else if m, ok := decoded.(*value.Map); ok {
-				fresh.grains = m
-			}
-		}
+		fresh.grains, fresh.err = matchableGrains(nodeID, data.Grains)
 	}
 	if statErr == nil {
 		v.store(nodeID, fresh)
@@ -802,16 +794,55 @@ func (v *NodeView) Matchable(nodeID string) (target.Node, error) {
 
 // pendingEntry is a report not yet written, as the memo would hold it.
 func pendingEntry(nodeID string, data *NodeData) *nodeEntry {
-	e := &nodeEntry{lastSeen: data.LastSeen, grains: value.NewMap(0)}
-	if len(data.Grains) > 0 {
-		decoded, err := value.DecodeJSON(data.Grains)
+	e := &nodeEntry{lastSeen: data.LastSeen}
+	e.grains, e.err = matchableGrains(nodeID, data.Grains)
+	return e
+}
+
+// matchableGrains decodes the grains a node reported into what a target
+// expression is matched against: the node's own report, except that `id`
+// is the node's ID -- the name its certificate gave the cache entry --
+// and not whatever the report said.
+//
+// A node chooses its grains, and SPEC 8 matches job targets on them
+// knowing that: any node can claim `role:db`. `id` is the one grain the
+// hub does not have to take a node's word for, and it did. A node that
+// reported `id: db1` was matched by `G@id:db1` and sent db1's jobs,
+// through the connection or a grain refresh alike, and a mine entry
+// whose `allow_tgt` was `G@id:db1` was read by it. 5.816 fixed the same
+// thing for pillar; this is the job and mine side. DIVERGENCE 5.817.
+//
+// Here, at the decode, and not where a target is evaluated: the memo
+// keeps what this returns, so the binding is paid once per file read
+// rather than once per node per dispatch, which at fleet size is the
+// cost 5.670 took out. And not at the write, because the cache
+// keeps the report as the node sent it (SPEC 6.4: a 64-bit grain must
+// not round through float64), and `cache.grains` shows an operator that
+// report, claim and all.
+//
+// A report that is not a mapping, or is empty, still yields `id`, as a
+// node with no report at all does (idGrains): `G@id:x` matches node x
+// whether or not it has reported yet, the way `x` does.
+func matchableGrains(nodeID string, raw json.RawMessage) (*value.Map, error) {
+	grains := value.NewMap(1)
+	if len(raw) > 0 {
+		decoded, err := value.DecodeJSON(raw)
 		if err != nil {
-			e.err = fmt.Errorf("the cached grains for %s are not readable: %w", nodeID, err)
-		} else if m, ok := decoded.(*value.Map); ok {
-			e.grains = m
+			return value.NewMap(0), fmt.Errorf("the cached grains for %s are not readable: %w", nodeID, err)
+		}
+		if m, ok := decoded.(*value.Map); ok {
+			grains = m
 		}
 	}
-	return e
+	grains.Set("id", nodeID)
+	return grains, nil
+}
+
+// idGrains is what a node with no cached report is matched against.
+func idGrains(nodeID string) *value.Map {
+	m := value.NewMap(1)
+	m.Set("id", nodeID)
+	return m
 }
 
 // store keeps an entry, unless the memo already holds one read at a

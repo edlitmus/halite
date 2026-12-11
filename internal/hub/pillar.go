@@ -198,6 +198,39 @@ func CompilePillar(opts *PillarOptions, nodeID, env string, all bool, grains *va
 	return c.Compile(), secrets
 }
 
+// withAuthenticatedID returns the grains a pillar is compiled with: the
+// ones the node reported, with `id` replaced by the name the hub has for
+// it -- the certificate's for an enrolled node, the roster's for an
+// agentless target.
+//
+// The grains arrive from the node, and a node may be compromised. `id`
+// is on SPEC 12.4's trusted list because it is the one grain the hub can
+// check, and the compile used the value the node sent instead. So a node
+// that reported `id: db1` matched a top file's `G@id:db1` and was sent
+// db1's pillar, and a tree choosing an SLS by `grains['id']` -- the usual
+// Salt idiom for per-node data -- did the same. DIVERGENCE 5.816.
+//
+// Here rather than in pillarFor because every hub compile comes through
+// this function: the node's own request, a pillar target's match
+// (dispatch.go), the tree runners and `ssh`. And here rather than in the
+// compiler's targetNode alone because targeting is one reader of `id`
+// and the template context and the `salt` dispatcher are two more; one
+// map, corrected once, is what all three are given.
+//
+// A copy: dispatch passes the grains the hub stores for the node, and a
+// compile has no business rewriting them.
+func withAuthenticatedID(grains *value.Map, nodeID string) *value.Map {
+	if nodeID == "" {
+		return grains
+	}
+	out := grains.Clone()
+	if out == nil {
+		out = value.NewMap(1)
+	}
+	out.Set("id", nodeID)
+	return out
+}
+
 // pillarConfigFor turns the hub's options into the compiler's
 // configuration for one node.
 //
@@ -208,6 +241,7 @@ func CompilePillar(opts *PillarOptions, nodeID, env string, all bool, grains *va
 // nothing. Nothing failed, because nothing looks at a callback that is
 // never called. DIVERGENCE 5.110.
 func pillarConfigFor(opts *PillarOptions, nodeID, env string, grains *value.Map) pillar.Config {
+	grains = withAuthenticatedID(grains, nodeID)
 	return pillar.Config{
 		NewSalt: func(partial *value.Map) template.Dispatcher {
 			if opts.Registry == nil {

@@ -548,7 +548,13 @@ func TestANodeWithNoCachedDataStillMatchesOnItsID(t *testing.T) {
 	if node.ID != "never-connected.example" {
 		t.Errorf("the matchable node is %q", node.ID)
 	}
-	if node.Grains == nil || node.Grains.Len() != 0 {
+	// Nothing the node reported, because it reported nothing; only `id`,
+	// which the hub knows from the node's name and not from a report, so
+	// that `G@id:x` reaches x before its first connection as `x` does.
+	// DIVERGENCE 5.817.
+	if node.Grains == nil || node.Grains.Len() != 1 {
 		t.Errorf("the matchable node carries grains: %v", node.Grains)
+	} else if id, _ := node.Grains.Get("id"); id != "never-connected.example" {
+		t.Errorf("the matchable node's id grain is %v", id)
 	}
 }

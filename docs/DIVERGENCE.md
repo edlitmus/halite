@@ -60799,6 +60799,145 @@ the header against the real handler. **Not run** against a real hub
 restarted under a listener. `GET /v1/events` on the API is not covered
 (999, item 10).
 
+### 5.816 A node could claim another node's `id` grain and be compiled that node's pillar (2026-12-11)
+
+**The defect.** A node sends its grains with `POST /v1/pillar`, and a node
+may be compromised (P3 in `THREAT-MODEL.md`). `pillarFor` checks the
+request's `node_id` against the certificate and then compiled with the
+grains exactly as sent. `id` is on SPEC 12.4's trusted list, so
+`targetNode` copied the node's own `id` claim into what a top file
+matches against. Two ways a tree reads it, and both were reached:
+
+- **Targeting.** A top entry `G@id:db1` (or `P@id:...`, or either inside a
+  compound or a nodegroup) matched any node that reported `id: db1`.
+- **Templates.** `grains['id']` in a top file or pillar SLS, and
+  `salt['grains.get']('id')`, which reads the dispatcher's copy of the same
+  map, both gave the reported value. `- nodes.{{ grains['id'] }}`, the
+  usual Salt idiom for per-node data, chose the other node's file.
+
+Either way the compiled pillar went back to the node that asked, with
+the other node's secrets in it. The glob form of a top entry (`'db1'`,
+`'db*'`) matches the node's ID, which comes from the certificate, and
+was never affected; `TestTheHubCompilesEachNodesOwnPillar` holds that.
+
+Found by a source audit on 2026-12-10 (the unit reviewer for targeting,
+the variant search for templates), both confirmed by a second reader.
+
+**Run, 2026-12-11**, on macOS arm64, `go test` against `main` at
+`5de0bc06`, through the hub's real handler with two enrolled nodes. web1,
+on its own certificate, sent `{"id":"db1"}`. It was sent db1's
+`db_password` through `G@id:db1`, and again through
+`nodes.{{ grains['id'] }}`, and `salt['grains.get']('id')` answered
+`db1`. The same run showed the other half: db1, sending no `id` grain,
+was not matched by `G@id:db1` at all.
+
+**The fix.** `withAuthenticatedID` in `internal/hub/pillar.go` gives the
+compile a copy of the grains with `id` set to the name the hub has for
+the node: the certificate's for an enrolled node, the roster's for an
+agentless target. It is called from `pillarConfigFor`, which every hub
+compile goes through (the node's request, a pillar target's match in
+`dispatch.go`, the tree runners, `ssh`), and the one map it returns is
+what targeting, the render context and the `salt` dispatcher all read. A
+copy, because `dispatch.go` passes the grains the hub stores for the node.
+
+**Tests.** `TestAForgedIDGrainDoesNotSelectAnotherNodesPillar` and
+`TestAForgedIDGrainIsNotWhatAPillarTemplateSees`. Both failed on `main` as
+described above; with the one call removed both failed again; restored,
+both pass.
+
+**What changes for an operator.** Nothing for a node that reports its own
+ID, which `halite-node` does (`internal/grains` sets `id` from its
+configured node ID). Where a node's reported `id` and the hub's name for
+it differ, the hub's now wins, for pillar. A top entry on `G@id` now
+matches a node that sends no `id` grain.
+
+**Not covered.** The compiler's own `targetNode` still reads `id` from the
+grains it is given; on the hub those are now corrected, and a node
+compiling its own pillar with `--local` is reading its own claim about
+itself, which is no boundary. The grains a node stores with `PUT
+/v1/grains` and that job targeting reads are a separate path, with the
+same flaw; 5.817 is that half. **Not run:** a hub process serving a real node; FreeBSD
+or Linux.
+
+### 5.817 The same claimed `id` selected another node's jobs and passed its mine `allow_tgt` (2026-12-11)
+
+**The defect.** 5.816 is the pillar half; this is the rest. The hub
+matches a job's target against the grains each node last reported, which
+it keeps in the node cache (`PUT /v1/grains`, the grains a node sends
+when it connects, and a relay's report for the nodes behind it). SPEC 8
+matches on those knowing a node chooses them: any node can claim
+`role: db`, and that is a documented property of grain targeting. `id` is
+different, because the hub knows every node's ID from its certificate
+and had no need to take the node's word for it. It took it.
+`target.Node.Grains` was the report as decoded, so:
+
+- **Jobs.** `G@id:db1` (and `P@id:...`, and either in a compound or a
+  nodegroup) resolved to every node that reported `id: db1`. The job,
+  with whatever arguments it carried, went to them as well as to db1.
+- **Mine `allow_tgt`.** `mineAllows` matches the *reader* against the
+  publisher's restriction with the same cached grains. An entry published
+  with `allow_tgt: id:app1` and `allow_tgt_type: grain` was readable by
+  any node that claimed `id: app1`, which is the case the restriction
+  exists to stop: SPEC 8's mine says the publisher decides who reads.
+- **`ssh` from the cache.** `rosterFromCache` builds an agentless roster
+  from the node cache's matchable form, so an `ssh` run on `G@id:db1`
+  picked the claimant too. That is read from the code, not run: no test
+  here drives `ssh` with a forged report.
+- `mine.get`'s own target reads the same view, with less at stake: what
+  it returns is still bounded by policy and `allow_tgt`.
+
+**Run, 2026-12-11**, on macOS arm64, `go test` on this branch before the
+fix (5.816 applied, which does not touch this path), through the hub's
+real handlers. web1, on its own certificate, connected reporting
+`{"id":"db1.example"}`, and an operator's `G@id:db1.example` job resolved
+to `[db1.example web1.example]`; again after web1 sent the same grains
+through `PUT /v1/grains`. A node `other` claiming `id: app1.example` read
+db1's mine entry restricted to `id:app1.example`, while app1 itself,
+reporting no `id`, was refused it.
+
+**The fix.** `matchableGrains` in `internal/hub/nodes.go` decodes a
+node's cached grains and sets `id` to the node's ID, the name its
+certificate gave the cache entry. Both places the node cache decodes
+grains for matching use it (a fresh read, and an entry still pending its
+write), and a node the cache holds nothing about is matched against
+`{id: <node>}` rather than nothing. Every caller of `Matchable` --
+`resolve` for jobs, `mine.get`, `mineAllows`, `ssh` -- gets the result.
+
+At the decode, rather than where a target is evaluated, because the view
+memoizes what the decode returns, so the binding costs one `Set` per file
+read instead of a copy per node per dispatch (the cost 5.670 took
+out). And not at the write, because the cache keeps the report as
+the node sent it: SPEC 6.4 needs a 64-bit grain not to pass through
+float64, and the cache compares raw bytes.
+
+**Tests.** `TestAForgedIDGrainDoesNotSelectAnotherNodesJob` and
+`TestAForgedIDGrainDoesNotPassAMineAllowTgt`, in
+`internal/hub/jobs_certid_test.go`. Both failed before the fix as
+described above; with the one `Set` removed both failed again (the job
+matched both nodes, after the connect and after the push; the claimant
+read the entry and app1 did not); restored, both pass.
+`TestANodeWithNoCachedDataStillMatchesOnItsID` held that a node with no
+cached report is matched against no grains at all, and failed on the fix;
+it now holds that such a node carries exactly `id`, which is the change
+described next and not an accident of it.
+
+**What changes for an operator.** Nothing for a node that reports its own
+ID, which `halite-node` does. Where a report's `id` and the node's ID
+differ, the node's ID wins for targeting. `G@id:x` now matches node `x`
+when it reported no `id` grain, or has reported nothing yet, as `x` and
+`L@x` already did; a job so targeted at a node that has never connected
+now lists it as a target, as a glob does, rather than leaving it out.
+
+**Not covered.** `cache.grains` (the `cachedNode` runner output) still
+shows the report as the node sent it, claim included: it is the record of
+what the node said, and an operator reading a forged `id` there is
+reading evidence. A grains file that will not decode is still matched
+with no grains at all, so `G@id` leaves it undecided as before. The grain
+match a node does on its own side, for a job it was sent, was not
+examined: the hub's resolution decides who is sent the job, and that is
+the boundary. **Not run:** a hub process serving real nodes; FreeBSD or
+Linux.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
