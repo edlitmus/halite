@@ -123,7 +123,7 @@ Only three names:
 
 | Name | Is |
 |---|---|
-| `data` | The event's body, **plus** `id` (the node the event concerns) and the envelope keys `_tag`, `_stamp` and (when set) `_correlation`. |
+| `data` | The event's body, **plus** `id` (the node the event concerns) and the envelope keys `_tag`, `_stamp` and (when set) `_correlation`. For a node's event, `id` is the node whose certificate posted it, whatever the body said; a node cannot aim a reaction at another node by sending an `id`. For an event with no node behind it, `id` is whatever the body carries. |
 | `tag` | The full tag. |
 | `id` | The node ID. |
 

@@ -60958,6 +60958,64 @@ it again. The comment now says which job to read first.
 **Tested** with a hub whose context is already cancelled. **Not run**
 against a real stop.
 
+### 5.819 A node chose which node its event's reaction targeted, by sending an `id` (2026-12-11)
+
+**The defect.** A node posts events with `POST /v1/event`, and a node may be
+compromised (P3 in `THREAT-MODEL.md`). The hub takes the event's node from
+the certificate and puts it in the tag, and keeps the body as sent.
+`renderReaction` then gave a reaction `data['id']` from the certificate only
+when the body had no `id` of its own. So a node that sent
+`{"id": "db1"}` made `tgt: {{ data['id'] }}` render to `db1`, and the
+reaction was dispatched there with the reactor principal's authority. The
+body could equally say `*`.
+
+`tgt: {{ data['id'] }}` is not an unusual reaction. It is Salt's idiom, the
+handbook's own examples use it, and chapter 20 recommends it in so many
+words: it "reacts at the node that spoke". The node that spoke was not the
+one it reacted at.
+
+Found by a source audit on 2026-12-10 (unit review of the reactor), and
+confirmed by a second reader.
+
+**Run, 2026-12-11**, on macOS arm64, `go test` against `main` at
+`979e28d2`, through the hub's real event handler and the reactor reading
+the bus. web1, on its own certificate, posted a beacon event with
+`{"id":"db1.example"}`. A reaction `local.service.restart` with
+`tgt: {{ data['id'] }}` dispatched to `[db1.example]`.
+
+**The fix.** `renderReaction` sets `data['id']` to the event's node whenever
+there is one, over anything the body said. An event with no node behind
+it -- one the hub raised about no node, or one an operator or webhook sent
+through the API -- has no certificate to speak for it, and its `id` is
+still the body's. The bus keeps the body as sent, so `event listen` shows
+what the node claimed.
+
+Nothing that posts events legitimately puts another node's `id` in one.
+`halite-node` adds no `id` of its own; `halite-node event send` passes on
+the data its caller wrote, and the caller is whoever can use the node's
+key; an `id` there is now replaced. A relay re-posts its nodes' events upstream
+under its own certificate, as its own (`nodeEventTag`), without adding one.
+`reactor.test` with both `node` and a `data.id` now plans with `node`.
+
+**Tests.** `TestANodeCannotChooseWhichNodeItsEventsReactionTargets`, in
+`internal/hub/reaction_certid_test.go`. It failed on `main` as above; with
+the old condition put back it failed again; with the fix it passes.
+
+**What changes for an operator.** Nothing for a reaction to a node's own
+event, unless the body carried an `id` different from the node's: a
+reaction to such an event now sees the node's. Chapter 20's table of what a reaction can see
+now says where `data['id']` comes from.
+
+**Not covered.** An event sent through the API (`halite-hub event send`, a
+webhook) still sets `data['id']` from its body. Whoever can send one picks
+the node a `tgt: {{ data['id'] }}` reaction targets. That is an
+authenticated principal or a webhook's secret, not a node's certificate,
+and it was not examined here. Nor was the handbook's example policy, which
+grants the reactor `cmd.run` on `*` with the event's `path` in a shell line
+(the same audit, finding 13): with this fix a node can no longer aim it
+elsewhere, but it still runs whatever command the path makes. **Not run:**
+a hub process serving real nodes; FreeBSD or Linux.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
