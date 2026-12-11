@@ -809,8 +809,8 @@ func pendingEntry(nodeID string, data *NodeData) *nodeEntry {
 // hub does not have to take a node's word for, and it did. A node that
 // reported `id: db1` was matched by `G@id:db1` and sent db1's jobs,
 // through the connection or a grain refresh alike, and a mine entry
-// whose `allow_tgt` was `G@id:db1` was read by it. 5.815 fixed the same
-// thing for pillar; this is the job and mine side. DIVERGENCE 5.816.
+// whose `allow_tgt` was `G@id:db1` was read by it. 5.816 fixed the same
+// thing for pillar; this is the job and mine side. DIVERGENCE 5.817.
 //
 // Here, at the decode, and not where a target is evaluated: the memo
 // keeps what this returns, so the binding is paid once per file read

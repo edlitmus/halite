@@ -60783,7 +60783,23 @@ that gets no answer still fails, since a wrong address looks the same.
 **Tested** through a forwarder that hangs up while the hub is "down".
 **Not run** against a real hub restarted during a wait.
 
-### 5.815 A node could claim another node's `id` grain and be compiled that node's pillar (2026-12-11)
+### 5.815 `event listen` exited 0 when the hub stopped, and did not resume (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. A
+followed stream ends only because something cut it, and the command took
+a clean end for success. It now resumes from the last event's offset.
+
+A listener with no event yet had only `latest` to resume from, which skips
+whatever happened while the hub was away. The hub now names the stream's
+starting offset in a `Halite-Event-Start` header, and reads from that same
+position. An older hub sends none, and the gap remains against it.
+
+**Tested** against a stub hub that cuts the stream and answers 503, and
+the header against the real handler. **Not run** against a real hub
+restarted under a listener. `GET /v1/events` on the API is not covered
+(999, item 10).
+
+### 5.816 A node could claim another node's `id` grain and be compiled that node's pillar (2026-12-11)
 
 **The defect.** A node sends its grains with `POST /v1/pillar`, and a node
 may be compromised (P3 in `THREAT-MODEL.md`). `pillarFor` checks the
@@ -60840,12 +60856,12 @@ grains it is given; on the hub those are now corrected, and a node
 compiling its own pillar with `--local` is reading its own claim about
 itself, which is no boundary. The grains a node stores with `PUT
 /v1/grains` and that job targeting reads are a separate path, with the
-same flaw; 5.816 is that half. **Not run:** a hub process serving a real node; FreeBSD
+same flaw; 5.817 is that half. **Not run:** a hub process serving a real node; FreeBSD
 or Linux.
 
-### 5.816 The same claimed `id` selected another node's jobs and passed its mine `allow_tgt` (2026-12-11)
+### 5.817 The same claimed `id` selected another node's jobs and passed its mine `allow_tgt` (2026-12-11)
 
-**The defect.** 5.815 is the pillar half; this is the rest. The hub
+**The defect.** 5.816 is the pillar half; this is the rest. The hub
 matches a job's target against the grains each node last reported, which
 it keeps in the node cache (`PUT /v1/grains`, the grains a node sends
 when it connects, and a relay's report for the nodes behind it). SPEC 8
@@ -60871,7 +60887,7 @@ and had no need to take the node's word for it. It took it.
   it returns is still bounded by policy and `allow_tgt`.
 
 **Run, 2026-12-11**, on macOS arm64, `go test` on this branch before the
-fix (5.815 applied, which does not touch this path), through the hub's
+fix (5.816 applied, which does not touch this path), through the hub's
 real handlers. web1, on its own certificate, connected reporting
 `{"id":"db1.example"}`, and an operator's `G@id:db1.example` job resolved
 to `[db1.example web1.example]`; again after web1 sent the same grains

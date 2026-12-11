@@ -333,3 +333,23 @@ func TestABeaconEventLandsUnderTheBeaconNamespace(t *testing.T) {
 		t.Error("a beacon tag walked out of its namespace")
 	}
 }
+
+// A follower with nothing read yet resumes from the position the hub
+// names, so it has to be the end of the log and not `latest` again.
+func TestTheEventStreamSaysWhereItBegan(t *testing.T) {
+	l := newLab(t).withEvents(t)
+	op := l.operator(t, "ed")
+	if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halite/error/one", Stamp: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	seen := readEvents(t, op, nil)
+	var start string
+	err := op.FollowEventsOpened(context.Background(), nil, eventbus.Latest, false, 10,
+		func(s string) { start = s }, func(json.RawMessage) error { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := seen[len(seen)-1].Offset; start != want {
+		t.Errorf("the stream says it began at %q, and the log ends at %q", start, want)
+	}
+}

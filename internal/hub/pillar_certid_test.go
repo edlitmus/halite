@@ -8,7 +8,7 @@ import (
 // compromised. `id` is on SPEC 12.4's trusted list because a node's ID is
 // the one fact about it the hub already knows from the certificate -- and
 // the hub compiled with the `id` the node *sent*, so a node that claimed
-// another's ID was given that node's pillar. DIVERGENCE 5.815.
+// another's ID was given that node's pillar. DIVERGENCE 5.816.
 //
 // Two ways a tree reads `id`, and each test sends the forgery through
 // the real handler, from web1's certificate, claiming db1.

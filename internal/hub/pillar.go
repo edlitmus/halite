@@ -208,7 +208,7 @@ func CompilePillar(opts *PillarOptions, nodeID, env string, all bool, grains *va
 // check, and the compile used the value the node sent instead. So a node
 // that reported `id: db1` matched a top file's `G@id:db1` and was sent
 // db1's pillar, and a tree choosing an SLS by `grains['id']` -- the usual
-// Salt idiom for per-node data -- did the same. DIVERGENCE 5.815.
+// Salt idiom for per-node data -- did the same. DIVERGENCE 5.816.
 //
 // Here rather than in pillarFor because every hub compile comes through
 // this function: the node's own request, a pillar target's match
