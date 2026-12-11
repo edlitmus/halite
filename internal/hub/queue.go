@@ -26,78 +26,7 @@ const QueuedTTL = time.Hour
 // queueIndex, because looking among the most recent jobs missed a queued
 // one as soon as enough others had run since (DIVERGENCE 5.500).
 func (s *Server) deliverQueued(nodeID string) {
-	if s.Jobs == nil {
-		return
-	}
-	if err := s.queued.seed(s.Jobs); err != nil {
-		s.warn("could not look for queued jobs", "node_id", nodeID, "error", err.Error())
-		return
-	}
-	// One delivery per node at a time. A relayed node's queue is looked at
-	// both when its relay's stream opens and when the relay names it in an
-	// update, which can run together; each reads the job, sends, and only
-	// then takes the node off the job's queue, so two at once sent the job
-	// twice.
-	if !s.queued.begin(nodeID) {
-		return
-	}
-	defer s.queued.end(nodeID)
-	now := s.now()
-	for _, id := range s.queued.candidates(nodeID) {
-		j, err := s.Jobs.Get(id)
-		if err != nil || j.Offline != job.Queue || !j.IsQueuedFor(nodeID) {
-			// Pruned, killed, or already delivered: the hint was stale.
-			s.queued.drop(nodeID, id)
-			continue
-		}
-		if j.Expired(now) {
-			// SPEC 9.5: a queued job that expires produces an event
-			// and an audit record rather than silence. A node that
-			// comes back to find nothing happened, and no reason why,
-			// is the failure mode this exists to avoid.
-			s.warn("a queued job expired before its node returned",
-				"jid", string(j.JID), "node_id", nodeID,
-				"expired", j.Expires.UTC().Format(time.RFC3339))
-			s.emit("halite/job/"+string(j.JID)+"/expired", nodeID, map[string]any{
-				"jid": string(j.JID), "fun": j.Fun,
-				"expires": j.Expires.UTC().Format(time.RFC3339),
-				"reason":  "the node did not connect before the job expired",
-			})
-			if _, err := s.Jobs.Update(j.JID, func(cur *job.Job) error {
-				cur.Dequeue(nodeID)
-				return nil
-			}); err != nil {
-				s.warn("could not clear an expired queue entry",
-					"jid", string(j.JID), "node_id", nodeID, "error", err.Error())
-				continue
-			}
-			s.queued.drop(nodeID, j.JID)
-			continue
-		}
-		if s.fleet().Send(nodeID, messageFor(j)) {
-			// Through Update, not Put. The node can run the job and
-			// send its return before this line, and the goroutine
-			// recording that return is editing the same record. A
-			// whole-record Put here writes back the copy `List` gave
-			// us, which still has this node's return missing and, when
-			// the two land the other way round, puts this very spool
-			// entry back -- so the node is sent the job again the next
-			// time it connects.
-			if _, err := s.Jobs.Update(j.JID, func(cur *job.Job) error {
-				cur.Dequeue(nodeID)
-				return nil
-			}); err != nil {
-				s.warn("could not record a queued delivery",
-					"jid", string(j.JID), "node_id", nodeID, "error", err.Error())
-			} else {
-				s.queued.drop(nodeID, j.JID)
-			}
-			s.info("delivered a queued job", "jid", string(j.JID), "node_id", nodeID, "fun", j.Fun)
-			s.emit("halite/job/"+string(j.JID)+"/queued/"+nodeID, nodeID, map[string]any{
-				"jid": string(j.JID), "fun": j.Fun,
-			})
-		}
-	}
+	s.deliverQueuedTo([]string{nodeID})
 }
 
 // deliverQueuedVia is deliverQueued for nodes behind a relay, when the
@@ -110,15 +39,160 @@ func (s *Server) deliverQueued(nodeID string) {
 // job would wait out its TTL and expire for a node that had been back since
 // the relay was.
 func (s *Server) deliverQueuedVia(nodes []string) {
-	if s.Jobs == nil {
+	s.deliverQueuedTo(nodes)
+}
+
+// deliverQueuedTo gives each of nodes the jobs spooled for it, a job at a
+// time: one read of the job's record, one message for every node it reaches
+// (one per relay, through SendMany), and one write taking them all off its
+// queue.
+//
+// It went a node at a time, and each node read the job's record twice and
+// wrote it once, whole. On AWS a ping queued for the 50,000 nodes behind a
+// middle relay, in a job that matched 100,000, was delivered at 16 nodes a
+// second, 51 minutes for the lot (DIVERGENCE 5.808.2); the record was 4.2
+// MB, so that was about 210 GB written to deliver one ping. Measured on a
+// Mac, a delivery took 18 ms with 1,000 nodes in the job and 44 ms with
+// 100,000 (5.808.4). A relay's update names up to RelayUpdateNodes nodes at
+// once, and they are delivered together.
+func (s *Server) deliverQueuedTo(nodes []string) {
+	if s.Jobs == nil || len(nodes) == 0 {
 		return
 	}
-	for _, node := range nodes {
-		if !s.queued.has(node) {
-			continue
-		}
-		s.deliverQueued(node)
+	if err := s.queued.seed(s.Jobs); err != nil {
+		s.warn("could not look for queued jobs", "nodes", len(nodes), "error", err.Error())
+		return
 	}
+	// One delivery per node at a time. A relayed node's queue is looked at
+	// both when its relay's stream opens and when the relay names it in an
+	// update, which can run together; each reads the job, sends, and only
+	// then takes the node off the job's queue, so two at once sent the job
+	// twice. A node another delivery holds is left to it.
+	var mine []string
+	for _, node := range nodes {
+		if s.queued.has(node) && s.queued.begin(node) {
+			mine = append(mine, node)
+		}
+	}
+	defer func() {
+		for _, node := range mine {
+			s.queued.end(node)
+		}
+	}()
+	byJob := map[job.ID][]string{}
+	for _, node := range mine {
+		for _, id := range s.queued.candidates(node) {
+			byJob[id] = append(byJob[id], node)
+		}
+	}
+	// Oldest job first, which is the order a node would have had them in.
+	ids := make([]job.ID, 0, len(byJob))
+	for id := range byJob {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, k int) bool { return ids[i] < ids[k] })
+	now := s.now()
+	for _, id := range ids {
+		s.deliverQueuedJob(id, byJob[id], now)
+	}
+}
+
+// deliverQueuedJob is deliverQueuedTo for one job.
+func (s *Server) deliverQueuedJob(id job.ID, nodes []string, now time.Time) {
+	j, err := s.Jobs.Get(id)
+	if err != nil || j.Offline != job.Queue {
+		// Pruned, killed, or not queued at all: the hint was stale.
+		for _, node := range nodes {
+			s.queued.drop(node, id)
+		}
+		return
+	}
+	queued := make(map[string]bool, len(j.Queued))
+	for _, node := range j.Queued {
+		queued[node] = true
+	}
+	var due []string
+	for _, node := range nodes {
+		if queued[node] {
+			due = append(due, node)
+		} else {
+			// Already delivered, or expired and cleared.
+			s.queued.drop(node, id)
+		}
+	}
+	if len(due) == 0 {
+		return
+	}
+	if j.Expired(now) {
+		// SPEC 9.5: a queued job that expires produces an event
+		// and an audit record rather than silence. A node that
+		// comes back to find nothing happened, and no reason why,
+		// is the failure mode this exists to avoid.
+		for _, node := range due {
+			s.warn("a queued job expired before its node returned",
+				"jid", string(j.JID), "node_id", node,
+				"expired", j.Expires.UTC().Format(time.RFC3339))
+			s.emit("halite/job/"+string(j.JID)+"/expired", node, map[string]any{
+				"jid": string(j.JID), "fun": j.Fun,
+				"expires": j.Expires.UTC().Format(time.RFC3339),
+				"reason":  "the node did not connect before the job expired",
+			})
+		}
+		if err := s.dequeue(j.JID, due); err != nil {
+			s.warn("could not clear an expired queue entry",
+				"jid", string(j.JID), "nodes", len(due), "error", err.Error())
+			return
+		}
+		for _, node := range due {
+			s.queued.drop(node, j.JID)
+		}
+		return
+	}
+	// A node it could not be sent to stays queued, for the next time its
+	// stream or its relay's opens.
+	sent, _ := s.fleet().SendMany(due, messageFor(j))
+	if len(sent) == 0 {
+		return
+	}
+	// Through Update, not Put. A node can run the job and send its return
+	// before this line, and the goroutine recording that return is editing
+	// the same record. A whole-record Put here writes back the copy Get gave
+	// us, which still has the return missing and, when the two land the
+	// other way round, puts this very spool entry back -- so the node is
+	// sent the job again the next time it connects.
+	if err := s.dequeue(j.JID, sent); err != nil {
+		s.warn("could not record a queued delivery",
+			"jid", string(j.JID), "nodes", len(sent), "error", err.Error())
+	} else {
+		for _, node := range sent {
+			s.queued.drop(node, j.JID)
+		}
+	}
+	for _, node := range sent {
+		s.info("delivered a queued job", "jid", string(j.JID), "node_id", node, "fun", j.Fun)
+		s.emit("halite/job/"+string(j.JID)+"/queued/"+node, node, map[string]any{
+			"jid": string(j.JID), "fun": j.Fun,
+		})
+	}
+}
+
+// dequeue takes nodes off a job's queue in one write.
+func (s *Server) dequeue(id job.ID, nodes []string) error {
+	gone := make(map[string]bool, len(nodes))
+	for _, node := range nodes {
+		gone[node] = true
+	}
+	_, err := s.Jobs.Update(id, func(cur *job.Job) error {
+		kept := cur.Queued[:0]
+		for _, node := range cur.Queued {
+			if !gone[node] {
+				kept = append(kept, node)
+			}
+		}
+		cur.Queued = kept
+		return nil
+	})
+	return err
 }
 
 // queueIndex finds the jobs spooled for a node.

@@ -365,3 +365,22 @@ func TestAJobQueuedDuringARelayOutageIsDeliveredWhenItsStreamOpens(t *testing.T)
 		return err == nil && !got.IsQueuedFor("web1.example")
 	})
 }
+
+// **A relay may file a return for a node it holds absent.** The relay spooled
+// it while its upstream was away, and the node has disconnected from the
+// relay since. The upstream accepted a return only for a node it routed, so
+// it refused the oldest, and every return spooled behind it waited for the
+// relay to reconnect: on loopback, 2,000 for as long as the relay stayed up
+// (DIVERGENCE 5.808.6). Another relay still may not.
+func TestARelayMayReturnForANodeItHoldsAbsent(t *testing.T) {
+	s := outageServer(t) // relay1's web1 and web2 held absent
+	if !s.relayMayReturn("relay1.example", "web1.example") {
+		t.Error("relay1 may not file a return for a node held absent for it")
+	}
+	if s.relayMayReturn("relay2.example", "web1.example") {
+		t.Error("relay2 may file a return for a node held absent for relay1")
+	}
+	if s.relayMayReturn("relay1.example", "db1.example") {
+		t.Error("relay1 may file a return for a node connected directly")
+	}
+}

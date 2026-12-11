@@ -347,6 +347,18 @@ func (f *Fleet) markAbsent(relayID, node string) {
 	f.lost[node] = relayID
 }
 
+// HeldBy answers with the relay that speaks for a node: the one it is
+// reached through, or the one it is held absent for (see Fleet.lost).
+func (f *Fleet) HeldBy(nodeID string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if via, ok := f.via[nodeID]; ok {
+		return via, true
+	}
+	via, ok := f.lost[nodeID]
+	return via, ok
+}
+
 // RelayFor answers with the relay a node is reached through, if any.
 func (f *Fleet) RelayFor(nodeID string) (string, bool) {
 	f.mu.Lock()

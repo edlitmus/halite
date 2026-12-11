@@ -60352,6 +60352,141 @@ node absent behind a relay that stayed up, which takes the same path as one
 behind a relay that went (5.808), and is not tested on its own. What the
 upstream's memory of absent nodes costs at 100,000.
 
+#### 5.808.4 A queued job reaches a relay's nodes in one message per relay, and takes them off the queue in one write (2026-12-11)
+
+5.808.2 measured a queued ping reaching 50,000 relayed nodes at 16 a second and
+named a likely cause without profiling it. Measured since, the cause is the
+one named. `deliverQueued` handled one node at a time: for each it read the
+job's record, sent the job, and rewrote the record through `Jobs.Update` to
+take that node off the queue. That is two decodes and one indented encode and
+atomic write of the whole record per node, and the record of a job sent to
+100,000 is 4.19 MB.
+
+**Measured before the fix**, with a test that builds the job and the queue and
+calls the delivery path with a relay's nodes, the transport faked:
+
+| Machine | Nodes in the job | Per node |
+|---|---|---|
+| Mac, `GOMAXPROCS=2` | 1,000 | 18 ms |
+| Mac | 10,000 | 21 ms |
+| Mac | 100,000 | 44 ms |
+| `r720`, FreeBSD 15.1-RELEASE-p8 amd64, ZFS, `GOMAXPROCS=2` | 100,000 | 117 ms (Get 33.7 ms, Put 30.4 ms) |
+
+8.5 nodes a second on FreeBSD; 16 a second on a Graviton in RL8.
+
+**Fixed.** The nodes a relay brings back are delivered together:
+`deliverQueuedTo` groups them by job, oldest job first, and for each job reads
+the record once, sends the job to every node that is due through `SendMany`
+(one message per relay, in parts, as a live job is sent), and removes all of
+them from the queue in one `Jobs.Update`. An expired job is cleared for every
+node in the same single write. 50,000 queued nodes of a 100,000-node job, in
+the parts of 1,000 a relay's update carries, were delivered in 2.9 s on the Mac
+and 4.61 s on `r720`.
+
+Sending one at a time also overflowed the relay's stream: its queue is 64
+deep, and the test of 99 nodes behind one relay got 64 messages for 99 nodes
+when the code was put back to a node at a time.
+
+**Tests.** `TestARelaysQueuedNodesAreDeliveredTogether` (100 nodes, 99 behind
+one relay: one message naming 99, the 100th still queued, the queue index
+agreeing), which fails with delivery put back to a node at a time; and
+`TestAnExpiredQueuedJobIsClearedForEveryNodeTogether`, which holds that an
+expired job is cleared for every node and sent to none. That one checks the
+outcome, not that it took one write, and would pass against the old code.
+
+**Not verified.** On AWS or at 100,000 through a real relay; the figures above
+are of the delivery path alone. A node connected directly, after a hub
+restart, still takes the per-node path, one record write per connection, which
+is the old cost for each; nothing has measured how many direct nodes return at
+once after a restart.
+
+#### 5.808.5 A drain lists the spool once, not twice per return (2026-12-11)
+
+The other cause named in 5.808.2, measured. `drain` took a return with
+`Spool.Next`, which lists and sorts the whole spool directory, and logged
+what was left with `Spool.Count`, which lists it again. Two listings per
+return of a directory of up to 25,000 files:
+
+| Machine | Spool | Per return (Next, Count) | Rate |
+|---|---|---|---|
+| `r720`, FreeBSD 15.1, ZFS, `GOMAXPROCS=2` | 1,000 | 0.91 ms (0.45, 0.42) | 1,097/s |
+| `r720` | 10,000 | 13.47 ms (6.74, 6.64) | 74/s |
+| `r720` | 25,000 | 43.50 ms (21.74, 21.65) | 23/s |
+| Mac | 25,000 | 25.8 ms | 39/s |
+
+RL8's 26 to 38 returns a second (5.808.2) sits in that range.
+
+**Fixed.** A drain lists the spool once (`Spool.List`), reads and sends the
+entries in that order (`Spool.Read`), and computes what is left from its
+position in the list. It lists again only when it reaches the end, for what
+arrived meanwhile. On `r720` `drain()` with the upstream faked took a flat
+0.066 ms a return at 1,000, 10,000 and 25,000 (25,000 in 1.654 s, about
+15,100 a second). On the Mac it was 0.59 to 2.67 ms a return and still grew
+with the spool; a profile puts the time in `open` and `unlink`, off the CPU,
+which looks like the Mac's file system rather than the code, and is not
+looked into further.
+
+**Test.** `TestADrainListsTheSpoolOnce`: 200 returns drained in order, the
+spool empty, at most two listings (the spool counts them). It fails with the
+log line's count put back.
+
+**Not verified.** The rate end to end through a real upstream at scale. The
+upstream answers each return before the next is sent, and that round trip,
+about 14 ms on Mac loopback, now bounds the drain far more than the spool does;
+it is not changed here.
+
+#### 5.808.6 A refused return stalled a relay's spool until it reconnected, two drains could send the same return, and the upstream refused returns for nodes it held absent (2026-12-11)
+
+Found testing 5.808.2's open questions on one Mac, with `simfleet
+-return-after` (5.808.1): one relay of 500 to 2,000 nodes, a ping, the
+upstream stopped before the returns, the returns spooled, the nodes then
+disconnected, the upstream started again. Three defects, each needed for the
+next to be seen.
+
+**The upstream refused the returns.** `relayMayReturn` accepted a relay's
+return only for a node the relay routes to. With 5.808.3 a disconnected
+relayed node is held absent by its relay, not routed, so every return of a
+node that went away after answering was refused with 403. Fixed: the
+upstream accepts a return from the relay that routes the node or holds it
+absent (`Fleet.HeldBy`), and from no other relay.
+`TestARelayMayReturnForANodeItHoldsAbsent` holds both halves, and fails with
+`RelayFor` put back.
+
+**One refusal stalled the spool.** A drain ran once per session, after the
+first sync, and returned at the first refusal; nothing drained again until
+the relay reconnected. The 2,000 returns stayed in the spool for more than
+eight minutes with the relay connected throughout, until the run was stopped.
+A refused return counts towards the five attempts that drop it
+(`maxSpoolAttempts`), but only one attempt was made per session. Fixed: a
+connected relay drains again every 30 s (`Options.DrainEvery`). The interval
+is chosen, not measured: five refusals then take 2.5 minutes, long enough for
+a node's route to come back, short enough that a spool does not sit for a
+session. `TestARefusedSpoolIsTriedAgainWhileConnected` fails without the
+ticker.
+
+**Two drains sent the same returns.** The session's sync goroutine and its
+fleet watcher ran on the relay's own context and checked a shared "connected"
+flag, so a session that failed left them running into the next one, and two
+drains read the spool at once. In one run 1,993 of 2,000 returns were logged
+as drained twice; the upstream recorded each once, so nothing was doubled
+there, but every one was sent twice. Fixed: both goroutines take a context
+cancelled when their session ends, and a drain that finds another running
+leaves it to finish. `TestTwoDrainsDoNotSendTheSameReturnTwice` fails without
+the lock, and `TestASessionsSyncStopsWithIt` without the session's context.
+
+**End to end**, real binaries on loopback, 500 nodes behind one relay, the
+same script twice:
+
+| Build | Spooled | Refused | Spool 30 s after the upstream is back | 2 min after | Recorded upstream | Drained lines |
+|---|---|---|---|---|---|---|
+| `main` at 658e5fbd | 500 | 1 | 500 | 500 | 0 | 0 |
+| this change | 500 | 0 | 0 (281 at 10 s) | 0 | 500 | 500 |
+
+**Not verified.** AWS, at scale, or FreeBSD end to end; the FreeBSD figures
+in 5.808.4 and 5.808.5 are of the code paths alone. A refusal that is not
+about routing, which the relay now also retries every 30 s until its five
+attempts are spent.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

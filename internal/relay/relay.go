@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"sync"
 	"sync/atomic"
@@ -56,6 +57,9 @@ type Options struct {
 	EventTags []string
 	// Retry is how long to wait before reconnecting upstream.
 	Retry time.Duration
+	// DrainEvery is how often a connected relay with returns still
+	// spooled tries to send them again. Zero is drainEvery's default.
+	DrainEvery time.Duration
 	// Now is the clock, for the tests.
 	Now func() time.Time
 	// Log receives what the relay wants an operator to know.
@@ -77,6 +81,23 @@ func (o *Options) now() time.Time {
 		return o.Now()
 	}
 	return time.Now()
+}
+
+// drainEvery is DrainEvery, or 30 seconds.
+//
+// A drain ran once per upstream session, after its first sync, and stopped
+// at a return the upstream refused, keeping it to try again: but nothing
+// tried again until the relay reconnected. On loopback, 2,000 returns of
+// nodes that had disconnected sat behind the first for as long as the relay
+// stayed connected, eight minutes before the run was stopped (DIVERGENCE
+// 5.808.6). Thirty seconds, so that the five refusals a return survives
+// (maxSpoolAttempts) give the upstream a couple of minutes to learn who this
+// relay proxies for. The number is chosen, not measured.
+func (o *Options) drainEvery() time.Duration {
+	if o.DrainEvery <= 0 {
+		return 30 * time.Second
+	}
+	return o.DrainEvery
 }
 
 func (o *Options) retry() time.Duration {
@@ -112,6 +133,11 @@ type Relay struct {
 	absentFn      func() ([]string, error)
 	subordinateFn func(id string) transport.Subordinate
 	sendFn        func(ctx context.Context, u transport.RelayUpdate) error
+	// returnFn posts one return upstream; nil is Options.Upstream.
+	returnFn func(ctx context.Context, ret *job.Return) error
+	// drainMu makes one drain at a time. Two at once read the same oldest
+	// entry and both sent it (DIVERGENCE 5.808.6).
+	drainMu sync.Mutex
 	// connected records that the upstream stream is open, which is
 	// what decides whether a return is posted or spooled.
 	connected bool
@@ -236,6 +262,16 @@ func (r *Relay) session(ctx context.Context) error {
 	r.setConnected(true)
 	defer r.setConnected(false)
 
+	// This session's own context, ended when it ends, for everything it
+	// starts. They ran on the relay's, and stopped only when they next
+	// found the relay not connected; a session that failed at once left its
+	// sync retrying, which found the next session connected and went on, so
+	// once one connected two drains ran together, read the same entries, and
+	// sent each return twice: 1,993 of 2,000 on loopback, which the upstream
+	// took once each and so hid (DIVERGENCE 5.808.6).
+	sctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	// Anything spooled while the upstream was away goes first, so the
 	// returns arrive in the order they happened — but only once the
 	// upstream has been told who this relay proxies for.
@@ -249,36 +285,50 @@ func (r *Relay) session(ctx context.Context) error {
 	// The first sync is retried until it is whole, rather than tried once:
 	// the nodes are sent in parts, and one that fails leaves the rest
 	// still to tell (DIVERGENCE 5.777).
-	go func() {
-		for {
-			err := r.sync(ctx)
-			if err == nil {
-				r.drain(ctx)
-				return
-			}
-			r.opts.log("warn", "the upstream could not be told who this relay proxies for; "+
-				"the spool waits until it has been", "error", err.Error())
-			select {
-			case <-ctx.Done():
-				return
-			case <-time.After(r.opts.retry()):
-			}
-			if !r.isConnected() {
-				return
-			}
-		}
-	}()
+	go r.syncThenDrain(sctx)
 	// And the fleet is watched, so a subordinate that connects while
 	// this session is open is reported rather than waiting for the
 	// next reconnection.
-	go r.watchFleet(ctx)
+	go r.watchFleet(sctx)
 
 	// No subordinates in the request: it is one line, read under
 	// MaxSubscribeLine, and a relay that reconnected holding 25,000 nodes
 	// could not have opened its stream. The sync above tells them.
-	return r.opts.Upstream.Subscribe(ctx, transport.SubscribeRequest{
+	return r.opts.Upstream.Subscribe(sctx, transport.SubscribeRequest{
 		NodeID: r.opts.ID, Relay: true, Depth: int(r.depth.Load()),
 	}, r.handle)
+}
+
+// syncThenDrain is a session's first sync, retried until it is whole, then
+// its drain, and then the drain again every drainEvery for as long as the
+// session lasts: a return the upstream refused, or one spooled because a
+// post failed while the session was open, is otherwise not tried again
+// until the relay reconnects (DIVERGENCE 5.808.6). ctx is the session's.
+func (r *Relay) syncThenDrain(ctx context.Context) {
+	for {
+		err := r.sync(ctx)
+		if err == nil {
+			break
+		}
+		r.opts.log("warn", "the upstream could not be told who this relay proxies for; "+
+			"the spool waits until it has been", "error", err.Error())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(r.opts.retry()):
+		}
+	}
+	r.drain(ctx)
+	tick := time.NewTicker(r.opts.drainEvery())
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			r.drain(ctx)
+		}
+	}
 }
 
 // handle acts on one message from the upstream.
@@ -510,60 +560,98 @@ func (r *Relay) Return(ret *job.Return) {
 	r.returnsUp.With("spooled").Inc()
 }
 
-// drain sends what is spooled, oldest first.
+// drain sends what is spooled, oldest first, until the spool is empty, a
+// return cannot be sent, or the upstream refuses one it has refused fewer
+// than maxSpoolAttempts times.
+//
+// The spool is listed once and walked in order, and listed again when the
+// walk is done for what arrived meanwhile. It was listed for every return,
+// twice: Next to find the oldest, and Count for the log line. With 25,000
+// spooled that was 25.8 ms a return on a Mac before anything was sent, and
+// on AWS a relay drained 25,000 at 26 to 38 a second, faster as the spool
+// shrank (DIVERGENCE 5.808.2, 5.808.5).
+//
+// One at a time: another drain already running is left to it.
 func (r *Relay) drain(ctx context.Context) {
+	if !r.drainMu.TryLock() {
+		return
+	}
+	defer r.drainMu.Unlock()
 	for {
-		entry, ok, err := r.spool.Next()
-		if err != nil || !ok {
+		names, err := r.spool.List()
+		if err != nil || len(names) == 0 {
 			return
 		}
-		var ret job.Return
-		if err := json.Unmarshal(entry.Body, &ret); err != nil {
-			// Not a return. Removed rather than retried for ever: it
-			// will never become one.
-			r.opts.log("warn", "a spooled entry is not a return; discarding it", "file", entry.Name)
-			_ = r.spool.Remove(entry)
-			continue
-		}
-		sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-		err = r.opts.Upstream.Return(sendCtx, &ret)
-		cancel()
-		var refused *transport.RefusedError
-		if errors.As(err, &refused) {
-			// A refusal is dropped only after several attempts, never
-			// on the first. Leaving it at the head of the spool for
-			// ever would block every later return behind it, but
-			// dropping it at once discards a return the upstream
-			// refused only because it had not yet caught up with who
-			// this relay proxies for.
-			n := r.attempt(entry.Name)
-			if n < maxSpoolAttempts {
-				r.opts.log("warn", "the upstream refused a spooled return; keeping it",
-					"jid", string(ret.JID), "node_id", ret.NodeID,
-					"attempt", n, "error", refused.Error())
+		for i, name := range names {
+			if ctx.Err() != nil {
 				return
 			}
-			r.returnsUp.With("discarded").Inc()
-			r.opts.log("warn", "the upstream refused a spooled return too often; discarding it",
-				"jid", string(ret.JID), "node_id", ret.NodeID,
-				"attempts", n, "error", refused.Error())
+			remaining := len(names) - i - 1
+			entry, err := r.spool.Read(name)
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				r.opts.log("warn", "a spooled return could not be read; keeping it",
+					"file", name, "error", err.Error())
+				return
+			}
+			var ret job.Return
+			if err := json.Unmarshal(entry.Body, &ret); err != nil {
+				// Not a return. Removed rather than retried for ever: it
+				// will never become one.
+				r.opts.log("warn", "a spooled entry is not a return; discarding it", "file", entry.Name)
+				_ = r.spool.Remove(entry)
+				continue
+			}
+			sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+			err = r.postReturn(sendCtx, &ret)
+			cancel()
+			var refused *transport.RefusedError
+			if errors.As(err, &refused) {
+				// A refusal is dropped only after several attempts, never
+				// on the first. Leaving it at the head of the spool for
+				// ever would block every later return behind it, but
+				// dropping it at once discards a return the upstream
+				// refused only because it had not yet caught up with who
+				// this relay proxies for.
+				n := r.attempt(entry.Name)
+				if n < maxSpoolAttempts {
+					r.opts.log("warn", "the upstream refused a spooled return; keeping it",
+						"jid", string(ret.JID), "node_id", ret.NodeID,
+						"attempt", n, "error", refused.Error())
+					return
+				}
+				r.returnsUp.With("discarded").Inc()
+				r.opts.log("warn", "the upstream refused a spooled return too often; discarding it",
+					"jid", string(ret.JID), "node_id", ret.NodeID,
+					"attempts", n, "error", refused.Error())
+				r.forget(entry.Name)
+				_ = r.spool.Remove(entry)
+				continue
+			}
+			if err != nil {
+				// Stopped at the first failure, so the order is kept and
+				// the upstream is not hammered while it is down.
+				r.opts.log("warn", "a spooled return could not be sent; keeping it",
+					"jid", string(ret.JID), "remaining", remaining+1, "error", err.Error())
+				return
+			}
+			r.returnsUp.With("drained").Inc()
+			r.opts.log("info", "drained a spooled return",
+				"jid", string(ret.JID), "node_id", ret.NodeID, "remaining", remaining)
 			r.forget(entry.Name)
 			_ = r.spool.Remove(entry)
-			continue
 		}
-		if err != nil {
-			// Stopped at the first failure, so the order is kept and
-			// the upstream is not hammered while it is down.
-			r.opts.log("warn", "a spooled return could not be sent; keeping it",
-				"jid", string(ret.JID), "remaining", r.spool.Count(), "error", err.Error())
-			return
-		}
-		r.returnsUp.With("drained").Inc()
-		r.opts.log("info", "drained a spooled return",
-			"jid", string(ret.JID), "node_id", ret.NodeID, "remaining", r.spool.Count())
-		r.forget(entry.Name)
-		_ = r.spool.Remove(entry)
 	}
+}
+
+// postReturn sends one return upstream.
+func (r *Relay) postReturn(ctx context.Context, ret *job.Return) error {
+	if r.returnFn != nil {
+		return r.returnFn(ctx, ret)
+	}
+	return r.opts.Upstream.Return(ctx, ret)
 }
 
 // ForwardEvent sends one local event upstream if its tag matches.
