@@ -97,7 +97,8 @@ type Relay struct {
 	mu sync.Mutex
 	// reported is what the upstream has acknowledged: each node it was
 	// told of, with the time that node's stream here began, so a node that
-	// reconnected (and may carry new grains) is told again. synced says
+	// reconnected (and may carry new grains) is told again, or the zero
+	// time for a node it was told is absent (absentNodes). synced says
 	// the current session's first update, the reset, was acknowledged.
 	// Both change only under syncMu, after the upstream answered.
 	reported map[string]time.Time
@@ -108,6 +109,7 @@ type Relay struct {
 	// The fleet, the node cache and the upstream, as sync reads and
 	// writes them. Nil is the real one; the tests set them.
 	connectedFn   func() map[string]time.Time
+	absentFn      func() ([]string, error)
 	subordinateFn func(id string) transport.Subordinate
 	sendFn        func(ctx context.Context, u transport.RelayUpdate) error
 	// connected records that the upstream stream is open, which is
@@ -628,6 +630,51 @@ func (r *Relay) connectedNodes() map[string]time.Time {
 	return connected
 }
 
+// absentNodes is the nodes this relay still counts and cannot reach now,
+// the ones in connected left out: its own whose keys are accepted here and
+// that have no stream, and the nodes of its own relays that have gone,
+// which its fleet holds as lost.
+//
+// They are what a hub counts absent when it holds them itself, and the
+// upstream is told so it can do the same. They were not told at all: a node
+// that disconnected was sent as `left`, the upstream forgot it, and a job
+// matched without it. On AWS, with a leaf relay of 25,000 stopped, its
+// middle relay sent `left` for all 25,001 and pings matched 75,000 with
+// none absent (DIVERGENCE 5.808.2).
+func (r *Relay) absentNodes(connected map[string]time.Time) (map[string]bool, error) {
+	var ids []string
+	if r.absentFn != nil {
+		var err error
+		if ids, err = r.absentFn(); err != nil {
+			return nil, err
+		}
+	} else {
+		for id := range r.fleet().Lost() {
+			ids = append(ids, id)
+		}
+		if srv := r.opts.Server; srv != nil && srv.Authority != nil && srv.Authority.Store != nil {
+			accepted, err := srv.Authority.Store.Accepted(r.opts.now())
+			if err != nil {
+				// Not a sync without them: every node told absent before
+				// would be sent as left, and forgotten upstream.
+				return nil, fmt.Errorf("listing the nodes accepted here: %w", err)
+			}
+			ids = append(ids, accepted...)
+		}
+	}
+	out := make(map[string]bool, len(ids))
+	for _, id := range ids {
+		if id == r.opts.ID {
+			continue
+		}
+		if _, up := connected[id]; up {
+			continue
+		}
+		out[id] = true
+	}
+	return out, nil
+}
+
 // subordinate is one node as the upstream should see it.
 func (r *Relay) subordinate(id string) transport.Subordinate {
 	if r.subordinateFn != nil {
@@ -651,8 +698,9 @@ func (r *Relay) send(ctx context.Context, u transport.RelayUpdate) error {
 
 // sync tells the upstream what changed in this relay's fleet since it last
 // acknowledged anything: the nodes that joined or reconnected, with their
-// grains, and the nodes that left. The first sync of a session is a reset
-// and names every node.
+// grains, the nodes that became absent (absentNodes), and the nodes that
+// left, which are the ones that are neither: gone from here altogether.
+// The first sync of a session is a reset and names every node.
 //
 // It used to send the whole fleet, every node with its grains, on every
 // change, in one request the upstream read under 1 MiB: at 25,000 nodes
@@ -668,35 +716,45 @@ func (r *Relay) sync(ctx context.Context) error {
 	defer r.syncMu.Unlock()
 
 	connected := r.connectedNodes()
+	absent, err := r.absentNodes(connected)
+	if err != nil {
+		return err
+	}
 	r.mu.Lock()
 	reset := !r.synced
-	var joined, left []string
+	var joined, gone, left []string
 	for id, since := range connected {
 		if at, ok := r.reported[id]; reset || !ok || !at.Equal(since) {
 			joined = append(joined, id)
 		}
 	}
+	for id := range absent {
+		if at, ok := r.reported[id]; reset || !ok || !at.IsZero() {
+			gone = append(gone, id)
+		}
+	}
 	if !reset {
 		for id := range r.reported {
-			if _, ok := connected[id]; !ok {
+			if _, ok := connected[id]; !ok && !absent[id] {
 				left = append(left, id)
 			}
 		}
 	}
 	r.mu.Unlock()
-	if !reset && len(joined) == 0 && len(left) == 0 {
+	if !reset && len(joined) == 0 && len(gone) == 0 && len(left) == 0 {
 		return nil
 	}
 	// In order, so that the parts are the same for the same fleet and a
 	// test can say which node is in which.
 	sort.Strings(joined)
+	sort.Strings(gone)
 	sort.Strings(left)
 
 	parts := 0
 	flush := func(u transport.RelayUpdate, since map[string]time.Time) error {
 		if err := r.send(ctx, u); err != nil {
-			return fmt.Errorf("part %d of the fleet update (%d joined, %d left): %w",
-				parts+1, len(u.Subordinates), len(u.Left), err)
+			return fmt.Errorf("part %d of the fleet update (%d joined, %d absent, %d left): %w",
+				parts+1, len(u.Subordinates), len(u.Absent), len(u.Left), err)
 		}
 		parts++
 		r.mu.Lock()
@@ -708,6 +766,9 @@ func (r *Relay) sync(ctx context.Context) error {
 		}
 		for id, at := range since {
 			r.reported[id] = at
+		}
+		for _, id := range u.Absent {
+			r.reported[id] = time.Time{}
 		}
 		for _, id := range u.Left {
 			delete(r.reported, id)
@@ -739,6 +800,12 @@ func (r *Relay) sync(ctx context.Context) error {
 		}
 		u.Left = append(u.Left, id)
 	}
+	for _, id := range gone {
+		if err := add(len(id) + 3); err != nil {
+			return err
+		}
+		u.Absent = append(u.Absent, id)
+	}
 	for _, id := range joined {
 		sub := r.subordinate(id)
 		encoded, err := json.Marshal(sub)
@@ -757,7 +824,7 @@ func (r *Relay) sync(ctx context.Context) error {
 		return err
 	}
 	r.opts.log("info", "told the upstream the fleet changed",
-		"joined", len(joined), "left", len(left), "reset", reset, "parts", parts)
+		"joined", len(joined), "absent", len(gone), "left", len(left), "reset", reset, "parts", parts)
 	return nil
 }
 

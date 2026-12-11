@@ -81,23 +81,163 @@ func TestADownRelaysNodesAreMatchedAndAbsent(t *testing.T) {
 	}
 }
 
-// When the relay comes back it says which nodes it has, and that is the
-// list: a node it no longer names stops being targetable, and the ones it
-// names are reachable again.
-func TestARelayThatReturnsReplacesWhatWasRemembered(t *testing.T) {
+// When the relay comes back it says which nodes it has, and the ones it
+// names are reachable again. One it does not name is still absent, not
+// forgotten: a relay's reset is what it has now, not all it will have.
+//
+// This test said the opposite under 5.808, that a reset replaced what was
+// remembered. On AWS that was the hole: a middle relay that restarted reset
+// its list three seconds after coming back, before any of its leaf relays
+// had, and the ping sent then matched 50,000 with none absent while 50,000
+// were behind it (DIVERGENCE 5.808.2). The relay saying the node left is
+// what ends it.
+func TestARelayThatReturnsKeepsWhatItDoesNotNameAbsent(t *testing.T) {
 	s := outageServer(t)
 	s.fleet().attach("relay1.example", nowForTest())
-	s.fleet().RelayChange("relay1.example", true, []string{"web1.example"}, nil)
+	s.fleet().RelayChange("relay1.example", true, []string{"web1.example"}, nil, nil)
 
 	ids, err := s.targetableNodes()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := []string{"db1.example", "web1.example"}; !reflect.DeepEqual(ids, want) {
+	if want := []string{"db1.example", "web1.example", "web2.example"}; !reflect.DeepEqual(ids, want) {
 		t.Errorf("targetable after the relay returned = %v, want %v", ids, want)
 	}
-	if absent := s.fleet().Absent([]string{"web1.example"}); absent != nil {
-		t.Errorf("a node the returned relay names is absent: %v", absent)
+	absent := s.fleet().Absent([]string{"web1.example", "web2.example"})
+	if !reflect.DeepEqual(absent, []string{"web2.example"}) {
+		t.Errorf("after the relay returned naming web1 only, absent = %v, want [web2.example]", absent)
+	}
+
+	s.fleet().RelayChange("relay1.example", false, nil, nil, []string{"web2.example"})
+	ids, err = s.targetableNodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"db1.example", "web1.example"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("targetable after the relay said web2 left = %v, want %v", ids, want)
+	}
+}
+
+// **A relay that comes back with nothing yet keeps its nodes absent.** The
+// lab's case exactly: the middle relay's stream ends, it restarts, and its
+// first update is a reset naming none of the nodes behind its leaf relays,
+// which have not reconnected to it yet (DIVERGENCE 5.808.2: `"joined":0`,
+// then 50,000 matched and 0 absent).
+func TestARelayThatResetsToNothingKeepsItsNodesAbsent(t *testing.T) {
+	s := outageServer(t)
+	s.fleet().attach("relay1.example", nowForTest())
+	s.fleet().RelayChange("relay1.example", true, nil, nil, nil)
+
+	ids, err := s.targetableNodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"db1.example", "web1.example", "web2.example"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("targetable after an empty reset = %v, want %v", ids, want)
+	}
+	if absent := s.fleet().Absent([]string{"web1.example", "web2.example"}); len(absent) != 2 {
+		t.Errorf("after an empty reset absent = %v, want both", absent)
+	}
+	// And the same for a relay that was never down: what it held and a reset
+	// does not name is absent, not gone.
+	s.fleet().RelayChange("relay1.example", false, []string{"web1.example"}, nil, nil)
+	s.fleet().RelayChange("relay1.example", true, nil, nil, nil)
+	if absent := s.fleet().Absent([]string{"web1.example"}); len(absent) != 1 {
+		t.Errorf("a reset from a live relay dropped a node it had held: absent = %v", absent)
+	}
+	if !s.fleet().Targetable("web1.example") {
+		t.Error("a reset from a live relay made a node it had held untargetable")
+	}
+}
+
+// **A live relay's absent nodes are matched and absent.** A leaf relay that
+// stops is gone from its middle relay, which says so upstream. The middle
+// relay said its 25,000 nodes had left, the upstream forgot them, and the
+// pings matched 75,000 with none absent (DIVERGENCE 5.808.2). It now names
+// them absent, and the upstream holds them for the middle relay, which is
+// up.
+func TestALiveRelaysAbsentNodesAreMatchedAndAbsent(t *testing.T) {
+	store, err := keystore.Open(t.TempDir() + "/keys")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := &Server{Policy: allowEverything(t), AcceptRelays: true,
+		Authority:         &keystore.Authority{Store: store},
+		RelaySubordinates: map[string][]string{"relay1.example": {"web*", "leaf*"}}}
+	s.fleet().attach("relay1.example", nowForTest())
+	post := func(u transport.RelayUpdate) {
+		t.Helper()
+		if rec := postRelayChange(t, s, "relay1.example", u); rec.Code != http.StatusOK {
+			t.Fatalf("the update answered %d: %s", rec.Code, rec.Body)
+		}
+	}
+	post(transport.RelayUpdate{Reset: true, Subordinates: []transport.Subordinate{
+		{NodeID: "leaf1.example"}, {NodeID: "web1.example"}, {NodeID: "web2.example"},
+	}})
+	post(transport.RelayUpdate{Absent: []string{"leaf1.example", "web1.example", "web2.example"}})
+
+	ids, err := s.targetableNodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"leaf1.example", "web1.example", "web2.example"}; !reflect.DeepEqual(ids, want) {
+		t.Errorf("targetable with the leaf gone = %v, want %v", ids, want)
+	}
+	if absent := s.fleet().Absent([]string{"web1.example", "web2.example"}); len(absent) != 2 {
+		t.Errorf("absent with the leaf gone = %v, want both", absent)
+	}
+	if _, ok := s.fleet().RelayFor("web1.example"); ok {
+		t.Error("an absent node still routes")
+	}
+	if n := s.fleet().ConnectedCount(); n != 1 {
+		t.Errorf("ConnectedCount = %d, want 1 (the middle relay)", n)
+	}
+
+	// Back: reachable again.
+	post(transport.RelayUpdate{Subordinates: []transport.Subordinate{{NodeID: "web1.example"}}})
+	if absent := s.fleet().Absent([]string{"web1.example", "web2.example"}); !reflect.DeepEqual(absent, []string{"web2.example"}) {
+		t.Errorf("after web1 came back, absent = %v, want [web2.example]", absent)
+	}
+}
+
+// A relay may name absent only what it may claim, as it may name reachable
+// only what it may claim: otherwise any relay could make a job report as
+// missing a node that is not behind it at all. And a name that could not be
+// a node's refuses the update.
+func TestARelayMayNameAbsentOnlyWhatItMayClaim(t *testing.T) {
+	s := &Server{Policy: allowEverything(t), AcceptRelays: true,
+		RelaySubordinates: map[string][]string{"relay1.example": {"web*"}}}
+	s.fleet().attach("relay1.example", nowForTest())
+	rec := postRelayChange(t, s, "relay1.example", transport.RelayUpdate{Absent: []string{"web1.example", "db1.example"}})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("the update answered %d: %s", rec.Code, rec.Body)
+	}
+	if !s.fleet().Targetable("web1.example") {
+		t.Error("an absent node the relay may claim is not targetable")
+	}
+	if s.fleet().Targetable("db1.example") {
+		t.Error("a relay made a node outside its relay_subordinates targetable by naming it absent")
+	}
+	for _, bad := range []string{"", "relay1.example", "web/1"} {
+		rec := postRelayChange(t, s, "relay1.example", transport.RelayUpdate{Absent: []string{bad}})
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("an absent name %q answered %d, want 400", bad, rec.Code)
+		}
+	}
+}
+
+// Absent names that arrive before the relay's stream wait with its other
+// names, and a later update decides which list a node is in.
+func TestAbsentNamesThatArriveBeforeTheStreamWait(t *testing.T) {
+	f := newFleet()
+	f.RelayChange("relay1.example", true, []string{"a", "b"}, []string{"c"}, nil)
+	f.RelayChange("relay1.example", false, []string{"c"}, []string{"a"}, nil)
+	f.attach("relay1.example", nowForTest())
+	if got := relayedBy(f, "relay1.example"); got != "b,c" {
+		t.Errorf("after the stream attached the relay routes %q, want b,c", got)
+	}
+	if lost := f.Lost(); len(lost) != 1 || lost["a"] != "relay1.example" {
+		t.Errorf("after the stream attached the absent nodes are %v, want a", lost)
 	}
 }
 
@@ -106,11 +246,11 @@ func TestARelayThatReturnsReplacesWhatWasRemembered(t *testing.T) {
 func TestARememberedNodeFollowsWhereItIsNow(t *testing.T) {
 	s := outageServer(t)
 	s.fleet().attach("relay2.example", nowForTest())
-	s.fleet().RelayChange("relay2.example", false, []string{"web2.example"}, nil)
+	s.fleet().RelayChange("relay2.example", false, []string{"web2.example"}, nil, nil)
 	if absent := s.fleet().Absent([]string{"web2.example"}); absent != nil {
 		t.Errorf("a node that moved to a live relay is absent: %v", absent)
 	}
-	s.fleet().RelayChange("relay2.example", false, nil, []string{"web2.example"})
+	s.fleet().RelayChange("relay2.example", false, nil, nil, []string{"web2.example"})
 	ids, err := s.targetableNodes()
 	if err != nil {
 		t.Fatal(err)

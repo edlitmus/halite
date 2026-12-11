@@ -31,12 +31,12 @@ func relayedBy(f *Fleet, relayID string) string {
 func TestARelayUpdateIsAChange(t *testing.T) {
 	f := newFleet()
 	f.attach("relay1.example", nowForTest())
-	f.RelayChange("relay1.example", true, []string{"a", "b", "c"}, nil)
-	f.RelayChange("relay1.example", false, []string{"d"}, []string{"b"})
+	f.RelayChange("relay1.example", true, []string{"a", "b", "c"}, nil, nil)
+	f.RelayChange("relay1.example", false, []string{"d"}, nil, []string{"b"})
 	if got := relayedBy(f, "relay1.example"); got != "a,c,d" {
 		t.Errorf("after a reset of a,b,c and a change adding d and losing b, the relay has %q", got)
 	}
-	f.RelayChange("relay1.example", true, []string{"e"}, nil)
+	f.RelayChange("relay1.example", true, []string{"e"}, nil, nil)
 	if got := relayedBy(f, "relay1.example"); got != "e" {
 		t.Errorf("a reset to e left the relay with %q", got)
 	}
@@ -47,8 +47,8 @@ func TestARelayUpdateIsAChange(t *testing.T) {
 // sends its parts concurrently with opening the stream.
 func TestPartsThatArriveBeforeTheStreamWaitTogether(t *testing.T) {
 	f := newFleet()
-	f.RelayChange("relay1.example", true, []string{"a", "b"}, nil)
-	f.RelayChange("relay1.example", false, []string{"c"}, []string{"a"})
+	f.RelayChange("relay1.example", true, []string{"a", "b"}, nil, nil)
+	f.RelayChange("relay1.example", false, []string{"c"}, nil, []string{"a"})
 	f.attach("relay1.example", nowForTest())
 	if got := relayedBy(f, "relay1.example"); got != "b,c" {
 		t.Errorf("after the stream attached the relay has %q, want b,c", got)
