@@ -99,7 +99,18 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, token *apit
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 
-	err := s.Hub.FollowEvents(ctx, tags, from, true, 0, func(raw json.RawMessage) error {
+	err := s.Hub.FollowEventsOpened(ctx, tags, from, true, 0, func(start string) {
+		// Where the hub began, as the stream's id before any event: a
+		// client that has seen none and reconnects after a hub restart
+		// resumes from here, and not from `latest`, which would skip
+		// whatever the hub recorded while it was away. An id with no
+		// data is not an event, and every SSE client takes it as the
+		// last id.
+		if start != "" {
+			fmt.Fprintf(w, "id: %s\n\n", start)
+			flusher.Flush()
+		}
+	}, func(raw json.RawMessage) error {
 		var e eventbus.Event
 		if err := json.Unmarshal(raw, &e); err != nil {
 			return nil
@@ -129,6 +140,14 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, token *apit
 	}
 	if err != nil && r.Context().Err() == nil {
 		s.warn("the event stream ended", "principal", token.Principal, "error", err.Error())
+	}
+	if r.Context().Err() == nil {
+		// The hub ended it, which a followed stream does not do by
+		// itself: it was stopped or restarted. A comment, as above, so
+		// the reason is on the stream, and a client reconnects with the
+		// last id it was given.
+		fmt.Fprint(w, ": the hub ended this stream; reconnect with Last-Event-ID to carry on\n\n")
+		flusher.Flush()
 	}
 }
 

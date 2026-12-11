@@ -61055,6 +61055,23 @@ grants the reactor `cmd.run` on `*` with the event's `path` in a shell line
 elsewhere, but it still runs whatever command the path makes. **Not run:**
 a hub process serving real nodes; FreeBSD or Linux.
 
+### 5.822 The API's event stream ended silently and could leave a gap (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. `GET
+/v1/events` is a followed stream, so its end is the hub's stopping. It
+ended with nothing said. And a client that had seen no event yet had no id
+to resume from: its reconnect asked for `latest`, which is where the new hub
+started, and skipped what the old one recorded between.
+
+The stream now opens with the hub's start offset as an SSE id with no data
+(`Halite-Event-Start`, 5.815), and ends with a comment when the hub did.
+Against a hub that predates the header there is no id and the gap remains.
+The WebSocket stream has no id to carry and is unchanged.
+
+**Tested** against a stub hub that names a start offset and ends the
+stream. **Not run** against a real hub restarted under a browser's
+`EventSource`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
