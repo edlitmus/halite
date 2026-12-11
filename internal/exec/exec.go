@@ -332,6 +332,10 @@ type Registry struct {
 	// because the operator reading that failure is deciding whether the
 	// fault is theirs or ours.
 	evidence evidenceStore
+	// withheld names what a registry made by Only left out of the one it
+	// was made from, and withheldWhy says why. Set only by Only.
+	withheld    map[string]bool
+	withheldWhy string
 }
 
 // Alias is a platform module name that resolves to a virtual one.
@@ -465,6 +469,82 @@ func (r *Registry) Func(name string) (Func, bool) {
 	return fn, ok
 }
 
+// Only returns a registry holding exactly the named functions of this
+// one, with their signatures and their modules' evidence, and no
+// aliases. why is what a caller is told when it asks for anything else.
+//
+// It exists for SPEC 25.5's hub dispatcher, and the shape is chosen
+// against two easier ones that are wrong:
+//
+//   - A filter in front of this registry, judging each name as it is
+//     called. A name is resolved through the alias table before it is
+//     looked up, so a filter has to judge the name that is called and
+//     the name that runs, and agree with resolve about which is which;
+//     two paths that must say the same thing. A registry that does not
+//     contain a function cannot be talked into calling it.
+//   - A denylist derived from the signatures -- everything that neither
+//     Mutates nor declares ArbitraryCode. `hashutil.digest_file` and
+//     `network.ip_addrs` are both of those and both read the machine
+//     they run on, which on the hub is the machine holding the CA keys.
+//     What is safe on the hub is a list somebody read, so it is a list.
+//
+// A name that is not registered here is an error rather than something
+// skipped: the list lives in another package, and a function renamed
+// under it must fail the build's tests, not shrink the hub's surface
+// without anyone noticing.
+func (r *Registry) Only(why string, names ...string) (*Registry, error) {
+	out := NewRegistry()
+	keep := make(map[string]bool, len(names))
+	evidence := r.DeclaredEvidence()
+	for _, name := range names {
+		fn, ok := r.fns[name]
+		if !ok {
+			return nil, fmt.Errorf("exec: %s is not registered, so it cannot be kept", name)
+		}
+		sig, _ := r.sigs.Lookup(name)
+		out.Add(Module{Sig: sig, Fn: fn})
+		keep[name] = true
+		module, _, _ := strings.Cut(name, ".")
+		if e, declared := evidence[module]; declared {
+			out.SetEvidence(module, e)
+		}
+	}
+	out.withheld = map[string]bool{}
+	for name := range r.fns {
+		if !keep[name] {
+			out.withheld[name] = true
+		}
+	}
+	for module := range r.aliases {
+		out.withheld[module+".*"] = true
+	}
+	out.withheldWhy = why
+	return out, nil
+}
+
+// missing is the error for a name this registry cannot call: withheld
+// when Only left it out, unknown otherwise.
+func (r *Registry) missing(name string) error {
+	module, _, _ := strings.Cut(name, ".")
+	if r.withheld[name] || r.withheld[module+".*"] {
+		return &WithheldFunctionError{Name: name, Why: r.withheldWhy}
+	}
+	return &UnknownFunctionError{Name: name, Known: r.nearMisses(name)}
+}
+
+// WithheldFunctionError is a function the build ships and this registry
+// was made without. It is not an UnknownFunctionError, because "is not a
+// function this build ships; did you mean" sends an operator looking for
+// a spelling mistake in a call that is spelled correctly and refused.
+type WithheldFunctionError struct {
+	Name string
+	Why  string
+}
+
+func (e *WithheldFunctionError) Error() string {
+	return fmt.Sprintf("%q is not available here: %s", e.Name, e.Why)
+}
+
 // Call binds arguments against the signature and invokes the function.
 func (r *Registry) Call(c *Context, name string, args *value.Map) (any, error) {
 	resolved, err := r.resolve(c, name)
@@ -474,7 +554,7 @@ func (r *Registry) Call(c *Context, name string, args *value.Map) (any, error) {
 	name = resolved
 	fn, ok := r.fns[name]
 	if !ok {
-		return nil, &UnknownFunctionError{Name: name, Known: r.nearMisses(name)}
+		return nil, r.missing(name)
 	}
 	sig, _ := r.sigs.Lookup(name)
 	if err := sig.CheckPlatform(); err != nil {
@@ -502,7 +582,7 @@ func (r *Registry) CallPositional(c *Context, name string, args []any, kwargs *v
 	name = resolved
 	fn, ok := r.fns[name]
 	if !ok {
-		return nil, &UnknownFunctionError{Name: name, Known: r.nearMisses(name)}
+		return nil, r.missing(name)
 	}
 	sig, _ := r.sigs.Lookup(name)
 	if err := sig.CheckPlatform(); err != nil {

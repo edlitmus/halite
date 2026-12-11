@@ -399,7 +399,7 @@ func hubPillarCheck(cfg *config.Config, secrets *redact.Set) doctor.Check {
 	// two together are the answer; this half is the one an operator can
 	// run without leaving the hub.
 	strategy, _ := value.ParseStrategy(cfg.String("pillar_source_merging_strategy", "smart"))
-	registry := builtin.New().Exec
+	registry := builtin.HubSafe()
 	c := &pillar.Compiler{
 		Loader: fileserver.NewRoots(roots),
 		Config: pillar.Config{
