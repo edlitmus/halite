@@ -60487,6 +60487,83 @@ in 5.808.4 and 5.808.5 are of the code paths alone. A refusal that is not
 about routing, which the relay now also retries every 30 s until its five
 attempts are spent.
 
+#### 5.808.7 On FreeBSD, end to end: a relay's spool of returns for absent nodes drains with 5.808.6 and stays put without it (2026-12-11)
+
+5.808.6's end-to-end check ran on a Mac; its FreeBSD figures were of the code
+paths alone. This is the same check on FreeBSD, with real binaries:
+`r720`, FreeBSD 15.1-RELEASE-p8 amd64 on ZFS (`/tmp`), Xeon E5-2690 v2,
+`GOMAXPROCS=4`, the machine also serving Plex and Samba, so the times are
+loose. Built for `freebsd/amd64` from 6dbe4267 (PR 1005's head; its merge
+6eff5fca is the same tree) and, for before, from `main` at 658e5fbd.
+
+One upstream and one relay on loopback, laid out by `simfleet setup-relays
+-tiers 1 -relays 1`, and N simulated nodes behind the relay holding each
+return (`simfleet run -return-after`, 5.808.1). A ping; the upstream stopped
+as soon as the submit returned; the returns spooled at the relay; once all N
+were spooled, the nodes disconnected, so the relay held them absent (5.808.3);
+then the upstream started, and the spool was counted every 2 s for up to 240 s.
+
+| Build | N | Spool once the upstream was back | Refused | Drained lines (distinct nodes) | `jobs missing` |
+|---|---|---|---|---|---|
+| this change | 5,000 | 0 at +10 s | 0 | 5,000 (5,000) | 0 |
+| `main` before | 5,000 | 5,000 at +242 s | 2 | 0 | 5,000 |
+| this change | 25,000 | 0 at +45 s | 0 | 25,000 (25,000) | 0 |
+| this change, the upstream restarted once mid-drain (3 s down) | 25,000 | 0 at +58 s | 0 | 25,000 (25,000) | 0 |
+| `main` before | 25,000 | 25,000, run stopped | 2 | 0 | 25,000 |
+
+The 25,000 drained at about 550 returns a second, against RL8's 26 to 38 on
+AWS (5.808.2); here the bound is the upstream answering each return before the
+next is sent (5.808.5), about 1.8 ms a return on this machine. Across the
+restart the drain stopped at 23,745 and was going again by +17 s.
+
+In the 25,000 run of the code before, the relay's two refusals were the same
+return, `r1-00036.simfleet`, attempts 1 and 2, 4 ms apart (the 5,000 run's
+two were counted, and its log was not kept): two drains were
+running at once, the second defect of 5.808.6, on FreeBSD as on the Mac. The
+refusal was "the certificate says proxy-00001.simfleet and the return says
+r1-00036.simfleet", the first defect: the upstream accepted returns only for
+routed nodes. After the two, nothing was tried again, the third.
+
+**Not verified.** Whether the restart mid-drain reached the path that left a
+second drain running before: the run shows no return drained twice, but the
+upstream was stopped cleanly, and the old code's duplicates came from a
+session that failed during its sync. Queued delivery (5.808.4) end to end; the
+script does not queue a job. UFS. AWS, and more than one relay.
+
+#### 5.808.8 On AWS (RL9): 5.808.3 to 5.808.6 hold at 100,000 nodes, and an upstream that a relay reconnected to read its whole job store once per fleet-update part, at once, and was killed at 27.9 GB (2026-12-11)
+
+RL9 is RL8's shape on AWS, us-west-2, Graviton: an upstream, two middle relays, four leaf relays of 25,000 simulated nodes and twenty drivers, every hub built from `main` at 4bd640a8 (5.808.3 to 5.808.6 and 5.814). The upstream knew all 100,006 after 353 s (RL8, 6 min 47 s). Two rounds of a ping, a grain target and a `state.apply` matched 100,000 with none absent, the submits taking 227 to 339 ms and one of 1.9 s.
+
+| Step | RL8 | RL9 |
+|---|---|---|
+| leaf relay L1 down, a ping (5.808.3) | 75,000 matched, 0 absent | 100,000 matched, 25,000 absent; then 7,352, 1,960, 412 and 0 absent as its nodes came back |
+| a ping queued while L1 was down, L1 back | see 5.808.2 | 25,000 delivered in 43 s, `jobs missing` 0 |
+| middle relay M2 down, a queued ping, M2 back (5.808.4) | 50,000 delivered in 51 min 40 s | 50,000 delivered in 17 s |
+| 25,000 returns spooled on M1, the upstream back (5.808.5, 5.808.6) | drained in 8.6 min, about 30 a second | drained in 116 s after the bounce; 25,000 drained, 25,000 distinct, 0 refused, `jobs missing` 0 |
+| the same, with L2's 25,000 nodes gone before the upstream came back (5.808.6) | not run | **the upstream was killed by the OOM killer 15 s after it started** |
+
+**The defect.** The upstream's unit was capped at 28 GB (`MemoryMax`), and the kernel took it at 19:13:18 with 27.9 GiB anonymous. Its sampler had it at 0.5 GB at +3 s, 2.7 GB at +8 s and 23.9 GB at +13 s, and it recorded its first return at +13 s, so the returns were not the cause. Nothing on M1 was wrong; its spool sat at 24,962 because there was no upstream to send to, and the scenario's remaining steps all failed with `connection refused`.
+
+It came again on the second try. The gone step was replayed against the same lab with the upstream's `debug_socket` on and its heap taken every half second (RL9g): 0.5 GB at 20:22:21, 27.9 GB at 20:22:29, held at 26.6 GB. 99.5% of the heap was under `queueIndex.seed`, through `job.Cache.List` and `json.Unmarshal`, called from the deliveries `relayUpdate` starts. M1 sent its reset as 77 parts between 20:22:21.96 and 20:22:29.61, and the goroutine dumps had 30, 54 and 23 calls to `seed` running at once. The job store held 41 records, 221 MB on disk, each naming up to 100,000 nodes.
+
+`seed` checked whether the index had been filled and then read the whole cache to fill it, with nothing held between. So every caller that arrived during the first read made its own. The index is 5.500's. What multiplied the callers is 5.808, which delivers queued jobs to the nodes a relay names in every update. A relay's reconnection is therefore one delivery per part, and the parts come together.
+
+**It also happened in the step that passed.** The spool step's first restart reached 25,757 MB at 19:08:57 by the metrics scrape. It lived only because the scenario bounced the upstream five seconds later, at 19:09:02, and the bounced one received its parts slowly (two to four a second) and stayed under 0.6 GB. RL9's per-step snapshots are taken after a step, and none saw it. RL8 ran the same restart with 5.808 in and was not checked for this after the fact.
+
+**The fix.** `seed` holds a mutex of its own from the check to the end of the read, so one caller reads and the rest wait for it and find the index filled. `TestTheQueueIndexIsReadOnceByCallersThatRace` starts 32 seeds at once against a cache of 200 jobs and wants one read. With the mutex taken out it failed three times in three, 32 reads each.
+
+On the lab, the fixed binary (`ba061e789f4d`, linux/arm64) replaced the upstream's alone, and the gone step was run once more (RL9h). M1's 77 parts arrived in two seconds, 20:27:03 to 20:27:05, faster than the run that killed it. The upstream's resident set went from 0.50 GB to a highest sample of 0.70 GB. M1's spool went from 25,000 to 0 in 106 s, with 0 refused, and `jobs missing` on that job answered nothing. A ping after it matched 100,000 with 25,000 absent, which is what the gone step was written to show.
+
+**What I got wrong on the way.** Between the two runs I took M1's quietness as a wedge. Its log said nothing for 97 s after it connected, and its spool did not move, so I took a goroutine dump with `SIGQUIT`, which ended it. The dump showed the relay's sync inside an HTTP/2 round trip. The upstream's log showed the sync was not stuck: it was sending its reset at one 1,000-node part every 8.3 s, and parts 1 to 13 had landed. `sync` logs only when it finishes, and the drain waits for it, so a relay looks dead for the whole of a slow reset. Why that start's parts took 8 s each, when every other start's took milliseconds, was not established. Slow parts are also why that start did not herd.
+
+**Not verified.**
+
+- The fix ran on Linux arm64 only. FreeBSD, where the herd costs the same memory on a host that usually has less, has not run it.
+- One seed still decodes every job record: 221 MB on disk here, about 0.5 GB while it runs. That is the cost of one restart now, not 54 of them, and it grows with the job store.
+- RL9's own last steps did not run against the fix. Its gone-absent ping and its final ping after L2's drivers came back failed with the upstream dead. RL9h stands in for the gone step; a second whole scenario on the fixed build was not run.
+- In RL9g the wait for the upstream to know 100,006 ran out its 900 s without saying so, though the ping right after it saw 100,006 admitted. That was not looked into.
+- Four driver archives of the replays were not collected; they hold no directory for those runs.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

@@ -3,6 +3,7 @@ package hub
 import (
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/edlitmus/halite/internal/job"
@@ -211,9 +212,15 @@ func (s *Server) dequeue(id job.ID, nodes []string) error {
 // filled once from the cache, on the first node to connect, and then by each
 // job that is queued.
 type queueIndex struct {
-	mu     sync.Mutex
-	seeded bool
-	by     map[string]map[job.ID]struct{}
+	mu sync.Mutex
+	// seeding is held across the whole of seed, so that one caller reads
+	// the cache and every other waits for it; see seed.
+	seeding sync.Mutex
+	seeded  bool
+	// reads counts the times seed read the cache, for the test that says
+	// it is once however many callers race to it.
+	reads atomic.Int32
+	by    map[string]map[job.ID]struct{}
 	// busy is the nodes a delivery is running for; see deliverQueued.
 	busy map[string]bool
 }
@@ -250,13 +257,26 @@ func (q *queueIndex) has(node string) bool {
 
 // seed fills the index from the cache, once. A failure is retried on the next
 // connection rather than remembered.
+//
+// One caller at a time. It used to check seeded and then read, so every
+// caller that arrived before the first read finished made its own: List
+// decodes every job record, and on AWS a relay's reconnection sent 77 parts
+// of its fleet update in eight seconds, each starting a delivery, and up to
+// 54 of them read the 41 records of a 100,000-node estate (221 MB on disk)
+// at once. The upstream went from 0.5 GB to 27.9 GB in seven seconds, and
+// in RL9 the OOM killer took it (DIVERGENCE 5.808.8). The callers waiting
+// here are background deliveries, and every one of them needs the index the
+// first one fills, so waiting costs them nothing they would not have spent.
 func (q *queueIndex) seed(jobs *job.Cache) error {
+	q.seeding.Lock()
+	defer q.seeding.Unlock()
 	q.mu.Lock()
 	done := q.seeded
 	q.mu.Unlock()
 	if done {
 		return nil
 	}
+	q.reads.Add(1)
 	all, err := jobs.List(0)
 	if err != nil {
 		return err
