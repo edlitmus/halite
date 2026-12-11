@@ -123,3 +123,34 @@ func TestAJobOrARunIsShownOnlyToACallerWhoseScopeItFitsInside(t *testing.T) {
 		}
 	}
 }
+
+// **A client with no event yet is given the hub's start offset as its id,
+// and told when the hub ended the stream** (issue 999, DIVERGENCE 5.822),
+// so a reconnect after a hub restart resumes where the stream began.
+func TestTheEventStreamOpensWithTheHubsStartOffsetAndSaysWhenTheHubEndedIt(t *testing.T) {
+	l, hub := executeLab(t, eventScopePolicy)
+	hub.eventStart = "00000001:42"
+	hub.eventLines = nil
+
+	token := l.login(t, "ed", "hunter2").Token
+	req, err := http.NewRequest(http.MethodGet, l.http.URL+PathEvents, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(res.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(string(body), "id: 00000001:42\n\n") {
+		t.Errorf("the stream does not open with the hub's start offset as its id:\n%s", body)
+	}
+	if !strings.Contains(string(body), ": the hub ended this stream") {
+		t.Errorf("the stream does not say the hub ended it:\n%s", body)
+	}
+}

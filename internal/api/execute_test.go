@@ -38,6 +38,8 @@ type stubHub struct {
 	// eventsHold keeps the event stream open after eventLines, until the
 	// request is cancelled, the way the hub's follow does.
 	eventsHold bool
+	// eventStart is the Halite-Event-Start header the stream answers with.
+	eventStart string
 	// metricsBody is the hub's exposition; metricsFails makes the hub
 	// refuse the scrape instead.
 	metricsBody  string
@@ -83,6 +85,9 @@ func newStubHub(t *testing.T) *stubHub {
 			// stub sends what it was given and ends, which is enough
 			// for a reader to be tested without a bus.
 			w.Header().Set("Content-Type", "application/x-ndjson")
+			if h.eventStart != "" {
+				w.Header().Set(transport.HeaderEventStart, h.eventStart)
+			}
 			for _, line := range h.eventLines {
 				fmt.Fprintln(w, line)
 			}
