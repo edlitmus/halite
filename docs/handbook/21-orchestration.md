@@ -336,7 +336,7 @@ step that was out on the fleet as `wait`:
 
 ```
 $ halite-hub orch show 20261123T022725922865
-20261123T022725922865  running
+20261123T022725922865  interrupted
   ok   step1                        salt.function        job 20261123T022725926329 on 1 node(s)
        cmd.run ran on 1 node(s).
   ok   step2                        salt.function        job 20261123T022726216917 on 1 node(s)
@@ -345,8 +345,9 @@ $ halite-hub orch show 20261123T022725922865
        Dispatched as job 20261123T022726493629; no outcome is recorded yet.
 ```
 
-The state stays `running`: nothing rewrites it when the hub comes back.
-Resume it as any other run. **Steps that finished are carried forward**,
+When the hub starts again it marks the run `interrupted` and logs a warning
+naming it, so `orch list` does not show a run that is not running. Resume it
+as any other run. **Steps that finished are carried forward**,
 never sent again. For the step that was out, choose:
 
 - `--from step3` runs it again, and everything after it. Use this when the

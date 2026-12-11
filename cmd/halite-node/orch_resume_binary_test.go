@@ -233,7 +233,7 @@ func TestAResumeAfterAHubCrashDoesNotRepeatFinishedSteps(t *testing.T) {
 	// The record says what happened before the hub died: two steps done,
 	// the third out on the fleet. A run killed between its start and its
 	// end used to record no steps at all.
-	for _, want := range []string{"ok   step1", "ok   step2", "wait step3"} {
+	for _, want := range []string{"interrupted", "ok   step1", "ok   step2", "wait step3"} {
 		if !strings.Contains(shown, want) {
 			t.Errorf("the interrupted run's record has no %q", want)
 		}

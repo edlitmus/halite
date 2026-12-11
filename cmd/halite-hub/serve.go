@@ -333,6 +333,17 @@ func runServe(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	// A run still `running` belongs to a hub that stopped, and would say so
+	// for ever. Said, because the operator who started it is waiting on it.
+	interrupted, err := orchestrations.MarkInterrupted(time.Now())
+	if err != nil {
+		cli.Fatalf("marking the orchestrations the last hub left running: %v", err)
+	}
+	for _, run := range interrupted {
+		h.log.Warn("an orchestration was running when the last hub stopped", "jid", string(run.JID),
+			"sls", strings.Join(run.SLS, ","),
+			"next", "halite-hub orch show "+string(run.JID)+"; orch resume carries on from a step")
+	}
 
 	// SPEC 25.7's anchors: the heads nodes report, kept where the node
 	// cannot reach. Durable state, because a record of what a node said
