@@ -61072,6 +61072,28 @@ The WebSocket stream has no id to carry and is unchanged.
 stream. **Not run** against a real hub restarted under a browser's
 `EventSource`.
 
+### 5.823 `jobs resume` of a batch the hub was still delivering started a second loop (2026-12-11)
+
+Found by reading `Resume` for issue 999, and not reproduced as a double
+delivery. `Resume` is for a batch a restarted hub no longer holds, but
+nothing checked that this process did not hold it: it set the state to
+`batching`, took a copy of the job and started `runBatches` on it, beside
+the loop already running. Each loop walks its own copy's remaining nodes,
+so the same nodes could be sent the job twice. `halite-hub run` suggests
+`jobs resume` for any job it leaves `batching`, so the call is one an
+operator is told to make.
+
+`runBatches` now claims the job and a second claim returns at once, which
+holds whoever calls it. `Resume` checks first, so that the operator is
+told why: the hub still has it, and `jobs kill` stops it. The check and
+the claim are not one step; the claim is what makes it safe.
+
+`TestABatchIsResumable` resumed a live batch and expected an answer; it
+now expects the refusal. Resuming after a restart is not touched.
+
+**Tested** by resuming a live batch, which is refused, and by calling the
+loop twice for one job. **Not run** against a hub restarted mid-batch.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

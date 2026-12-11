@@ -54,6 +54,15 @@ func (s *Server) deliver(j *job.Job, msg transport.Message, nodes []string) (int
 // the job cache -- so an operator who closes the terminal has not
 // stopped anything, and a hub that restarts can resume.
 func (s *Server) runBatches(ctx context.Context, j *job.Job, msg transport.Message) {
+	// One loop per job. A second would read the same remaining nodes from
+	// its own copy of the job and send each of them the job again; the
+	// claim is the guarantee, and Resume's check only gives the operator
+	// the reason.
+	if _, running := s.batching.LoadOrStore(j.JID, struct{}{}); running {
+		s.warn("a batch loop is already running for this job; not starting a second", "jid", string(j.JID))
+		return
+	}
+	defer s.batching.Delete(j.JID)
 	size := j.Batch.Size
 	if size < 1 {
 		size = 1
@@ -461,6 +470,10 @@ func (s *Server) Resume(ctx context.Context, id job.ID) (*job.Job, error) {
 	}
 	if j.Expired(s.now()) {
 		return nil, errJobExpired
+	}
+	if _, running := s.batching.Load(id); running {
+		return nil, fmt.Errorf("%s is still being delivered by this hub, so there is nothing to resume; "+
+			"`jobs kill %s` stops it", id, id)
 	}
 	s.info("resuming a batch",
 		"jid", string(id), "delivered", len(j.Delivered), "remaining", len(j.Remaining()))
