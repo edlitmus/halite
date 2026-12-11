@@ -58,7 +58,7 @@ func (h *hubContext) pillarOptions(extensions *extension.Runtime) (*hub.PillarOp
 		Renderer:         strings.Split(h.cfg.String("renderer", "jinja|yaml"), "|"),
 		YAMLBool11:       h.cfg.OptionalBool("yaml_bool_11"),
 		Nondeterministic: h.cfg.String("random_seed", "deterministic") == "nondeterministic",
-		Registry:         builtin.New().Exec,
+		Registry:         builtin.HubSafe(),
 		ConfigValues:     h.cfg.Effective(config.Hub),
 		Ext:              extPillarSources(h, extensions),
 		OnSecret:         h.secrets.Add,

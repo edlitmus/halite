@@ -60553,6 +60553,90 @@ A return that finishes after the node has begun to stop can still be
 lost. **Tested** with a poster that fails and then succeeds. **Not run**
 against a real hub that was away.
 
+### 5.813 A pillar template ran commands on the hub: the hub's `salt` was the whole registry, not SPEC 25.5's (2026-12-11)
+
+**The defect.** SPEC 25.5 says a template rendered on the hub gets a
+restricted `salt` dispatcher, "because a pillar template that can run a
+command on the hub is a privilege escalation from 'can edit the pillar
+tree' to 'root on the hub'". Both of the hub's pillar compilers were given
+`builtin.New().Exec`, every execution module the build ships:
+
+- `pillarOptions` (`cmd/halite-hub/pillaropts.go`), which `serve` uses for
+  every enrolled node and `ssh` for every roster target (5.267);
+- `hubPillarCheck` (`cmd/halite-hub/doctor.go`), the `doctor` check an
+  operator runs, usually as root.
+
+`TemplateDispatcher.CallModule` goes to `Registry.CallPositional`, which
+checks the platform and binds the arguments and nothing else, so
+`{{ salt['cmd.run']('...') }}` in any pillar SLS a top file reaches ran on
+the hub as the hub's account. That account holds the CA keys and compiles
+every node's pillar. It came in with the hub's pillar compiler
+(`7e99cf16`), so that `salt['pillar.get']` and `salt['grains.get']` would
+resolve "as they do on a node"; the restricted set was never built, and
+the entries describing orchestration and reaction templates say so ("SPEC
+25.5's restricted `salt` dispatcher is not built either"). Those templates
+got no dispatcher at all. Pillar got the whole registry.
+
+Found by a source audit on 2026-12-10 (unit review, then a second reader).
+The audit also traced the step after this one: the hub's account owns the
+node agent's configuration root on a host that runs both, which would make
+this root on the hub host. That second step is a separate defect and is
+not fixed here.
+
+**Run, 2026-12-11**, on macOS arm64, unprivileged, `go test` on `main` at
+`3938c630`, through the real wiring rather than a dispatcher built in the
+test: a pillar tree whose SLS calls `cmd.run` to create a file and
+`file.touch` to create another. Through `inlinePillar` (`pillarOptions`)
+both files were created and the pillar compiled. Through the doctor's
+check both files were created and the check passed, "compiles, 2
+top-level key(s)".
+
+**The fix.** `builtin.HubSafe()` is the registry both compilers now get:
+`Registry.Only` copies exactly the functions named in `hubSafe` and no
+aliases, so an alias cannot route a permitted name to a function that was
+left out. A call to anything else fails with "is not available here: a
+template rendered on the hub is given only functions with no effect on the
+hub host (SPEC section 25.5)", not "is not a function this build ships",
+which would send an operator looking for a typo.
+
+The list was made by reading each function's body, not its signature.
+`Mutates` and `ArbitraryCode` are not enough: `hashutil.digest_file` and
+`network.ip_addrs` set neither and both read the machine they run on.
+
+| On the hub | Functions |
+|---|---|
+| Kept | `grains.items`, `get`, `item`, `has_value`, `equals`, `filter_by`; `pillar.items`, `raw`, `get`, `keys`; `config.get`, `option`, `values`; `hashutil` digests, base64 and HMAC; `random.get_str`, `hash`, `seed`; `defaults.merge`, `update`, `deepcopy` |
+| Left out, and SPEC names it | `data.*`: the data store is a file on the hub, so `data.set` writes the hub's disk, which is the side effect the same paragraph forbids |
+| Left out, and SPEC names it | `network.*`: SPEC says "calculation helpers" and this build has none; `connect` opens a connection from the hub and the rest describe the hub host |
+| Left out | `hashutil.digest_file` (any path on the hub), `grains.set`/`present`/`absent`, `pillar.refresh`, `http.query` (SPEC allows it "if explicitly enabled" and nothing enables it), and every runner (a pillar compile has no caller with a role) |
+| Added, SPEC does not name it | `defaults.*`, which merges and copies the mappings it is handed |
+
+`config.*` reads the same redacted configuration a template already sees
+as `opts`, so it widens nothing.
+
+**Tests.** `TestAPillarTemplateCannotRunACommandOnTheHub` and
+`TestTheDoctorsPillarCheckCannotRunACommandOnTheHub` look for the files on
+disk, not only for an error. Each was run with its own call site put back
+to `builtin.New().Exec` and failed, and the other still passed; restored,
+both pass. `TestHubSafeTouchesNothingOnTheHub` holds every entry to what a
+signature can show (no `Mutates`, no `ArbitraryCode`, no privilege, no
+path parameter), and `TestHubSafeWithholdsWhatTouchesTheHub` names the
+functions above and an alias.
+
+**What changes for an operator.** A pillar tree that called anything off
+the list in a template now fails to compile on the hub. The hub logs
+"pillar did not compile" with an error that names the function, and the
+node is told only that the hub could not compile its pillar
+(`Server.pillarFor`); what a node does next with that answer was not
+looked at here. `halite-node` compiling its own pillar with `--local` is
+unchanged: it renders on the node, with the node's registry.
+
+**Not run:** a hub process serving a real node, as opposed to the compiler
+`serve` calls; FreeBSD and Linux (nothing here is platform code, but it
+has not been run there); a pillar tree from a real estate, to see what it
+calls. Orchestration and reaction templates still get no dispatcher;
+giving them this one is a separate change.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
