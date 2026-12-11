@@ -8,9 +8,11 @@ import (
 	"os/signal"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/edlitmus/halite/internal/transport"
 )
 
 var eventUsage = `halite-hub event — the event bus (SPEC section 17)
@@ -71,14 +73,19 @@ func runEvent(args *cli.Args) int {
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 
-		err := client.FollowEvents(ctx, tags, from, !args.Bool("once", false), limit,
-			func(raw json.RawMessage) error {
-				// Written through as it arrived. The bus is the
-				// schema, and re-encoding it here would be a second
-				// place for the shape to drift.
-				fmt.Println(string(raw))
-				return nil
-			})
+		// Written through as it arrived. The bus is the schema, and
+		// re-encoding it here would be a second place for the shape to
+		// drift.
+		print := func(raw json.RawMessage) error {
+			fmt.Println(string(raw))
+			return nil
+		}
+		var err error
+		if args.Bool("once", false) {
+			err = client.FollowEvents(ctx, tags, from, false, limit, print)
+		} else {
+			err = followEvents(ctx, client, tags, from, limit, print)
+		}
 		if err != nil && ctx.Err() == nil {
 			cli.Fatalf("%v", err)
 		}
@@ -86,4 +93,51 @@ func runEvent(args *cli.Args) int {
 	}
 	fmt.Fprintf(os.Stderr, "halite-hub event: unknown subcommand %q\n\n%s", args.Positional[0], eventUsage)
 	return cli.ExitUsage
+}
+
+// listenRetryEvery is a var so that a test need not wait it out.
+var listenRetryEvery = 2 * time.Second
+
+// followEvents follows the bus until ctx ends, resuming where it was
+// whenever the hub goes away: a followed stream has no end of its own, so
+// one that ends was cut. It gives up only on a hub that never answered, or
+// one that answers and refuses. What it says goes to stderr; stdout is the
+// events.
+func followEvents(ctx context.Context, client *transport.Client, tags []string, from string, limit int,
+	onEvent func(json.RawMessage) error) error {
+	opened, away := false, false
+	for {
+		err := client.FollowEventsOpened(ctx, tags, from, true, limit,
+			func(start string) {
+				if away {
+					fmt.Fprintln(os.Stderr, "halite-hub: the hub is back")
+				}
+				opened, away = true, false
+				if start != "" {
+					from = start
+				}
+			},
+			func(raw json.RawMessage) error {
+				var event eventbus.Event
+				if json.Unmarshal(raw, &event) == nil && event.Offset != "" {
+					from = event.Offset
+				}
+				return onEvent(raw)
+			})
+		if ctx.Err() != nil {
+			return nil
+		}
+		if err != nil && (!opened || !transport.Unreachable(err)) {
+			return err
+		}
+		if !away {
+			fmt.Fprintf(os.Stderr, "halite-hub: the event stream was cut; waiting for the hub, to resume from %s\n", from)
+			away = true
+		}
+		select {
+		case <-time.After(listenRetryEvery):
+		case <-ctx.Done():
+			return nil
+		}
+	}
 }

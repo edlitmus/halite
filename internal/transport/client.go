@@ -881,6 +881,14 @@ func (c *Client) SendEvent(ctx context.Context, req EventRequest) (*EventRespons
 // the context ends. A non-following read returns when the log is
 // exhausted.
 func (c *Client) FollowEvents(ctx context.Context, tags []string, from string, follow bool, limit int, onEvent func(json.RawMessage) error) error {
+	return c.FollowEventsOpened(ctx, tags, from, follow, limit, nil, onEvent)
+}
+
+// FollowEventsOpened is FollowEvents that also calls opened, when it is
+// not nil, once the hub has accepted the stream. start is the hub's
+// HeaderEventStart, empty from a hub that sends none.
+func (c *Client) FollowEventsOpened(ctx context.Context, tags []string, from string, follow bool, limit int,
+	opened func(start string), onEvent func(json.RawMessage) error) error {
 	client, err := c.client()
 	if err != nil {
 		return err
@@ -913,6 +921,9 @@ func (c *Client) FollowEvents(ctx context.Context, tags []string, from string, f
 	if res.StatusCode != http.StatusOK {
 		payload, _ := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 		return decodeError(PathEvents, payload, res.StatusCode)
+	}
+	if opened != nil {
+		opened(res.Header.Get(HeaderEventStart))
 	}
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 0, 64<<10), MaxSubscribeLine)
