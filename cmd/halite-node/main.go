@@ -33,6 +33,7 @@ import (
 	"github.com/edlitmus/halite/internal/pillar"
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/redact"
+	"github.com/edlitmus/halite/internal/relay"
 	"github.com/edlitmus/halite/internal/render"
 	"github.com/edlitmus/halite/internal/returner"
 	"github.com/edlitmus/halite/internal/state"
@@ -187,6 +188,11 @@ type node struct {
 	// streams is how returns reach the subscribe stream's own connection
 	// (streamReturns). Set when the agent starts; nil in a one-shot run.
 	streams *streamReturns
+	// returnSpool holds returns the hub could not be given, and
+	// reconnected says a new stream is up to send them on. Both nil in a
+	// one-shot run.
+	returnSpool *relay.Spool
+	reconnected chan struct{}
 	// identityMu is held while the node's key and certificate are read
 	// as a pair, and for the whole of a renewal: the hub call, the new
 	// key and the new certificate. A renewal writes the key first and
