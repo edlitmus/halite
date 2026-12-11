@@ -60783,6 +60783,22 @@ that gets no answer still fails, since a wrong address looks the same.
 **Tested** through a forwarder that hangs up while the hub is "down".
 **Not run** against a real hub restarted during a wait.
 
+### 5.815 `event listen` exited 0 when the hub stopped, and did not resume (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. A
+followed stream ends only because something cut it, and the command took
+a clean end for success. It now resumes from the last event's offset.
+
+A listener with no event yet had only `latest` to resume from, which skips
+whatever happened while the hub was away. The hub now names the stream's
+starting offset in a `Halite-Event-Start` header, and reads from that same
+position. An older hub sends none, and the gap remains against it.
+
+**Tested** against a stub hub that cuts the stream and answers 503, and
+the header against the real handler. **Not run** against a real hub
+restarted under a listener. `GET /v1/events` on the API is not covered
+(999, item 10).
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

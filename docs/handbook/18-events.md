@@ -196,6 +196,8 @@ cannot subscribe to events about databases ([chapter 27](27-http-api.md)).
 
 ## Patterns
 
+- **A hub restart.** A following `event listen` says on stderr that the
+  stream was cut, and resumes where it was when the hub is back.
 - **Debugging.** `halite-hub event listen` in one terminal while you run a
   command in another is the fastest way to see what the system does.
 - **Audit.** Pipe `--tag 'halite/key/**,halite/run/**'` to a log

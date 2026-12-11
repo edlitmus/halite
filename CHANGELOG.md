@@ -21,6 +21,8 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`halite-hub event listen` resumes after a hub restart** instead of exiting 0 with no message, which a script read as the end of the stream. It says on stderr that the stream was cut, waits for the hub, and carries on from the last offset it saw. Against a hub that predates this release, a listener that had seen no event yet still misses what happened while the hub was away (issue 999).
+
 - **Security: a pillar template can no longer run commands on the hub.** The hub compiled pillar with every execution module available to `salt[...]`, so anyone who could write the pillar tree could run `cmd.run`, write files, or read the hub's files on the hub, where the CA keys are. Pillar compiled by `serve`, by `ssh` for roster targets, and by `halite-hub doctor` now gets SPEC 25.5's hub-safe set only: the read-only `grains` and `pillar` functions, `config`, the `hashutil` digests, base64 and HMAC, `random`, and `defaults`. **A pillar tree that calls anything else in a template stops compiling on the hub**, and the hub's log names the function. `data.*` and `network.*` are not in the set although SPEC lists them: on the hub they read and write the hub host. A node compiling its own pillar with `--local` is unchanged. DIVERGENCE 5.813.
 - **`halite-node enroll --wait` no longer exits when the hub restarts.** Once the hub has answered, it waits through the silence for `keys accept`. A hub that never answers still fails on the first request (issue 999).
 

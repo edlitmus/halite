@@ -341,7 +341,8 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 	}
 	follow := query.Get("follow") == "true"
 
-	if _, _, err := s.Events.Resolve(from); err != nil {
+	segment, at, err := s.Events.Resolve(from)
+	if err != nil {
 		transport.WriteError(w, http.StatusBadRequest, transport.CodeMalformed, err)
 		return
 	}
@@ -378,11 +379,13 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 	}
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
+	start := fmt.Sprintf("%08d:%d", segment, at)
+	w.Header().Set(transport.HeaderEventStart, start)
 	w.WriteHeader(http.StatusOK)
 
 	enc := json.NewEncoder(w)
 	enc.SetEscapeHTML(false)
-	next := from
+	next := start
 	// wait is the bus's promise to say when something is appended. It
 	// is asked for before the read, so that a record appended between
 	// the read and the select still wakes this stream, and it is kept

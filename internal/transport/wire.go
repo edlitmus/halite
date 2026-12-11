@@ -753,3 +753,8 @@ func PeerCert(r *http.Request) (*x509.Certificate, error) {
 	}
 	return r.TLS.PeerCertificates[0], nil
 }
+
+// HeaderEventStart is where on the bus a hub began an event stream, as an
+// offset. A follower that has seen no event yet resumes from it, where
+// asking for `latest` again would skip what happened in between.
+const HeaderEventStart = "Halite-Event-Start"
