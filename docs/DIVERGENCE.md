@@ -60487,6 +60487,49 @@ in 5.808.4 and 5.808.5 are of the code paths alone. A refusal that is not
 about routing, which the relay now also retries every 30 s until its five
 attempts are spent.
 
+#### 5.808.7 On FreeBSD, end to end: a relay's spool of returns for absent nodes drains with 5.808.6 and stays put without it (2026-12-11)
+
+5.808.6's end-to-end check ran on a Mac; its FreeBSD figures were of the code
+paths alone. This is the same check on FreeBSD, with real binaries:
+`r720`, FreeBSD 15.1-RELEASE-p8 amd64 on ZFS (`/tmp`), Xeon E5-2690 v2,
+`GOMAXPROCS=4`, the machine also serving Plex and Samba, so the times are
+loose. Built for `freebsd/amd64` from 6dbe4267 (PR 1005's head; its merge
+6eff5fca is the same tree) and, for before, from `main` at 658e5fbd.
+
+One upstream and one relay on loopback, laid out by `simfleet setup-relays
+-tiers 1 -relays 1`, and N simulated nodes behind the relay holding each
+return (`simfleet run -return-after`, 5.808.1). A ping; the upstream stopped
+as soon as the submit returned; the returns spooled at the relay; once all N
+were spooled, the nodes disconnected, so the relay held them absent (5.808.3);
+then the upstream started, and the spool was counted every 2 s for up to 240 s.
+
+| Build | N | Spool once the upstream was back | Refused | Drained lines (distinct nodes) | `jobs missing` |
+|---|---|---|---|---|---|
+| this change | 5,000 | 0 at +10 s | 0 | 5,000 (5,000) | 0 |
+| `main` before | 5,000 | 5,000 at +242 s | 2 | 0 | 5,000 |
+| this change | 25,000 | 0 at +45 s | 0 | 25,000 (25,000) | 0 |
+| this change, the upstream restarted once mid-drain (3 s down) | 25,000 | 0 at +58 s | 0 | 25,000 (25,000) | 0 |
+| `main` before | 25,000 | 25,000, run stopped | 2 | 0 | 25,000 |
+
+The 25,000 drained at about 550 returns a second, against RL8's 26 to 38 on
+AWS (5.808.2); here the bound is the upstream answering each return before the
+next is sent (5.808.5), about 1.8 ms a return on this machine. Across the
+restart the drain stopped at 23,745 and was going again by +17 s.
+
+In the 25,000 run of the code before, the relay's two refusals were the same
+return, `r1-00036.simfleet`, attempts 1 and 2, 4 ms apart (the 5,000 run's
+two were counted, and its log was not kept): two drains were
+running at once, the second defect of 5.808.6, on FreeBSD as on the Mac. The
+refusal was "the certificate says proxy-00001.simfleet and the return says
+r1-00036.simfleet", the first defect: the upstream accepted returns only for
+routed nodes. After the two, nothing was tried again, the third.
+
+**Not verified.** Whether the restart mid-drain reached the path that left a
+second drain running before: the run shows no return drained twice, but the
+upstream was stopped cleanly, and the old code's duplicates came from a
+session that failed during its sync. Queued delivery (5.808.4) end to end; the
+script does not queue a job. UFS. AWS, and more than one relay.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
