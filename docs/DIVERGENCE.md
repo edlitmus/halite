@@ -60772,6 +60772,17 @@ has not been run there); a pillar tree from a real estate, to see what it
 calls. Orchestration and reaction templates still get no dispatcher;
 giving them this one is a separate change.
 
+### 5.814 `enroll --wait` gave up if the hub restarted while it waited (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. Every
+error but "pending" and a rate limit ended the loop, so a hub restarted
+between the request and `keys accept` ended the wait. It now waits on
+when the hub is `Unreachable`, once the hub has answered. A first request
+that gets no answer still fails, since a wrong address looks the same.
+
+**Tested** through a forwarder that hangs up while the hub is "down".
+**Not run** against a real hub restarted during a wait.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

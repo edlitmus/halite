@@ -259,6 +259,10 @@ func runEnroll(args *cli.Args) int {
 	token := enrollToken(args)
 	wait := args.Bool("wait", false)
 	interval := 5 * time.Second
+	// Set once the hub has answered a --wait. Only then is silence a
+	// restart to wait out: on the first request it is as likely a wrong
+	// address, which should fail where somebody sees it.
+	answered := false
 
 	for {
 		got, err := client.Enroll(ctx, key, n.nodeID, token)
@@ -273,6 +277,7 @@ func runEnroll(args *cli.Args) int {
 				// the same will start a node that cannot talk.
 				return 2
 			}
+			answered = true
 			fmt.Printf("waiting for an operator to accept %s...\n", fingerprint)
 			select {
 			case <-time.After(interval):
@@ -292,10 +297,19 @@ func runEnroll(args *cli.Args) int {
 				fmt.Println("run this again later, or pass --wait to retry until it is admitted.")
 				return 2
 			}
+			answered = true
 			after = max(after, interval)
 			fmt.Printf("the hub is limiting enrollment from this address; trying again in %s\n", after)
 			select {
 			case <-time.After(after):
+			case <-ctx.Done():
+				return 1
+			}
+			continue
+		case err != nil && answered && transport.Unreachable(err):
+			fmt.Printf("the hub is not answering (%v); still waiting\n", err)
+			select {
+			case <-time.After(interval):
 			case <-ctx.Done():
 				return 1
 			}
