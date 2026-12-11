@@ -83,7 +83,7 @@ func (r *Remote) cacheSigned(env, rel string) (string, error) {
 	if have {
 		etag = rev.Manifest.HashType + ":" + entry.Hash
 	}
-	if rev.Offline || r.Unreachable != nil && r.holdingOff() {
+	if rev.Offline || r.Unreachable != nil && r.holdingOff() && have {
 		if have {
 			return object, nil
 		}
@@ -91,7 +91,7 @@ func (r *Remote) cacheSigned(env, rel string) (string, error) {
 			"the hub cannot be reached and this node has no verified copy of %s/%s at revision %s",
 			env, rel, rev.ID)
 	}
-	body, published, notModified, err := r.Client.FetchFile(r.context(), env, rel, etag)
+	body, published, notModified, err := r.fetchFile(env, rel, etag)
 	if err != nil {
 		if r.unreachable(err) {
 			r.noteUnreachable(err)

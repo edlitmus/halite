@@ -83,7 +83,7 @@ func (s *Server) renderReaction(path string, e *eventbus.Event) (*value.Map, err
 	// only when the data had none, so a node that sent `{"id": "db1"}`
 	// made `tgt: {{ data['id'] }}` -- the handbook's "react at the node
 	// that spoke", and Salt's usual idiom -- dispatch at db1, or at `*`,
-	// with the reactor principal's authority. DIVERGENCE 5.820.
+	// with the reactor principal's authority. DIVERGENCE 5.821.
 	//
 	// Only where there is an e.Node. An event the hub raised about no
 	// node, or that an operator or webhook sent through the API, has no
