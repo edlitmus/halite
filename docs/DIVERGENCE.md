@@ -60938,6 +60938,26 @@ examined: the hub's resolution decides who is sent the job, and that is
 the boundary. **Not run:** a hub process serving real nodes; FreeBSD or
 Linux.
 
+### 5.818 An orchestration sent new steps while its hub was stopping (2026-12-11)
+
+Found by reading the restart paths for issue 999, and not observed. A
+step's wait ends with the hub's context, and the step fails. The runner
+goes on to every step that does not require it, and each one dispatched a
+job from a hub that was going away, with nobody left to wait for it.
+
+A step now checks the hub's context before it dispatches (`salt.function`
+and its kin, and `salt.runner`) and fails unsent, saying why. A step that
+was waiting says its job may have finished and names `jobs show`, where it
+said `context canceled`. A deadline is not a stop: a step's own timeout
+still reads as before.
+
+Not changed: the step that was waiting is recorded as failed, not pending,
+so a resume past it carries the failure forward, and a resume at it sends
+it again. The comment now says which job to read first.
+
+**Tested** with a hub whose context is already cancelled. **Not run**
+against a real stop.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
