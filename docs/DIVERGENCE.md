@@ -60958,6 +60958,24 @@ it again. The comment now says which job to read first.
 **Tested** with a hub whose context is already cancelled. **Not run**
 against a real stop.
 
+### 5.819 A run whose hub stopped said `running` for ever (2026-12-11)
+
+Found by reading the restart paths for issue 999, not observed. The record
+is written as the run goes (5.707), so a killed hub left the last one, and
+the handbook said so: "nothing rewrites it when the hub comes back". `orch
+list` then showed it running beside the live ones, and a script waiting for
+it to end never saw it end.
+
+A hub starting has no run of its own yet, so any `running` record is a
+dead hub's. `MarkInterrupted` sets it to `interrupted`, keeps its steps
+(a step still out stays `Pending`, which is what a resume reads), and the
+hub warns, naming each. No resume check looks at the state, so the resume
+described under 5.707 is unchanged.
+
+**Tested** on the store, and a resume of an interrupted run in
+`cmd/halite-node`'s hub-crash test. **Not run** against a hub killed on a
+real estate. One hub per `state_dir` is assumed, as it is everywhere.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
