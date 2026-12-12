@@ -25,6 +25,14 @@ func main() {
 		return
 	}
 
+	// Refuse before reading the greeting, as an extension does when it
+	// dislikes its configuration. The host's write may then meet a
+	// closed pipe, which is the case under test.
+	if reason := os.Getenv("ECHOEXT_REFUSE"); reason != "" {
+		fmt.Fprintln(os.Stderr, "echoext:", reason)
+		os.Exit(1)
+	}
+
 	// The limits the host asked for, applied to this process.
 	ext.Confine()
 
