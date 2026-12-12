@@ -61171,6 +61171,59 @@ now expects the refusal. Resuming after a restart is not touched.
 **Tested** by resuming a live batch, which is refused, and by calling the
 loop twice for one job. **Not run** against a hub restarted mid-batch.
 
+### 5.824 A node's mine read could test another node's pillar, one guess at a time (2026-12-11)
+
+**The defect.** A node reads the mine with `POST /v1/mine/get`, choosing the
+target and its kind. The policy decides whether it may. A rule whose target
+is `*` covers every kind, which is the natural grant for "this node may read
+this function across the estate". `MineGet` then evaluated the target
+against every publisher, and a pillar term (`I@`, `J@`) was evaluated
+against each publisher's compiled pillar. Whether a publisher's entry came
+back was that term's answer, so `I@db_password:h*` asked whether db1's
+password starts with `h`, and the reply told the node. Prefix by prefix, a
+compromised node with that grant could recover the pillar of any node that
+publishes anything. That is W2 in `THREAT-MODEL.md`, and SPEC 12.1 gives a
+node no other way to obtain another node's pillar.
+
+Found by a source audit on 2026-12-10 (unit review of the mine), and
+confirmed by a second reader.
+
+**Run, 2026-12-11**, on macOS arm64, `go test` against `main` at
+`0ea53dd3`, through the hub's real handler. web1 had a rule for `dsn` on
+`*`, and db1 published `dsn` and had `db_password: hunter2` in its pillar.
+`I@db_password:h*` returned db1's entry and `I@db_password:x*` returned
+nothing. The same entry came back for `J@db_password:^h`, for
+`* and I@db_password:h*` as a compound, and for a compound naming a
+nodegroup defined as `I@db_password:h*`.
+
+**The fix.** `MineGet` refuses a reader's target with a pillar term anywhere
+in it, decided from `Terms()`, which expands nodegroups and records both
+sides of `not`. `mineFetch` answers that refusal with 403. It is refused
+rather than evaluated against something else: against an empty pillar,
+every publisher is inside `not I@...`, which is a wrong answer rather than
+none. Grain terms stay, because grains are what each node reports about
+itself and SPEC 8 matches on them knowing that. SPEC 19.5 and chapter 22 of
+the handbook now say so.
+
+**Tests.** `TestANodesMineReadCannotTestAnotherNodesPillar` (the four forms)
+and `TestAWrongAndARightPillarGuessGetTheSameAnswer` (the oracle itself), in
+`internal/hub/mine_pillar_oracle_test.go`. Both failed on `main` as above;
+with the check disabled both failed again; restored, both pass.
+
+**What changes for an operator.** A node whose state or template calls
+`salt['mine.get']` with a pillar target now gets a refusal, where before it
+got an answer. Salt allows that read; halite does not. Target the publishers
+by ID or grain instead, or publish under a name only the intended readers
+are granted.
+
+**Not covered.** The operator's read (`mine.get` as a runner) and job
+targeting still evaluate pillar terms for a principal with no pillar grant.
+That is the same audit's finding 18, and it is a separate change. The tests
+check that the refusal is an error. They do not check its status code,
+which `mineFetch` sets to 403 by reading the error. **Not run:** a hub
+process serving real nodes; `halite-node`'s own `mine.get` from a state;
+FreeBSD or Linux.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

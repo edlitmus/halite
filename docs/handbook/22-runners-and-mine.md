@@ -284,6 +284,12 @@ publishing something sensitive decides who may see it without trusting every
 reader's policy to be right. An operator is not restricted by `allow_tgt`,
 having already passed the policy.
 
+A node's target names nodes by ID or by grain, **never by pillar**. `I@` and
+`J@`, as the target kind, inside a compound, or inside a nodegroup the
+target names, are refused. The reason is that whether an entry comes back
+would tell the reader whether that publisher's pillar matched. One guess at
+a time, that reads another node's secrets.
+
 Use a node principal pattern for many readers: `principal: 'node:lb*'`.
 
 > **Not built:** `publish.publish` and `publish.runner`, a node asking the
