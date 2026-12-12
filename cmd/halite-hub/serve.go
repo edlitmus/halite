@@ -311,6 +311,7 @@ func runServe(args *cli.Args) int {
 	// and the hub enforces it rather than an external cron job.
 	jobs.Retention = h.cfg.Duration("job_cache_retention", 30*24*time.Hour)
 	jobs.MaxBytes = h.cfg.Int("job_cache_max_size", 10<<30)
+	warnOfBatchesLeftBatching(h.log, jobs, time.Now())
 
 	nodes, err := hub.OpenNodeCache(nodeCacheDir(h.cfg))
 	if err != nil {

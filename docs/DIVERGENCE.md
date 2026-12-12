@@ -61224,6 +61224,39 @@ which `mineFetch` sets to 403 by reading the error. **Not run:** a hub
 process serving real nodes; `halite-node`'s own `mine.get` from a state;
 FreeBSD or Linux.
 
+### 5.825 A hub that started with a batch still `batching` said nothing (2026-12-12)
+
+Found by reading the restart paths for issue 999 and left over as item 1 of
+issue 1017; not observed. A batch does not resume by itself after a hub
+restart, and that is deliberate: a job half sent should not carry on
+unattended (5.823 keeps a live loop from being started twice). What was
+missing was any word of it. The record stayed `batching`, the nodes the
+batch had not reached stayed unreached, and the only prompt to resume it
+was `halite-hub run`'s own message, printed to the operator who may have
+gone home. The hub already warns for an orchestration it finds `running`
+(5.819); this is the same for batches.
+
+`warnOfBatchesLeftBatching` (`cmd/halite-hub/startupbatches.go`) reads the
+job cache as the hub starts and logs one warning per job still `batching`,
+naming the job, its function, how many of its nodes were delivered to, and
+`halite-hub jobs resume <jid>` (with `jobs kill` to stop it). It leaves out
+a job past its expiry, as `jobs active` does (5.610), since the hub settles
+those on a timer. It does not change a record and starts nothing.
+
+An unreadable cache is a warning and the hub starts anyway, so that the
+diagnostic cannot be the reason a hub will not come up. The read is the
+whole-cache scan the hub already makes to seed its offline queue, within the
+retention the cache enforces.
+
+**Tested** in `cmd/halite-hub/startupbatches_test.go`: a batching job is
+named with its resume command, and a complete one and an expired batching
+one are not. With the function made a no-op the test failed; with each
+filter removed in turn it failed again. **Not run:** a hub restarted
+mid-batch (the test calls the function on a cache, so that the call from
+`serve.go` is not itself exercised), and a hub with a large cache, for
+what the start-up read costs. One hub per `state_dir` is assumed, as
+everywhere.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
