@@ -61224,6 +61224,68 @@ which `mineFetch` sets to 403 by reading the error. **Not run:** a hub
 process serving real nodes; `halite-node`'s own `mine.get` from a state;
 FreeBSD or Linux.
 
+### 5.825 A node dropped a beacon event the hub could not take, and an on_change_only beacon never said it again (2026-12-12)
+
+Issue 1017, item 3, asked whether a node keeps, drops or repeats a beacon
+event whose send fails while the hub is away, as returns do now (5.812).
+Found by reading, not observed: it **dropped** it, once, with one log line.
+
+`Engine.forward` made one `Send` and on an error logged "a beacon event
+could not be sent" and went on to the next. `hubEvents.Send` is one POST
+with no retry, so a hub that was restarting for even a second took the
+event with it. Nothing was counted: the `dropped` metric is the queue's
+overflow only. The `/overflow` event that reports a full queue went through
+the same `Send` with its error thrown away, so the report of a loss could
+itself be lost.
+
+The part that made it worse than a missed line: `once` calls `remember`
+before `offer`, so under `on_change_only` the beacon had already recorded
+what it said. A disk that filled while the hub was away was reported to no
+one and, still full on the next poll, was not reported then either, because
+it had not changed. The hub learned of it only when the value moved again.
+
+**The fix** is 5.812's, for the same reason: the relay's spool.
+`sendBeaconEvent` is what the engine sends through. It tries the hub, and on
+a failure a retry may fix, writes `{tag, data}` to `beacon-spool` under
+`state_dir` and tells the engine the event was taken. A refusal
+(`transport.Permanent`) is not kept: the hub understood and said no. Kept
+events are sent oldest first, when the next event arrives (so a new one
+never overtakes the backlog) and every 30 seconds. A spool that is full or
+cannot be written refuses the new event, as the return spool does, and the
+engine logs it. The payload goes through `value.EncodeJSON` and back with
+`UseNumber`, so a 64-bit integer survives the spool.
+
+**Duplicates.** This is at-least-once. `POST /v1/event` carries no id the hub
+could deduplicate on, so an event the hub recorded whose answer was lost in
+transit is kept and sent again, and the bus holds it twice. Returns do not
+have this problem, since a return names its job. The alternative, dropping
+on an unanswered post, is the defect above for the commoner case (a hub that
+was not reachable at all), and an operator can tell a twin by its identical
+payload. A kept event also reaches the bus **stamped when it arrives**, not
+when the beacon saw it, because the bus stamps on receipt and the event has
+nowhere to carry the earlier time. After an outage a reaction sees the old
+event as new.
+
+**Tests.** In `cmd/halite-node/beaconspool_test.go`: kept and then sent when
+the hub returns, sent once, in order behind the backlog, kept across a
+restart with a 64-bit integer intact, a kept event the hub refuses is dropped
+and a refused new one is not kept, and `TestABeaconThatFiresWhileTheHubIsAwayReachesItAfterwards`,
+which runs a real `diskusage` beacon through `startBeacons`. With the engine
+wired back to `n.sendEvent` that test fails ("nothing was kept"), which is
+the old behaviour; with the spool's `Remove` disabled the drain never ends
+and the package's tests hang. Restored, all pass under `-race`.
+
+**What changes for an operator.** A beacon event during a hub outage is
+delivered afterwards instead of lost, possibly late and possibly twice.
+`state_dir/beacon-spool` appears.
+
+**Not run:** a real hub restart, or any hub at all; the events were refused
+by a fake sender. Not covered: an event the engine's own queue drops on
+overflow is still dropped, as before; `event.send` from a state is
+unchanged and is not kept; an event produced after the node begins to stop
+is not drained until the next start. FreeBSD or Linux, as opposed to the
+platform the tests ran on.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

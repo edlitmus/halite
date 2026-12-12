@@ -63,7 +63,7 @@ func (n *node) startBeacons(ctx context.Context) {
 		// Through the node rather than the sender it holds now: the
 		// client is rebuilt on every reconnect, and a captured method
 		// value would keep firing at the one this node started with.
-		Send:         n.sendEvent,
+		Send:         n.sendBeaconEvent,
 		StateRunning: n.stateRunning,
 		Now:          nil,
 		Log: func(level, msg string, kv ...any) {
@@ -89,6 +89,8 @@ func (n *node) startBeacons(ctx context.Context) {
 		"Beacon events waiting to be sent to the hub.",
 		func() float64 { return float64(engine.Depth()) })
 	n.log.Info("beacons started", "beacons", names)
+	n.openBeaconSpool()
+	go n.drainBeaconSpool(ctx)
 	go func() {
 		if err := engine.Run(ctx); err != nil {
 			n.log.Error("the beacons stopped", "error", err.Error())
