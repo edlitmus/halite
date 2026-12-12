@@ -13,7 +13,7 @@ import (
 
 // A hub that starts with a job still `batching` names it, with the command
 // that carries it on, and says nothing of a job that finished or expired
-// (issue 1017, DIVERGENCE 5.825).
+// (issue 1017, DIVERGENCE 5.826).
 func TestAHubStartingWithABatchLeftBatchingNamesIt(t *testing.T) {
 	cache, err := job.OpenCache(filepath.Join(t.TempDir(), "jobs"))
 	if err != nil {

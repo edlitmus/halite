@@ -8,7 +8,7 @@ import (
 )
 
 // warnOfBatchesLeftBatching names every job the last hub left `batching`.
-// Issue 1017, DIVERGENCE 5.825.
+// Issue 1017, DIVERGENCE 5.826.
 //
 // A hub does not resume a batch by itself, deliberately: a job half sent
 // should not carry on unattended after a restart nobody was watching. The

@@ -61248,7 +61248,7 @@ pipe`. **Not run:** the FreeBSD CI leg that saw it, the signer itself, or
 any platform but the development host's; Windows pipe semantics are
 unobserved.
 
-### 5.825 A hub that started with a batch still `batching` said nothing (2026-12-12)
+### 5.826 A hub that started with a batch still `batching` said nothing (2026-12-12)
 
 Found by reading the restart paths for issue 999 and left over as item 1 of
 issue 1017; not observed. A batch does not resume by itself after a hub
