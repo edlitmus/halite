@@ -61347,7 +61347,7 @@ due, with a short `certificate_lifetime`, then started again. The lost-answer
 path above. FreeBSD or Linux. The relay's upstream, which runs the same loop
 and so the same message, was not exercised.
 
-### 5.825 A node dropped a beacon event the hub could not take, and an on_change_only beacon never said it again (2026-12-12)
+### 5.828 A node dropped a beacon event the hub could not take, and an on_change_only beacon never said it again (2026-12-12)
 
 Issue 1017, item 3, asked whether a node keeps, drops or repeats a beacon
 event whose send fails while the hub is away, as returns do now (5.812).

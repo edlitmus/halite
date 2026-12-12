@@ -20,7 +20,7 @@ import (
 // event could not be sent" and forget it, so a service that went down
 // while the hub was restarting was never reported: the beacon had already
 // remembered what it said (on_change_only), and it would not say it again.
-// DIVERGENCE 5.825.
+// DIVERGENCE 5.828.
 //
 // The spool is the relay's, and so is its bound: a full spool refuses a
 // new event rather than discarding the oldest.
