@@ -61224,6 +61224,72 @@ which `mineFetch` sets to 403 by reading the error. **Not run:** a hub
 process serving real nodes; `halite-node`'s own `mine.get` from a state;
 FreeBSD or Linux.
 
+### 5.825 A node's certificate renewal across a hub outage, read, and one wrong promise
+
+Issue 1017, item 2: what a node does when its renewal falls due while the
+hub is away, and whether it retries before the certificate expires. Read in
+`internal/renewal` (`Loop`), `cmd/halite-node` (`keepRenewed`,
+`renewIdentity`, `hubClient`), `internal/transport` (`Client.post`,
+`Renew`) and `internal/keystore` (`Authority.Renew`, `issue`). Nothing was
+run against a hub that was down.
+
+**What it does.** Renewal falls due at half the certificate's life
+(`pki.DueForRenewal`). From then the loop tries at every check, which is
+`pki.RenewalCheckEvery`: a twentieth of the life between ten seconds and an
+hour, so hourly for the 90-day default. That is some 1,000 tries across the
+45 days between due and expiry, and six for a certificate that lives two
+minutes (due at one minute, checked every ten seconds). There is no backoff, no count and no give-up; the loop
+ends only with the agent. Every failure is a `Warn` naming the expiry, the
+next check and the error, one line per try. Each try is bounded: the
+request carries `Client.timeout()`, 30 seconds, and a refused dial fails at
+once, so a hub that is down never leaves the loop waiting. This was
+already what 5.195 said, and nothing had pinned it beyond one failure
+followed by one success.
+
+**The wrong promise.** The warning said "trying again at the next check"
+for every failure, including after the certificate had expired. Renewal
+presents the certificate it renews, so an expired one is refused at the
+handshake whatever the hub is doing, and the retry cannot succeed. A hub
+away for longer than half a certificate's life leaves exactly that: a node
+logging an hourly line that promises a retry, which is the claim nobody
+demonstrated, and not the remedy `doctor` gives (`keys delete`, then
+`enroll --force`). `transport.CertificateRefused` leaves `expired
+certificate` out of the exits deliberately, because a wrong clock produces
+it too, so the loop still tries; it now says what it is and what to do.
+An expired certificate's warning carries `expired` where the others carry
+`expires`.
+
+**Read, not run: a renewal whose answer is lost.** The hub revokes the old
+serial when it commits the new certificate (`Authority.issue`), and the new
+key exists only in the node's memory until the answer arrives
+(`renewal.Identity`: written once the hub has issued). A hub that dies, or
+a connection that drops, between the two leaves a node holding a serial
+the hub denies and no key for the certificate that replaced it. Nothing can
+re-serve that certificate. It is not silent: the hub ends the node's stream
+with `reload` before it answers, the node reconnects, is refused with `bad
+certificate`, and `connect` exits 1 naming `keys delete` and `enroll
+--force` (issue 839, 5.730). That is read in `connect`, not observed, and is
+the only way back for such a node.
+
+**One interaction, not changed.** `hubClient` takes the identity lock, and a
+renewal holds it across the hub's answer. A hub that accepts the
+connection and does not answer holds the lock for the 30 seconds, and a
+reconnect during that waits for it. It is bounded and happens once an hour
+at most, so it was left.
+
+**Tests.** `TestARenewalOfAnExpiredCertificateSaysEnrollingAgainIsTheRemedy`
+failed with the change reverted (the old line, verbatim, in its failure) and
+passes. `TestARenewalDueWhileTheHubIsAwayIsRetriedAtEveryCheckAndLogged` pins
+what was already right -- two tries ten seconds apart, one warning each --
+and passes before and after; with the loop's wait changed to an hour it
+failed (`attempts = 1`), restored it passes. Both are in
+`internal/renewal/loop_test.go`.
+
+**Not run.** A real hub outage: a hub stopped while a node's renewal falls
+due, with a short `certificate_lifetime`, then started again. The lost-answer
+path above. FreeBSD or Linux. The relay's upstream, which runs the same loop
+and so the same message, was not exercised.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
