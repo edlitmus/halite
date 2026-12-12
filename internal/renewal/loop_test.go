@@ -41,7 +41,7 @@ func runLoopFor(t *testing.T, howLong time.Duration, cert *x509.Certificate, ren
 // What was read before this test pinned it: the loop sleeps
 // pki.RenewalCheckEvery between tries (an hour for the 90-day default,
 // which is some 1,000 tries across the 45 days between due and expiry),
-// never gives up and never backs off. DIVERGENCE 5.825.
+// never gives up and never backs off. DIVERGENCE 5.827.
 func TestARenewalDueWhileTheHubIsAwayIsRetriedAtEveryCheckAndLogged(t *testing.T) {
 	t.Parallel()
 	// Past halfway of a one-minute certificate, so due now and checked

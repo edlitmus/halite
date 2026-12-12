@@ -61281,7 +61281,7 @@ mid-batch (the test calls the function on a cache, so that the call from
 what the start-up read costs. One hub per `state_dir` is assumed, as
 everywhere.
 
-### 5.825 A node's certificate renewal across a hub outage, read, and one wrong promise
+### 5.827 A node's certificate renewal across a hub outage, read, and one wrong promise
 
 Issue 1017, item 2: what a node does when its renewal falls due while the
 hub is away, and whether it retries before the certificate expires. Read in
