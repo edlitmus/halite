@@ -1,0 +1,42 @@
+package main
+
+import (
+	"time"
+
+	"github.com/edlitmus/halite/internal/job"
+	hlog "github.com/edlitmus/halite/internal/log"
+)
+
+// warnOfBatchesLeftBatching names every job the last hub left `batching`.
+// Issue 1017, DIVERGENCE 5.825.
+//
+// A hub does not resume a batch by itself, deliberately: a job half sent
+// should not carry on unattended after a restart nobody was watching. The
+// price is that the batch stops with nodes never reached and the record
+// still says `batching`, and the operator who started it is waiting on it.
+// This says so, as the hub already does for an orchestration it finds
+// running (5.819), and names the command that carries it on.
+//
+// A job past its expiry is left out, as `jobs active` leaves it out: the
+// hub settles those on a timer and a resume would be refused anyway.
+//
+// A cache that cannot be read is a warning and not a failure to start. The
+// hub is what an operator would use to look at the cache, and refusing to
+// start over a diagnostic would take away the means of fixing it (the
+// reasoning behind "a node that cannot boot cannot be fixed").
+func warnOfBatchesLeftBatching(log *hlog.Logger, jobs *job.Cache, now time.Time) {
+	all, err := jobs.List(0)
+	if err != nil {
+		log.Warn("could not look for batches the last hub left batching", "error", err.Error())
+		return
+	}
+	for _, j := range all {
+		if j.State != job.Batching || j.Expired(now) {
+			continue
+		}
+		log.Warn("a batch was still being delivered when the last hub stopped, and does not resume by itself",
+			"jid", string(j.JID), "fun", j.Fun,
+			"delivered", len(j.Delivered), "nodes", len(j.Nodes),
+			"next", "halite-hub jobs resume "+string(j.JID)+"; jobs kill stops it")
+	}
+}
