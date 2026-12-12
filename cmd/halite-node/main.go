@@ -193,6 +193,10 @@ type node struct {
 	// one-shot run.
 	returnSpool *relay.Spool
 	reconnected chan struct{}
+	// beaconSpool holds beacon events the hub could not be given. A
+	// pointer, like the node's other locks, because forJob copies the
+	// node. Nil until beacons start.
+	beaconSpool *beaconSpool
 	// identityMu is held while the node's key and certificate are read
 	// as a pair, and for the whole of a renewal: the hub call, the new
 	// key and the new certificate. A renewal writes the key first and
