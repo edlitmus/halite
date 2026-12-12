@@ -3,8 +3,10 @@ package bridge
 import (
 	"github.com/edlitmus/halite/ext"
 
+	"bufio"
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -552,5 +554,53 @@ func TestTheReasonSurvivesArrivingAfterTheExit(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "the reason this extension could not continue") {
 		t.Errorf("the error lost the reason to the race between the pipes: %v", err)
+	}
+}
+
+// An extension that refuses before reading its greeting still says why.
+//
+// The host writes the hello frame straight after starting the process,
+// so in `Start` whether that write meets a live pipe or a closed one is
+// a race (#1007 saw `write |1: broken pipe` once on FreeBSD CI). This
+// builds the process by hand and waits for the extension to be gone
+// before the greeting is written, so the closed pipe is the only order.
+func TestARefusalBeforeTheGreetingIsReadStillSaysWhy(t *testing.T) {
+	const reason = "the key is P-256, which this signer refuses"
+	cmd := exec.Command(echoExtension(t))
+	cmd.Env = []string{"PATH=/usr/bin", "ECHOEXT_REFUSE=" + reason}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	stderr, err := cmd.StderrPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	proc := &Process{
+		opts: Options{Path: "echoext", Kind: "module", Timeout: 10 * time.Second},
+		cmd:  cmd, stdin: stdin, stdout: bufio.NewReader(stdout),
+		stderrDone: make(chan struct{}),
+	}
+	go proc.drainStderr(stderr)
+	// Wait for the exit by reading stdout to EOF; Wait would close the
+	// pipes under the drain.
+	_, _ = io.Copy(io.Discard, stdout)
+
+	err = proc.handshake(context.Background())
+	if err == nil {
+		t.Fatal("a handshake with an extension that had exited succeeded")
+	}
+	if !strings.Contains(err.Error(), "greeting") {
+		t.Fatalf("this did not exercise the greeting write, so proves nothing: %v", err)
+	}
+	if !strings.Contains(err.Error(), reason) {
+		t.Errorf("the greeting failure lost the reason: %v", err)
 	}
 }

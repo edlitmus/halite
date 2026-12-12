@@ -240,7 +240,11 @@ func (p *Process) handshake(ctx context.Context) error {
 	if err := ext.WriteFrame(p.stdin, ext.Frame{
 		Kind: ext.FrameHello, Protocol: ext.ProtocolVersion, Ext: p.opts.Kind,
 	}); err != nil {
-		return fmt.Errorf("greeting %s: %w", p.opts.Path, err)
+		// An extension that refuses at start can be gone before this
+		// write, and the write then fails with EPIPE ahead of anything
+		// reading its stderr -- the reason it printed is the diagnosis
+		// (5.825).
+		return fmt.Errorf("greeting %s: %w%s", p.opts.Path, err, p.saidAfterExit())
 	}
 
 	frame, err := p.readWithin(ctx, p.opts.Timeout)

@@ -61224,6 +61224,30 @@ which `mineFetch` sets to 403 by reading the error. **Not run:** a hub
 process serving real nodes; `halite-node`'s own `mine.get` from a state;
 FreeBSD or Linux.
 
+### 5.825 An extension that refused at start could be reported as "broken pipe" with the reason lost (2026-12-12)
+
+Seen once on the FreeBSD CI leg, as `greeting .../signer-local: write |1:
+broken pipe` from `TestTheReferenceSignerRefusesAP256Key`, on a PR that did
+not touch this code (issue 1007). `handshake` writes the hello frame and
+returned that write's error as it was. An extension that refuses at start
+and exits before the write makes the write fail with `EPIPE` before
+anything has read its stderr, so the reason it printed (here, that the key is
+P-256) was dropped. The path where the extension does not answer already
+appended it with `saidAfterExit`; the write path did not. Two paths that
+must agree, and did not.
+
+The greeting error now carries `saidAfterExit()` too. The extension was
+refused either way; what changed is that an operator is told why.
+
+**Tested** with the test extension refusing before it reads, and the
+process built by hand so that the extension has exited before the greeting
+is written: through `Start` that order is a race, and the first version of
+the test, which went through `Start`, passed without the fix. Without the
+fix the new test fails with exactly `greeting echoext: write |1: broken
+pipe`. **Not run:** the FreeBSD CI leg that saw it, the signer itself, or
+any platform but the development host's; Windows pipe semantics are
+unobserved.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
