@@ -275,9 +275,21 @@ func Loop(ctx context.Context, whose string,
 				alg, forced = *forced, nil
 			}
 			if fresh, err := renew(alg); err != nil {
-				warn(fmt.Sprintf("renewing %s certificate failed; trying again at the next check", whose),
-					"component", "pki", "expires", cert.NotAfter.UTC().Format(time.RFC3339),
-					"next_check", every.String(), "error", err.Error())
+				if time.Now().After(cert.NotAfter) {
+					// Renewal presents the certificate it renews, so an
+					// expired one is refused at the handshake whatever the
+					// hub is doing. Saying "trying again" would promise
+					// what only a wrong clock can deliver.
+					warn(fmt.Sprintf("%s certificate has expired, and renewal presents the certificate it renews, "+
+						"so it will keep failing unless a wrong clock is the cause; "+
+						"it is replaced by enrolling again (`halite-hub keys delete` on the hub, then `enroll --force`)", whose),
+						"component", "pki", "expired", cert.NotAfter.UTC().Format(time.RFC3339),
+						"next_check", every.String(), "error", err.Error())
+				} else {
+					warn(fmt.Sprintf("renewing %s certificate failed; trying again at the next check", whose),
+						"component", "pki", "expires", cert.NotAfter.UTC().Format(time.RFC3339),
+						"next_check", every.String(), "error", err.Error())
+				}
 			} else {
 				every = pki.RenewalCheckEvery(fresh)
 			}
