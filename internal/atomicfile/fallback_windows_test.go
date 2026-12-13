@@ -47,7 +47,7 @@ func TestAFallbackReplaceLandsWhereThereIsNoPOSIXRename(t *testing.T) {
 
 // An "Access is denied" from a replace can come from either rename, and
 // they read the same. A refused fallback names itself and why it ran, and
-// keeps the errno that retry and callers test for (DIVERGENCE 5.831).
+// keeps the errno that retry and callers test for (DIVERGENCE 5.832).
 func TestARefusedFallbackReplaceSaysItWasTheFallback(t *testing.T) {
 	saved := setRenameInfo
 	setRenameInfo = func(windows.Handle, uint32, *byte, uint32) error {

@@ -350,7 +350,7 @@ func replace(oldpath, newpath string) error {
 	// Both renames fail as a LinkError saying "rename", so a fallback that
 	// is refused says so, and why it was taken. Without this an "Access is
 	// denied" does not tell an operator, or a CI log, which of the two
-	// calls was refused (DIVERGENCE 5.831). A directory takes MoveFileEx by
+	// calls was refused (DIVERGENCE 5.832). A directory takes MoveFileEx by
 	// design, with no refusal to report. The refusal is %v and not %w, so
 	// that retry classifies the failure by MoveFileEx's answer alone.
 	var link *os.LinkError

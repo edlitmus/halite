@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -29,7 +30,15 @@ func (l *lab) ask(t *testing.T, name string) error {
 // answered before it is read: no record, a 429, a Retry-After, and the
 // stable code. Then the budget drains and the address is admitted again.
 func TestOneAddressIsHeldToItsEnrollmentBudget(t *testing.T) {
-	l := newLab(t)
+	// A clock that moves only when the test moves it. The lab's own is the
+	// wall clock plus a skew, so the real time three TLS handshakes take
+	// (more than half a second on a Windows runner) drained the budget
+	// between the third request and the fourth, and Retry-After said 9s.
+	frozen := time.Now()
+	var moved atomic.Int64
+	l := newLabWith(t, func(s *Server) {
+		s.Now = func() time.Time { return frozen.Add(time.Duration(moved.Load())) }
+	})
 	l.server.EnrollSourceBurst = 3
 	l.server.EnrollSourceRate = 0.1
 
@@ -53,7 +62,7 @@ func TestOneAddressIsHeldToItsEnrollmentBudget(t *testing.T) {
 		t.Errorf("the refused request left a record: %v", err)
 	}
 
-	l.advance(10 * time.Second)
+	moved.Store(int64(10 * time.Second))
 	if err := l.ask(t, "over.example"); !errors.Is(err, transport.ErrPending) {
 		t.Errorf("ten seconds later: %v", err)
 	}
