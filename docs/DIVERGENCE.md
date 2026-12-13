@@ -61409,6 +61409,45 @@ unchanged and is not kept; an event produced after the node begins to stop
 is not drained until the next start. FreeBSD or Linux, as opposed to the
 platform the tests ran on.
 
+### 5.829 `TestRunWaitsOutAHubRestart` bounded a three-read outage by 200 milliseconds of wall clock (2026-12-13)
+
+The test failed on the Windows leg three times after it landed: on main at
+`5090a125`, and on the first attempts of #1019 and #1021, which do not touch
+`cmd/halite-hub`. Each failure was `a run whose hub came back exited 3`, at
+0.21 to 0.36 seconds, after one `the hub answered 503` line and then
+`lost contact with the hub`. Each passed on re-run.
+
+**The cause is the test, not `gather`.** The fake hub refuses three reads
+and then answers. The test set `gatherGiveUpAfter` to 200ms, and
+`AwaitJob` gives up when that much wall clock has passed since the first
+failed read. On a healthy machine the three reads take about a
+millisecond, so the bound held; a process that was not scheduled for 200ms
+made `gather` exit 3 correctly. The production give-up is a minute, and
+`TestASynchronousRunOutlastsAHubRestart` in `internal/api` keeps the default
+for its restart case. This test was the odd one out. The outage it stands for
+is a number of reads, and it was bounded as a length of time.
+
+**Run, 2026-12-13**, on the development host, which is FreeBSD with a Linux
+shell. Idle, `-count=200 -race` and 48 busy loops with `-count=300` each gave
+no failure. With 96 busy loops, 2 of 300 runs failed with the CI signature,
+at 0.33s and 0.37s, and a probe of the 200ms window measured a worst case of
+428ms. That shows the test fails when the process is descheduled for more
+than 200ms. It does not show why the Windows runners stall, and nothing here
+does: parallel packages on a four-vCPU runner and virus scanning are
+candidates with no evidence either way.
+
+**The fix** is in the test. The restart test gives `gather` a give-up of a
+minute and makes the hub take 100ms to refuse each read. The stays-gone test
+keeps 200ms, because a stall can only make it exit 3 sooner. Putting the old
+200ms back fails the restart test every time, not two in three hundred, at
+0.32s with `exited 3`. No product code changed and the CHANGELOG has no
+entry.
+
+**Not run:** Windows, the failing runner, or `make check`. The same
+investigation found `TestOneAddressIsHeldToItsEnrollmentBudget` failing once
+on Windows with `Retry-After said 9s, want 10s`, which is the same class and
+is not touched here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
