@@ -2,6 +2,7 @@ package atomicfile
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -342,14 +343,26 @@ func readUntilSettled(path string, read func() error) error {
 // from one of them.
 func replace(oldpath, newpath string) error {
 	err := renamePOSIX(oldpath, newpath)
-	if errors.Is(err, errNoPOSIXRename) {
-		return os.Rename(oldpath, newpath)
+	if !errors.Is(err, errNoPOSIXRename) {
+		return err
 	}
-	return err
+	moveErr := os.Rename(oldpath, newpath)
+	// Both renames fail as a LinkError saying "rename", so a fallback that
+	// is refused says so, and why it was taken. Without this an "Access is
+	// denied" does not tell an operator, or a CI log, which of the two
+	// calls was refused (DIVERGENCE 5.831). A directory takes MoveFileEx by
+	// design, with no refusal to report. The refusal is %v and not %w, so
+	// that retry classifies the failure by MoveFileEx's answer alone.
+	var link *os.LinkError
+	if err != errNoPOSIXRename && errors.As(moveErr, &link) {
+		link.Err = fmt.Errorf("%w (MoveFileEx, because %v)", link.Err, err)
+	}
+	return moveErr
 }
 
 // errNoPOSIXRename is renamePOSIX declining: the source is a directory, or
-// the filesystem or the Windows release does not do POSIX renames.
+// the filesystem or the Windows release does not do POSIX renames. It is
+// returned bare for a directory and wrapped, with the refusal, otherwise.
 var errNoPOSIXRename = errors.New("POSIX rename semantics are not available here")
 
 // setRenameInfo is the system call renamePOSIX makes. A variable so that a
@@ -456,7 +469,7 @@ func renamePOSIX(oldpath, newpath string) error {
 		return nil
 	}
 	if posixRenameRefused(err) {
-		return errNoPOSIXRename
+		return fmt.Errorf("%w: %v", errNoPOSIXRename, err)
 	}
 	return fail(err)
 }
