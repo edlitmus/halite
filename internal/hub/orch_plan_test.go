@@ -713,6 +713,40 @@ func TestASignedStepThatDiffersAtDispatchIsNotSent(t *testing.T) {
 	}
 }
 
+// waitUntilPastNewestJob returns a plan creation time strictly later, to the
+// microsecond a jid carries, than the newest job the hub has filed.
+//
+// A plan names its jobs from its creation time (NewPlan) and the hub names
+// its own from its clock (job.Clock): two allocators over one identifier
+// space, and the hub refuses a signed job whose identifier it already holds
+// (comparePlannedStep). Both read the wall clock, so on a host whose clock
+// advances in steps coarser than the work between two reads -- Windows -- a
+// plan made straight after the hub filed a runner job (the `announce` step)
+// can be stamped with that job's very identifier. The wait is on that
+// condition, not on a guessed interval.
+func waitUntilPastNewestJob(t *testing.T, l *lab) time.Time {
+	t.Helper()
+	newest, err := l.server.Jobs.List(1)
+	if err != nil || len(newest) != 1 {
+		t.Fatalf("reading the newest job: %v (%d found)", err, len(newest))
+	}
+	moment, err := newest[0].JID.Time()
+	if err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		now := time.Now()
+		if now.UTC().Truncate(time.Microsecond).After(moment) {
+			return now
+		}
+		if now.After(deadline) {
+			t.Fatalf("the clock did not move past job %s in 5s", newest[0].JID)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // The per-step record (DIVERGENCE 5.707) and a resume plan agree. A signed
 // step that was out when its hub stopped, and whose job every node has
 // since answered, is carried forward by the resume: it sends nothing, needs
@@ -746,6 +780,7 @@ func TestAResumePlanCarriesASignedStepThatWasOutAndAnswered(t *testing.T) {
 		t.Fatal(err)
 	}
 	fresh, freshDigest := signer.plan(t, l.server.Files, PlanOptions{SLS: []string{"deploy"}, Pillar: versionPillar(),
+		Created:  waitUntilPastNewestJob(t, l),
 		ResumeOf: string(first.JID), ResumeFrom: "deploy_web"})
 	before := len(node.jobs())
 

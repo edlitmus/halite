@@ -61448,6 +61448,52 @@ investigation found `TestOneAddressIsHeldToItsEnrollmentBudget` failing once
 on Windows with `Retry-After said 9s, want 10s`, which is the same class and
 is not touched here.
 
+### 5.830 A test's signed plan could be stamped with the hub's own job id (2026-12-13)
+
+`TestAResumePlanCarriesASignedStepThatWasOutAndAnswered` failed once, on the
+Windows leg of #1021 (first attempt, run 49063283218, 0.59s):
+
+```
+orchestration 20261213T035335105454 refused before it started: step
+deploy_web's signed job 20261213T035335105453 has already been sent by this
+hub, and a node that ran it refuses it as a replay
+```
+
+It passed on re-run, and no other run of it in the last sixty failed.
+
+**Two allocators over one identifier space.** `NewPlan` names a plan's signed
+jobs from its creation time, `job.NewID(created + i µs)`. The hub names its
+own from `job.Clock`, and `comparePlannedStep` refuses a signed job whose id
+the hub already holds, because a second record under it would overwrite the
+first. The test builds a resume plan straight after the first run has filed
+an `announce` runner job under a hub-clock id. If the wall clock has not
+moved past that microsecond, the plan's `deploy_web` is stamped with
+exactly that id and the hub is right to refuse it. The orchestration id in the
+message is one microsecond past the plan's, which is what the hub clock
+does after handing out the plan's id to something else.
+
+**Established:** that forcing the collision reproduces this message. The
+resume plan was stamped with the newest hub job's own moment, on the
+development host (FreeBSD, Linux shell), and the refusal came out as above.
+**Inferred, not demonstrated:** that a Windows clock is coarse enough to
+make two reads equal, and that the job at `...105453` is the `announce` job,
+whose id is not in the log. A fine-clock host cannot hit it however it is
+loaded, so a pass on this host says nothing about Windows.
+
+**Not a product defect, and the wording is.** A hub is not exposed in
+practice: an operator plans minutes ahead, and the result of a collision is a
+refusal that says to plan again. But the refusal says the job "has already
+been sent by this hub ... as a replay", which is untrue when the record it
+found is an unrelated hub job. That text is not changed here.
+
+**The fix** is in the test. A helper waits until the clock is strictly past
+the newest hub job's microsecond, to a 5 second ceiling that fails the test
+rather than being a guessed pause, and the plan is created then. Replacing it
+with the job's own moment makes the test fail with the refusal above;
+with it, the test passes. **Not checked:** Windows, `make check`, or whether
+`orch_resume_pillar_test.go` and `orch_resume_test_mode_test.go` make a plan
+right after a runner step. They were not read.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
