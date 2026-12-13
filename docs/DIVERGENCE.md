@@ -61531,7 +61531,38 @@ matter and is not changed here.
 
 **Not run:** Windows, or `make check`.
 
-### 5.832 A refused replace did not say which of the two renames refused it (2026-12-13)
+### 5.832 The enrollment limiter's Retry-After could be up to half a second short (2026-12-13)
+
+Found while investigating 5.831. The limiter tells a refused address how long
+until one whole request has drained, and the comment above that calculation
+said it was "rounded up to the second". The code was `wait.Round(time.Second)`,
+which rounds to the nearest. With 9.4 seconds still to drain, `Retry-After` said
+9, and a node that obeyed it came back 0.4 seconds early and was refused again.
+The comment and the code disagreed, and the code was the wrong half.
+
+It was introduced with the limiter in #441. It is a small defect and not a
+dangerous one: the value is never far off, and a node that is refused again
+gets a fresh, correct answer. It is worth fixing because the header is the
+only thing a polite client has to go on.
+
+**The fix** rounds up, and states why in the comment. `Retry-After` can now
+say up to a second more than the old value, so an operator may see 10 where it
+said 9, and a node that waits what it is told is admitted. It is at least one
+second as before.
+
+**Tested** by `TestRetryAfterIsRoundedUpNotToTheNearestSecond`, a table over
+`admit` with an explicit clock: at 0, 600ms, 1s, 1.4s and 9.6s into the
+drain it expects 10s, 10s, 9s, 9s and 1s. On the old code it fails at 600ms
+with `Retry-After 9s, want 10s`. The 9s rows at 1s and 1.4s depend on
+`(level + 1 - capacity) / rate` at a rate of 0.1 coming out at or below 9.0 in
+floating point; they pass here, and the arithmetic is IEEE, but a change to the
+formula could move them.
+
+**Not run:** Windows, or `make check`. The test is on `admit` directly, so the
+`Retry-After` header that `server.go` writes from it was not driven end to end
+by this change.
+
+### 5.833 A refused replace did not say which of the two renames refused it (2026-12-13)
 
 Issue 799, `internal/atomicfile`, Windows. 5.733 and 5.757 left the issue
 open for CI to say whether the race is gone. This reads what CI said.
