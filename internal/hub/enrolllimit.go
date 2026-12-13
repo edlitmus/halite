@@ -192,9 +192,10 @@ func (l *enrollLimit) admit(source string, now time.Time, rate float64, burst in
 	level := b.drained(now, rate)
 	if level+1 > capacity {
 		// Until one whole request has drained, rounded up to the second
-		// Retry-After can say.
+		// Retry-After can say. Up, not to the nearest: a node that comes
+		// back at the rounded-down second is refused again, 0.4s short.
 		wait := time.Duration((level + 1 - capacity) / rate * float64(time.Second))
-		return max(wait.Round(time.Second), time.Second)
+		return max((wait + time.Second - 1).Truncate(time.Second), time.Second)
 	}
 	b.level, b.at = level+1, now
 	return 0
