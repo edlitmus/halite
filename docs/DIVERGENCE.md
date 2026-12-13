@@ -61494,6 +61494,43 @@ with it, the test passes. **Not checked:** Windows, `make check`, or whether
 `orch_resume_pillar_test.go` and `orch_resume_test_mode_test.go` make a plan
 right after a runner step. They were not read.
 
+### 5.831 `TestOneAddressIsHeldToItsEnrollmentBudget` ran on the wall clock it said it had stopped (2026-12-13)
+
+The test failed once, on the Windows leg of main at `bc23a3e4` (run
+49009598963, 1.87s): `Retry-After said 9s, want 10s at one every ten
+seconds`. It was the only assertion that failed.
+
+**The lab's clock is not fixed.** `newLab` gives the hub `time.Now()` plus a
+skew, and `l.advance` only changes the skew, so real time passes underneath it.
+The test admits three requests, each a P-384 key, a TLS handshake and a CSR
+signature, and then asks for a fourth. The refused request's wait is
+`(level + 1 - capacity) / rate`, which is ten seconds less whatever the bucket
+drained in real time since the first admit. The limiter rounds that to the
+nearest second, so between half a second and a second and a half of real time
+turns 10s into 9s. A slow runner spends that on three enrollments. The limiter
+was right: the test asserted an exact value from a clock it did not control.
+
+**Run, 2026-12-13**, on the development host, which is FreeBSD with a Linux
+shell. Idle with `-race`, 300 of 300 runs passed. With 36 busy loops, 1 of 60
+runs failed with the identical message. With a real pause after the third
+request, in place of load, `Retry-After` read 10s at 300ms, 9s at 700ms and 8s
+at 1.7s. That is the mechanism; it is not the Windows cause. The elapsed time
+on the runner is not in the log, so that a Windows runner spends half a second
+on three enrollments is inferred.
+
+The second assertion has the same exposure: after `advance(10s)`,
+`again.example` must be refused, and about a second of real elapsed time
+drains the bucket further than the test assumes.
+
+**The fix** is in the test, which now installs a clock that moves only when it
+moves it. The same test with the lab's own clock and a 1.7s real pause fails
+with `Retry-After said 8s`; with the frozen clock and the same pause it
+passes. Other lab tests that read time-derived output after `advance` have the
+same exposure, and were not checked. The rounding in the limiter is a separate
+matter and is not changed here.
+
+**Not run:** Windows, or `make check`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
