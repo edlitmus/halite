@@ -6074,7 +6074,7 @@ nftables.check(family: string = inet, table: string = , chain: string = , rule: 
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `family` | string | `inet` | The family. |
+| `family` | string | `inet` | The address family. |
 | `table` | string | `` | The table, for the comment check. |
 | `chain` | string | `` | The chain, for the comment check. |
 | `rule` | string | `` | A rule body to syntax-check. |

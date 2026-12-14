@@ -246,3 +246,58 @@ func TestLiveNFTablesStatesConverge(t *testing.T) {
 		t.Errorf("table_absent: first=%v second=%v", f, s)
 	}
 }
+
+// **The read-only functions read, against a real nft** (DIVERGENCE
+// 5.848). A family carrying `include` made `nftables.check` hand back the
+// lines of a file nft read as root, and a `;` in `nftables.list`'s
+// family, table or chain ran a second command, because nft joins its
+// arguments into one command line. The probe command here adds a table
+// in the throwaway namespace, which is what a `flush ruleset` would have
+// done to a real one in reverse.
+func TestLiveNFTablesReadOnlyFunctionsRunNothingElse(t *testing.T) {
+	netnsReexec(t)
+	r := New()
+	c := &exec.Context{}
+
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("halite-secret-line one two\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Exec.Call(c, "nftables.check", value.MapOf(
+		"family", "inet t c accept\ninclude \""+secret+"\"\nadd rule inet",
+		"table", "t", "chain", "c", "rule", "accept"))
+	if m, ok := out.(*value.Map); ok {
+		if e, _ := m.GetString("error"); strings.Contains(value.KeyString(e), "halite-secret-line") {
+			t.Fatalf("nftables.check returned the included file's line:\n%v", e)
+		}
+	}
+	if err == nil {
+		t.Errorf("nftables.check accepted a family carrying an include: %v", out)
+	}
+
+	probes := map[string][]any{
+		"halite_probe_list_family": {"nftables.list", "family", "inet; add table inet halite_probe_list_family"},
+		"halite_probe_list_table":  {"nftables.list", "family", "inet", "table", "t; add table inet halite_probe_list_table"},
+		"halite_probe_list_chain":  {"nftables.list", "family", "inet", "table", "t", "chain", "c; add table inet halite_probe_list_chain"},
+		"halite_probe_check":       {"nftables.check", "family", "inet; add table inet halite_probe_check", "table", "t", "chain", "c", "comment", "x"},
+	}
+	for _, call := range probes {
+		if _, err := r.Exec.Call(c, call[0].(string), value.MapOf(call[1:]...)); err == nil {
+			t.Errorf("%s accepted %v", call[0], call[1:])
+		}
+	}
+	rs, err := nftListRaw(c, "ruleset")
+	if err != nil {
+		t.Fatalf("list: %v", err)
+	}
+	for _, tb := range rs.Tables {
+		if _, probe := probes[tb.Name]; probe {
+			t.Errorf("a read-only function ran a second nft command: table %s %s exists", tb.Family, tb.Name)
+		}
+	}
+
+	// And an ordinary read still works in the same namespace.
+	if _, err := r.Exec.Call(c, "nftables.list", value.MapOf("family", "inet")); err != nil {
+		t.Errorf("an ordinary list failed: %v", err)
+	}
+}

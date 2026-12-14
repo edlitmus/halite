@@ -254,7 +254,10 @@ func registerNFTables(r *Registries) {
 				Module: "nftables", Function: "check",
 				Doc: "Validate a rule's syntax without applying it, and report whether a rule with a given comment is in a chain.",
 				Params: []signature.Param{
-					opt("family", signature.String, "inet", "The family."),
+					// The choice list every other function has. This one
+					// was a free string, and it went into an `nft -f -`
+					// script and an `nft list` command line (5.848).
+					nftFamilyParam(),
 					opt("table", signature.String, "", "The table, for the comment check."),
 					opt("chain", signature.String, "", "The chain, for the comment check."),
 					opt("rule", signature.String, "", "A rule body to syntax-check."),
@@ -552,6 +555,17 @@ func nftListRaw(c *exec.Context, scopeArgs ...string) (*nftRuleset, error) {
 	if err := nftToolPresent(c); err != nil {
 		return nil, err
 	}
+	// nft joins its arguments into one command line and parses that, so
+	// an argument is not one word to it: `list ruleset 'inet; flush
+	// ruleset'` lists and then flushes, and `include "<file>"` reads a
+	// file and quotes it in the error (both seen on nftables 1.0.2,
+	// DIVERGENCE 5.848). Every scope here is a keyword, a family, a
+	// table or a chain, none of which can hold any of these.
+	for _, w := range scopeArgs {
+		if w == "" || strings.ContainsAny(w, " \t\n\r\";{}#'") || strings.IndexFunc(w, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("%q is not an nft name: nft reads its arguments as one command line, and this would change what that command is", w)
+		}
+	}
 	argv := append([]string{"nft", "-j", "list"}, scopeArgs...)
 	res, err := c.Run(exec.Command{Argv: argv, IgnoreExitCode: true})
 	if err != nil {
@@ -656,6 +670,21 @@ func nftListFn(c *exec.Context, args *value.Map) (any, error) {
 	family := strings.TrimSpace(states.Str(args, "family", ""))
 	table := strings.TrimSpace(states.Str(args, "table", ""))
 	chain := strings.TrimSpace(states.Str(args, "chain", ""))
+	// `family` is optional here, empty meaning every family, so it is a
+	// free string rather than the choice list and is checked by hand.
+	// nft joins its arguments into one command line, so `inet; flush
+	// ruleset` in any of these three ran the flush from a read-only
+	// function (5.848). nftListRaw refuses such a word as well; this is
+	// the check that names the argument.
+	if family != "" {
+		family = strings.ToLower(family)
+		if err := nftCheckFamily(family); err != nil {
+			return nil, err
+		}
+	}
+	if err := nftCheckArgs(args); err != nil {
+		return nil, err
+	}
 	var scope []string
 	switch {
 	case chain != "":
@@ -1301,6 +1330,19 @@ func nftSaveFn(c *exec.Context, args *value.Map) (any, error) {
 
 func nftCheckFn(c *exec.Context, args *value.Map) (any, error) {
 	if err := nftToolPresent(c); err != nil {
+		return nil, err
+	}
+	// Checked before either half builds anything. The family went into
+	// the `nft --check -f -` script unchecked, so a newline in it added
+	// `include "/etc/shadow"` and nft quoted the file's lines in the
+	// error this returns; and into the comment lookup's `nft list`
+	// command line, where `;` ran a second command (DIVERGENCE 5.848).
+	// The signature's choice list refuses it first when the call comes
+	// through the registry; this is for every other way in.
+	if err := nftCheckFamily(nftFamily(args)); err != nil {
+		return nil, err
+	}
+	if err := nftCheckArgs(args); err != nil {
 		return nil, err
 	}
 	out := value.NewMap(2)

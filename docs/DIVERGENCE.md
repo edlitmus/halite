@@ -62382,6 +62382,34 @@ Neither declared `arbitrary_code`, so `functions: ['mine.*']`, or `['*']`, grant
 - No real node or hub ran the change. The tests use the in-process registry and policy.
 - Functions called inside a state or a template, through `c.Call`, are still not checked against `arbitrary_code`. The audit names this too. Those come from the tree, which is trusted to run code, and this entry does not change it.
 
+### 5.848 `nftables.check` and `nftables.list` put unchecked names into nft, which read files and ran other commands for a read-only grant (2026-12-14)
+
+Finding 15 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/builtin/nftables.go`).
+
+**The defect.** Every mutating nftables function checks its family against nft's six, and the names it puts in a script. The two read-only functions did not:
+- **`nftables.check`** had a free `family`, the one function without `nftFamilyParam`. It went into the `nft --check -f -` script, so a newline in it added `include "<file>"`. nft read the file as root and quoted its lines in the syntax error, which `check` returns as `error`. Its comment lookup also put `family` into an `nft list` command line.
+- **`nftables.list`** passed `family`, `table` and `chain` to `nft -j list` as arguments, checked by nothing. The audit did not name this half.
+
+nft does not take its arguments as words. It joins them into one command line and parses that, so `;` in any of them starts a second command.
+
+**Shown on a real nft.** On ref-salt1 (nftables v1.0.2, Ubuntu 22.04, arm64), as root through SSM, against a fake two-line secret file in a scratch directory that was then removed:
+- The exact script `check` built from the audit's `family` made nft print both lines of the file, each under `Error: syntax error`. That is the step the audit had marked as inferred.
+- `nft -j list ruleset 'inet; include "<file>"'` and `nft -j list chain inet t 'c; include "<file>"'` did the same. The output named the source as `<cmdline>`.
+- `nft list ruleset inet ';' list ruleset ip` ran both listings.
+
+From `list`, the file's lines did not come back to the caller: `nftListRaw` returns only the first line of stderr, which for an included file is `In file included from ...`. The second command is the larger part. `family: "inet; flush ruleset"` on `list`, or on `check` with a `comment`, would flush the node's firewall from a read-only function. **That flush was not run on ref-salt1**, because it would have emptied that host's real ruleset. It follows from the `;` run above. The live test below makes the same point in a throwaway namespace by adding a table instead.
+
+**Shown in the code.** `TestNFTReadOnlyFunctionsRunNothingElse` binds the arguments through each signature as the registry does, then calls the function with a recording runner. On main, all six crafted calls reached nft: the `include` script, the comment lookup's `list chain inet; flush ruleset t c`, `list` through each of `family`, `table` and `chain`, and a `family` of `include`.
+
+**The change.** Three layers, each taken out in turn against the test:
+- **`nftables.check`** takes `nftFamilyParam()`, and checks the family and every name before either half builds anything. Without this, the `include` script reached nft.
+- **`nftables.list`** checks a non-empty `family` against the six, and `table` and `chain` as nft identifiers. `family` stays a free string because empty means every family. Without this, a `family` of `include` reached nft.
+- **`nftListRaw`**, which every `nft -j list` goes through, refuses an argument holding whitespace, a quote, `;`, a brace, `#` or a control character. The mutating functions pass their names here unchecked by design, so this is what stops one of them from carrying a second command. Without it, all three crafted scopes ran.
+
+**Not verified.**
+- `TestLiveNFTablesReadOnlyFunctionsRunNothingElse` drives the fixed functions against a real nft in a throwaway namespace. It includes a probe that would add a table if a second command ran. It has not run yet: it is Linux only, and runs in the fleet `linux` leg and the ordinary `test` job where namespaces are allowed. It was never run against main's code; main's behaviour is shown by the direct nft runs above and by the unit test.
+- Only nft 1.0.2 was run by hand. The module's evidence note records nft 1.0.9 for its earlier live runs; whether the joining of arguments differs between the two was not checked.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
