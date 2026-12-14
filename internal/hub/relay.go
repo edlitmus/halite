@@ -107,7 +107,29 @@ func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) (in
 // recordSubordinates writes each subordinate's grains into the node
 // cache, so targeting upstream works on a relayed node exactly as on a
 // directly connected one.
+//
+// **Recorded in memory and written afterwards** (NodeCache.Report), as a
+// direct node's connection is (DIVERGENCE 5.797). This called Record, which
+// waits for the disk, a node after another, and the relay's update was
+// answered only after the last. An unchanged report writes nothing (5.770),
+// so that was cheap until the held records were older than half of
+// grain_stale_after, or not there: then every node took a temporary file,
+// a sync, a rename and a directory sync, in a row, and a relay sends its
+// fleet in parts of RelayUpdateNodes, one at a time. On AWS a middle
+// relay's reset went at one 1,000-node part every 8.3 s, and since a
+// relay's drain waits for its sync, it looked dead for minutes (DIVERGENCE
+// 5.808.8, 5.808.12). The report is what a dispatch reads from the moment
+// Report returns, so nothing a part makes targetable waits for its file.
+//
+// What a failed write costs is a warning per part, not per node: a part
+// names up to 1,000, and a disk that refuses one refuses them all.
 func (s *Server) recordSubordinates(relayID string, subordinates []transport.Subordinate) ([]string, error) {
+	var written []<-chan recordResult
+	defer func() {
+		if len(written) > 0 {
+			go s.warnUnwritten(relayID, written)
+		}
+	}()
 	names := make([]string, 0, len(subordinates))
 	for _, sub := range subordinates {
 		if sub.NodeID == "" {
@@ -130,15 +152,30 @@ func (s *Server) recordSubordinates(relayID string, subordinates []transport.Sub
 		if len(sub.Grains) == 0 {
 			continue
 		}
-		if _, err := s.nodes().Record(&NodeData{
+		written = append(written, s.nodes().Report(&NodeData{
 			NodeID: sub.NodeID, Grains: sub.Grains,
 			Version: sub.Version, LastSeen: s.now(),
-		}); err != nil && !errors.Is(err, errNoNodeCache) {
-			s.warn("could not record a relayed node",
-				"relay", relayID, "node_id", sub.NodeID, "error", err.Error())
-		}
+		}))
 	}
 	return names, nil
+}
+
+// warnUnwritten waits for a part's node writes and says, once, how many
+// failed and the first reason.
+func (s *Server) warnUnwritten(relayID string, written []<-chan recordResult) {
+	failed, first := 0, ""
+	for _, done := range written {
+		if r := <-done; r.err != nil && !errors.Is(r.err, errNoNodeCache) {
+			if failed == 0 {
+				first = r.err.Error()
+			}
+			failed++
+		}
+	}
+	if failed > 0 {
+		s.warn("could not record relayed nodes",
+			"relay", relayID, "failed", failed, "of", len(written), "error", first)
+	}
 }
 
 // relayMayClaim reports whether relayID may claim nodeID, and when it may
