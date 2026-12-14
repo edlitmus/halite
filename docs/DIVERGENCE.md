@@ -60564,6 +60564,67 @@ On the lab, the fixed binary (`ba061e789f4d`, linux/arm64) replaced the upstream
 - In RL9g the wait for the upstream to know 100,006 ran out its 900 s without saying so, though the ping right after it saw 100,006 admitted. That was not looked into.
 - Four driver archives of the replays were not collected; they hold no directory for those runs.
 
+#### 5.808.9 On FreeBSD: 5.808.8 holds; an upstream reconnected to with a 238 MB job store peaked at 2.7 to 3.2 GB before it and 0.69 to 0.80 GB with it (2026-12-14)
+
+5.808.8 had run on Linux arm64 only. This is FreeBSD: `r720`, FreeBSD
+15.1-RELEASE-p8 amd64 on ZFS (`/tmp`, compressed), Xeon E5-2690 v2,
+`GOMAXPROCS=4`, the machine also serving Plex. Built for `freebsd/amd64` from
+`main` at bb93318c (PR 1016's merge) and, for before, from its parent 0ea53dd3.
+
+**The unit test, natively.** `TestTheQueueIndexIsReadOnceByCallersThatRace`
+passed 5 runs of 5. Built again with the two lines that take `seeding`
+commented out, it failed 5 of 5: "32 callers seeding at once read the cache 32
+times, want 1".
+
+**End to end.** One upstream and one relay on loopback (`simfleet setup-relays
+-tiers 1 -relays 1`), 25,000 simulated nodes behind the relay. Forty pings,
+each held until `jobs missing` reported none, filled the upstream's store.
+Then, three times for each build, alternating: the upstream stopped and waited
+for, its directory restored from a snapshot, and the build started. The relay
+and nodes kept running, so each start met a relay reconnecting and sending its
+25,000 nodes in parts of 1,000. The relay, the nodes and the tools were the
+fixed build throughout; only the upstream changed, as in RL9's replay (5.808.8).
+RSS was sampled every 0.2 s until 10 s after the upstream knew all 25,001.
+
+| Job store | Build | Peak RSS (three runs) | All 25,001 known after |
+|---|---|---|---|
+| 40 records, about 50 MB of `job.json` | before | 197, 190, 163 MB | 14, 18, 16 s |
+| | this change | 164, 173, 168 MB | 16, 16, 16 s |
+| 200 records, 238 MB of `job.json` | before | 3,236, 2,810, 2,699 MB | 18, 18, 18 s |
+| | this change | 691, 707, 802 MB | 17, 17, 15 s |
+
+At 50 MB the builds cannot be told apart. The likely reason, not shown: the
+25 parts arrived over about 15 s, one every 0.6 s or so, and a read of 50 MB
+is over before the next, so the reads did not overlap and the lock had nothing
+to save. At 238 MB, about RL9's 221 MB, they do overlap,
+and the code before used four times the memory. With the fix the peak, about
+0.7 GB, is RL9h's on Linux (5.808.8). Neither build was killed and both knew
+the whole fleet as fast; the cost of the herd here is memory, not time.
+
+The 200-record store is made, not grown: the 40 real records, `job.json` and
+`returns.jsonl`, each copied four times under new ids, the id inside rewritten
+to match. `seed` reads every record whatever it says, so the read it measures
+is the same; forty pings at 25,000 through one relay was what the machine
+could take at a pace the returns kept up with (below).
+
+**Found on the way, not explained.** The first attempt sent 150 pings in 42 s
+without waiting for returns: 3.75 million returns through one relay. The relay
+grew to 52 GB resident at about 400% CPU; it had tried to spool 161,530
+returns and held 93,862. A goroutine dump (SIGQUIT, which ended it) had 5,793
+goroutines: 2,128 waiting for the logger's lock, 484 for `job.Cache`'s index
+lock, and `Server.Settle` inside `job.Cache.List`, which reads up to 500
+records under that lock once a minute. After the upstream was restarted, it
+knew 0 of 25,001 for 300 s, five times running: the relay never reconnected.
+Where the 52 GB went is not known: there was no heap profile. The load is far
+past any SPEC 30 row, but a relay that cannot shed it and never reconnects is
+worth finding out about. An earlier attempt at 50,000 nodes found that a relay,
+being a hub, holds 25,000 (the cap): the upstream counted 25,001 of 50,001,
+and the driver had connected 20,298 of 50,000 when it gave up at 29 min 45 s.
+
+**Not verified.** UFS. More than one relay, or two tiers. A store that grew by
+pings rather than copies. Whether the relay's 52 GB and its failure to
+reconnect are a defect or the load alone.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
