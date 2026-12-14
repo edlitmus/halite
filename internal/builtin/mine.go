@@ -43,6 +43,16 @@ func registerMine(r *Registries) {
 				Mutates:  true,
 				TestMode: signature.TestReliable,
 				Section:  "19.5",
+				// It calls the function its caller names, with the
+				// caller's arguments: `mine_function: cmd.run` is
+				// `cmd.run`. Unmarked, a role holding `mine.*` by
+				// wildcard ran anything as root, and a node requiring
+				// signatures for arbitrary_code took it unsigned
+				// (DIVERGENCE 5.847). Salt's `mine.send` is for exactly
+				// this, publishing something not configured, so it is
+				// marked rather than confined; `mine.update` is the one
+				// confined to the node's own `mine_functions`.
+				ArbitraryCode: true,
 				Params: []signature.Param{
 					req("name", signature.String, "The mine name to publish under."),
 					opt("mine_function", signature.String, "",
@@ -179,15 +189,17 @@ func mineUpdate(c *exec.Context, args *value.Map) (any, error) {
 		return nil, err
 	}
 	// `mine_functions` refreshes a subset on its own schedule; without
-	// it, everything this node is configured to publish.
-	var configured map[string]MineSpec
-	if raw, ok := args.Get("mine_functions"); ok && raw != nil {
-		configured, err = parseMineFunctions(raw)
-	} else {
-		configured, err = MineFunctions(c)
-	}
+	// it, everything this node is configured to publish. The subset is
+	// chosen from what is configured, never added to: see
+	// selectConfiguredMine.
+	configured, err := MineFunctions(c)
 	if err != nil {
 		return nil, err
+	}
+	if raw, ok := args.Get("mine_functions"); ok && raw != nil {
+		if configured, err = selectConfiguredMine(configured, raw); err != nil {
+			return nil, err
+		}
 	}
 	if c.Test {
 		return value.MapOf("would_publish", int64(len(configured))), nil
@@ -228,6 +240,104 @@ func mineUpdate(c *exec.Context, args *value.Map) (any, error) {
 		return nil, err
 	}
 	return int64(len(published)), nil
+}
+
+// selectConfiguredMine is the part of this node's `mine_functions` that
+// a `mine_functions` argument to `mine.update` asks for.
+//
+// The argument selects; it does not define. Salt lets it define, and
+// this did too: every entry was parsed and called, so
+// `mine_functions: {x: {mine_function: cmd.run, name: id}}` was
+// `cmd.run`, and `mine.update` is not arbitrary_code -- the hub's
+// `runner mine.update`, the node's own interval and every `mine.*`
+// grant reach it, and they should. So a role holding `mine.*` by
+// wildcard ran anything as root (DIVERGENCE 5.847). What the node
+// publishes is decided by its configuration, which is the tree's; a
+// job can ask for part of it now.
+//
+// So:
+//   - a list names configured entries, and gets their definitions;
+//   - a mapping entry with no body does the same;
+//   - a mapping entry with a body must define exactly what is
+//     configured under that name: function, arguments and allow_tgt.
+//     A different allow_tgt would widen who reads it, which is a
+//     redefinition too.
+//
+// Anything else is refused, naming the entry, and nothing is published.
+// Marking `mine.update` arbitrary_code instead would have taken it out
+// of every wildcard grant and made a node that requires signatures for
+// arbitrary_code refuse the hub's unsigned `runner mine.update`.
+func selectConfiguredMine(configured map[string]MineSpec, raw any) (map[string]MineSpec, error) {
+	refuse := func(name, why string) error {
+		return fmt.Errorf("mine.update: mine_functions %s %s; the argument selects from this "+
+			"node's own mine_functions and does not add to or redefine them (mine.send "+
+			"publishes something else, and is arbitrary_code)", name, why)
+	}
+	out := map[string]MineSpec{}
+	pick := func(name string) error {
+		spec, ok := configured[name]
+		if !ok {
+			return refuse(name, "is not configured on this node")
+		}
+		out[name] = spec
+		return nil
+	}
+	if list, ok := raw.([]any); ok {
+		for _, item := range list {
+			name := value.KeyString(item)
+			if name == "" {
+				return nil, fmt.Errorf("mine_functions lists something that is not a function name")
+			}
+			if err := pick(name); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	}
+	m, ok := raw.(*value.Map)
+	if !ok {
+		return nil, fmt.Errorf("`mine_functions` is a mapping of name to what it publishes")
+	}
+	for _, e := range m.Entries() {
+		name := value.KeyString(e.Key)
+		if err := pick(name); err != nil {
+			return nil, err
+		}
+		if e.Val == nil {
+			continue
+		}
+		asked, err := parseMineFunctions(value.MapOf(name, e.Val))
+		if err != nil {
+			return nil, err
+		}
+		if !sameMineSpec(asked[name], configured[name]) {
+			return nil, refuse(name, "is defined differently from this node's configuration")
+		}
+	}
+	return out, nil
+}
+
+// sameMineSpec compares two definitions argument by argument, by their
+// JSON, since a mapping's order is not part of what it means.
+func sameMineSpec(a, b MineSpec) bool {
+	if a.Function != b.Function || a.AllowTgt != b.AllowTgt || a.AllowTgtType != b.AllowTgtType {
+		return false
+	}
+	if a.Args.Len() != b.Args.Len() {
+		return false
+	}
+	for _, e := range a.Args.Entries() {
+		other, ok := b.Args.Get(value.KeyString(e.Key))
+		if !ok {
+			return false
+		}
+		x, err1 := value.EncodeJSON(e.Val, 0)
+		y, err2 := value.EncodeJSON(other, 0)
+		if err1 != nil || err2 != nil || string(x) != string(y) {
+			return false
+		}
+	}
+	return true
 }
 
 // truthyArg reads an argument the way Python's `if not x` would.

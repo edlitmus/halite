@@ -287,7 +287,7 @@ never granted by a wildcard: at.at, cargo.install, cmd.exec_code, cmd.retcode,
 cmd.run, cmd.run_all, cmd.run_bg, cmd.run_stderr, cmd.run_stdout, cmd.script,
 cmd.script_retcode, cmd.shell, cmd.wait, composer.require, cpan.install,
 cron.present, file.replace, file.write, gem.install, go.install, maven.run,
-module.run, module.wait, npm.install, pip.install, schedule.add,
+mine.send, module.run, module.wait, npm.install, pip.install, schedule.add,
 schedule.modify, schedule.run_job, virtualenv.create, win_task.create
 
 nor any function this build does not ship, such as an extension's

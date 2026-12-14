@@ -684,3 +684,36 @@ bindings:
 		}
 	}
 }
+
+// A role that holds the mine by wildcard publishes and refreshes, and
+// does not get `mine.send`, which calls whatever function it is told to
+// (DIVERGENCE 5.847). `mine.update` stays covered: its argument only
+// selects from the node's own `mine_functions`.
+func TestAMineWildcardDoesNotGrantMineSend(t *testing.T) {
+	p, _, err := Load([]byte(`
+roles:
+  mine:
+    - target: '*'
+      functions: ['mine.*']
+bindings:
+  - principal: 'cert:CN=ops'
+    roles: ['mine']
+`), "policy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogued(p)
+	d := p.Authorize(Request{Principal: "cert:CN=ops", Target: "*", Fun: "mine.send",
+		Kwarg: map[string]any{"name": "x", "mine_function": "cmd.run"}})
+	if d.Allowed {
+		t.Fatal("mine.* granted mine.send, which runs the function its caller names")
+	}
+	if !strings.Contains(d.Reason, "arbitrary code") {
+		t.Errorf("refused, but not for running arbitrary code: %s", d.Reason)
+	}
+	for _, fun := range []string{"mine.update", "mine.get", "mine.delete", "mine.flush"} {
+		if d := p.Authorize(Request{Principal: "cert:CN=ops", Target: "*", Fun: fun}); !d.Allowed {
+			t.Errorf("mine.* no longer grants %s: %s", fun, d.Reason)
+		}
+	}
+}

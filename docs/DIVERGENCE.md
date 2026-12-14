@@ -62351,6 +62351,37 @@ The page written for 5.836.1 gave the rollback as `mv` sequences, and showed tha
 
 **Not verified.** A run as root. A rollback after a CA rotation (`ca-next.*`, `ca-prev.key`, `ca-rotation.json` are moved like any other file, and were exercised only in the unit layout). Job dispatch after the rollback. `ca-retired.crt` and `template-random.key` on real binaries. The older hub and the node started at once, or the node first. A host that has run for a long time with many renewals. Native FreeBSD (the shell was a Linux compatibility layer). 0.2.0 itself as the older binary. Windows (the command is built and vetted there; no run, and the renames use `atomicfile.Rename`). The first build that moved the layout has no such command, so a rollback from that build is still the `mv` sequences.
 
+### 5.847 `mine.send` and `mine.update` ran any function their caller named, and a wildcard granted both (2026-12-14)
+
+Finding 8 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W1 and W4; `internal/builtin/mine.go`, `internal/policy/policy.go`).
+
+**The defect.** Both functions compute what they publish by calling a function, and the caller chose it:
+- `mine.send` calls `mine_function` (or `name`) with `kwargs`;
+- `mine.update` called every entry of its `mine_functions` argument, mapping or list.
+
+Neither declared `arbitrary_code`, so `functions: ['mine.*']`, or `['*']`, granted both. A node whose `require_job_signature` lists `arbitrary_code` also took them unsigned. A role that holds the mine and nothing else could run `cmd.run` as root on every node it can target. `module.run` and `schedule.add` are marked for this same reason.
+
+**Shown.**
+- On main, `mine.update` with `mine_functions: {pwn: {mine_function: cmd.run, name: id}}` ran `id` through the node's command runner and published the result, and so did `mine.send` with `mine_function: cmd.run`. The first attempt passed `cmd:`, which halite's `cmd.run` does not take, and recorded nothing. A run that recorded nothing was not taken as a run that could not happen.
+- `TestTheMineRunsOnlyWhatItIsMeantTo` covers three payloads: a new entry, a redefinition under a configured name, and a list naming an unconfigured function. On main all three are accepted, and the first two ran `id`. A fourth case changes only `allow_tgt`, which widens who may read the entry. It was accepted too.
+- `TestAMineWildcardDoesNotGrantMineSend`: with the flag taken off `mine.send`, `mine.*` granted it.
+- Each of the three changes below was undone in turn and its test failed. Restored, they pass.
+
+**The change.**
+- **`mine.send` is `arbitrary_code`.** Publishing something that is not configured is what Salt's `mine.send` is for, so confining it would leave nothing. It now has to be named in a role, and a node that requires signatures for `arbitrary_code` requires one for it.
+- **`mine.update`'s argument selects and does not define.** A list names configured entries and gets their definitions; so does a mapping entry with no body. A mapping entry with a body must match the configured one: function, arguments and `allow_tgt`. Anything else is refused, naming the entry, and nothing is published. `mine.update` stays unmarked. Marking it would have taken it out of every wildcard grant, and a node requiring signatures for `arbitrary_code` would have refused the hub's unsigned `runner mine.update`.
+- **The refusal names the reason for any matching pattern.** The "runs arbitrary code" refusal was given only when a rule's pattern was `*`. Under `mine.*` the operator was told "no rule permits mine.send", although the rule's pattern matches it. It is now given whichever pattern matched.
+
+**A second defect, found by undoing the change.** On main, a list in `mine_functions` was read as function names, so the configured alias `ips` (for `test.echo`) called a function named `ips`. The call failed and nothing was published. It now refreshes the configured entry, which is what a scheduled subset refresh means.
+
+**What an operator sees.**
+- A role must name `mine.send` to use it. `halite-hub policy show` lists it, and the handbook's quoted list in chapter 26 was captured from that command.
+- A `mine.update` that defines functions in its argument, which Salt allows, is refused. Put the function in `mine_functions` and name it.
+
+**Not verified.**
+- No real node or hub ran the change. The tests use the in-process registry and policy.
+- Functions called inside a state or a template, through `c.Call`, are still not checked against `arbitrary_code`. The audit names this too. Those come from the tree, which is trusted to run code, and this entry does not change it.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

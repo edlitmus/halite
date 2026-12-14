@@ -671,7 +671,10 @@ func (p *Policy) AuthorizeAs(req Request, roles []string) Decision {
 					continue
 				}
 				if !p.functionGranted(rule, req.Fun) {
-					if p.ArbitraryCode[req.Fun] && matchAny(rule.Functions, "*") {
+					// Whichever pattern matched it: `mine.*` covers
+					// `mine.send` as `*` does, and was told "no rule
+					// permits" it, which is not why (DIVERGENCE 5.847).
+					if p.ArbitraryCode[req.Fun] && matchAny(rule.Functions, req.Fun) {
 						best = Decision{Reason: fmt.Sprintf(
 							"%s runs arbitrary code and is never granted by a wildcard; name it in the role's functions (SPEC 23.5)",
 							req.Fun)}

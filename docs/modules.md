@@ -5590,7 +5590,7 @@ mine.send(name: string, mine_function: string = , allow_tgt: string = , allow_tg
 | `allow_tgt_type` | string | `` | The kind of that target. |
 | `kwargs` | map | — | Arguments for the function. |
 
-*changes the system · honours `--test` · SPEC section 19.5*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 19.5*
 
 #### `mine.update`
 
