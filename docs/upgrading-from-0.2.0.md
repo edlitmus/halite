@@ -542,9 +542,10 @@ again after a correct rollback; and the new hub after the older hub had made
 its CA (refused, status 78).
 
 **`undo-pki-layout`** was run on 2026-12-14, on the same host and with the
-same kind of runs, using the build at the head of its branch (`200b73ac`
-plus the documentation commit) as the new binary and `d55b7e7e` as the older
-one. For a hub-only host, a node-only host and a shared host: older binaries
+same kind of runs, using a build of the branch's first draft (`200b73ac`; the command's
+code is the same as in the merged one, and only the node's help text and the
+extension digests changed after) as the new binary and `d55b7e7e` as the
+older one. For a hub-only host, a node-only host and a shared host: older binaries
 create and enrol, the new ones migrate, `--dry-run` (nothing changed), the
 command, a second run, then the older binaries up. In all three the hub's
 `ca.key`, `hub.key` and `node.key` had the same checksums after the command
