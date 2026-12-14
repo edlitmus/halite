@@ -732,6 +732,7 @@ It is a client of the hub, not a component of it. In Salt the API process loads 
 
 **Exports.**
 
+- `AccountSet` (type): AccountSet is where the local accounts come from: an *account.Source, read again when the file changes, or an *account.File, read once.
 - `AuthStartResponse` (type): AuthStartResponse tells a client where to send the operator.
 - `Error` (type): Error is the shape of every failure this service returns.
 - `Hook` (type): Hook is one configured webhook path, per SPEC 22.2.
@@ -776,7 +777,7 @@ Package account is the local account file of SPEC section 23.2: break-glass oper
 
 Deliberately not the primary operator path. OIDC is that, and a local account exists for the morning the identity provider is the thing that is down.
 
-**Files:** `account.go`, `util.go`; with tests.
+**Files:** `account.go`, `source.go`, `util.go`; with tests.
 
 **Exports.**
 
@@ -784,6 +785,8 @@ Deliberately not the primary operator path. OIDC is that, and a local account ex
 - `File` (type): File is a loaded account file.
 - `Hash` (func): Hash produces a verifier for a password.
 - `Load` (func): Load reads an account file.
+- `OpenSource` (func): OpenSource reads the file at path once, so that a service with a bad file refuses to start, as it did when it read the file only then.
+- `Source` (type): Source is the account file as it is on disk now, for a service that runs for longer than one edit of it.
 - `TOTPAvailable` (func): TOTPAvailable reports whether this build can check a TOTP code.
 - `TOTPSteps` (type): TOTPSteps remembers, per account, the last time step a code was accepted for, and refuses that step and every earlier one.
 

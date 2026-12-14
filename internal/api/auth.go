@@ -128,7 +128,16 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			"too many logins are being checked; try again in a moment")
 		return
 	}
-	acct, _ := s.Accounts.Lookup(req.Username)
+	// The file as it is now, not as it was at start: an account removed
+	// or disabled since then does not log in (DIVERGENCE 5.842). A file
+	// that cannot be read refuses every local login, with the reason in
+	// the log; the caller sees the one message every failure gets.
+	current, accountsErr := s.accounts()
+	if accountsErr != nil {
+		s.warn("the local account file could not be read; every local login is refused until it can",
+			"error", accountsErr.Error())
+	}
+	acct, _ := current.Lookup(req.Username)
 	// Verified even when the account does not exist, at the cost of a
 	// default hash, so that the answer takes the same time as for an
 	// account hashed at the default: a login that is faster for an

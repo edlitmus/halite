@@ -105,7 +105,7 @@ signing key.*
 | Credential | Contain | Then |
 |---|---|---|
 | **API token** | `halite-api token revoke <id>` or `--principal <name>` to withdraw everything an identity holds | Find what it did: `halite-api token show <id>`; the job cache's `on_behalf_of` field |
-| **A person's API password** | Remove or lock the account (`accounts.yaml`), `halite-api token revoke --principal alice`, restart the API | Rotate the password; check for `halite_auth_attempts_total{result="accepted"}` from odd sources |
+| **A person's API password** | Set `disabled: true` on the account in `accounts.yaml`, or remove it. The API reads the file when it changes: her tokens are refused and revoked at their next use, and she cannot log in. No restart is needed | Rotate the password; check for `halite_auth_attempts_total{result="accepted"}` from odd sources |
 | **LDAP/OIDC identity** | Disable it in the directory or provider; `token revoke --principal` | Review role mappings |
 | **An operator certificate** | Remove its binding from `policy.yaml` and restart hub **and** API: the certificate is still valid but is bound to nothing and can do nothing. There is no certificate revocation list for operators; it expires (30 days by default) | Issue a new one under a new name |
 | **The API's operator certificate** | **Not** by re-issuing it: a re-issue revokes nothing, and the old certificate still authenticates as `cert:CN=api` until it expires. Issue one under a new name (`keys operator create api2`), bind `api-service` to `cert:CN=api2` and remove the `cert:CN=api` binding in `policy.yaml`, set `api_operator: api2` in the API's configuration, and restart hub **and** API | Narrow the `api-service` role; delete the old `operator-api.*` files |

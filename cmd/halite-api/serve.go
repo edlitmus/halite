@@ -72,7 +72,7 @@ func runServe(args *cli.Args) int {
 		s.log.Info("indexed tokens issued before the digest index", "tokens", n)
 	}
 
-	accounts := loadAccounts(s, args)
+	accounts := accountSource(s, args)
 	loaded := loadPolicy(s, args)
 	hub, err := hubClient(s, args)
 	if err != nil {
@@ -106,7 +106,10 @@ func runServe(args *cli.Args) int {
 		cli.Fatalf("%v", err)
 	}
 
-	if locked := accounts.LockedOut(); len(locked) > 0 {
+	// The file as read at start, for the two startup lines below; the
+	// server reads it again on each change.
+	atStart, _ := accounts.Current()
+	if locked := atStart.LockedOut(); len(locked) > 0 {
 		// Before the first login rather than at it: these accounts are
 		// configured with a TOTP this build cannot check, so they are
 		// refused however correct the password is.
@@ -118,7 +121,7 @@ func runServe(args *cli.Args) int {
 	s.log.Info("api listening",
 		"address", ln.Addr().String(),
 		"version", version.String(),
-		"accounts", len(accounts.Names()),
+		"accounts", len(atStart.Names()),
 		"hooks", len(hooks),
 		"hub", hub.HubURL,
 		"tokens", tokens.Dir())
@@ -245,6 +248,26 @@ func loadAccounts(s *service, args *cli.Args) *account.File {
 		cli.Fatalf("%v", err)
 	}
 	return f
+}
+
+// accountSource is the local account file for a running service: read
+// now, so that a bad file stops the start as it always has, and read
+// again whenever it changes, so that removing or disabling a person
+// takes effect without a restart (DIVERGENCE 5.842). loadAccounts is
+// the one-shot read the account commands use.
+func accountSource(s *service, args *cli.Args) *account.Source {
+	path := args.Flag("accounts", s.cfg.String("accounts", filepath.Join(s.root, "accounts.yaml")))
+	src, err := account.OpenSource(path)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if f, _ := src.Current(); len(f.Accounts) == 0 {
+		if _, err := os.Stat(src.Path()); errors.Is(err, os.ErrNotExist) {
+			s.log.Warn("no local account file; this service authenticates nobody locally until one is written",
+				"path", path)
+		}
+	}
+	return src
 }
 
 // loadPolicy reads the RBAC of SPEC 23.5.

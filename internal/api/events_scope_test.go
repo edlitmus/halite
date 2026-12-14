@@ -91,7 +91,7 @@ func TestAJobOrARunIsShownOnlyToACallerWhoseScopeItFitsInside(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"web", "other"} {
-		l.server.Accounts.Accounts[name] = &account.Account{Name: name, Hash: hash}
+		l.server.Accounts.(*account.File).Accounts[name] = &account.Account{Name: name, Hash: hash}
 	}
 	hub.eventLines = eventScopeEvents
 

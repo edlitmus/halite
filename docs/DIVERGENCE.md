@@ -62019,6 +62019,39 @@ Issue 1036, from the real-binary run of the limit (the 9th `halite-node renew --
 - Nothing here resets a node's count: the operator command 1036 raises is undecided and not built.
 - That `keys delete` followed by `enroll --force` leaves the node enrolled was not re-run for this entry; it rests on 5.573's account.
 
+### 5.842 A removed or disabled local account kept its API tokens, and could log in again until a restart (2026-12-14)
+
+Finding 4 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W1 and W4; `internal/account/source.go`, `internal/api/server.go`, `auth.go`, `events.go`, `cmd/halite-api/serve.go`).
+
+**The defect.** `halite-api` read `accounts.yaml` once, at start, and looked at an account only when it issued a token. Two things followed:
+- **Logins.** Setting `disabled: true` on an account, or deleting it, changed nothing until the service restarted. The person could still log in and get new tokens with their full roles, including after `halite-api token revoke --principal`.
+- **Tokens.** Redeeming a token checked its digest, expiry, revocation and source address. It never asked whether the account behind a `local:` principal still existed. So a token from before the removal worked for its whole lifetime, and so did one minted in the window before the restart.
+
+The handbook's procedure for disabling a person immediately (chapter 32) had no restart in it. Chapter 40 put the restart after the revoke, which leaves exactly that window. `contrib/examples/accounts.yaml` recommended `disabled: true` "when somebody leaves" and said nothing about tokens.
+
+**Shown.** The new tests in `internal/api` write a real `accounts.yaml`, log `ed` and `bob` in, then disable `ed` and remove `bob` in one edit. With both halves of the change taken out (main's behaviour):
+- both old tokens still answered 200;
+- both people logged in again and were issued new tokens;
+- with the file restored, both old tokens answered 200;
+- with the file made unparseable, `ed`'s token and a new login both answered 200.
+
+With only the token check taken out, the logins were refused but the tokens still answered 200. With only the reload taken out, both logins and tokens worked. An event stream opened before `ed` was disabled was still open three seconds later with the stream's check taken out. Restored, all three tests pass.
+
+**The change.**
+- **`account.Source`** stats the file on each call and parses it again when it changes: a different file at the path, or a new size or modification time. `serve` uses it. A one-shot `account.File` still serves the account commands and the tests.
+- **One question for every path.** `Server.localAccountRefusal` asks whether a `local:` principal's account exists and is enabled. A login, every request with a token, and an open event stream's periodic re-check all ask it.
+- **Removed or disabled.** The token is refused and revoked, so that restoring the account does not restore its old tokens.
+- **A file that will not parse.** Every local login and local token is refused, with the reason in the log, and nothing is revoked. Keeping the last good copy would keep whoever was being removed.
+- **Unchanged.** Certificate, LDAP and OIDC principals are not affected. Roles stay frozen at issue (SPEC 23.6).
+
+**What an operator sees.** Disabling or removing a local account takes effect at the person's next request, with no restart. A typo in `accounts.yaml` locks every local account out until it is fixed, which matters for break-glass. Chapters 32 and 40 and the example file now say this, and SPEC 23.6 states it.
+
+**Not verified.**
+- A change is noticed by size and modification time. An edit in place that keeps the size, within the filesystem's timestamp resolution, would be missed until the next change. The tests move the time on by a second, and nothing tested the resolution of ZFS or UFS on FreeBSD.
+- Changing an account's roles does not change the roles of tokens already issued, by SPEC 23.6's design.
+- LDAP and OIDC tokens still outlive a disable at the directory. `token revoke --principal` remains the way to end them.
+- No real `halite-api` was run; the tests drive the server through `httptest`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -37,8 +37,11 @@ import (
 // Server is the API service.
 type Server struct {
 	// Accounts is the local account file of SPEC 23.2, or nil for a
-	// service with no local accounts.
-	Accounts *account.File
+	// service with no local accounts. Serve gives it an *account.Source,
+	// which reads the file again when it changes, so that removing or
+	// disabling a person takes effect without a restart (DIVERGENCE
+	// 5.842); an *account.File is one read once.
+	Accounts AccountSet
 	// Tokens is where issued tokens live.
 	Tokens *apitoken.Store
 	// Policy is the RBAC of SPEC 23.5. A nil policy authorizes nothing.
@@ -394,9 +397,71 @@ func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, *ap
 			writeError(w, http.StatusUnauthorized, err.Error())
 			return
 		}
+		// A token outlives nothing its principal does not. A local
+		// account removed or disabled since the token was issued ends it
+		// here, on its next use, and the token is revoked so that
+		// re-enabling the account does not bring it back.
+		if why, gone := s.localAccountRefusal(token.Principal); why != "" {
+			s.warn("token refused: its local account", "principal", token.Principal,
+				"token_id", token.ID, "remote", remoteHost(r), "reason", why)
+			if gone {
+				if _, err := s.Tokens.Revoke(token.ID); err == nil {
+					s.m().tokensRevoked.Inc()
+				}
+			}
+			writeError(w, http.StatusUnauthorized, why)
+			return
+		}
 		namePrincipal(w, token.Principal)
 		next(w, r, token)
 	}
+}
+
+// AccountSet is where the local accounts come from: an *account.Source,
+// read again when the file changes, or an *account.File, read once.
+type AccountSet interface {
+	Current() (*account.File, error)
+}
+
+// accounts is the local account file as it is now. Nil, with no error,
+// is a service with no local accounts.
+func (s *Server) accounts() (*account.File, error) {
+	if s.Accounts == nil {
+		return nil, nil
+	}
+	return s.Accounts.Current()
+}
+
+// localAccountRefusal says why a `local:` principal may not act now, or
+// "" when it may or is not a local account. gone is true when the
+// account is removed or disabled, which is a decision about the person;
+// false when the file could not be read, which is not, and which a
+// caller must not act on beyond refusing this one request.
+//
+// It is the one question asked of a local principal on every path that
+// acts for one: a login, every request with a token, and an open event
+// stream's periodic re-check. Before, the account was looked at only
+// when a token was issued, from a copy read at start, so neither a
+// removal nor `disabled: true` ended anything until a restart, and not
+// even then for the tokens already out. DIVERGENCE 5.842.
+func (s *Server) localAccountRefusal(principal string) (why string, gone bool) {
+	name, ok := strings.CutPrefix(principal, "local:")
+	if !ok {
+		return "", false
+	}
+	f, err := s.accounts()
+	if err != nil {
+		return "the local account file could not be read, so no local account is honoured until it can; " +
+			"the service log names the fault", false
+	}
+	acct, found := f.Lookup(name)
+	if !found {
+		return fmt.Sprintf("the local account %s no longer exists", name), true
+	}
+	if acct.Disabled {
+		return fmt.Sprintf("the local account %s is disabled", name), true
+	}
+	return "", false
 }
 
 // bearer reads the Authorization header.
