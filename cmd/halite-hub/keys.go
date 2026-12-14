@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"os/user"
 	"sort"
 	"strings"
 	"time"
@@ -25,6 +26,9 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
   keys reject <node>... --reason   refuse a request, and keep it
   keys revoke <node>... --reason   withdraw an issued certificate
   keys delete <node>...            forget a node entirely
+  keys reset-renewals <node>       give a node at the renewal limit its
+                                   renewals back, without enrolling it again
+  keys resets [<node>]             who reset which node's renewals, and when
   keys export-crl [--out <path>]   sign a revocation list
   keys token create --ttl <dur>    mint a bootstrap token
   keys token list                  every token, and what it admitted
@@ -52,7 +56,9 @@ operator create flags:
 keys flags:
   --state <state>      list only pending, accepted, rejected, revoked, or expired
   --all                accept every pending request
-  --reason <text>      why a request was rejected or a certificate revoked
+  --reason <text>      why a request was rejected or a certificate revoked,
+                       or a node's renewals were reset
+  --dry-run            reset-renewals: say what would move, change nothing
   --out <format>       summary (default), nested, json, yaml, txt, or quiet
   --help               describe these commands without running one
 
@@ -128,6 +134,13 @@ func runKeys(args *cli.Args) int {
 	case "delete":
 		needsNode()
 		return keysDelete(h(), rest)
+	case "reset-renewals":
+		if len(rest) != 1 {
+			cli.Usagef("reset-renewals needs exactly one node")
+		}
+		return keysResetRenewals(h(), args, rest[0])
+	case "resets":
+		return keysResets(h(), args, rest)
 	case "export-crl":
 		return keysExportCRL(h(), args)
 	default:
@@ -347,6 +360,79 @@ func keysDelete(h *hubContext, names []string) int {
 	}
 	if failed > 0 {
 		return 1
+	}
+	return 0
+}
+
+// keysResetRenewals lifts a node's renewal limit (issue 1036, DIVERGENCE
+// 5.843). A local command has no operator identity the hub could check,
+// so the record names the OS account that ran it, and SUDO_USER when it
+// ran through sudo, which the environment states and nothing here can
+// verify.
+func keysResetRenewals(h *hubContext, args *cli.Args, name string) int {
+	account, via := "unknown", os.Getenv("SUDO_USER")
+	if u, err := user.Current(); err == nil {
+		account = u.Username
+	}
+	reason := args.Flag("reason", "")
+	dryRun := args.Bool("dry-run", false)
+	reset, err := h.auth.ResetRenewals(name, account, via, reason, dryRun)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "%s: %v\n", name, err)
+		return 1
+	}
+	if !dryRun {
+		h.log.Warn("a node's renewal limit was reset", "component", "keys", "node_id", name,
+			"account", account, "sudo_user", via, "reason", reason, "serials", len(reset.Serials))
+	}
+	if args.Flag("out", "summary") != "summary" {
+		return writeOut(args, reset)
+	}
+	verb := "reset the renewals of"
+	if dryRun {
+		verb = "would reset the renewals of"
+	}
+	fmt.Printf("%s %s: %d replaced serials\n", verb, name, len(reset.Serials))
+	for _, s := range reset.Serials {
+		fmt.Printf("  serial %s stays denied until it expires at %s\n", s.Serial, s.NotAfter.UTC().Format(time.RFC3339))
+	}
+	if !dryRun {
+		fmt.Printf("%s may renew %d more times; `halite-hub keys resets %s` lists this\n", name, keystore.MaxSuperseded, name)
+	}
+	return 0
+}
+
+// keysResets lists the renewal resets: the audit trail of
+// keysResetRenewals.
+func keysResets(h *hubContext, args *cli.Args, names []string) int {
+	node := ""
+	if len(names) > 0 {
+		node = names[0]
+	}
+	resets, err := h.store.ListResets(node)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if args.Flag("out", "summary") != "summary" {
+		return writeOut(args, resets)
+	}
+	if len(resets) == 0 {
+		fmt.Println("no node's renewals have been reset")
+		return 0
+	}
+	for _, r := range resets {
+		who := r.Account
+		if r.Via != "" {
+			who += " (via sudo as " + r.Via + ")"
+		}
+		fmt.Printf("%s  %s  by %s  %d serials", r.At.UTC().Format(time.RFC3339), r.NodeID, who, len(r.Serials))
+		if r.Reason != "" {
+			fmt.Printf("  reason: %s", r.Reason)
+		}
+		fmt.Println()
+		for _, s := range r.Serials {
+			fmt.Printf("    %s expires %s\n", s.Serial, s.NotAfter.UTC().Format(time.RFC3339))
+		}
 	}
 	return 0
 }

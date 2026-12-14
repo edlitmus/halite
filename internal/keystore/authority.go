@@ -188,9 +188,12 @@ func checkCSRSize(csrPEM []byte) error {
 // record) and off the CRL at once, which is how a leaked key gets back in.
 // A refused node keeps the certificate it has, which still works; the
 // refusal lifts as the oldest superseded one expires, and an operator
-// who cannot wait deletes the key (`halite-hub keys delete`, which keeps
-// every live serial denied as a tombstone) and enrolls the node again.
-// Revoking does not do it: a revoked record is never issued to again.
+// who cannot wait runs `halite-hub keys reset-renewals`, which moves the
+// counted serials to the deleted certificates and records that it did
+// (Authority.ResetRenewals), or deletes the key (`halite-hub keys
+// delete`, which keeps every live serial denied as a tombstone) and
+// enrolls the node again. Revoking does not do it: a revoked record is
+// never issued to again.
 const MaxSuperseded = 8
 
 // liveSuperseded counts rec's superseded serials still live at now.
@@ -214,7 +217,7 @@ func liveSuperseded(rec *Record, now time.Time) int {
 // serial it replaced, so at the default lifetime that date falls minutes
 // before the certificate it holds expires, not weeks. DIVERGENCE 5.841.
 func whenRenewalIsAllowed(rec *Record, now time.Time) string {
-	const wayOut = "delete the key, `halite-hub keys delete`, and enroll again"
+	const wayOut = "run `halite-hub keys reset-renewals`, which keeps the certificate, or delete the key, `halite-hub keys delete`, and enroll again"
 	var expiries []time.Time
 	for _, s := range rec.Superseded {
 		if s.Live(now) && !s.Asked {

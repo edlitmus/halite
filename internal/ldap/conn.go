@@ -192,7 +192,7 @@ func (c *Conn) startTLS(cfg *tls.Config, timeout time.Duration) error {
 	// client has asked nothing else. An on-path attacker can, in the
 	// same segment, and a BindResponse of success for the next message
 	// id logs anybody in with any password (CVE-2011-0411 is the same
-	// defect in Postfix; DIVERGENCE 5.843). Discarding the bytes would
+	// defect in Postfix; DIVERGENCE 5.844). Discarding the bytes would
 	// also work, but a connection somebody has been writing into is not
 	// one to carry on with.
 	if len(c.buf) != 0 {

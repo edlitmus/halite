@@ -416,7 +416,7 @@ func TestThePrincipalCanComeFromAnAttribute(t *testing.T) {
 // to the server's StartTLS answer logged anybody in with any password,
 // and could have forged the search results that choose their groups and
 // so their roles. CVE-2011-0411 is the same defect in Postfix.
-// DIVERGENCE 5.843.
+// DIVERGENCE 5.844.
 func TestBytesBeforeTheStartTLSHandshakeAreRefused(t *testing.T) {
 	d := directoryWith(t)
 	d.configure(func(f *fakeDirectory) { f.plain = true })

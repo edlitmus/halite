@@ -62052,7 +62052,37 @@ With only the token check taken out, the logins were refused but the tokens stil
 - LDAP and OIDC tokens still outlive a disable at the directory. `token revoke --principal` remains the way to end them.
 - No real `halite-api` was run; the tests drive the server through `httptest`.
 
-### 5.843 LDAP StartTLS kept plaintext bytes that arrived before the handshake, and read them as if TLS had carried them (2026-12-14)
+### 5.843 A node at the renewal limit could only be freed by deleting its key, which is a new identity (issue 1036, 2026-12-14)
+
+Issue 1036's open item, decided by the maintainer: build an operator command that gives one node its renewals back without enrolling it again. Before it, the only way out of the limit (5.573) was `keys delete` and a new enrolment, and 5.841 said so.
+
+**The command.** `halite-hub keys reset-renewals <node> [--reason <text>] [--dry-run] [--out <format>]`, and `halite-hub keys resets [<node>] [--out <format>]` to read what it did. `Authority.ResetRenewals` moves every replaced serial that counts against `MaxSuperseded` (live and not `Asked`, the same test as `liveSuperseded`) from the node's record to the deleted certificates, with its original `NotAfter`, `Issuer` and `ReasonSuperseded`. The node's record, certificate, serial and key identity are not touched, so the next renewal is allowed and the limit applies again after eight more. The full eight at once; there is no partial reset. Serials that do not count stay where they are: expired ones are dropped by the next renewal as before (`issueAs`), and a serial the hub asked for stays on the record and stays denied. It refuses, wrapping `ErrRefused` except for the first, an unknown node (`ErrNotFound`), a revoked one (a revoked node is never issued to again), and one with nothing counting against the limit, each with its own message.
+
+**Still denied, and on the CRL.** `LoadDenylist` and the CRL both read the deleted certificates as well as the records (`crlEntries` lists a deleted entry whose reason is `ReasonSuperseded` as `superseded`, as it did on the record), so a moved serial is denied after a restart and listed on the CRL. `DeletedCert.Deleted` is set to when the serial was replaced, not to the reset, so the CRL's revocation time does not move later; `keys delete` sets it to the deletion, so the two differ here deliberately. The running hub is not asked anything: its denylist already holds the serials from the renewals, and its reconcile loop (`subscribe.go`) reads the deleted certificates as well as the records, so a hub that never saw the renewals still learns them (the hub test).
+
+**Atomic.** Under `Store.locked`, like `Renew` and `Delete`. The order is the tombstones, then the audit record, then the record's list. A crash before the last leaves a serial in both lists, which is denied and which running the command again repairs: a tombstone is one file named by serial, so a repeat overwrites. No order leaves a serial in neither.
+
+**Audit trail.** The hub has no audit log for its `keys` commands: `keys revoke` writes a state and a reason on the record, and `keys delete` leaves tombstones with no operator in them. So the record is kept beside the deleted certificates, `resets/<time>.json` in the key store, one file per reset: time, node, the OS account that ran it, SUDO_USER if set, `--reason`, and each serial with its expiry. `keys resets` lists them. A line is also written to the hub's log (warn, component `keys`) by the command, where its log is configured. The account is as much as the hub knows: `keys` is a local command acting on the store, and nothing authenticates the person, so both the account and SUDO_USER are what the environment reports. The resets are not pruned: they are one small file per operator action, and a trail that expired with the certificates would not be one.
+
+**Authorization.** None beyond `keys delete`'s: whoever can run `halite-hub keys` on the hub host and write the key store. There is no API endpoint, RBAC permission or policy name for `keys delete`, so none was added.
+
+**Is the deleted list bounded?** Yes, by expiry: `Authority.Delete` calls `pruneDeleted`, which removes entries whose certificates have expired, and `ResetRenewals` calls it too. An entry lives at most one certificate lifetime (2160h by default). One reset adds at most 8, and a repeated reset after a crash adds none because the file name is the serial. A node reset repeatedly holds at most the serials of one certificate lifetime's worth of renewals on the deleted list, so the use this command invites is bounded by how often the limit can be reached, not by the list. What is not bounded is the number of operators' resets files; see the limit below.
+
+**Known limit.** `resets/` is never pruned and `keys resets` reads every file. It grows by one small file per reset. If that ever matters it is a prune-by-age decision for the maintainer, not made here.
+
+**Changed text.** The refusal at the limit now names the command: `(or run `halite-hub keys reset-renewals`, which keeps the certificate, or delete the key, `halite-hub keys delete`, and enroll again)`. The substrings the tests assert are kept. The handbook's chapters 25, 37 and 39 name the command, and `--dry-run` is a boolean flag in `cli.BoolFlags`, or `--dry-run web1` would take the node as its value.
+
+**Shown.** `internal/keystore/renewalreset_test.go` (the reset allows the next renewal and leaves the certificate; the moved serials are denied and on the CRL after the store and authority are opened again from disk; the limit applies again after eight; the record is listable; a dry run writes nothing; a repeat after a simulated crash does not grow the list; unknown, revoked and nothing-to-reset refusals), `internal/hub/renewal_reset_test.go` (the running hub follows the deleted certificates for the moved serials and a client presenting the first certificate fails the handshake), and the real-binary `TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit`, extended: eight renewals, the refusal, `--dry-run`, the reset, the CRL's count of 8 unchanged, `keys resets` printing the reason and eight serials, eight more renewals, the ninth refused, the CRL at 16. With the tombstone write removed from `ResetRenewals`, the restart test, the first test and the hub test failed.
+
+**Not verified.**
+- The binary test ran on beastie, FreeBSD, and nowhere else; not on Linux or macOS or Windows. The compile of the touched packages for other platforms is by `go vet` only.
+- No real node was presented the first certificate against a restarted hub: the handshake refusal is shown against the lab hub through `reconcileOnce`, and the restart through `LoadDenylist` and `CRLEntries`, not through one process restarting.
+- SUDO_USER and the account were not tried through a real `sudo`, or `mdo`; the tests pass the strings in.
+- A crash was simulated by writing the tombstones and not the record, not by killing the process.
+- Two `keys reset-renewals` running at once on one store were not tried; both take the store's lock.
+- The hub log line was not checked: the binary test asserts the output of `keys resets`, not the hub's log.
+
+### 5.844 LDAP StartTLS kept plaintext bytes that arrived before the handshake, and read them as if TLS had carried them (2026-12-14)
 
 Finding 10 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W1; `internal/ldap/conn.go`).
 

@@ -293,8 +293,9 @@ while a node already has eight of them. A node on schedule never has more
 than two, so the limit leaves room for six early rotations inside one
 certificate's life. A refused node keeps its certificate, which still works,
 and can renew again as the oldest replaced certificate expires. To clear the
-limit at once, delete the node (`halite-hub keys delete`) and enroll it
-again. Revoking it does not help, because a revoked node is never issued
+limit at once and keep the node's certificate, run `halite-hub keys
+reset-renewals <node>`; or delete the node (`halite-hub keys delete`) and
+enroll it again, which is a new identity. Revoking it does not help, because a revoked node is never issued
 another certificate. A renewal whose request is larger than 16 KiB is
 refused, as an enrollment's is.
 
@@ -343,6 +344,8 @@ Related commands:
 | `keys revoke <node>... --reason` | Withdraw an issued certificate. |
 | `keys token create\|list\|revoke\|delete` | Mint, list, withdraw or forget a bootstrap token. `--uses`, `--comment` and `--cidr` also limit a token. |
 | `keys delete <node>...` | Forget a node entirely. Its certificates stay refused until they expire, kept under `keys/deleted/` in the key store, so deleting a record can never leave a live certificate. |
+| `keys reset-renewals <node> [--reason <text>] [--dry-run]` | Give a node at the renewal limit its 8 renewals back without enrolling it again. The replaced serials stay denied and on the CRL until they expire, and the reset is recorded. |
+| `keys resets [<node>]` | List the renewal resets: when, which node, which OS account ran it, why, and which serials moved. |
 | `keys export-crl [--out <path>]` | Write a signed revocation list for anything outside halite that wants one. It lists every certificate the hub refuses (revoked, replaced by a renewal, or belonging to a deleted node), and its number only rises. |
 
 To bring a revoked or lost node back: delete its record, make a new token (or
