@@ -185,6 +185,19 @@ func (c *Conn) startTLS(cfg *tls.Config, timeout time.Duration) error {
 	if result.Code != ResultSuccess {
 		return fmt.Errorf("the server refused StartTLS: %s", result)
 	}
+	// Nothing may follow the StartTLS response before the handshake.
+	// read keeps whatever arrived after the message it parsed, and the
+	// next read after the upgrade would parse those bytes first, as if
+	// TLS had carried them. A server never sends anything here: the
+	// client has asked nothing else. An on-path attacker can, in the
+	// same segment, and a BindResponse of success for the next message
+	// id logs anybody in with any password (CVE-2011-0411 is the same
+	// defect in Postfix; DIVERGENCE 5.843). Discarding the bytes would
+	// also work, but a connection somebody has been writing into is not
+	// one to carry on with.
+	if len(c.buf) != 0 {
+		return fmt.Errorf("%d bytes followed the StartTLS response before the TLS handshake: refusing the connection, since only an on-path attacker sends them", len(c.buf))
+	}
 
 	tlsConn := tls.Client(c.conn, cfg)
 	if err := c.conn.SetDeadline(time.Now().Add(timeout)); err != nil {

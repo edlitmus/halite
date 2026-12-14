@@ -62052,6 +62052,24 @@ With only the token check taken out, the logins were refused but the tokens stil
 - LDAP and OIDC tokens still outlive a disable at the directory. `token revoke --principal` remains the way to end them.
 - No real `halite-api` was run; the tests drive the server through `httptest`.
 
+### 5.843 LDAP StartTLS kept plaintext bytes that arrived before the handshake, and read them as if TLS had carried them (2026-12-14)
+
+Finding 10 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W1; `internal/ldap/conn.go`).
+
+**The defect.** `Conn.read` parses one message from its buffer and keeps whatever followed it in the same read. `startTLS` read the server's ExtendedResponse, checked it was a success, and swapped the socket for a TLS connection. It never looked at the buffer. The next `read` after the upgrade parsed the leftover plaintext bytes first, as if they had come through TLS. Postfix had the same defect in 2011 (CVE-2011-0411).
+
+**What an attacker gets.** Someone on the path between `halite-api` and the directory can append bytes to the server's StartTLS answer, in the same segment. A BindResponse of success for the next message id answers the operator's own bind before the directory does, so **any password logs anybody in**. The same bytes on the service account's connection could forge the search results that decide a person's groups, and so their roles. LDAPS (`tls: ldaps`) is not affected: there is no plaintext phase.
+
+**Shown.** `TestBytesBeforeTheStartTLSHandshakeAreRefused` adds one knob to the test directory: bytes appended to its StartTLS success response, in the same write, on a chosen connection. It appends a BindResponse of success for message 2. On main's `conn.go`, `Authenticate("ed", "wrong")` returned `ed`'s identity with groups `oncall`, `platform` and roles `operator`, `responder`. The same call with nothing injected was refused by the directory. With the fix, the login is refused with "bytes followed the StartTLS response before the TLS handshake", and `Dial` refuses the injected connection. With the check disabled again (`if false && ...`), the test failed with the forged login; restored, it passes.
+
+**The change.** `startTLS` refuses the connection when anything is left in the buffer after the response, before the handshake. A real server sends nothing there, because the client has asked nothing else. Discarding the bytes and going on would also close the hole, but a connection somebody has been writing into is not one to keep.
+
+**What an operator sees.** Nothing, unless somebody is tampering with the path to the directory. Then the login fails with the error above in the API's log, where before it succeeded.
+
+**Not verified.**
+- No real directory (OpenLDAP, Active Directory) was run against the change. The test directory is `internal/ldap/testserver.go`. A server that pipelines an unsolicited notice right after the StartTLS response would now be refused. None was seen, and the RFC text on this was not checked.
+- The attack was shown against the in-process test directory, not on a real network path.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -40,6 +40,12 @@ type fakeDirectory struct {
 	startTLSRefused bool
 	// plain serves without TLS, for the refusal test.
 	plain bool
+	// injectAfterStartTLS is what an on-path attacker adds to the
+	// StartTLS success response on the connection with that number
+	// (counting from 1), in the same write, before the handshake: the
+	// CVE-2011-0411 shape. See TestBytesBeforeTheStartTLSHandshakeAreRefused.
+	injectAfterStartTLS map[int][]byte
+	conns               int
 }
 
 // newDirectory starts a server on a loopback port.
@@ -77,6 +83,8 @@ func (d *fakeDirectory) serve(conn net.Conn) {
 	defer conn.Close()
 	d.mu.Lock()
 	plain, startTLSRefused := d.plain, d.startTLSRefused
+	d.conns++
+	inject := d.injectAfterStartTLS[d.conns]
 	d.mu.Unlock()
 
 	// LDAPS wraps immediately; StartTLS negotiates first.
@@ -104,6 +112,9 @@ func (d *fakeDirectory) serve(conn net.Conn) {
 			}
 			buf = rest
 			reply, upgrade := d.handle(msg, startTLSRefused)
+			if upgrade && len(inject) > 0 {
+				reply = append(append([]byte{}, reply...), inject...)
+			}
 			if len(reply) > 0 {
 				if _, werr := conn.Write(reply); werr != nil {
 					return
