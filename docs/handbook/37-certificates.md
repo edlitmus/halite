@@ -22,7 +22,7 @@ no mechanism at all.
 | **An operator's** (`operator-<name>.crt`) | a person, a CI job, **the API**, a scraper | 30 days by default (`--lifetime`) | **Nobody.** Re-issue it before it expires. |
 | **The API's serving** (`tls_cert`) | `halite-api` | whatever you issued | **You**: your HTTPS PKI, ACME or a state. Picked up without a restart. |
 | **A node's metrics serving** (`metrics_tls_cert`) | a node, if enabled | whatever you issued | **You** |
-| **The enrollment CA** (`ca.crt`) | the hub; every node pins it | ten years | **Nothing, and there is no rotation yet.** |
+| **The enrollment CA** (`ca.crt`) | the hub; every node pins it | ten years | **You**, with `halite-hub keys rotate-ca` (see section 6). |
 
 (Signing keys for extensions and jobs are keys, not certificates, and do not
 expire; see [chapter 29](29-extensions.md) and
@@ -221,17 +221,21 @@ is why an internal CA is better.
 
 ### 6. The CA: plan it now
 
-The enrollment CA lasts **ten years** and **there is no rotation**. The design
-describes overlapping CA generations; it is not built, and a hub warns 30 days
-before expiry, which is not enough time for a fleet. The honest plan is:
+The enrollment CA lasts **ten years**. `halite-hub keys rotate-ca` replaces it
+with no node enrolling again: `begin` trusts a new CA beside the old one,
+`switch` issues from the new one, `finish` drops the old one, and `status`
+says what is still waiting between them (the operations guide, "Rotating the
+enrollment CA"). While it runs, `ca.crt` holds both CAs and `doctor` checks
+each. A hub warns 30 days before expiry, which is not enough time for a fleet
+to be rotated unhurried. The honest plan is:
 
 1. **Write the date down** (`halite-hub doctor` shows days left) and set
    calendar reminders at 2 years, 1 year and 6 months.
-2. **Know the replacement procedure**: it is the lost-CA procedure of
-   [chapter 35](35-backup-and-recovery.md), done on purpose: stand up a new
-   hub CA, give every node the new `hub_fingerprint`, and re-enrol each (a
-   token-based provisioning script makes this an afternoon; manual enrolment
-   makes it a project).
+2. **Know the procedure**: read "Rotating the enrollment CA" in the
+   operations guide. Issue again every certificate the CA signed that sits
+   outside the PKI directory before `finish`, which `status` cannot see. The
+   lost-CA procedure of [chapter 35](35-backup-and-recovery.md), a new hub CA
+   and every node enrolled again, is for a CA whose key is gone, not for expiry.
 3. **Rehearse it** on the lab at least once before year eight.
 4. Consider holding the CA key in a KMS through the signer interface so its
    protection does not depend on a file.
@@ -273,7 +277,7 @@ is in [chapter 40](40-incidents.md).
   is kept beside it.
 - **Expiry bites at the next connection**, so alert early, on `doctor` and the
   `halite_hub_keys_*` metrics.
-- The CA has ten years and no rotation: **write the date down and rehearse the
-  replacement.**
+- The CA has ten years and a rotation, `keys rotate-ca`: **write the date down
+  and rehearse the rotation.**
 
 Next: [scaling](38-scaling.md).

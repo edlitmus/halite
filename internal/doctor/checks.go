@@ -125,7 +125,7 @@ const (
 	// APIServingCertificate is halite-api's `tls_cert`, from the site's
 	// HTTPS PKI. No halite command issues it.
 	APIServingCertificate
-	// EnrollmentCA is ca.crt, wherever it is held, which has no rotation.
+	// EnrollmentCA is ca.crt, wherever it is held, rotated by `keys rotate-ca`.
 	EnrollmentCA
 )
 
@@ -156,7 +156,9 @@ func CertificateKinds() []CertificateKind {
 //     (hubClient, 5.271) and its serving pair on a new connection, at
 //     most every few seconds (internal/certreload, 5.250), so neither
 //     needs a restart;
-//   - the CA has no rotation (handbook chapter 37, step 6).
+//   - the CA is rotated by `halite-hub keys rotate-ca` with begin, switch
+//     and finish phases, and ca.crt holds both CAs between begin and
+//     finish (docs/operations.md, "Rotating the enrollment CA").
 func CertificateRemedy(kind CertificateKind) string {
 	switch kind {
 	case NodeCertificate:
@@ -188,9 +190,13 @@ func CertificateRemedy(kind CertificateKind) string {
 			"`tls_cert` and `tls_key` in place; this service reads them again on a new " +
 			"connection, so it needs no restart."
 	case EnrollmentCA:
-		return "The enrollment CA: there is no rotation. Replacing it is the lost-CA " +
-			"procedure done on purpose -- a new CA, a new `hub_fingerprint` on every node, " +
-			"and every node enrolled again (handbook chapter 37, step 6)."
+		return "The enrollment CA: rotate it with `halite-hub keys rotate-ca`, run on the hub " +
+			"while it serves and without any node enrolling again: `begin` trusts a new CA " +
+			"beside the old one, `switch` issues from the new one once `status` counts no " +
+			"node unsent, and `finish` drops the old one once nothing holds a certificate " +
+			"from it. During a rotation ca.crt holds both, and the earlier expiry is the one " +
+			"that matters (operations guide, \"Rotating the enrollment CA\"). The ML-DSA-87 " +
+			"CA is not moved by it; the operations guide says how that one is replaced."
 	default:
 		return "This program does not say who renews this certificate, which is a defect " +
 			"in the program; handbook chapter 37 lists who renews each."

@@ -268,7 +268,7 @@ case (`node_id_lowercase`), since targeting is case-sensitive.
 | The hub's serving certificate | the same | By the hub, at half its life, **without a restart** |
 | An operator's | 30 days (`keys operator create --lifetime`) | Re-issue by an operator. Give a scraper or an automation identity a long one on purpose. |
 | `halite-api`'s certificates | set by whoever makes them | The example tree renews them; see [chapter 32](32-install-api.md) |
-| The enrollment CA | ten years | **Not renewed.** No CA rotation exists yet; `halite-hub doctor` warns 30 days before it expires. |
+| The enrollment CA | ten years | **Not renewed, but rotated:** `halite-hub keys rotate-ca` replaces it without any node enrolling again. `halite-hub doctor` warns 30 days before it expires. |
 
 **Renewal** is hands-off. A running `halite-node connect` checks its
 certificate when it starts and every twentieth of its life after (hourly for
@@ -378,8 +378,14 @@ file like a password: it can act as that operator until it expires.
   protection is exactly as good as the independence of that route.
 - **Approval by habit.** Manual enrolment is only as strong as the operator
   who actually compares fingerprints.
-- **No CA rotation yet.** The CA lasts ten years. Know the date. The
-  design describes overlapping CA generations; it is not built.
+- **The CA lasts ten years, and rotating it is a procedure, not a
+  restart.** `halite-hub keys rotate-ca` has three phases, `begin`,
+  `switch` and `finish`, with `status` between them, and no node enrolls
+  again (the operations guide, "Rotating the enrollment CA"). Know the
+  date. Between `begin` and `finish`, `ca.crt` holds the old CA and the
+  new one, and `doctor` checks each. Certificates signed by the CA and
+  kept outside the PKI directory are not counted by `status`; issue them
+  again before `finish`.
 - **Clocks.** Time is part of certificate validity.
 
 None of these is exotic, and each has an answer that costs a procedure and

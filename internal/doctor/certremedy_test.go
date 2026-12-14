@@ -40,7 +40,7 @@ func TestEachCertificateKindHasItsOwnRemedy(t *testing.T) {
 			[]string{"the CA that issued it", "`tls_cert`", "no restart", "no halite command issues it"},
 			[]string{"halite-node", "keys operator create", "halite-hub"}},
 		{EnrollmentCA,
-			[]string{"no rotation", "chapter 37"},
+			[]string{"`halite-hub keys rotate-ca`", "`begin`", "`switch`", "`finish`"},
 			[]string{"halite-node renew", "keys operator create", "tls_cert"}},
 	}
 	covered := map[CertificateKind]bool{UnclassifiedCertificate: true}
