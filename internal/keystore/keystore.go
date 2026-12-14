@@ -117,6 +117,10 @@ type SupersededCert struct {
 	// list names it. Empty for one replaced before CA rotations existed,
 	// when there was one CA (crlEntriesFor).
 	Issuer string `json:"issuer,omitempty"`
+	// Asked is true when the hub asked for the renewal that replaced it
+	// (the node was behind the hub's CAs), so it does not count against
+	// MaxSuperseded. It stays on the denylist like any other.
+	Asked bool `json:"asked,omitempty"`
 }
 
 // Live reports whether the certificate could still be presented at now:

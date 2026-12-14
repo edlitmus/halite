@@ -118,6 +118,9 @@ The cases that need you:
   algorithm of the key the node already has. The hub refuses a renewal when the
   node's record holds 8 live serials that renewals replaced (DIVERGENCE
   5.573). Until the oldest of them expires, a node cannot rotate its key again.
+  A renewal the hub asked for during a CA rotation, because the node's record
+  holds an older bundle than the hub's CAs, is not counted (5.838); the one
+  that brings the node level is the last such, and the next counts.
 - **A node's identity must be replaced** (the machine was cloned, restored
   from an old image, or its key leaked): `halite-hub keys revoke` it, then
   enrol again from a fresh key (`halite-node enroll --force` moves the old key

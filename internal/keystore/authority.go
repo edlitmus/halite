@@ -196,7 +196,7 @@ const MaxSuperseded = 8
 func liveSuperseded(rec *Record, now time.Time) int {
 	n := 0
 	for _, s := range rec.Superseded {
-		if s.Live(now) {
+		if s.Live(now) && !s.Asked {
 			n++
 		}
 	}
@@ -532,6 +532,12 @@ func (a *Authority) accepted(rec *Record) *Result {
 // undone by a later one, and this is the last point at which a new
 // serial could be minted for it. DIVERGENCE 5.323.
 func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Time) (*Result, error) {
+	return a.issueAs(rec, csr, now, false)
+}
+
+// issueAs is issue, and records on the serial it replaces whether the
+// hub asked for this renewal (SupersededCert.Asked).
+func (a *Authority) issueAs(rec *Record, csr *x509.CertificateRequest, now time.Time, asked bool) (*Result, error) {
 	if rec.State == Revoked {
 		return nil, fmt.Errorf("%w: %s was revoked (%s)", ErrRefused, rec.NodeID, rec.Reason)
 	}
@@ -563,7 +569,7 @@ func (a *Authority) issue(rec *Record, csr *x509.CertificateRequest, now time.Ti
 	}
 	if rec.Serial != "" && rec.Serial != pki.SerialString(cert) {
 		old := SupersededCert{Serial: rec.Serial, NotAfter: rec.NotAfter, At: now,
-			Issuer: pki.IssuerIDOfPEM(rec.Cert)}
+			Issuer: pki.IssuerIDOfPEM(rec.Cert), Asked: asked}
 		if old.Live(now) {
 			kept = append(kept, old)
 		}
@@ -796,7 +802,21 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 		// is bounded: a reissue through Enroll is an operator's
 		// decision or a spent token, and the node asked for neither.
 		now := a.now()
-		if n := liveSuperseded(rec, now); n >= MaxSuperseded {
+		// A renewal is the hub's own ask when the hub's record says the
+		// node was not yet sent the bundle it trusts now, or holds a
+		// certificate from a CA it no longer issues from (the reconcile
+		// loop's test, keystore.Behind). It is read from the record and
+		// the CA files under the store's lock, never from the request,
+		// so a node cannot claim it. The renewal that brings the node
+		// level makes the record level, so the next one counts.
+		// DIVERGENCE 5.838.
+		set, _, err := a.ReloadCAs()
+		if err != nil {
+			return err
+		}
+		unsent, oldIssuer := Behind(rec, set, pki.IssuerIDOfPEM(rec.Cert))
+		asked := unsent || oldIssuer
+		if n := liveSuperseded(rec, now); n >= MaxSuperseded && !asked {
 			return fmt.Errorf("%w: %s has renewed %d times within its certificates' lives, which is the limit; "+
 				"the certificate it holds still works, and renewal is allowed again as the oldest replaced one expires "+
 				"(or delete the key, `halite-hub keys delete`, and enroll again)",
@@ -804,7 +824,7 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 		}
 		rec.Fingerprint = fingerprint
 		rec.CSR = string(pki.EncodeCSR(csr.Raw))
-		res, err = a.issue(rec, csr, now)
+		res, err = a.issueAs(rec, csr, now, asked)
 		return err
 	})
 	return res, err

@@ -61793,7 +61793,7 @@ else's files could be.
   overwritten, and the renewal loop with it; it does not make the bundle the
   hub sends correct. Not investigated here.
 - The limit of eight renewals still counts renewals the hub asks for during a
-  rotation (the issue's second question). Item 4 is also open.
+  rotation (the issue's second question; fixed in 5.838). Item 4 is also open.
 - A rollback to a binary from before this layout does not find its files
   (a hub would make a new CA): move them up first. Not run.
 - `halite-api` as an account that cannot write `pki_dir`, before the hub has
@@ -61851,6 +61851,44 @@ failing after `finish`: the mechanism (a node drops the old CA from what it
 trusts) was run by the test above, the scraper itself was not. The limit of
 eight renewals still counts the ones a rotation asks for (item 3's open half),
 and #1031 is untouched.
+
+### 5.838 A renewal the hub asked for during a CA rotation counted against the limit of eight (issue 997)
+
+The limit on renewals (`MaxSuperseded`, 5.573) counted every serial a renewal
+replaced, whoever asked for the renewal. In a rotation the hub asks every
+node to renew whenever the bundle it trusts changes, so a node could be
+refused by a limit meant for a looping node when the hub itself had asked.
+The renewal loop of 5.836 used it up on two nodes, and the hub then refused
+the renewal that would have moved them to the new CA; the only way out was
+`keys delete` and a new enrollment. Ed ruled on 2026-12-13 that a renewal the
+hub asked for must not count.
+
+`Authority.Renew` now decides that from the hub's own state, under the key
+store's lock: the node is asked when `keystore.Behind` (the test the
+reconcile loop and `keys rotate-ca status` use, 5.836's two paths that must
+agree) says its record holds an older bundle than the CA files, or a
+certificate from a CA the hub no longer issues from. Nothing in the request is
+read for it, so a node cannot claim it. The serial such a renewal replaces is
+marked `asked` in the record, still denied until it expires, and not counted.
+The renewal itself writes the current bundle into the record, so the node is
+level afterwards, and the next renewal counts. Each bundle change buys a node
+one exempt renewal, and only an operator changes the bundle.
+
+- **Reproduced first** on `main`: sixteen begin and abort pairs with a renewal
+  after each change was refused at the eighth, and a node renewing against a
+  rotation's unchanged bundle was refused after eight.
+- **Broken on purpose**: treating every renewal as asked failed the
+  loop-is-bounded test and the level-node test; the first test failed on
+  `main` and passes now.
+- **Bounded still**: a node renewing in a loop against an unchanged bundle is
+  exempt once, then refused at eight counted, as before.
+- **Side effect**: a record's `superseded` list can now hold more than eight
+  live serials, one per asked renewal. They expire with their certificates and
+  stay on the denylist and CRL.
+- A record written before this has no `asked` marks, so its serials all
+  count, as they did.
+- **Not verified**: a real hub and node through repeated rotations (see the
+  pull request), and Windows and macOS beyond compiling.
 
 ## 6. Everything else not started
 
