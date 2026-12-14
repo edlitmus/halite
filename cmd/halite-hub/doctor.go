@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -171,6 +172,38 @@ func doctorFirstLine(s string) string {
 	return s
 }
 
+// readCABundle adds every CA in ca.crt to certs. Between `keys rotate-ca
+// begin` and `finish` the file holds the old CA and the new one, each
+// expiring on its own, so each gets its own row: the old CA running out
+// must not hide behind the new one (#997 item 2; the node's and the API's
+// checks already do this, DIVERGENCE 5.787). The fingerprint is in the
+// label because two CAs may share a common name.
+func readCABundle(certs map[string]doctor.Expected, files pki.Files, label, file string, notice time.Duration) {
+	// DecodeCerts and not ReadCAs: this check reports validity and expiry,
+	// and whether the set is a coherent CA bundle is the rotation's to say.
+	raw, err := os.ReadFile(files.Path(file))
+	var cas []*x509.Certificate
+	if err == nil {
+		cas, err = pki.DecodeCerts(raw)
+	}
+	if err != nil {
+		certs[label] = doctor.Expected{Kind: doctor.EnrollmentCA, Unreadable: err, WarnWithin: notice}
+		return
+	}
+	if len(cas) == 1 {
+		certs[label] = doctor.Expected{Kind: doctor.EnrollmentCA, Cert: cas[0], WarnWithin: notice}
+		return
+	}
+	for _, ca := range cas {
+		fingerprint, _ := pki.FingerprintCert(ca)
+		if len(fingerprint) > 11 {
+			fingerprint = fingerprint[:11]
+		}
+		certs[fmt.Sprintf("%s %q %s", label, ca.Subject.CommonName, fingerprint)] =
+			doctor.Expected{Kind: doctor.EnrollmentCA, Cert: ca, WarnWithin: notice}
+	}
+}
+
 func hubCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 	files := pki.Files{Dir: args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki"))}
 
@@ -248,6 +281,8 @@ func hubCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 		"the enrollment CA":      {pki.CACertFile, doctor.EnrollmentCA},
 	} {
 		switch {
+		case files.Exists(held.file) && held.kind == doctor.EnrollmentCA:
+			readCABundle(certs, files, label, held.file, infraNotice)
 		case files.Exists(held.file):
 			read(label, held.file, held.kind, infraNotice)
 		case initialised:

@@ -61654,6 +61654,54 @@ by the `halite-hub` binary against a hub running as another account was not
 run; `switch`, `finish` and `abort` are covered by the recording chown, not
 by a real one. Windows was compiled and vetted, not run.
 
+### 5.835 `hub doctor` failed on a rotation's two-CA ca.crt and then said there was no rotation (2026-12-13)
+
+Issue 997, item 2. Between `keys rotate-ca begin` and `finish`, `ca.crt`
+holds the old CA and the new one. The hub's "certificate validity and
+expiry" check read it with `ReadCert`, which refuses a second PEM block
+(5.787), so it failed with "the enrollment CA could not be read: more than
+one PEM block where one certificate was expected; a CA bundle is read with
+DecodeCerts". The remedy beside it said the CA "has no rotation" and that
+replacing it was the lost-CA procedure. Both predate `keys rotate-ca`.
+
+**The pair.** The node's and the API's checks read the bundle (5.787) and
+the hub's did not. 5.787 changed `DecodeCert` to refuse a set so that a
+missed reader would "fail where it can be seen", and this is that reader,
+seen on a real rotation.
+
+**Reproduced first.** A test writing a real two-CA `ca.crt` (two
+`pki.NewCA` P-384 CAs, joined with `EncodeCerts`, as `begin` does) failed on
+`main` in all four cases with the quoted message. After the change, one row
+is reported per CA, labelled with its common name and the first 11 characters of its
+fingerprint, so a CA near expiry is named and a pair that share a common
+name do not overwrite one another. The cases are both healthy, the new CA ten
+days from expiry (warn), the old CA ten days from expiry (warn) and the old
+CA expired (fail). With the loop changed to skip the first certificate, the
+last two fail, so the old CA is checked.
+
+**The remedy** for an enrollment CA now names `keys rotate-ca` with `begin`,
+`switch` and `finish`, and says the earlier expiry matters. The handbook
+chapters 25 and 37 said "no CA rotation yet"; they now describe it, and
+that `status` cannot see a certificate kept outside the PKI directory
+(item 4 of the issue).
+
+**Found, not fixed.**
+
+- `halite-node doctor` and `halite-api doctor` key each CA's row by common
+  name alone, so two CAs that share one would show as one row, the later
+  overwriting the earlier. `begin` gives the new CA a dated name, so a
+  rotation does not hit it today.
+- The ML-DSA-87 CA (`ca-mldsa87.crt`) is read with `ReadCert` and has no
+  rotation (operations guide), so one certificate is right there. Its
+  remedy is the enrollment CA's and now says it is not moved by
+  `rotate-ca`.
+- A grep of `cmd` and `internal` for `ReadCert` and `DecodeCert` found no
+  other reader that is given `ca.crt`. It was a grep, not a trace of every
+  caller, so another may read it through a path variable.
+- Not run: `halite-hub doctor` against a hub in a live rotation. The test
+  uses the check's function and a directory written by the same functions
+  `begin` uses, not the command.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
