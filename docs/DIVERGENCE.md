@@ -60766,6 +60766,29 @@ against 8 to 10 s for every other, is one run and not explained.
 **Not verified.** A real `halite-node` fleet under 429s. UFS, Linux, AWS,
 two tiers.
 
+#### 5.808.12 A relay's update waited for each of its nodes' cache files to be written, one after another, so a reset went at a part every few seconds once the held records were stale (2026-12-14)
+
+**What was seen.** In RL9 (5.808.8) middle relay M1 sent its reset to the upstream at one 1,000-node part every 8.3 s. Every other start sent its parts in milliseconds. Nobody explained it then, and issue 1053 opened for it.
+
+**The defect.** The two paths a node's grains reach the node cache by did not agree. A direct node's connection records its report in memory and writes the file afterwards (`NodeCache.Report`, 5.797). A relay's update went through `recordSubordinates`, which called `Record` for each node. `Record` waits for the disk, so the update was answered only after the last of up to 1,000 writes, made one after another. An unchanged report writes nothing (5.770), which hid this most of the time. When the held records are older than half of `grain_stale_after` (30 minutes by default), or are not there, every node takes a temporary file, a sync, a rename and a directory sync. A relay sends its parts one at a time, so the whole reset waited for all the writes in a row, and since a relay's drain waits for its sync, the relay looked dead for the whole of it. 8.3 s a part is 8.3 ms a node, a believable synced write on the upstream's EBS volume. The RL9 start came between the 19:13 failure and the 20:22 replay, which is long enough for M1's records to pass 30 minutes. That this is what happened there is likely and not shown: the raw logs of that start went with the lab.
+
+**The fix.** `recordSubordinates` uses `Report`, as a direct node does. The report is what the node cache answers with from the moment `Report` returns, so a dispatch sees what the part named before the file is written. A failed write gives one warning per part, with the count and the first error, not one per node: a disk that refuses one write refuses them all, and a warning per node is the flood 5.808.10 removed from the relay. `TestARelaysUpdateIsAnsweredBeforeItsNodesGrainsAreWritten` holds every node write and wants a 50-node update answered within 5 s, with the cache answering every node's grains, and the files right after the writes are released. With `Record` put back it failed three times in three; with the fix it passed three times in three.
+
+**On FreeBSD** (`r720`, 15.1, ZFS, 20 threads; 2026-12-14). One upstream and one relay on loopback, 25,000 simulated nodes, the upstream at `grain_stale_after: 2m`, so a held record is rewritten once it is a minute old. For each upstream build, twice: a restart at once, then a 75 s wait and a restart again, so every record is stale. The relay and its nodes ran throughout from the fixed build; only the upstream changed. Times are from the upstream's own "relay fleet changed" lines for the 25 parts, and from `simfleet wait` for the count.
+
+| Upstream restart | `main` at c178b258 | with the fix |
+|---|---|---|
+| records fresh, run 1 | 25 parts in 23.22 s; N+1 known in 34 s | 1.11 s; 10 s |
+| records stale, run 1 | 41.82 s; 48 s | 1.15 s; 6 s |
+| records fresh, run 2 | 2.33 s; 8 s | 1.11 s; 10 s |
+| records stale, run 2 | 40.69 s; 46 s | 1.45 s; 6 s |
+
+So about 1.7 s a part on this pool, 1.7 ms a write, against 8.3 s on AWS. The first "fresh" run on `main` was not fresh: the records were written at first contact between 21:08:04 and 21:08:34, and its parts arrived from 21:09:16, so most were past the minute. The fixed build's "fresh" restarts reached the count in 10 s and the stale ones in 6 s; the parts were all in within 1.5 s either way, and the gap is in the wait's scrape and the relay's reconnection, not looked into. No "could not record" warning in any run.
+
+**Not changed.** A relay's `sync` still logs only when it finishes, and the drain still waits for it, so a reset that is slow for another reason still makes the relay look dead. That is the second half of the item in issue 1053.
+
+**Not verified.** That this was RL9's 8.3 s, as above. UFS, Linux, AWS, two tiers, and a relay larger than 25,000. What the writes, now behind the reply, cost a dispatch on the upstream while they run, which is what 5.797.3 and 5.797.5 measured for direct nodes and not for relayed ones.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
