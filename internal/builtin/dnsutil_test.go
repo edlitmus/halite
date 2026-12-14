@@ -96,6 +96,7 @@ func TestDNSUtilHostsRoundTrip(t *testing.T) {
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
+		useHostsFile(t, path)
 		return path
 	}
 	r := New()
@@ -179,4 +180,80 @@ func TestDNSUtilHostsRoundTrip(t *testing.T) {
 			t.Errorf("hosts file = %q", body)
 		}
 	})
+}
+
+// useHostsFile points HostsPath at path for one test. The dnsutil hosts
+// functions manage that file and no other (DIVERGENCE 5.845), so a test
+// that wants them to work on a scratch file moves the system's.
+func useHostsFile(t *testing.T, path string) {
+	t.Helper()
+	old := HostsPath
+	HostsPath = path
+	t.Cleanup(func() { HostsPath = old })
+}
+
+// **`hostsfile` names the system hosts file or nothing.** The H-011
+// check keeps each address and name to one whitespace-free token, which
+// makes a line harmless in /etc/hosts and nowhere else. With the path
+// open, `hosts_append` wrote `ALL<tab>ALL=(ALL)NOPASSWD:ALL` into a
+// sudoers.d file as root, or a key into root's authorized_keys, and
+// neither function is arbitrary_code, so a dnsutil.* grant covered it.
+// `parse_hosts` read any file as root and answered with every line of two
+// or more fields, such as `bindpw s3cret` in an LDAP client's config.
+// DIVERGENCE 5.845.
+func TestDNSUtilHostsfileIsTheSystemsOnly(t *testing.T) {
+	r := New()
+	dir := t.TempDir()
+	hosts := filepath.Join(dir, "hosts")
+	if err := os.WriteFile(hosts, []byte("127.0.0.1 localhost\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	useHostsFile(t, hosts)
+
+	sudoers := filepath.Join(dir, "sudoers.d", "x")
+	if err := os.MkdirAll(filepath.Dir(sudoers), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	_, err := r.Exec.Call(newCtx(false), "dnsutil.hosts_append",
+		value.MapOf("hostsfile", sudoers, "ip_addr", "ALL", "entries", "ALL=(ALL)NOPASSWD:ALL"))
+	if body, _ := os.ReadFile(sudoers); len(body) != 0 {
+		t.Fatalf("hosts_append wrote a sudoers rule through hostsfile:\n%s", body)
+	}
+	if err == nil || !strings.Contains(err.Error(), "is refused") {
+		t.Errorf("hosts_append with another file: err = %v, want a refusal", err)
+	}
+
+	// A line of one field is dropped by the parser, so a PEM key never
+	// came back; a `key value` line did, which is most config files.
+	key := filepath.Join(dir, "ldap.conf")
+	if err := os.WriteFile(key, []byte("binddn cn=halite\nbindpw s3cret\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := r.Exec.Call(newCtx(false), "dnsutil.parse_hosts", value.MapOf("hostsfile", key))
+	if m, ok := out.(*value.Map); ok {
+		if pw, leaked := m.Get("bindpw"); leaked {
+			t.Fatalf("parse_hosts read another file and returned bindpw = %v", pw)
+		}
+	}
+	if err == nil {
+		t.Error("parse_hosts read a file other than the hosts file")
+	}
+
+	before, _ := os.ReadFile(key)
+	if _, err := r.Exec.Call(newCtx(false), "dnsutil.hosts_remove",
+		value.MapOf("hostsfile", key, "entries", "x")); err == nil {
+		t.Error("hosts_remove rewrote a file other than the hosts file")
+	}
+	if after, _ := os.ReadFile(key); string(after) != string(before) {
+		t.Errorf("hosts_remove changed the file:\n%s", after)
+	}
+
+	// The system's own path, spelled as the caller likes, still works.
+	if _, err := r.Exec.Call(newCtx(false), "dnsutil.hosts_append",
+		value.MapOf("hostsfile", filepath.Join(dir, ".", "hosts"), "ip_addr", "10.0.0.1", "entries", "web1")); err != nil {
+		t.Fatalf("hosts_append on the hosts file itself: %v", err)
+	}
+	if body, _ := os.ReadFile(hosts); !strings.Contains(string(body), "web1") {
+		t.Errorf("web1 was not added to the hosts file:\n%s", body)
+	}
 }

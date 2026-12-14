@@ -73,10 +73,10 @@ func TestAHostsEntryThatEndsItsLineOrFieldIsRefused(t *testing.T) {
 			}
 
 			for _, field := range []string{"ip_addr", "entries", "entries list"} {
-				path := filepath.Join(t.TempDir(), "hosts")
-				if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
-					t.Fatal(err)
-				}
+				// The hosts file itself: any other path is refused for
+				// that alone (5.845), which would pass this loop without
+				// the field check ever running.
+				path := withHosts(t)
 				args := value.MapOf("hostsfile", path, "ip_addr", "10.0.0.1", "entries", "web1.example")
 				switch field {
 				case "ip_addr":

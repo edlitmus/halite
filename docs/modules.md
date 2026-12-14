@@ -1477,7 +1477,7 @@ dnsutil.hosts_append(hostsfile: path = , ip_addr: string, entries: any)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `hostsfile` | path | `` | The file to write. Defaults to the system's. |
+| `hostsfile` | path | `` | The system's hosts file, the only one taken. Defaults to it. |
 | `ip_addr` | string | *required* | The address. |
 | `entries` | any | *required* | The names, comma separated as Salt takes them, or as a list. |
 
@@ -1493,7 +1493,7 @@ dnsutil.hosts_remove(hostsfile: path = , entries: any)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `hostsfile` | path | `` | The file to write. Defaults to the system's. |
+| `hostsfile` | path | `` | The system's hosts file, the only one taken. Defaults to it. |
 | `entries` | any | *required* | The names, comma separated as Salt takes them, or as a list. |
 
 *changes the system · honours `--test` · SPEC section 15.2*
@@ -1508,7 +1508,7 @@ dnsutil.parse_hosts(hostsfile: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `hostsfile` | path | `` | The file to read. Defaults to the system's. |
+| `hostsfile` | path | `` | The system's hosts file, the only one taken. Defaults to it. |
 
 *SPEC section 15.2*
 
