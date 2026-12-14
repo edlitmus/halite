@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/builtin"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
@@ -181,7 +182,9 @@ func doctorFirstLine(s string) string {
 func readCABundle(certs map[string]doctor.Expected, files pki.Files, label, file string, notice time.Duration) {
 	// DecodeCerts and not ReadCAs: this check reports validity and expiry,
 	// and whether the set is a coherent CA bundle is the rotation's to say.
-	raw, err := os.ReadFile(files.Path(file))
+	// atomicfile.Read, not os.ReadFile: a node's renewal replaces ca.crt, and
+	// on Windows a plain read refuses (or is refused by) that replace (5.721).
+	raw, err := atomicfile.Read(files.Path(file))
 	var cas []*x509.Certificate
 	if err == nil {
 		cas, err = pki.DecodeCerts(raw)
