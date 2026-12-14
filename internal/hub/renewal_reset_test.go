@@ -13,7 +13,7 @@ import (
 // they replaced. The running hub learns the moved serials from the
 // deleted certificates alone (the record no longer names them), and a
 // client still presenting the first certificate is refused at the
-// handshake. DIVERGENCE 5.842.
+// handshake. DIVERGENCE 5.843.
 func TestACertificateWhoseRenewalsWereResetIsStillRefusedAtTheHandshake(t *testing.T) {
 	l := newLab(t)
 	client := l.enrolled(t, "web1.example")

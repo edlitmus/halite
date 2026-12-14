@@ -122,7 +122,7 @@ The cases that need you:
   is refused until the instant its certificate expires, because the serials it
   replaced expire with it, so waiting leaves it with none (5.841). The way
   out that keeps the node's certificate and key is `halite-hub keys
-  reset-renewals <node> --reason <text>` (5.842). It gives the node its 8
+  reset-renewals <node> --reason <text>` (5.843). It gives the node its 8
   back at once, moves the replaced serials to the deleted certificates so
   they stay denied and on the CRL until they expire, and records who ran it;
   `halite-hub keys resets [<node>]` lists those records. `--dry-run` shows

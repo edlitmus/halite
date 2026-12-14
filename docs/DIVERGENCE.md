@@ -62052,7 +62052,7 @@ With only the token check taken out, the logins were refused but the tokens stil
 - LDAP and OIDC tokens still outlive a disable at the directory. `token revoke --principal` remains the way to end them.
 - No real `halite-api` was run; the tests drive the server through `httptest`.
 
-### 5.842 A node at the renewal limit could only be freed by deleting its key, which is a new identity (issue 1036, 2026-12-14)
+### 5.843 A node at the renewal limit could only be freed by deleting its key, which is a new identity (issue 1036, 2026-12-14)
 
 Issue 1036's open item, decided by the maintainer: build an operator command that gives one node its renewals back without enrolling it again. Before it, the only way out of the limit (5.573) was `keys delete` and a new enrolment, and 5.841 said so.
 

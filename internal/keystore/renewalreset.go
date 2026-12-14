@@ -21,7 +21,7 @@ import (
 // certificates, one file each, and read back by `keys resets`. They are
 // never pruned: they are small, one per operator action, and an audit
 // trail that expires with the certificates it is about is not one.
-// DIVERGENCE 5.842.
+// DIVERGENCE 5.843.
 type RenewalReset struct {
 	At     time.Time `json:"at"`
 	NodeID string    `json:"node_id"`

@@ -25,7 +25,7 @@ func atTheLimit(t *testing.T) (*Authority, []string) {
 // **The reset gives the node its eight renewals back and takes nothing
 // else.** The record's certificate, serial and key identity are as they
 // were, the replaced serials are on the deleted list with their expiry
-// and issuer, and the next renewal is allowed. DIVERGENCE 5.842.
+// and issuer, and the next renewal is allowed. DIVERGENCE 5.843.
 func TestResettingRenewalsAllowsTheNextRenewalAndKeepsTheCertificate(t *testing.T) {
 	a, serials := atTheLimit(t)
 	before := mustGet(t, a, "web1.example")

@@ -365,7 +365,7 @@ func keysDelete(h *hubContext, names []string) int {
 }
 
 // keysResetRenewals lifts a node's renewal limit (issue 1036, DIVERGENCE
-// 5.842). A local command has no operator identity the hub could check,
+// 5.843). A local command has no operator identity the hub could check,
 // so the record names the OS account that ran it, and SUDO_USER when it
 // ran through sudo, which the environment states and nothing here can
 // verify.

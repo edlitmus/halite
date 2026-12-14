@@ -165,7 +165,7 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 	}
 
 	// The way out that keeps the certificate (issue 1036, DIVERGENCE
-	// 5.842). The CRL's count is what shows the replaced serials stayed
+	// 5.843). The CRL's count is what shows the replaced serials stayed
 	// denied: it must not fall when they leave the node's record.
 	crlCount := func() string {
 		t.Helper()
