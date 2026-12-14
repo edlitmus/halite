@@ -83,6 +83,25 @@ for the same answer per module, with the assumption named.
 Exits non-zero only on a failure, so a warning does not fail a cron job
 or a state's
 .Sy onlyif .
+.It Cm undo-pki-layout
+Move the key directory back to the flat layout that binaries older than the
+per-role
+.Sy pki_dir
+layout read: the files in
+.Pa <pki_dir>/hub
+and
+.Pa <pki_dir>/node
+go back to
+.Pa <pki_dir> .
+Use it when rolling back to such a binary, with the hub and the node stopped;
+it does not check that they are.
+Never overwrites: a top-level file that differs from the one it would replace
+stops it, with nothing moved.
+On a host that runs both roles the hub's
+.Pa ca.crt
+is kept.
+.Fl -dry-run
+says what it would move and changes nothing.
 .It Cm verify-evidence
 Check this node's own append-only record of the jobs it accepted, as the
 specification's section 25.7 describes.

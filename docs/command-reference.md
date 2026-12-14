@@ -573,6 +573,13 @@ certificate it generated the key for. SPEC section 7.
 | the minion generates a key on first start | `halite-node enroll` | works | <!-- lexicon:allow -->
 | no equivalent | `halite-node renew` | works |
 | `salt-minion` (the daemon) | `halite-node connect` | works | <!-- lexicon:allow -->
+| no equivalent | `halite-hub undo-pki-layout` (or `halite-node undo-pki-layout`) | works |
+
+`undo-pki-layout` is for rolling back to a binary older than the per-role
+`pki_dir` layout: it moves `<pki_dir>/hub` and `<pki_dir>/node` back to
+`<pki_dir>`, keeps the hub's `ca.crt` on a host that runs both, and never
+overwrites. `--dry-run` says what it would move. See
+[Rolling back](upgrading-from-0.2.0.md#rolling-back).
 
 There is deliberately no `auto_accept`. A bootstrap token is the
 automatic path, and unlike `auto_accept` it has a mandatory lifetime of
