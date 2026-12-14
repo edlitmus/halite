@@ -147,6 +147,13 @@ type Relay struct {
 	// tick, after Return spooled a return with the upstream connected.
 	// Nil, as in the tests that build a Relay directly, never fires.
 	kick chan struct{}
+	// perReturn holds back repeats of the warnings Return writes once per
+	// return. See logPerReturn.
+	perReturn struct {
+		sync.Mutex
+		last map[string]time.Time
+		held map[string]int
+	}
 	// connected records that the upstream stream is open, which is
 	// what decides whether a return is posted or spooled.
 	connected bool
@@ -561,7 +568,7 @@ func (r *Relay) Return(ret *job.Return) {
 				r.returnsUp.With("sent").Inc()
 				return
 			}
-			r.opts.log("warn", "a return could not be forwarded upstream; spooling it",
+			r.logPerReturn("a return could not be forwarded upstream; spooling it",
 				"jid", string(ret.JID), "node_id", ret.NodeID, "error", err.Error())
 		} else {
 			r.pending.Add(-1)
@@ -570,7 +577,7 @@ func (r *Relay) Return(ret *job.Return) {
 	}
 	if err := r.spool.Put(encoded, r.opts.now()); err != nil {
 		r.returnsUp.With("dropped").Inc()
-		r.opts.log("warn", "a return could not be spooled",
+		r.logPerReturn("a return could not be spooled",
 			"jid", string(ret.JID), "node_id", ret.NodeID, "error", err.Error())
 		return
 	}
@@ -604,6 +611,42 @@ func (r *Relay) maxPending() int64 {
 		return r.pendingMax
 	}
 	return maxPendingReturns
+}
+
+// perReturnLogEvery is how often each of Return's warnings is written.
+//
+// Return wrote one warning for every return it could not post, and every
+// log line takes the logger's one lock. Under 3.75 million returns on r720
+// that lock was the queue: 426,620 goroutines waited on it, and with them
+// the relay's own watchFleet and drain, which log through the same logger,
+// so the relay never told its restarted upstream about a node (DIVERGENCE
+// 5.808.10). An operator needs to know returns are being spooled, and why;
+// they do not need it 3.75 million times. Every return is still counted, in
+// halite_relay_returns_forwarded_total, which is where the number belongs. Ten
+// seconds is chosen, not measured.
+const perReturnLogEvery = 10 * time.Second
+
+// logPerReturn writes one of Return's per-return warnings, unless the same
+// message was written less than perReturnLogEvery ago, in which case it is
+// counted; the next one written says how many were held back since the last.
+// The first of a burst is written at once, so its cause is not delayed.
+func (r *Relay) logPerReturn(msg string, kv ...any) {
+	now := r.opts.now()
+	r.perReturn.Lock()
+	if r.perReturn.last == nil {
+		r.perReturn.last = map[string]time.Time{}
+		r.perReturn.held = map[string]int{}
+	}
+	if last, ok := r.perReturn.last[msg]; ok && now.Sub(last) < perReturnLogEvery {
+		r.perReturn.held[msg]++
+		r.perReturn.Unlock()
+		return
+	}
+	held := r.perReturn.held[msg]
+	r.perReturn.last[msg] = now
+	r.perReturn.held[msg] = 0
+	r.perReturn.Unlock()
+	r.opts.log("warn", msg, append(kv, "not_logged_since_last", held)...)
 }
 
 // kickDrain asks the session's drain to run, without waiting.
