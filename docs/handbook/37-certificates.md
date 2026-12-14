@@ -121,9 +121,16 @@ The cases that need you:
   The refusal names that date in UTC. A node that renewed 8 times in a burst
   is refused until the instant its certificate expires, because the serials it
   replaced expire with it, so waiting leaves it with none (5.841). The way
-  out is `halite-hub keys delete <node>` and then `halite-node enroll --force`
-  on the node; the certificate it had stays denied until it expires. The
-  refusal says when waiting is not enough.
+  out that keeps the node's certificate and key is `halite-hub keys
+  reset-renewals <node> --reason <text>` (5.842). It gives the node its 8
+  back at once, moves the replaced serials to the deleted certificates so
+  they stay denied and on the CRL until they expire, and records who ran it;
+  `halite-hub keys resets [<node>]` lists those records. `--dry-run` shows
+  what would move. The node's next renewal is allowed, and the ninth after
+  that is refused again. The other way out is `halite-hub keys delete <node>`
+  and then `halite-node enroll --force` on the node, which is a new identity;
+  the certificate it had stays denied until it expires. The refusal says when
+  waiting is not enough.
   A renewal the hub asked for during a CA rotation, because the node's record
   holds an older bundle than the hub's CAs, is not counted (5.838); the one
   that brings the node level is the last such, and the next counts.
