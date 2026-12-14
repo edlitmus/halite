@@ -3,6 +3,7 @@ package pki
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"testing"
@@ -202,7 +203,9 @@ func TestMovedAndCopiedFilesKeepTheirMode(t *testing.T) {
 				if err != nil {
 					t.Fatal(err)
 				}
-				if info.Mode().Perm() != want {
+				// Windows has no permission bits to keep: Go reports 0666 for
+				// any writable file there, so the comparison says nothing.
+				if runtime.GOOS != "windows" && info.Mode().Perm() != want {
 					t.Errorf("%s/%s is %v, was %v", dir, name, info.Mode().Perm(), want)
 				}
 			}
