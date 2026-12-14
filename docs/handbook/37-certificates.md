@@ -233,7 +233,8 @@ to be rotated unhurried. The honest plan is:
    calendar reminders at 2 years, 1 year and 6 months.
 2. **Know the procedure**: read "Rotating the enrollment CA" in the
    operations guide. Issue again every certificate the CA signed that sits
-   outside the PKI directory before `finish`, which `status` cannot see. The
+   outside the PKI directory before `finish`, which `status` cannot see (it
+   says `not counted:` and `finish` repeats it). The
    lost-CA procedure of [chapter 35](35-backup-and-recovery.md), a new hub CA
    and every node enrolled again, is for a CA whose key is gone, not for expiry.
 3. **Rehearse it** on the lab at least once before year eight.

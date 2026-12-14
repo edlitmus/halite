@@ -286,6 +286,10 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	if out, err := hubCmd("keys", "rotate-ca", "finish"); err == nil {
 		t.Fatalf("finish before switch succeeded:\n%s", out)
 	}
+	// 5.837: status says what it does not count while the old CA is trusted.
+	if out, err := hubCmd("keys", "rotate-ca", "status"); err != nil || !strings.Contains(out, outsideCertsWarning) {
+		t.Errorf("status while the old CA is trusted lacks the outside-pki_dir warning (%v):\n%s", err, out)
+	}
 
 	// switch: the node is asked again, issued by the new CA, on a P-384 key.
 	if out, err := hubCmd("keys", "rotate-ca", "switch"); err != nil {
@@ -304,8 +308,12 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	// finish: the hub trusts the new CA alone, and the node, asked once
 	// more, renews -- which it could not do unless each side accepted the
 	// other on the new CA alone -- and drops the old CA.
-	if out, err := hubCmd("keys", "rotate-ca", "finish"); err != nil {
-		t.Fatalf("finish: %v\n%s", err, out)
+	finishOut, err := hubCmd("keys", "rotate-ca", "finish")
+	if err != nil {
+		t.Fatalf("finish: %v\n%s", err, finishOut)
+	}
+	if !strings.Contains(finishOut, outsideCertsWarning) {
+		t.Errorf("finish output lacks the outside-pki_dir warning:\n%s", finishOut)
 	}
 	waitFor("the node to trust only the new CA", func() bool {
 		v := status()

@@ -61807,6 +61807,51 @@ else's files could be.
   with `fileperm`.
 - The fleet was not touched, and neither was the live hub or node on this host.
 
+### 5.837 `rotate-ca` could not see a certificate kept outside `pki_dir`, and `finish` did not say so (issue 997, item 4)
+
+`keys rotate-ca status` counts the nodes, the hub's own certificate and the
+operator certificates in the hub's directory. The issue's case is a metrics
+scraper's client certificate, issued by `x509.certificate_managed` and
+presented to nodes that set `metrics_client_ca`: signed by the enrollment CA,
+stored somewhere else. After `switch` the count could reach zero while that
+certificate was still the old CA's, and `finish` drops the old CA from what
+nodes trust. The pair is what the command counts and what the CA signed.
+The handbook already said `status` could not see such files; the command
+never said it. The issue's first three items are 5.834, 5.835 and 5.836.
+
+**What the hub can know: nothing, and this was read, not assumed.**
+`x509.certificate_managed` signs on the node that runs the state, with the
+`signing_cert` and `signing_private_key` its arguments carry
+(`internal/builtin/x509_states.go`); the hub is not asked to sign and is
+told nothing. The hub's key store holds one record per node and no issuance
+log, and `keys operator create` writes the operator certificate to a file
+and records no serial. A certificate written with `--out` elsewhere is
+likewise unknown. So `status` cannot count these, and a registry would be a
+new feature (every signer would have to report to the hub), which this entry
+does not build. It is recommended only if the estate really signs outside
+the hub often; the cheaper control is the one below.
+
+**The fix is a statement, in three places, from one constant**
+(`outsideCertsWarning`). `status` prints it as `not counted: ...` whenever a
+rotation is in progress, and carries it as `not_counted` in `--out json`.
+`finish` prints it before it acts, after its refusals and before the old CA
+is dropped, on stdout. It asks for no confirmation, because `finish` runs
+from scripts and a prompt would hang them; nothing else changed, so a
+script's exit status is the same. The operations guide has the step between
+`switch` and `finish`, and chapters 25 and 37 and the 0.2.0 upgrade guide say
+it too.
+
+**Verified.** `TestARotationCarriesARunningNodeAcross`, which runs a real hub
+and node through `begin`, `status`, `switch` and `finish`, now asserts both
+outputs contain the constant. Both assertions failed first, with the constant
+defined and not yet printed, and pass now.
+
+**Not verified.** No certificate outside `pki_dir` was issued and watched
+failing after `finish`: the mechanism (a node drops the old CA from what it
+trusts) was run by the test above, the scraper itself was not. The limit of
+eight renewals still counts the ones a rotation asks for (item 3's open half),
+and #1031 is untouched.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
