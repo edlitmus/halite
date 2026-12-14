@@ -60625,6 +60625,95 @@ and the driver had connected 20,298 of 50,000 when it gave up at 29 min 45 s.
 pings rather than copies. Whether the relay's 52 GB and its failure to
 reconnect are a defect or the load alone.
 
+#### 5.808.10 A relay sent more returns than its upstream could take waited for each in memory, logged each under one lock, and stopped telling its upstream who it had (2026-12-14)
+
+**What 5.808.9 left open.** On `r720`, 150 pings in 42 s through a relay
+of 25,000 nodes left the relay at 52 GB, and after its upstream restarted
+the upstream knew 0 of 25,001 for 300 s, five times running. There was no
+heap profile, so it was recorded unexplained.
+
+**Reproduced, profiled.** The same machine (FreeBSD 15.1-RELEASE-p8 amd64,
+ZFS), `main` at 782435c5, the relay's `debug_socket` on: 150 pings in 50 s,
+3.75 million returns, then the upstream restarted. The upstream again knew
+0 of 25,001 after 300 s. The relay's goroutine profile at the end held
+644,553 goroutines:
+
+| Goroutines | Where |
+|---|---|
+| 426,620 | `Relay.Return`, in the background goroutine each filed return starts (`hub.Server.returned`), waiting for the logger's lock to write "a return could not be forwarded upstream; spooling it" |
+| 125,149 | `hub.Server.returned`, the node's own request, waiting for the same lock to write "return recorded" |
+| 22,987 | `Relay.Return`, waiting for the spool's lock |
+| 13,246 | `job.Cache.File`, waiting for the cache's index lock |
+| 1 each | the session's `watchFleet` and the drain in `syncThenDrain`, waiting for the logger's lock |
+
+The one goroutine holding the logger's lock was inside `json.Marshal`,
+which `Logger.Log` called with the lock held, allocating. The relay wrote no
+log line for its last three minutes. `watchFleet` is what tells the
+upstream which nodes the relay has, and the reset after a reconnect goes
+through the same session, so a relay whose logger was jammed never told its
+restarted upstream about a node: that is the 0 of 25,001.
+
+Three causes, one commit each:
+
+1. **Nothing bounded the returns waiting to go upstream.** Each return is
+   posted from a goroutine of its own and waits up to 30 s for one of the
+   client's 63 request slots (5.665.3). Now at most
+   `hub.DefaultMaxNodeConnections` (25,000) wait; a return past that goes to
+   the spool, and the session's drain is asked to run. One full relay's
+   worth may wait, so one job's returns are posted as before. Spooling
+   whatever found no slot free at once was the obvious alternative and is
+   wrong: a ping to 25,000 nodes would have spooled most of its returns,
+   and a drain sends one at a time.
+2. **One warning per return.** "could not be forwarded" and "could not be
+   spooled" are now written once per 10 s each, with `not_logged_since_last`
+   counting what was held back. Every return is still counted, in
+   `halite_relay_returns_forwarded_total`.
+3. **The logger encoded under its lock.** The line is now made first, and
+   the lock covers only the write, which it still must (issue 614).
+
+Each has a test that fails with the fix taken out: with the bound
+removed, 32 returns past a bound of 8 waited on the upstream and none were
+spooled; with the throttle removed, 1,000 failures wrote 1,000 warnings,
+want 1; with the lock taken before encoding again, a record waited 2 s for
+another's encoding.
+
+**On the machine.** Both builds, then, with every core (`GOMAXPROCS` unset;
+20 on `r720`), 25,000 nodes, three ordinary pings timed until the upstream
+held every return, then 150 pings back to back, then the upstream
+restarted. The relay sampled every 5 to 10 s, its runtime's own figures
+from `debug/pprof/heap?debug=1`:
+
+| | `main` at c44995ba | this change |
+|---|---|---|
+| ordinary pings: every return upstream after | 8, 13, 8 s | 9, 9, 8 s |
+| the 150 pings took | 257 s | 113 s |
+| relay RSS | 12.4 GB at 61 s into the burst, then killed at 32 GB by the run's guard | 6.55 GB at 30 s, flat to the end |
+| goroutine stacks at the last sample | 15.1 GB | 0.93 GB |
+| collections | 60 in all; the last 17.5 GB of heap against a 13.1 GB goal | 83, the heap 1.6 to 3.1 GB throughout |
+| "could not be forwarded" lines | 23,525 by the guard | 2 |
+| spooled | 0 (they waited in memory) | 1,048,938, none refused |
+| after the upstream restarted | not reached | 25,001 of 25,001 known in 7 s |
+
+**What I got wrong on the way.** The first runs of this change pinned the
+hubs to `GOMAXPROCS=4`, which I set in every lab script on `r720` to leave
+the machine room. There the fixed relay still reached 27 GB and the restart
+still failed, and its runtime said why: collection 74 finished at 18:13:36
+and none after it, the heap growing to 18.2 GB past a 6.1 GB goal with
+6.6 GB of stacks, and a forced collection did not return in 300 s. Four
+cores could not collect what ten thousand runnable goroutines allocated.
+That says the limit was the lab's, not the relay's; a hub runs with every
+core unless somebody sets it. It also means the 52 GB of 5.808.9, run the
+same way, overstates what a relay would have reached with every core.
+
+**Not verified.** How much each fix gives alone: the runs are of all
+three. The drain: a million spooled returns drained at about 400 a second
+here, roughly 45 minutes, not watched to the end. The node side, which
+nothing bounds: every return a relay accepts is a request it holds until
+the return is durable, and 125,149 of them waited on the logger in the
+profile; the "return recorded" line is still written for every return. The
+spool's own size limit (512 MB by default; a million `test.ping` returns
+stayed under it). UFS, Linux, AWS, and two tiers.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

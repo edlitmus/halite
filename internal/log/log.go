@@ -244,21 +244,29 @@ func (l *Logger) Log(level Level, msg string, kv ...any) {
 	rec["level"] = level.String()
 	rec["msg"] = l.secrets.Scrub(msg)
 
-	l.mu.Lock()
-	defer l.mu.Unlock()
+	// The line is made before the lock is taken, and the lock covers only
+	// the write. It covered the marshalling too, so every caller waited out
+	// every other caller's encoding as well as its write. On r720 a relay
+	// whose returns each logged a warning had 551,769 goroutines waiting on
+	// this lock, its own session among them, and the one holding it was
+	// inside json.Marshal, allocating in a heap that size: the relay wrote
+	// nothing for three minutes (DIVERGENCE 5.808.10). The lock is still
+	// needed, for the write: the parent and its With children share the
+	// writer, and two writes at once interleave (issue 614).
+	var line string
 	if l.form == Console {
-		fmt.Fprintln(l.out, consoleLine(rec, l.fields))
-		return
-	}
-	line, err := json.Marshal(rec)
-	if err != nil {
+		line = consoleLine(rec, l.fields)
+	} else if encoded, err := json.Marshal(rec); err == nil {
+		line = string(encoded)
+	} else {
 		// A record that will not marshal still has to reach the
 		// operator; losing it silently is the failure this whole
 		// package is here to avoid.
-		fmt.Fprintln(l.out, consoleLine(rec, l.fields))
-		return
+		line = consoleLine(rec, l.fields)
 	}
-	fmt.Fprintln(l.out, string(line))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	fmt.Fprintln(l.out, line)
 }
 
 func (l *Logger) Error(msg string, kv ...any) { l.Log(Error, msg, kv...) }
