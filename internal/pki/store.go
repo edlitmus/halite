@@ -163,7 +163,14 @@ func (f Files) WriteKey(name string, key crypto.Signer) error {
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already holds a private key; move it aside deliberately if it is to be replaced", path)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// After the link, because WriteNew has no hook before it. The key is 0600
+	// and root's until this runs, so nothing is exposed in the gap; what
+	// the gap costs is a root-owned key if the chown fails, and that is
+	// returned. DIVERGENCE 5.834.
+	return fileperm.InheritOwner(path, filepath.Dir(path))
 }
 
 // emptyRegularFile reports whether path is a regular file of no bytes.
@@ -311,7 +318,9 @@ func (f Files) CreateCA(alg KeyAlgorithm, commonName string, lifetime time.Durat
 // store. And it never synced the directory after the rename, so a power
 // loss could leave a certificate with no name. DIVERGENCE 5.144.
 func writeFile(path string, data []byte, mode os.FileMode) error {
-	return atomicfile.Write(path, data, mode)
+	return atomicfile.WritePrepared(path, data, mode, func(tmp string) error {
+		return fileperm.InheritOwner(tmp, filepath.Dir(path))
+	})
 }
 
 // ParseSerial reads a serial back from the spelling SerialString gives

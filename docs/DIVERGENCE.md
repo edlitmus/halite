@@ -61615,6 +61615,45 @@ say. The reading covers `ci.yml` only, and the logs of failed and
 cancelled jobs: a passing job prints no timings, so how often a replace
 there needed its retry is not known. One cancelled job had no log.
 
+### 5.834 `keys rotate-ca` run as root left the CA files root-owned (issue 997, item 1)
+
+5.285 made the key store hand what a root command writes to the account that
+owns its directory, and the CA rotation never used it. `keys rotate-ca begin`
+as root wrote `ca-next.key` (0600), `ca-next.crt`, `ca-rotation.json` and
+`ca.crt` as `root`, so the unprivileged hub read none of them: `keys list`
+and `keys rotate-ca status` failed with `reading <pki_dir>/ca-next.key:
+permission denied`. It is the pair 5.285 names, a root writer and a hub
+reader, with a second writer nobody had checked.
+
+**Every write, not only `begin`.** All of `internal/pki`'s writes go through
+`writeFile` (certificates, `ca.crt`, `ca-rotation.json`, `ca-retired.crt`,
+and the `ca.key` replace in `switch`) or `WriteKey` (`ca-next.key`,
+`ca-prev.key`, the first CA key). `writeFile` now hands its temporary file to
+the directory's owner before the rename, as 5.285's store does, so the file
+is never reachable at its final name by the wrong account. `WriteKey` uses
+`atomicfile.WriteNew`, which has no hook before the link, so it hands the key
+over after it; the key is 0600 and root's until then, so nothing is exposed,
+and a failed chown is returned rather than left. A node renewing as root
+shares both paths, and benefits the same way.
+
+**One implementation.** `inheritOwner` moved from `internal/keystore` to
+`fileperm.InheritOwner`, with its test seams exported as `fileperm.Geteuid`
+and `fileperm.Chown`. `keystore` imports `pki`, so `pki` could not import
+`keystore`; `fileperm` is below both. `keystore.InheritOwner` stays as a
+wrapper for `cmd/halite-hub`.
+
+**Measured.** Run as real root (`mdo`) against a directory owned by uid
+65534, `begin` on the code before this change left all four files `uid 0`;
+after it, all four are 65534. A second test with a recording chown covers
+every phase, and fails without the change for each of `ca-next.key`,
+`ca-next.crt`, `ca-rotation.json`, `ca.crt`, `ca-prev.key`, `ca.key` and
+`ca-retired.crt`.
+
+**Not covered.** Items 2 to 4 of issue 997. A rotation run end to end as root
+by the `halite-hub` binary against a hub running as another account was not
+run; `switch`, `finish` and `abort` are covered by the recording chown, not
+by a real one. Windows was compiled and vetted, not run.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

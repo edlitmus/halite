@@ -9,6 +9,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/edlitmus/halite/internal/fileperm"
 )
 
 // A record written by root into a store owned by the service account
@@ -95,13 +97,13 @@ func fakeRoot(t *testing.T) *chownLog {
 		t.Skip("running as root, where the store's real owner is root; the real-root test covers this")
 	}
 	l := &chownLog{calls: map[string][2]int{}}
-	oldE, oldC := geteuid, chown
-	geteuid = func() int { return 0 }
-	chown = func(path string, uid, gid int) error {
+	oldE, oldC := fileperm.Geteuid, fileperm.Chown
+	fileperm.Geteuid = func() int { return 0 }
+	fileperm.Chown = func(path string, uid, gid int) error {
 		l.calls[path] = [2]int{uid, gid}
 		return nil
 	}
-	t.Cleanup(func() { geteuid, chown = oldE, oldC })
+	t.Cleanup(func() { fileperm.Geteuid, fileperm.Chown = oldE, oldC })
 	return l
 }
 
