@@ -1,10 +1,12 @@
 # The policy a reactor needs. A reaction is authorized as its principal,
 # exactly like a person, so nothing runs until a role says it may.
+#
+# This role may put an event on the bus and do nothing else. It holds no
+# execution function, because a reaction is driven by events a node writes:
+# a role with `cmd.run` on '*' runs, on every node, whatever command a
+# reaction file can be made to build from one.
 roles:
   watch:
-    - target: '*'
-      functions:
-        - 'cmd.run'
     - runners: ['event.send']
 
 bindings:
