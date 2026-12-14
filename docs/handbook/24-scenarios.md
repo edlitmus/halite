@@ -354,7 +354,7 @@ standard error: `node1.lab.example.com: not connected` and
 If the `pki_dir` of the host holds a second operator certificate (here,
 `reporter` next to your own), a plain command on that host needs `--as`. For
 example, `halite-hub runner manage.status` refused with: `halite: there are 2
-operator certificates in /usr/local/etc/halite/pki (ed, reporter); say which
+operator certificates in /usr/local/etc/halite/pki/hub (ed, reporter); say which
 with --as`. The crontab line above already names `--as reporter`.
 
 The script is `drift-report.sh` from [chapter 16](16-fleet-operations.md). Give

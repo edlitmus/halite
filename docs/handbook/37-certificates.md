@@ -69,7 +69,7 @@ halite_hub_ca_expiry_seconds        3.15e+08     # about ten years
 and for any one certificate file:
 
 ```sh
-openssl x509 -noout -serial -subject -enddate -in /etc/halite/pki/node.crt
+openssl x509 -noout -serial -subject -enddate -in /etc/halite/pki/node/node.crt
 ```
 ```
 serial=177C87DA328B89F822B515FAF89C62CC
@@ -107,7 +107,7 @@ The cases that need you:
   ```
   $ halite-node renew --force
   renewed: web1.lab expires 2027-01-09T19:34:04Z
-  the previous key is at …/pki/node.key.renewed.20261011T193404
+  the previous key is at …/pki/node/node.key.renewed.20261011T193404
   ```
 
   The serial changed, the hub's `keys list` showed a new fingerprint, and the
@@ -140,7 +140,7 @@ The cases that need you:
      and exits `2`.
   3. On the hub, run `halite-hub keys accept <node>`.
   4. On the node, run `halite-node enroll`. It prints
-     `enrolled: <pki_dir>/node.crt` and exits `0`. The old key stays as
+     `enrolled: <pki_dir>/node/node.crt` and exits `0`. The old key stays as
      `node.key.<UTC time>`.
   5. Start `halite-node connect`.
 
@@ -163,14 +163,14 @@ If any of yours are that old, upgrade them
 
 The hub renews it at half its life, replaces it in memory, and keeps serving
 without a restart. If its **names** must change (a new DNS alias), stop the hub, remove
-`pki_dir/hub.crt` and `pki_dir/hub-mldsa87.crt` (keep the keys), and start it with `--names` listing every
+`pki_dir/hub/hub.crt` and `pki_dir/hub/hub-mldsa87.crt` (keep the keys), and start it with `--names` listing every
 name nodes dial, `localhost` and `127.0.0.1` included: `--names` replaces the
 default names, it does not add to them. It issues a fresh certificate that
 chains to the same CA, so no node changes. **Restarting with new `--names` and
 leaving `hub.crt` in place changes nothing**: the certificate is only issued
 when there is none or it is past half its life (`servingCertificate` in
 `cmd/halite-hub/serve.go`, seen on a FreeBSD host: the old names stayed until
-the file was removed). Check with `openssl x509 -in pki_dir/hub.crt -noout
+the file was removed). Check with `openssl x509 -in pki_dir/hub/hub.crt -noout
 -ext subjectAltName`.
 
 ### 4. Operator certificates
@@ -186,8 +186,8 @@ sudo -u halite halite-hub keys operator create api              # the API's own
 ```
 operator  api
 principal cert:CN=api
-cert      /etc/halite/pki/operator-api.crt
-key       /etc/halite/pki/operator-api.key
+cert      /etc/halite/pki/hub/operator-api.crt
+key       /etc/halite/pki/hub/operator-api.key
 expires   2026-11-10T19:18:15Z
 ```
 
@@ -226,7 +226,7 @@ with no node enrolling again: `begin` trusts a new CA beside the old one,
 `switch` issues from the new one, `finish` drops the old one, and `status`
 says what is still waiting between them (the operations guide, "Rotating the
 enrollment CA"). While it runs, `ca.crt` holds both CAs and `doctor` checks
-each. A hub warns 30 days before expiry, which is not enough time for a fleet
+each (a node on the hub host keeps its own `ca.crt` in `pki_dir/node`, so its renewals cannot change the hub's in `pki_dir/hub`). A hub warns 30 days before expiry, which is not enough time for a fleet
 to be rotated unhurried. The honest plan is:
 
 1. **Write the date down** (`halite-hub doctor` shows days left) and set

@@ -155,7 +155,7 @@ below are Linux's; FreeBSD's are in the table in
 
 | Directory | Setting | Holds | Lose it and… |
 |---|---|---|---|
-| `/etc/halite/pki` | `pki_dir` | The enrollment CA (certificate **and private key**), the hub's own certificate, operator certificates | …every node must enrol again. Back it up; protect `ca.key` like a root password. |
+| `/etc/halite/pki/hub` | `pki_dir` (the root; the hub's directory is `hub/` in it) | The enrollment CA (certificate **and private key**), the hub's own certificate, operator certificates | …every node must enrol again. Back it up; protect `ca.key` like a root password. |
 | `/var/lib/halite` | `state_dir` | `keys/` (every node's record), `events/` (the bus), `jobs/` (the job cache), `orch/` (orchestration runs), `mine/`, `evidence-anchors/` | …you lose the fleet's identity records and history. It is **durable state, not cache**. |
 | `/var/cache/halite` | `cache_dir` | Compiled-pillar cache, git mirrors, `nodes/` | …nothing that cannot be rebuilt. |
 | `/etc/halite/hub.yaml`, `policy.yaml` | | Configuration and authorization | …the hub starts with defaults, and nobody may do anything. |
@@ -185,7 +185,7 @@ on their own.
 
 | Directory | Setting | Holds |
 |---|---|---|
-| `/etc/halite/pki` | `pki_dir` | The node's **private key** (generated here, never sent anywhere), its certificate, the hub CA it pinned |
+| `/etc/halite/pki/node` | `pki_dir` (the root; the node's directory is `node/` in it) | The node's **private key** (generated here, never sent anywhere), its certificate, the hub CA it pinned |
 | `/var/lib/halite` | `state_dir` | The **evidence chain** (below), the returner's local file |
 | `/var/cache/halite` | `cache_dir` | Files fetched from the hub, kept so a second run asks only "has it changed?" |
 | `/etc/halite/node.yaml`, `grains`, `grains.d/` | | Configuration and custom grains |

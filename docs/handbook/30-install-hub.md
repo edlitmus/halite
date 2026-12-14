@@ -313,7 +313,7 @@ only `/etc/halite/pki` and the three `halite` directories. On first start
 the hub **creates the enrollment CA** and logs its fingerprint:
 
 ```
-warn: created a new enrollment CA algorithm=ecdsa-p256 dir=/etc/halite/pki fingerprint=3e:3e:f8:89:…
+warn: created a new enrollment CA algorithm=ecdsa-p256 dir=/etc/halite/pki/hub fingerprint=3e:3e:f8:89:…
 info: issued the hub's serving certificate names=localhost,127.0.0.1,…
 warn: there is no policy file, so no operator may submit a job fix=halite-hub keys operator create <name> --admin
 info: hub listening address=:4510 ca_fingerprint=3e:3e:f8:89:… enrollment_mode=manual …
@@ -358,8 +358,8 @@ sudo -u halite halite-hub keys operator create ed --admin
 policy    /etc/halite/policy.yaml (administrator)
 operator  ed
 principal cert:CN=ed
-cert      /etc/halite/pki/operator-ed.crt
-key       /etc/halite/pki/operator-ed.key
+cert      /etc/halite/pki/hub/operator-ed.crt
+key       /etc/halite/pki/hub/operator-ed.key
 expires   2026-11-10T18:24:35Z
 ```
 
