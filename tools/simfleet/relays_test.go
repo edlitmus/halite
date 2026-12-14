@@ -49,7 +49,7 @@ func TestSetupRelaysLaysOutTheTopology(t *testing.T) {
 		t.Fatal(err)
 	}
 	up := filepath.Join(root, "upstream")
-	upCA, err := pki.Files{Dir: filepath.Join(up, "pki")}.ReadCert(pki.CACertFile)
+	upCA, err := pki.RoleFiles(filepath.Join(up, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestSetupRelaysLaysOutTheTopology(t *testing.T) {
 		}
 		upPKI := filepath.Join(dir, "upstream-pki")
 		gotCA := readText(t, filepath.Join(upPKI, pki.CACertFile))
-		if gotCA != readText(t, filepath.Join(up, "pki", pki.CACertFile)) {
+		if gotCA != readText(t, filepath.Join(up, "pki", "hub", pki.CACertFile)) {
 			t.Errorf("%s's upstream CA is not the upstream's", k)
 		}
 		if !chainsTo(t, filepath.Join(upPKI, pki.NodeCertFile), upCA) {
@@ -90,7 +90,7 @@ func TestSetupRelaysLaysOutTheTopology(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(upPKI, pki.NodeKeyFile)); err != nil {
 			t.Errorf("%s has no upstream key: %v", k, err)
 		}
-		ownCA, err := pki.Files{Dir: filepath.Join(dir, "pki")}.ReadCert(pki.CACertFile)
+		ownCA, err := pki.RoleFiles(filepath.Join(dir, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -158,7 +158,7 @@ func TestSetupRelaysLaysOutTwoTiers(t *testing.T) {
 			t.Errorf("the upstream's hub.yaml lacks %q:\n%s", want, upHub)
 		}
 	}
-	upCA, err := pki.Files{Dir: filepath.Join(up, "pki")}.ReadCert(pki.CACertFile)
+	upCA, err := pki.RoleFiles(filepath.Join(up, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSetupRelaysLaysOutTwoTiers(t *testing.T) {
 		if _, err := os.Stat(filepath.Join(mid, "fleet", nodeID(relayPrefix(k), 1)+".crt")); err == nil {
 			t.Errorf("middle relay %d has simulated nodes of its own", k)
 		}
-		midCA, err := pki.Files{Dir: filepath.Join(mid, "pki")}.ReadCert(pki.CACertFile)
+		midCA, err := pki.RoleFiles(filepath.Join(mid, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -204,13 +204,13 @@ func TestSetupRelaysLaysOutTwoTiers(t *testing.T) {
 				t.Errorf("leaf %s accepts relays", leafPrefix(k, j))
 			}
 			upPKI := filepath.Join(leaf, "upstream-pki")
-			if readText(t, filepath.Join(upPKI, pki.CACertFile)) != readText(t, filepath.Join(mid, "pki", pki.CACertFile)) {
+			if readText(t, filepath.Join(upPKI, pki.CACertFile)) != readText(t, filepath.Join(mid, "pki", "hub", pki.CACertFile)) {
 				t.Errorf("leaf %s's upstream CA is not middle relay %d's", leafPrefix(k, j), k)
 			}
 			if !chainsTo(t, filepath.Join(upPKI, pki.NodeCertFile), midCA) {
 				t.Errorf("leaf %s's upstream certificate was not issued by middle relay %d", leafPrefix(k, j), k)
 			}
-			ownCA, err := pki.Files{Dir: filepath.Join(leaf, "pki")}.ReadCert(pki.CACertFile)
+			ownCA, err := pki.RoleFiles(filepath.Join(leaf, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 			if err != nil {
 				t.Fatal(err)
 			}

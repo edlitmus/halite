@@ -22,7 +22,7 @@ import (
 func TestOperatorCreateReplacesOnlyThatOperatorsPair(t *testing.T) {
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	files := pki.Files{Dir: pkiDir}
+	files := pki.RoleFiles(pkiDir, pki.RoleHub)
 	ca, err := files.CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
@@ -87,9 +87,9 @@ func TestOperatorCreateReplacesOnlyThatOperatorsPair(t *testing.T) {
 	for _, tc := range []struct {
 		name, out, says string
 	}{
-		{"the enrollment CA", filepath.Join(pkiDir, "ca"), "not an operator certificate"},
-		{"the hub's own pair", filepath.Join(pkiDir, "hub"), "not an operator certificate"},
-		{"another operator's pair", filepath.Join(pkiDir, "operator-bob"), "operator bob's certificate"},
+		{"the enrollment CA", filepath.Join(pkiDir, "hub", "ca"), "not an operator certificate"},
+		{"the hub's own pair", filepath.Join(pkiDir, "hub", "hub"), "not an operator certificate"},
+		{"another operator's pair", filepath.Join(pkiDir, "hub", "operator-bob"), "operator bob's certificate"},
 		{"a key with no certificate", lone, "no certificate beside it"},
 		{"a certificate that does not parse", junk, "not a certificate this command made"},
 	} {
@@ -121,9 +121,9 @@ func TestOperatorCreateReplacesOnlyThatOperatorsPair(t *testing.T) {
 	// own; a key alone at the default place is what a run killed between
 	// its two writes leaves, and the re-run is what mends it.
 	t.Run("re-issue in place", func(t *testing.T) {
-		before := snapshot(filepath.Join(pkiDir, "operator-bob.key"))
+		before := snapshot(filepath.Join(pkiDir, "hub", "operator-bob.key"))
 		mustCreate("bob")
-		if bytes.Equal(before[0], snapshot(filepath.Join(pkiDir, "operator-bob.key"))[0]) {
+		if bytes.Equal(before[0], snapshot(filepath.Join(pkiDir, "hub", "operator-bob.key"))[0]) {
 			t.Error("a re-issue left the old key")
 		}
 	})
@@ -133,7 +133,7 @@ func TestOperatorCreateReplacesOnlyThatOperatorsPair(t *testing.T) {
 		mustCreate("ci", "--out", mine)
 	})
 	t.Run("a key alone at the default place", func(t *testing.T) {
-		if err := os.WriteFile(filepath.Join(pkiDir, "operator-carol.key"), []byte("half a run\n"), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(pkiDir, "hub", "operator-carol.key"), []byte("half a run\n"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		mustCreate("carol")

@@ -63,7 +63,7 @@ func TestReturnsShareOneConnectionUntilTheCertificateChanges(t *testing.T) {
 	// A new certificate where the node reads it, issued for the key it
 	// has: what changes is the certificate presented, and the next
 	// return must present it, which takes a new connection.
-	files := pki.Files{Dir: l.pkiDir}
+	files := pki.RoleFiles(l.pkiDir, pki.RoleNode)
 	key, err := files.ReadKey(pki.NodeKeyFile)
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +150,7 @@ func TestReturnsGoOnTheStreamsOwnConnection(t *testing.T) {
 	}
 
 	// A renewal: a new certificate where the node reads it.
-	files := pki.Files{Dir: l.pkiDir}
+	files := pki.RoleFiles(l.pkiDir, pki.RoleNode)
 	key, err := files.ReadKey(pki.NodeKeyFile)
 	if err != nil {
 		t.Fatal(err)

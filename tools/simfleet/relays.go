@@ -219,7 +219,7 @@ func (l relayLab) write() error {
 	if err := setupCmd([]string{"-root", l.dir, "-n", strconv.Itoa(l.n), "-prefix", l.prefix, "-workers", strconv.Itoa(l.workers)}); err != nil {
 		return err
 	}
-	upCA, err := os.ReadFile(filepath.Join(l.upstreamLab, "pki", pki.CACertFile))
+	upCA, err := os.ReadFile(filepath.Join(l.upstreamLab, "pki", string(pki.RoleHub), pki.CACertFile))
 	if err != nil {
 		return err
 	}

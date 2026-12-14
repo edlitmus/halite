@@ -99,8 +99,9 @@ func openHubForConfig(args *cli.Args) *hubContext {
 	for _, w := range cfg.Warnings {
 		logger.Warn(w, "component", "config")
 	}
-	useTemplateRandomKey(args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki")), logger)
-	return &hubContext{cfg: cfg, log: logger, secrets: secrets}
+	files := openHubFiles(args, cfg, logger)
+	useTemplateRandomKey(files.Dir, logger)
+	return &hubContext{cfg: cfg, log: logger, secrets: secrets, files: files}
 }
 
 func openHub(args *cli.Args, create bool) *hubContext {
@@ -131,7 +132,7 @@ func openHub(args *cli.Args, create bool) *hubContext {
 		}
 	}
 
-	files := pki.Files{Dir: args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki"))}
+	files := openHubFiles(args, cfg, logger)
 	alg, err := pki.ParseKeyAlgorithm(cfg.String("key_algorithm", string(pki.ECDSAP384)))
 	if err != nil {
 		cli.Fatalf("%v", err)

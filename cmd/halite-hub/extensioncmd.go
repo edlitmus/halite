@@ -39,7 +39,7 @@ why the rule is there. It is what an extension written in another
 language has to be checked against, because the host is written to run
 extensions rather than to diagnose them.
 
-key create writes <pki_dir>/extension-<name>.key, readable by its owner
+key create writes <pki_dir>/hub/extension-<name>.key, readable by its owner
 alone, refuses to replace one, and prints the extension_trust_keys lines
 the hub and the nodes need: one per key, the P-384 key and the ML-DSA-87
 key. sign signs the executable in <dir> with a

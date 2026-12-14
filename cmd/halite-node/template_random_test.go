@@ -43,7 +43,7 @@ func TestTheNodeKeysTemplateRandomnessFromItsPKIDir(t *testing.T) {
 	if first != second {
 		t.Errorf("two runs on one node drew %s then %s", first, second)
 	}
-	if fi, err := os.Stat(filepath.Join(pki, "template-random.key")); err != nil || fi.Size() != 32 {
+	if fi, err := os.Stat(filepath.Join(pki, "node", "template-random.key")); err != nil || fi.Size() != 32 {
 		t.Errorf("pki_dir holds no 32-byte template-random.key: %v", err)
 	}
 	if other := draw(filepath.Join(t.TempDir(), "pki")); other == first {

@@ -322,7 +322,7 @@ func filesCmd(args []string) error {
 		*concurrency = *n
 	}
 
-	ca, err := (pki.Files{Dir: filepath.Join(*root, "pki")}).ReadCert(pki.CACertFile)
+	ca, err := (pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)).ReadCert(pki.CACertFile)
 	if err != nil {
 		return err
 	}

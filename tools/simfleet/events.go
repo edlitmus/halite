@@ -192,7 +192,7 @@ func eventsCmd(args []string) error {
 		return errors.New("-rate, -duration, -n, -first and -concurrency must all be positive")
 	}
 
-	files := pki.Files{Dir: filepath.Join(*root, "pki")}
+	files := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)
 	ca, err := files.ReadCert(pki.CACertFile)
 	if err != nil {
 		return err

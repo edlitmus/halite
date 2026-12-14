@@ -540,7 +540,7 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `mldsamu.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `layout.go`, `mldsamu.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
 
 **Exports.**
 
@@ -581,6 +581,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `NodeIDFromCSR` (func): NodeIDFromCSR reads the identity a request asks for.
 - `NodeIDFromCert` (func): NodeIDFromCert reads the authoritative identity out of a certificate.
 - `NodeURI` (func): NodeURI is the URI SAN that names a node.
+- `OpenRole` (func): OpenRole is RoleFiles after bringing an old flat pki_dir up to the layout.
 - `OperatorCertFile` (func): OperatorCertFile is the certificate for an operator called name.
 - `OperatorFromCert` (func): OperatorFromCert reads an operator's name, and refuses a certificate that is not one.
 - `OperatorURI` (func): OperatorURI is the identity an operator's certificate carries.
@@ -590,6 +591,8 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `Principal` (func): Principal is the RBAC spelling of who is asking, per SPEC 23.5.
 - `RenewalCheckEvery` (func): RenewalCheckEvery is how often a renewer looks at a certificate: a twentieth of its life, between ten seconds and an hour.
 - `RevokedCert` (type): RevokedCert is one entry in a CRL.
+- `Role` (type): Role is which service a key directory belongs to.
+- `RoleFiles` (func): RoleFiles is the one place a pki_dir root becomes a role's directory.
 - `Rotation` (type): Rotation is the content of CARotationFile.
 - `SameCAs` (func): SameCAs reports whether a and b hold the same certificates, in any order.
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.

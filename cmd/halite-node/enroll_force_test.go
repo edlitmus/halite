@@ -65,7 +65,7 @@ func newEnrollLab(t *testing.T, configure ...func(*hub.Server)) *enrollLab {
 	t.Cleanup(func() { cancel(); ln.Close(); <-done })
 
 	dir := t.TempDir()
-	files := pki.Files{Dir: filepath.Join(dir, "pki")}
+	files := pki.RoleFiles(filepath.Join(dir, "pki"), pki.RoleNode)
 	if err := os.MkdirAll(files.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

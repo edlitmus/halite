@@ -55,7 +55,7 @@ func enrolledNode(t *testing.T, nodeID string) (*fakeHub, string) {
 	}
 
 	pkiDir := t.TempDir()
-	files := pki.Files{Dir: pkiDir}
+	files := pki.RoleFiles(pkiDir, pki.RoleNode)
 	nodeKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)

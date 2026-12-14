@@ -114,7 +114,10 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 	const servingNotice = 30 * 24 * time.Hour
 	const operatorNotice = 7 * 24 * time.Hour
 
-	files := pki.Files{Dir: args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki"))}
+	files, filesErr := apiFiles(args, cfg)
+	if filesErr != nil {
+		cli.Fatalf("%v", filesErr)
+	}
 	certs := map[string]doctor.Expected{}
 
 	// The serving certificate is named by path rather than by the pki

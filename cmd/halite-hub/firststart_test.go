@@ -84,7 +84,7 @@ func newFirstStartLab(t *testing.T) (*firstStartLab, pki.Files) {
 	lab.write("pillar/top.sls", "base: {}\n")
 	lab.write("hub.yaml", fmt.Sprintf("listen: %s\nstate_dir: %[2]s/state\ncache_dir: %[2]s/cache\n"+
 		"file_roots: {base: [%[2]s/states]}\npillar_roots: {base: [%[2]s/pillar]}\n", addr, dir))
-	return lab, pki.Files{Dir: filepath.Join(dir, "pki")}
+	return lab, pki.RoleFiles(filepath.Join(dir, "pki"), pki.RoleHub)
 }
 
 // serveUntilListening starts serve and waits for it to listen, failing at

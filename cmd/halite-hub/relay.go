@@ -209,7 +209,13 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 		cli.Fatalf("a relay needs `relay_pki_dir`: the key material it enrolled with its " +
 			"upstream, which is separate from the CA it issues to its own nodes")
 	}
-	files := pki.Files{Dir: dir}
+	// relay_pki_dir is a root like pki_dir: what `halite-node enroll` and
+	// `renew --pki-dir` write is in its node directory, and an identity
+	// enrolled before that layout is moved there on first start (5.836).
+	files, err := pki.OpenRole(dir, pki.RoleNode, func(msg string) { h.log.Info(msg, "component", "relay") })
+	if err != nil {
+		cli.Fatalf("relay: %v", err)
+	}
 	certPath := args.Flag("upstream-cert", files.Path(pki.NodeCertFile))
 	keyPath := args.Flag("upstream-key", files.Path(pki.NodeKeyFile))
 	// Read from disk again before every request, not loaded once: the
@@ -223,8 +229,8 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 		func(msg string, kv ...any) { h.log.Warn(msg, append(kv, "component", "relay")...) })
 	if err != nil {
 		cli.Fatalf("relay: this relay has no certificate for its upstream at %s; enrol it "+
-			"with `halite-node enroll`, using a configuration whose pki_dir is %s "+
-			"(docs/operations.md, \"Relays\"): %v", certPath, dir, err)
+			"with `halite-node enroll`, using a configuration whose pki_dir is %s (the identity is kept in its node directory, %s) "+
+			"(docs/operations.md, \"Relays\"): %v", certPath, dir, files.Dir, err)
 	}
 	// Read again when it changes, like the certificate: renewing this
 	// relay's upstream identity writes the upstream's CA bundle here,

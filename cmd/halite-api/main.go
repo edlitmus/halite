@@ -44,7 +44,8 @@ serve flags:
   --tls-cert <path>    the certificate this service presents
   --tls-key <path>     its key
   --hub <address>      the hub this service is a client of
-  --pki-dir <dir>      key material, default ` + config.DefaultPKIDir + `
+  --pki-dir <dir>      root of the key material, default ` + config.DefaultPKIDir + `;
+                       this program keeps its files in <dir>/hub
   --as <name>          which operator certificate to present to the hub
   --cert <path>        an operator certificate, instead of --as
   --key <path>         its key
@@ -64,8 +65,8 @@ account flags:
 
 doctor flags:
   --tls-cert <path>    the certificate this service presents
-  --pki-dir <dir>      key material to read the operator certificate and
-                       the hub's CA from
+  --pki-dir <dir>      root of the key material; the operator certificate and
+                       the hub's CA are read from <dir>/hub
   --as <name>          which operator certificate to check, default the
                        configured api_operator
   --hub <address>      the hub to ask whether it answers

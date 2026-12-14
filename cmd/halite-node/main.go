@@ -68,7 +68,8 @@ enroll and connect flags:
   --token-file <path>  read the bootstrap token from a file; unlike --token it is
                        not in the process table
   --wait               keep asking until an operator accepts the request
-  --pki-dir <dir>      key material, default ` + config.DefaultPKIDir + `
+  --pki-dir <dir>      root of the key material, default ` + config.DefaultPKIDir + `;
+                       this node keeps its files in <dir>/node
   --force              enrol again from a new key, moving the old one aside
   --key-algorithm <a>  ecdsa-p384, the only one (P-256 is no longer issued)
   --server-name <name> the name to verify in the hub's certificate
@@ -78,8 +79,9 @@ verify-evidence flags:
   --anchors <file>     also check the chain against the heads the hub
                        recorded, as ` + "`halite-hub evidence anchors <node>`" + ` prints them
   --ca-file <path>     the CA certificate receipts are checked against,
-                       default hub_ca_file or <pki-dir>/ca.crt
-  --pki-dir <dir>      where to find ca.crt, default ` + config.DefaultPKIDir + `
+                       default hub_ca_file or <pki-dir>/node/ca.crt
+  --pki-dir <dir>      root of the key material, default ` + config.DefaultPKIDir + `;
+                       ca.crt is read from <dir>/node
 
 Common flags:
   --help               describe the program without running a command
@@ -423,7 +425,7 @@ func setup(args *cli.Args) *node {
 		indent:        cli.IntFlag(args, "indent", 0, 0),
 		undef:         template.Strict,
 	}
-	useTemplateRandomKey(args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki")), logger)
+	useTemplateRandomKey(n.pkiFiles(args).Dir, logger)
 	if args.Bool("permissive", false) || cfg.String("undefined", "strict") == "permissive" {
 		n.undef = template.Permissive
 	}

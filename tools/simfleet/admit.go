@@ -163,7 +163,7 @@ func waitCmd(args []string) error {
 	if err := af.check(); err != nil {
 		return err
 	}
-	ca, err := pki.Files{Dir: filepath.Join(*root, "pki")}.ReadCert(pki.CACertFile)
+	ca, err := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 	if err != nil {
 		return err
 	}

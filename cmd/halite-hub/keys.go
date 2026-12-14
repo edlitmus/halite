@@ -37,14 +37,14 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
 
 signer create flags:
   --out <path>         where to write the key, default
-                       <pki_dir>/signer-<name>.key and .pub
+                       <pki_dir>/hub/signer-<name>.key and .pub
   --key-algorithm <a>  ecdsa-p384+ml-dsa-87 (the default: a P-384 key
                        and an ML-DSA-87 key, one signer), or ecdsa-p384
                        alone; P-256 is no longer issued
 
 operator create flags:
   --out <path>         where to write the certificate and key, default
-                       <pki_dir>/operator-<name>.crt and .key
+                       <pki_dir>/hub/operator-<name>.crt and .key
   --lifetime <dur>     default 720h
   --admin              also write a bootstrap policy granting this
                        operator everything, if there is no policy yet
@@ -624,7 +624,7 @@ func runKeysOperator(args *cli.Args) int {
 //     operator's access as a side effect;
 //   - a key with no certificate beside it, which is what a signer's
 //     `.key` and `.pub` look like, and the CA's key after a crash. The one
-//     exception is the default location, `<pki_dir>/operator-<name>`,
+//     exception is the default location, `<pki_dir>/hub/operator-<name>`,
 //     where a key alone is what this command leaves when it is killed
 //     between its two writes; refusing it there would strand the re-run
 //     that fixes it, as 5.739 found for the hub.

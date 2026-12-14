@@ -79,7 +79,7 @@ func TestAReissuedOperatorCertificateIsPresentedWithoutARestart(t *testing.T) {
 	t.Cleanup(func() { srv.Close() })
 
 	root := t.TempDir()
-	files := pki.Files{Dir: filepath.Join(root, "pki")}
+	files := pki.RoleFiles(filepath.Join(root, "pki"), pki.RoleHub)
 	if err := os.MkdirAll(files.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

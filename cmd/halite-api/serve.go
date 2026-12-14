@@ -288,7 +288,10 @@ func loadPolicy(s *service, args *cli.Args) *policy.Policy {
 // reports nothing about everything else. `serve` still exits: it has
 // nothing to do without a hub. DIVERGENCE 5.160.
 func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
-	files := pki.Files{Dir: args.Flag("pki-dir", s.cfg.PathUnderRoot("pki_dir", "pki"))}
+	files, err := apiFiles(args, s.cfg)
+	if err != nil {
+		return nil, err
+	}
 	name := args.Flag("as", s.cfg.String("api_operator", "api"))
 
 	certPath := args.Flag("cert", files.Path(pki.OperatorCertFile(name)))

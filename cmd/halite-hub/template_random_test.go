@@ -38,10 +38,10 @@ func TestBothHubConstructorsKeyTemplateRandomness(t *testing.T) {
 				t.Fatal(err)
 			}
 			argv := []string{"--config", cfg, "--root", root}
-			want := configured
+			want := filepath.Join(configured, "hub")
 			if c.flag {
-				want = filepath.Join(root, "flagged-pki")
-				argv = append(argv, "--pki-dir", want)
+				want = filepath.Join(root, "flagged-pki", "hub")
+				argv = append(argv, "--pki-dir", filepath.Join(root, "flagged-pki"))
 			}
 			args, err := cli.Parse(argv)
 			if err != nil {

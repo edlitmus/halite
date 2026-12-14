@@ -66,7 +66,8 @@ serve flags:
   --upstream-cert <path>    its certificate, instead of --upstream-pki-dir
   --upstream-key <path>     its key
   --upstream-server-name <name>  the name to verify in the upstream's certificate
-  --pki-dir <dir>      key material, default ` + config.DefaultPKIDir + `
+  --pki-dir <dir>      root of the key material, default ` + config.DefaultPKIDir + `;
+                       this program keeps its files in <dir>/hub
   --names <a,b>        names to issue the hub's certificate for
   --log-level <level>  error, warn, info (default), debug, or trace
   --log-fmt <format>   json (default) or console

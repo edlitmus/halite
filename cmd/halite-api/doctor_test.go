@@ -73,14 +73,14 @@ func TestDoctorCoversTheThreeCertificatesThisServiceHolds(t *testing.T) {
 	now := time.Now()
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	if err := os.MkdirAll(pkiDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(pkiDir, "hub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	serving := filepath.Join(root, "api.crt")
 	writeAPICert(t, serving, "api.example", now.Add(-time.Hour), now.Add(700*24*time.Hour))
-	writeAPICA(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
+	writeAPICA(t, filepath.Join(pkiDir, "hub", pki.CACertFile), "halite enrollment CA",
 		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
-	operatorCert := filepath.Join(pkiDir, pki.OperatorCertFile("api"))
+	operatorCert := filepath.Join(pkiDir, "hub", pki.OperatorCertFile("api"))
 	writeAPICert(t, operatorCert, "api", now.Add(-time.Hour), now.Add(80*24*time.Hour))
 	if err := os.WriteFile(filepath.Join(root, "api.yaml"),
 		[]byte("tls_cert: "+serving+"\nhub: 127.0.0.1:4599\n"), 0o644); err != nil {
@@ -128,7 +128,7 @@ func TestDoctorCoversTheThreeCertificatesThisServiceHolds(t *testing.T) {
 func TestDoctorReportsEveryCheckRatherThanExitingOnTheFirst(t *testing.T) {
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	if err := os.MkdirAll(pkiDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(pkiDir, "hub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	// No operator certificate and no CA at all, and a hub that is not
@@ -239,14 +239,14 @@ func TestAnExpiringServingCertificateIsSentToItsOwnCA(t *testing.T) {
 	now := time.Now()
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	if err := os.MkdirAll(pkiDir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(pkiDir, "hub"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	serving := filepath.Join(root, "api.crt")
 	writeAPICert(t, serving, "api.example", now.Add(-24*time.Hour), now.Add(29*24*time.Hour))
-	writeAPICA(t, filepath.Join(pkiDir, pki.CACertFile), "halite enrollment CA",
+	writeAPICA(t, filepath.Join(pkiDir, "hub", pki.CACertFile), "halite enrollment CA",
 		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
-	writeAPICert(t, filepath.Join(pkiDir, pki.OperatorCertFile("api")), "api",
+	writeAPICert(t, filepath.Join(pkiDir, "hub", pki.OperatorCertFile("api")), "api",
 		now.Add(-time.Hour), now.Add(80*24*time.Hour))
 	if err := os.WriteFile(filepath.Join(root, "api.yaml"),
 		[]byte("tls_cert: "+serving+"\nhub: 127.0.0.1:4599\n"), 0o644); err != nil {
