@@ -150,7 +150,7 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 		t.Errorf("%d renewals succeeded before the first refusal, want %d", succeeded, keystore.MaxSuperseded)
 	}
 	// The text an operator reads: what happened, and what to do.
-	for _, want := range []string{"which is the limit", "renewal is allowed again", "halite-hub keys delete"} {
+	for _, want := range []string{"which is the limit", "renewal is allowed again", "halite-hub keys delete", "halite-hub keys reset-renewals"} {
 		if !strings.Contains(refusal, want) {
 			t.Errorf("the node's refusal lacks %q:\n%s", want, refusal)
 		}
@@ -162,5 +162,64 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 	}
 	if !strings.Contains(hubLog.String(), "which is the limit") {
 		t.Errorf("the hub's log does not record the refusal:\n%s", hubLog.String())
+	}
+
+	// The way out that keeps the certificate (issue 1036, DIVERGENCE
+	// 5.843). The CRL's count is what shows the replaced serials stayed
+	// denied: it must not fall when they leave the node's record.
+	crlCount := func() string {
+		t.Helper()
+		out, err := hubCmd("keys", "export-crl", "--out", filepath.Join(dir, "crl.pem"))
+		if err != nil {
+			t.Fatalf("export-crl: %v\n%s", err, out)
+		}
+		return strings.Fields(out)[1]
+	}
+	before := crlCount()
+	if before != fmt.Sprint(keystore.MaxSuperseded) {
+		t.Fatalf("the CRL names %s revocations before the reset, want %d", before, keystore.MaxSuperseded)
+	}
+	out, err := hubCmd("keys", "reset-renewals", "limit1", "--dry-run")
+	if err != nil || !strings.Contains(out, "would reset the renewals of limit1: 8 replaced serials") {
+		t.Fatalf("dry run: %v\n%s", err, out)
+	}
+	if out, _ := hubCmd("keys", "resets", "limit1"); !strings.Contains(out, "no node's renewals have been reset") {
+		t.Errorf("a dry run left an audit record:\n%s", out)
+	}
+	if out, err := hubCmd("keys", "reset-renewals", "limit1", "--reason", "looping test node"); err != nil ||
+		!strings.Contains(out, "reset the renewals of limit1: 8 replaced serials") {
+		t.Fatalf("reset: %v\n%s", err, out)
+	}
+	if out, err := hubCmd("keys", "reset-renewals", "limit1"); err == nil || !strings.Contains(out, "nothing to reset") {
+		t.Errorf("a second reset with nothing to move: err=%v\n%s", err, out)
+	}
+	if out, err := hubCmd("keys", "reset-renewals", "nobody"); err == nil || !strings.Contains(out, "no such node") {
+		t.Errorf("a reset of an unknown node: err=%v\n%s", err, out)
+	}
+	if after := crlCount(); after != before {
+		t.Errorf("the CRL names %s revocations after the reset, was %s: serials left the denylist", after, before)
+	}
+	// Read through the product, as an operator does.
+	audit, err := hubCmd("keys", "resets", "limit1")
+	if err != nil || !strings.Contains(audit, "limit1") || !strings.Contains(audit, "looping test node") ||
+		strings.Count(audit, "expires") != keystore.MaxSuperseded {
+		t.Errorf("the audit trail is not readable through `keys resets`: %v\n%s", err, audit)
+	}
+	if js, _ := hubCmd("keys", "resets", "--out", "json"); !strings.Contains(js, `"account"`) {
+		t.Errorf("keys resets --out json lacks the account:\n%s", js)
+	}
+
+	// Eight more renewals, and then the limit applies again.
+	for i := 1; i <= keystore.MaxSuperseded; i++ {
+		if out, err := exec.Command(nodeBin, append([]string{"renew", "--force"}, nodeArgs...)...).CombinedOutput(); err != nil {
+			t.Fatalf("renewal %d after the reset: %v\n%s", i, err, out)
+		}
+	}
+	if out, err := exec.Command(nodeBin, append([]string{"renew", "--force"}, nodeArgs...)...).CombinedOutput(); err == nil ||
+		!strings.Contains(string(out), "which is the limit") {
+		t.Errorf("the renewal after reset-plus-%d: err=%v\n%s", keystore.MaxSuperseded, err, out)
+	}
+	if got := crlCount(); got != fmt.Sprint(2*keystore.MaxSuperseded) {
+		t.Errorf("the CRL names %s revocations, want %d", got, 2*keystore.MaxSuperseded)
 	}
 }

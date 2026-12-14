@@ -627,7 +627,7 @@ Package keystore is the hub's record of who has asked to join and who has been l
 
 One JSON file per node, named for the node, written atomically. A directory rather than a database because the thing an operator does at three in the morning is read it, and because a key store that cannot be recovered with \`cat\` is a key store that gets recovered by guessing.
 
-**Files:** `authority.go`, `crl.go`, `deleted.go`, `keystore.go`, `lock_fcntl.go`, `lock_flock.go`, `lock_other.go`, `lock_windows.go`, `pending.go`, `rotation.go`, `token.go`; with tests.
+**Files:** `authority.go`, `crl.go`, `deleted.go`, `keystore.go`, `lock_fcntl.go`, `lock_flock.go`, `lock_other.go`, `lock_windows.go`, `pending.go`, `renewalreset.go`, `rotation.go`, `token.go`; with tests.
 
 **Exports.**
 
@@ -640,7 +640,9 @@ One JSON file per node, named for the node, written atomically. A directory rath
 - `Open` (func): Open prepares a store, creating the directory if it is absent.
 - `ParseMode` (func): ParseMode reads a configured enrollment mode.
 - `Record` (type): Record is one node's entry.
+- `RenewalReset` (type): RenewalReset is the record of one `keys reset-renewals`: the only place an operator can read afterwards that the bound on a node's renewals was lifted, by whom, and which serials it moved.
 - `Request` (type): Request is what arrives at /v1/enroll.
+- `ResetSerial` (type): ResetSerial is one replaced certificate a reset moved.
 - `Result` (type): Result is what the hub answers with.
 - `Revoker` (type): Revoker is the handshake-time denylist of SPEC 7.4, as the authority needs it.
 - `RotationProgress` (type): RotationProgress is where every node with a live certificate stands in a CA rotation: what `keys rotate-ca status` prints and what `switch` and `finish` check.
