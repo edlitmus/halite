@@ -138,6 +138,15 @@ type Relay struct {
 	// drainMu makes one drain at a time. Two at once read the same oldest
 	// entry and both sent it (DIVERGENCE 5.808.6).
 	drainMu sync.Mutex
+	// pending counts returns being posted upstream or waiting for one of
+	// the client's request slots to do it; pendingMax bounds it, zero
+	// meaning maxPendingReturns. See Return.
+	pending    atomic.Int64
+	pendingMax int64
+	// kick asks the session's drain to run now rather than at its next
+	// tick, after Return spooled a return with the upstream connected.
+	// Nil, as in the tests that build a Relay directly, never fires.
+	kick chan struct{}
 	// connected records that the upstream stream is open, which is
 	// what decides whether a return is posted or spooled.
 	connected bool
@@ -220,7 +229,7 @@ func New(opts Options) (*Relay, error) {
 		return nil, err
 	}
 	r := &Relay{opts: opts, spool: spool, reported: map[string]time.Time{},
-		origin: map[job.ID]originEntry{}}
+		origin: map[job.ID]originEntry{}, kick: make(chan struct{}, 1)}
 	r.depth.Store(int64(opts.Depth))
 	// This relay's own hub does not know how deep it sits until the
 	// upstream has said, and refuses a relay behind it until then rather
@@ -326,6 +335,8 @@ func (r *Relay) syncThenDrain(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
+			r.drain(ctx)
+		case <-r.kick:
 			r.drain(ctx)
 		}
 	}
@@ -541,15 +552,21 @@ func (r *Relay) Return(ret *job.Return) {
 		return
 	}
 	if r.isConnected() {
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		err := r.opts.Upstream.Return(ctx, ret)
-		cancel()
-		if err == nil {
-			r.returnsUp.With("sent").Inc()
-			return
+		if r.pending.Add(1) <= r.maxPending() {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			err := r.postReturn(ctx, ret)
+			cancel()
+			r.pending.Add(-1)
+			if err == nil {
+				r.returnsUp.With("sent").Inc()
+				return
+			}
+			r.opts.log("warn", "a return could not be forwarded upstream; spooling it",
+				"jid", string(ret.JID), "node_id", ret.NodeID, "error", err.Error())
+		} else {
+			r.pending.Add(-1)
 		}
-		r.opts.log("warn", "a return could not be forwarded upstream; spooling it",
-			"jid", string(ret.JID), "node_id", ret.NodeID, "error", err.Error())
+		defer r.kickDrain()
 	}
 	if err := r.spool.Put(encoded, r.opts.now()); err != nil {
 		r.returnsUp.With("dropped").Inc()
@@ -558,6 +575,43 @@ func (r *Relay) Return(ret *job.Return) {
 		return
 	}
 	r.returnsUp.With("spooled").Inc()
+}
+
+// maxPendingReturns is how many returns a relay lets wait to be posted
+// upstream before it spools the rest.
+//
+// Each return a subordinate files is posted from a goroutine of its own
+// (hub.Server.returned), and every post waits up to 30 seconds for one of
+// the client's 63 request slots. Nothing bounded how many waited. On r720,
+// 150 pings in 50 s through a relay of 25,000 nodes, 3.75 million returns,
+// left 426,620 goroutines waiting to post or to log that they could not,
+// 644,553 in all; the relay wrote nothing for its last three minutes and
+// never told its restarted upstream about a single node (DIVERGENCE
+// 5.808.10). A return past the bound goes to the spool, which is on disk
+// and drained one at a time, and the session's drain is asked to run.
+//
+// One full relay's worth, DefaultMaxNodeConnections: the returns of one job
+// to every node a relay can hold may all wait, so the ordinary case -- a
+// job, its returns arriving within a second, posted 63 at a time -- is
+// untouched; it is the second and later jobs still in flight that spill.
+// Spooling everything that found no slot free at once was the obvious
+// alternative and is wrong: a ping to 25,000 nodes would have spooled most
+// of its returns, and a drain sends one at a time.
+const maxPendingReturns = hub.DefaultMaxNodeConnections
+
+func (r *Relay) maxPending() int64 {
+	if r.pendingMax > 0 {
+		return r.pendingMax
+	}
+	return maxPendingReturns
+}
+
+// kickDrain asks the session's drain to run, without waiting.
+func (r *Relay) kickDrain() {
+	select {
+	case r.kick <- struct{}{}:
+	default:
+	}
 }
 
 // drain sends what is spooled, oldest first, until the spool is empty, a
