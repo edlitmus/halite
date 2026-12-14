@@ -62244,6 +62244,35 @@ Finding 10 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W1; `internal/ld
 - No real directory (OpenLDAP, Active Directory) was run against the change. The test directory is `internal/ldap/testserver.go`. A server that pipelines an unsolicited notice right after the StartTLS response would now be refused. None was seen, and the RFC text on this was not checked.
 - The attack was shown against the in-process test directory, not on a real network path.
 
+### 5.845 dnsutil's hosts functions took any path as `hostsfile`, so a hosts line went into sudoers.d or root's authorized_keys (2026-12-14)
+
+Finding 7 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/builtin/hosts.go`, `system.go`).
+
+**The defect.** `dnsutil.hosts_append`, `hosts_remove` and `parse_hosts` take a `hostsfile`, as Salt's do, and used whatever path they were given, as root. The check from H-011 keeps an address and each name to one token with no whitespace, `#` or control character. That makes a line harmless in a hosts file, and only there. None of the three is `arbitrary_code`, so a grant of `dnsutil.*`, or a node that asks for signatures only on `arbitrary_code` functions, let a caller:
+- **write** two tokens of their choice to any file: `ip_addr: ALL`, `entries: ALL=(ALL)NOPASSWD:ALL` into `/etc/sudoers.d/x` gives every account passwordless root; `ssh-ed25519` and a key into `/root/.ssh/authorized_keys` gives the caller a root login;
+- **rewrite** any file with `hosts_remove`, through the hosts parser;
+- **read** any file with `parse_hosts`: every line of two or more fields comes back split into a key and the rest, such as `bindpw s3cret` in an LDAP client's config. A line of one field is dropped, so a PEM key does not come back; the audit's description of this half did not say it, and the first draft of this fix said otherwise until it was run.
+
+**Shown.** `TestDNSUtilHostsfileIsTheSystemsOnly` points `HostsPath` at a scratch file, then aims the three functions elsewhere.
+- On main's `hosts.go`, `hosts_append` wrote `ALL<tab>ALL=(ALL)NOPASSWD:ALL` into a scratch `sudoers.d/x`.
+- With only `parse_hosts`'s check taken out, it returned `bindpw = [s3cret]` from a scratch `ldap.conf`.
+- With only `hosts_remove`'s check taken out, it rewrote that file (`binddn<tab>cn=halite`).
+- Restored, all three are refused, and the hosts file itself, named with a `.` in its path, still takes an append.
+
+**The change.** `hostsTarget` accepts `hostsfile` only when it is empty or cleans to the same path as `HostsPath`, and all three functions use it. Anything else is refused with an error that names the hosts file and says `file.*` writes other files.
+
+Marking the three `arbitrary_code` was the other choice the audit offered. It would have closed the writes but also taken `/etc/hosts` out of every wildcard grant, which `hosts.*` and `host.present` edit without it.
+
+**A test that would have gone quiet.** `TestAHostsEntryThatEndsItsLineOrFieldIsRefused` ran `hosts_append` against a scratch path that was not `HostsPath`. After this change that path is refused for being the wrong file, so the loop would have passed without the field check ever running. It now uses the hosts file. With `hostsFieldsValid` turned off, its `hosts_append` cases fail.
+
+The dry-run audit (`TestEveryMutatingFunctionHonoursItsTestModeClaim`) lost both writers the same way. Every world gave `hostsfile` a scratch path, all were refused, and the audit failed on its must-reach list: 104 reached and 181 unreached, against 106 and 179. It now moves `HostsPath` to the scratch path it passes, and the counts are 106 and 179 again.
+
+**What an operator sees.** A tree that gives `dnsutil` a second hosts file (a chroot's or a container's) now fails with that error. That is a break from Salt. Before 1.0 no compatibility is owed, and `file.*` or `file.managed` is the way to write that file.
+
+**Not verified.**
+- The comparison is of cleaned path strings. A link to the hosts file under another name is refused, which is the safe direction. On Windows a different letter case would be refused too; nothing was run there.
+- No real node ran the change. The tests use scratch files, and the machine's own `/etc/hosts` has still never been written by these functions (the evidence note says so).
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

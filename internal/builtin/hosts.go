@@ -3,6 +3,7 @@ package builtin
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -474,15 +475,45 @@ func hostsEntryNames(args *value.Map) []string {
 	return out
 }
 
-func hostsTarget(args *value.Map) string {
-	if p := states.Str(args, "hostsfile", ""); p != "" {
-		return p
+// hostsTarget is the file a dnsutil hosts function works on: the
+// system's, whether `hostsfile` is left out or names it. Any other path
+// is refused.
+//
+// Salt takes any path here, and this did too. But what makes a hosts
+// line harmless is the file it lands in, not the line: hostsFieldsValid
+// keeps an address and each name to one whitespace-free token, and
+// `ALL ALL=(ALL)NOPASSWD:ALL` is two such tokens. With the path open,
+// hosts_append wrote that into a sudoers.d file as root, or a key into
+// root's authorized_keys; hosts_remove rewrote any file it could parse;
+// and parse_hosts read any file as root and answered with every line of
+// two or more fields, split into a key and the rest: `bindpw s3cret` in
+// an LDAP client's config, say. (A line of one field, such as a line of
+// a PEM key, is dropped, which is all that kept those out.) None of
+// the three is arbitrary_code, so a grant of dnsutil.* covered all of
+// it (DIVERGENCE 5.845).
+//
+// Marking them arbitrary_code instead would have closed the writes and
+// taken /etc/hosts out of every wildcard grant with them, which the
+// hosts module and host states edit without it. A tree that kept a
+// second hosts file for a chroot or a container loses this; file.*
+// is the module that writes a file somewhere else, and it is
+// arbitrary_code for this reason.
+//
+// The comparison is of cleaned paths, not of files: a link to the hosts
+// file under another name is refused, which is the safe direction.
+func hostsTarget(fn string, args *value.Map) (string, error) {
+	p := states.Str(args, "hostsfile", "")
+	if p == "" || filepath.Clean(p) == filepath.Clean(HostsPath) {
+		return HostsPath, nil
 	}
-	return HostsPath
+	return "", fmt.Errorf("dnsutil.%s manages %s only; hostsfile %q is refused, since a hosts line is harmless only in a hosts file (file.* writes other files)", fn, HostsPath, p)
 }
 
 func hostsAppend(c *exec.Context, args *value.Map) (any, error) {
-	path := hostsTarget(args)
+	path, err := hostsTarget("hosts_append", args)
+	if err != nil {
+		return nil, err
+	}
 	addr := strings.TrimSpace(states.Str(args, "ip_addr", ""))
 	names := hostsEntryNames(args)
 	if addr == "" || len(names) == 0 {
@@ -532,7 +563,10 @@ func hostsAppend(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func hostsRemove(c *exec.Context, args *value.Map) (any, error) {
-	path := hostsTarget(args)
+	path, err := hostsTarget("hosts_remove", args)
+	if err != nil {
+		return nil, err
+	}
 	names := hostsEntryNames(args)
 	if len(names) == 0 {
 		return nil, fmt.Errorf("dnsutil.hosts_remove needs at least one name")

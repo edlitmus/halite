@@ -356,8 +356,17 @@ func auditArgs(t *testing.T, sig signature.Signature, dir string, world auditWor
 			continue
 		}
 		if auditIsPath(p) {
-			args.Set(p.Name, world.path(t, dir, p.Name, paths))
+			path := world.path(t, dir, p.Name, paths)
+			args.Set(p.Name, path)
 			paths++
+			// dnsutil's hosts functions take the system's hosts file and
+			// no other (5.845), so a scratch `hostsfile` alone is refused
+			// in every world and the dry run of hosts_append and
+			// hosts_remove goes unjudged. Moving the system's to the
+			// scratch path is what keeps them reached.
+			if sig.Module == "dnsutil" && p.Name == "hostsfile" {
+				useHostsFile(t, path)
+			}
 			continue
 		}
 		if v, ok := extra[p.Name]; ok {

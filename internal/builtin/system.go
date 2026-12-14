@@ -148,13 +148,17 @@ func registerNetworkModule(r *Registries) {
 				Module: "dnsutil", Function: "parse_hosts",
 				Doc: "Read a hosts file as a mapping of address to names.",
 				Params: []signature.Param{
-					opt("hostsfile", signature.Path, "", "The file to read. Defaults to the system's."),
+					opt("hostsfile", signature.Path, "", "The system's hosts file, the only one taken. Defaults to it."),
 				},
 				TestMode: signature.TestNotApplicable,
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				entries, err := readHostsFrom(states.Str(args, "hostsfile", ""))
+				path, err := hostsTarget("parse_hosts", args)
+				if err != nil {
+					return nil, err
+				}
+				entries, err := readHostsFrom(path)
 				if err != nil {
 					return nil, err
 				}
@@ -178,7 +182,7 @@ func registerNetworkModule(r *Registries) {
 				Module: "dnsutil", Function: "hosts_append",
 				Doc: "Add names to an address in a hosts file, skipping any it already has.",
 				Params: []signature.Param{
-					opt("hostsfile", signature.Path, "", "The file to write. Defaults to the system's."),
+					opt("hostsfile", signature.Path, "", "The system's hosts file, the only one taken. Defaults to it."),
 					req("ip_addr", signature.String, "The address."),
 					req("entries", signature.Any,
 						"The names, comma separated as Salt takes them, or as a list."),
@@ -197,7 +201,7 @@ func registerNetworkModule(r *Registries) {
 				Module: "dnsutil", Function: "hosts_remove",
 				Doc: "Remove names from a hosts file, leaving comments and blank lines alone.",
 				Params: []signature.Param{
-					opt("hostsfile", signature.Path, "", "The file to write. Defaults to the system's."),
+					opt("hostsfile", signature.Path, "", "The system's hosts file, the only one taken. Defaults to it."),
 					req("entries", signature.Any,
 						"The names, comma separated as Salt takes them, or as a list."),
 				},
