@@ -38,6 +38,11 @@ within seconds, asking every connected node to renew. The runbook is in
 the operations guide, "Rotating the enrollment CA".
 `
 
+// outsideCertsWarning is said by `status` and by `finish`: the hub counts
+// what is in its PKI directory and has no record of anything else (5.837).
+const outsideCertsWarning = "not counted: any certificate signed by the enrollment CA and kept outside pki_dir " +
+	"(a metrics scraper's client certificate, say). Reissue those BEFORE `finish`, which stops trusting the old CA."
+
 // runRotateCA is `keys rotate-ca`. Its subcommands are the phases of
 // pki.BeginRotation and the rest; what decides whether a phase is safe is
 // the key store (keystore.Authority.RotationProgress), which is why this
@@ -128,7 +133,10 @@ type rotationView struct {
 	// elsewhere with --out is not seen; whoever holds one renews it.
 	HubCertFromOld bool     `json:"hub_cert_from_old,omitempty"`
 	Operators      []string `json:"operators_from_old,omitempty"`
-	Next           string   `json:"next"`
+	// NotCounted is outsideCertsWarning while the old CA is still trusted,
+	// so a script reading the JSON is told what `finish` would cut off.
+	NotCounted string `json:"not_counted,omitempty"`
+	Next       string `json:"next"`
 }
 
 func rotationState(h *hubContext) (*pki.CASet, *rotationView) {
@@ -157,6 +165,9 @@ func rotationState(h *hubContext) (*pki.CASet, *rotationView) {
 		if err == nil && now.Before(cert.NotAfter) && pki.IssuerID(cert) != issuer {
 			v.Operators = append(v.Operators, name)
 		}
+	}
+	if set.Rotation != nil {
+		v.NotCounted = outsideCertsWarning
 	}
 	switch {
 	case set.Rotation == nil:
@@ -188,6 +199,9 @@ func rotateStatus(h *hubContext, args *cli.Args) int {
 	}
 	if len(v.Operators) > 0 {
 		fmt.Printf("operator certificates from the old CA: %s\n", strings.Join(v.Operators, ", "))
+	}
+	if v.NotCounted != "" {
+		fmt.Println(v.NotCounted)
 	}
 	fmt.Printf("next: %s\n", v.Next)
 	return 0
@@ -273,6 +287,11 @@ func rotateFinish(h *hubContext, args *cli.Args) int {
 			"(`keys operator create`), or delete what is gone; --force finishes anyway",
 			len(v.OldIssuer), some(v.OldIssuer), len(v.Operators), strings.Join(v.Operators, ", "))
 	}
+	// Said before the old CA is dropped, not after: the hub cannot count a
+	// certificate kept outside pki_dir, so this line is the operator's only
+	// prompt. It does not wait for an answer, because finish runs from
+	// scripts; --force is not needed to proceed.
+	fmt.Println(outsideCertsWarning)
 	if err := h.store.Locked(h.files.FinishRotation); err != nil {
 		cli.Fatalf("%v", err)
 	}

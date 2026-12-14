@@ -257,6 +257,9 @@ halite-hub keys rotate-ca finish
 - **Operator certificates block `finish`.** `status` names them
   (`operator certificates from the old CA: admin`); issue each again with
   `halite-hub keys operator create <name>`.
+- **A certificate outside the PKI directory is not counted.** A scraper's
+  client certificate signed by the old CA, for example, fails after `finish`
+  and `status` does not name it. Issue each one again before `finish`.
 - Copy the new `ca.crt` to every `halite-api`, and rotate each relay's CA
   on the relay.
 - A node keeps working on its old `hub_fingerprint`, because it matches a

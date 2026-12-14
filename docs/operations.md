@@ -869,6 +869,15 @@ node that enrolls from now on pins the new CA's fingerprint, which
 from the old CA: nodes, the hub itself, and operator certificates in the
 PKI directory. Issue those operators again with `keys operator create`.
 
+`status` cannot count a certificate that the enrollment CA signed and
+that is kept outside the PKI directory: a metrics scraper's client
+certificate from `x509.certificate_managed`, for example. The hub does
+not sign those and keeps no record of them. Before `finish`, reissue
+each one from the new CA (the state, run again with the new CA's
+certificate and key) and check that its holder has it. `status` prints
+a `not counted:` line while the old CA is trusted, and `finish` prints
+the same warning before it drops the old CA.
+
 ```sh
 halite-hub keys rotate-ca status
 halite-hub keys rotate-ca finish
