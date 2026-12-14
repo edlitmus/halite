@@ -73,7 +73,7 @@ func newEnrollLab(t *testing.T, configure ...func(*hub.Server)) *enrollLab {
 		t.Fatal(err)
 	}
 	cfg := filepath.Join(dir, "node.yaml")
-	body := "node_id: web1.example\nhub: " + ln.Addr().String() + "\npki_dir: " + files.Dir + "\n"
+	body := "node_id: web1.example\nhub: " + ln.Addr().String() + "\npki_dir: " + filepath.Join(dir, "pki") + "\n"
 	if err := os.WriteFile(cfg, []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
