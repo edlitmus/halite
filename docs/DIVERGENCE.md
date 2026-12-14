@@ -60714,6 +60714,58 @@ profile; the "return recorded" line is still written for every return. The
 spool's own size limit (512 MB by default; a million `test.ping` returns
 stayed under it). UFS, Linux, AWS, and two tiers.
 
+#### 5.808.11 A bound on the returns a hub files at once was built, measured, and left out: with 5.808.10 the overload it was for no longer breaks a relay (2026-12-14)
+
+**The question.** 5.808.10's profile had 125,149 of a relay's own
+incoming returns, requests from its nodes, waiting on its logger and 13,246
+on its job cache's index. Nothing bounds how many returns a hub files at
+once: each is a request the node holds open until the return is durable,
+and a node's connection carries up to 63. 5.808.10 bounded the relay's
+outgoing side. Was the incoming side, which every hub has, the next thing to
+break?
+
+**What was built.** A hub filing as many returns as `max_node_connections`
+(25,000 by default) answered the next 429 with `Retry-After`, before reading
+its body, and said so at most once per 10 s. 429 is not a refusal
+(`transport.Permanent`): a node posts again after one to five seconds
+(`nodelink.PostReturn`) and then keeps the return in its spool (5.812); a
+relay spools it. Its test failed with the gate taken out: the return went
+on to be filed (a 503, from a test hub with no job cache) instead of 429.
+
+**Measured.** `r720`, FreeBSD 15.1-RELEASE-p8 amd64, ZFS, every core; the
+run of 5.808.10: one upstream, one relay of 25,000 simulated nodes, three
+ordinary pings, 150 pings back to back, the upstream restarted. Both builds
+had 5.808.10.
+
+| | `main` at 95963872 | with the bound |
+|---|---|---|
+| ordinary pings: every return upstream after | 17, 9, 10 s | 8, 9, 9 s |
+| the 150 pings took | 116 s | 139 s |
+| relay RSS, peak | 6.62 GB | 5.86 GB |
+| goroutine stacks, peak | 2.05 GB | 1.93 GB |
+| returns turned away (429) | 0 | 15,915 counted in three warnings, at least |
+| spooled at the peak | 1,096,425 | 1,356,910 |
+| after the upstream restarted | 25,001 of 25,001 in 7 s | 25,001 of 25,001 in 7 s |
+
+**Left out.** The failure the bound was for did not happen without it: with
+5.808.10, `main` held 6.62 GB and brought the fleet back in 7 s. The bound
+saved 0.76 GB and prevented nothing measurable, and it cost something: the
+burst took 23 s longer, the relay's spool held 260,485 more returns at
+its peak, and at least 15,915 returns had to be posted again. simfleet
+has no spool, so a return still turned away after its five tries is lost
+there; how many were, the run did not count. A limit added against a failure
+nobody has seen is a claim, and this one would have changed what every node
+does under load. The code was not merged.
+
+**When to look again.** If a hub, relay or not, is seen holding more
+incoming returns than it can file -- `halite_hub_request_duration_seconds`
+for `/v1/return` climbing with memory -- this is the shape of the fix, and
+its numbers are above. The ordinary pings' first figure on `main`, 17 s
+against 8 to 10 s for every other, is one run and not explained.
+
+**Not verified.** A real `halite-node` fleet under 429s. UFS, Linux, AWS,
+two tiers.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
