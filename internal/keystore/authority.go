@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"sort"
 	"sync"
 	"time"
 
@@ -201,6 +202,39 @@ func liveSuperseded(rec *Record, now time.Time) int {
 		}
 	}
 	return n
+}
+
+// whenRenewalIsAllowed finishes the refusal at the limit: when it lifts,
+// and what to do if waiting is no use. Renewal is allowed once enough
+// live serials have expired to bring the count below the limit, so the
+// date is the NotAfter of the (count-limit+1)th soonest to expire: the
+// oldest, when the count is at the limit.
+//
+// A node that renewed in a loop holds a certificate issued after every
+// serial it replaced, so at the default lifetime that date falls minutes
+// before the certificate it holds expires, not weeks. DIVERGENCE 5.841.
+func whenRenewalIsAllowed(rec *Record, now time.Time) string {
+	const wayOut = "delete the key, `halite-hub keys delete`, and enroll again"
+	var expiries []time.Time
+	for _, s := range rec.Superseded {
+		if s.Live(now) && !s.Asked {
+			expiries = append(expiries, s.NotAfter)
+		}
+	}
+	sort.Slice(expiries, func(i, j int) bool { return expiries[i].Before(expiries[j]) })
+	// A serial recorded without an expiry is live for ever
+	// (SupersededCert.Live), so there is no date to give.
+	if len(expiries) < MaxSuperseded || expiries[len(expiries)-MaxSuperseded].IsZero() {
+		return "the certificate it holds still works, and renewal is allowed again as the oldest replaced one expires (or " + wayOut + ")"
+	}
+	again := expiries[len(expiries)-MaxSuperseded].UTC()
+	text := "the certificate it holds still works, and renewal is allowed again at " +
+		again.Format(time.RFC3339) + ", when the oldest replaced one expires"
+	if !again.Before(rec.NotAfter) {
+		return text + ", which is not before the certificate it holds expires (" +
+			rec.NotAfter.UTC().Format(time.RFC3339) + "), so waiting alone would leave it without a working one: " + wayOut
+	}
+	return text + " (or " + wayOut + ")"
 }
 
 // DefaultMaxPending is how many pending records may exist before a new
@@ -817,10 +851,8 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 		unsent, oldIssuer := Behind(rec, set, pki.IssuerIDOfPEM(rec.Cert))
 		asked := unsent || oldIssuer
 		if n := liveSuperseded(rec, now); n >= MaxSuperseded && !asked {
-			return fmt.Errorf("%w: %s has renewed %d times within its certificates' lives, which is the limit; "+
-				"the certificate it holds still works, and renewal is allowed again as the oldest replaced one expires "+
-				"(or delete the key, `halite-hub keys delete`, and enroll again)",
-				ErrRefused, nodeID, n)
+			return fmt.Errorf("%w: %s has renewed %d times within its certificates' lives, which is the limit; %s",
+				ErrRefused, nodeID, n, whenRenewalIsAllowed(rec, now))
 		}
 		rec.Fingerprint = fingerprint
 		rec.CSR = string(pki.EncodeCSR(csr.Raw))

@@ -40,7 +40,7 @@ type Server struct {
 	// service with no local accounts. Serve gives it an *account.Source,
 	// which reads the file again when it changes, so that removing or
 	// disabling a person takes effect without a restart (DIVERGENCE
-	// 5.841); an *account.File is one read once.
+	// 5.842); an *account.File is one read once.
 	Accounts AccountSet
 	// Tokens is where issued tokens live.
 	Tokens *apitoken.Store
@@ -443,7 +443,7 @@ func (s *Server) accounts() (*account.File, error) {
 // stream's periodic re-check. Before, the account was looked at only
 // when a token was issued, from a copy read at start, so neither a
 // removal nor `disabled: true` ended anything until a restart, and not
-// even then for the tokens already out. DIVERGENCE 5.841.
+// even then for the tokens already out. DIVERGENCE 5.842.
 func (s *Server) localAccountRefusal(principal string) (why string, gone bool) {
 	name, ok := strings.CutPrefix(principal, "local:")
 	if !ok {

@@ -14,7 +14,7 @@ import (
 // person, or set `disabled: true`, changed nothing until the next
 // restart: the person could still log in, and every token they held,
 // and every one they minted after `token revoke --principal`, still
-// worked (DIVERGENCE 5.841). The handbook's procedure for disabling
+// worked (DIVERGENCE 5.842). The handbook's procedure for disabling
 // somebody immediately has no restart in it, and should not need one.
 //
 // So Current looks at the file each time it is asked, and reads it again

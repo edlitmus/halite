@@ -2477,7 +2477,7 @@ again when it changes on disk, and refuses a login, a token and an open event st
 account has been removed or set `disabled: true`; such a token is revoked, so that restoring the
 account does not restore it. An account file that will not parse refuses every local login and local
 token, revoking nothing, until it is fixed. The roles a token carries stay those frozen at issue
-(DIVERGENCE 5.841).
+(DIVERGENCE 5.842).
 
 ## 24. The extension model
 

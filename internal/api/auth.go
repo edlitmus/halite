@@ -129,7 +129,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The file as it is now, not as it was at start: an account removed
-	// or disabled since then does not log in (DIVERGENCE 5.841). A file
+	// or disabled since then does not log in (DIVERGENCE 5.842). A file
 	// that cannot be read refuses every local login, with the reason in
 	// the log; the caller sees the one message every failure gets.
 	current, accountsErr := s.accounts()

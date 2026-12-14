@@ -16,7 +16,7 @@ import (
 //
 // Each rewrite moves the modification time on by a second, so that the
 // change is seen however coarse the filesystem's clock is; what that
-// leaves unproven is said in DIVERGENCE 5.841.
+// leaves unproven is said in DIVERGENCE 5.842.
 func accountsOnDisk(t *testing.T, l *lab, body string) func(string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "accounts.yaml")
@@ -64,7 +64,7 @@ func accountsYAML(t *testing.T, records ...string) string {
 // removed or set `disabled: true` kept every token they held, and could
 // log in again and mint new ones -- after `token revoke --principal` too
 // -- until somebody restarted the service, and the tokens minted in that
-// window outlived the restart. DIVERGENCE 5.841.
+// window outlived the restart. DIVERGENCE 5.842.
 func TestARemovedOrDisabledAccountEndsItsTokensAndLogins(t *testing.T) {
 	l := newLab(t)
 	write := accountsOnDisk(t, l, accountsYAML(t, "ed", "bob"))
@@ -141,7 +141,7 @@ func TestABrokenAccountFileRefusesLocalAccountsUntilItIsFixed(t *testing.T) {
 
 // An event stream opened before the account was disabled ends at the
 // stream's next token check, saying why, as one whose token was revoked
-// does (TestARevokedTokensEventStreamEnds). 5.841.
+// does (TestARevokedTokensEventStreamEnds). 5.842.
 func TestADisabledAccountsEventStreamEnds(t *testing.T) {
 	l, _ := streamLab(t)
 	write := accountsOnDisk(t, l, accountsYAML(t, "ed"))

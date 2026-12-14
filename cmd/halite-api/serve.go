@@ -253,7 +253,7 @@ func loadAccounts(s *service, args *cli.Args) *account.File {
 // accountSource is the local account file for a running service: read
 // now, so that a bad file stops the start as it always has, and read
 // again whenever it changes, so that removing or disabling a person
-// takes effect without a restart (DIVERGENCE 5.841). loadAccounts is
+// takes effect without a restart (DIVERGENCE 5.842). loadAccounts is
 // the one-shot read the account commands use.
 func accountSource(s *service, args *cli.Args) *account.Source {
 	path := args.Flag("accounts", s.cfg.String("accounts", filepath.Join(s.root, "accounts.yaml")))

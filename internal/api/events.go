@@ -220,7 +220,7 @@ func (s *Server) streamTokenUnusable(token *apitoken.Token) string {
 		return why
 	}
 	// As authenticated asks on every request: a stream opened before the
-	// account was removed or disabled ends at the next check. 5.841.
+	// account was removed or disabled ends at the next check. 5.842.
 	why, _ := s.localAccountRefusal(token.Principal)
 	return why
 }
