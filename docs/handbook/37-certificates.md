@@ -118,6 +118,12 @@ The cases that need you:
   algorithm of the key the node already has. The hub refuses a renewal when the
   node's record holds 8 live serials that renewals replaced (DIVERGENCE
   5.573). Until the oldest of them expires, a node cannot rotate its key again.
+  The refusal names that date in UTC. A node that renewed 8 times in a burst
+  is refused until the instant its certificate expires, because the serials it
+  replaced expire with it, so waiting leaves it with none (5.841). The way
+  out is `halite-hub keys delete <node>` and then `halite-node enroll --force`
+  on the node; the certificate it had stays denied until it expires. The
+  refusal says when waiting is not enough.
   A renewal the hub asked for during a CA rotation, because the node's record
   holds an older bundle than the hub's CAs, is not counted (5.838); the one
   that brings the node level is the last such, and the next counts.
