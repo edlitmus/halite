@@ -151,7 +151,7 @@ accepted web1.prod.example.com (cd:6e:55:75:…), expires 2027-01-09T18:24:45Z
 sudo halite-node enroll
 ```
 ```
-enrolled: /etc/halite/pki/node.crt
+enrolled: /etc/halite/pki/node/node.crt
 ```
 
 ```sh
@@ -259,7 +259,7 @@ node        web2.lab
 fingerprint 56:2f:f9:5d:…
 hub         https://hub.example.com:4510
 
-enrolled: /etc/halite/pki/node.crt
+enrolled: /etc/halite/pki/node/node.crt
 ```
 
 and start the agent. What the hub did with each kind of bad request, seen on
@@ -368,7 +368,7 @@ was run.
 > systemd unit (`systemd-run --wait --pipe`), which gives the script the kind
 > of environment that `cloud-final.service` gives user-data. The "image" was
 > `/opt/halite/halite-node` and the shipped `halite-node.service`. The node
-> enrolled (`enrolled: /etc/halite/pki/node.crt`), the script exited 0, and
+> enrolled (`enrolled: /etc/halite/pki/node/node.crt`), the script exited 0, and
 > the hub showed the token as spent and the node as `up`, answering
 > `test.ping`. **FreeBSD:** the script above, in a fresh 15.1 jail, from
 > `/etc/rc.local` at jail start, with `node_id: node1.lab.example.com` added

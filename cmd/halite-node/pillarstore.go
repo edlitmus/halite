@@ -40,7 +40,7 @@ func (n *node) pillarStore() *pillarstore.Store {
 	}
 	dir := n.pkiDir
 	if dir == "" {
-		dir = n.cfg.PathUnderRoot("pki_dir", "pki")
+		dir = pki.RoleFiles(n.cfg.PathUnderRoot("pki_dir", "pki"), pki.RoleNode).Dir
 	}
 	return &pillarstore.Store{
 		Dir:    n.pillarStoreDir(),

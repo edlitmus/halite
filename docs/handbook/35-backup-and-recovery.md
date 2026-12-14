@@ -44,14 +44,14 @@ reactions. How long that may last is your decision.
 What to include, and the file-level view of it as the lab produced it:
 
 ```
-pki/ca.crt  pki/ca.key  pki/hub.crt  pki/hub.key  pki/operator-*.crt  pki/operator-*.key
+pki/hub/ca.crt  pki/hub/ca.key  pki/hub/hub.crt  pki/hub/hub.key  pki/hub/operator-*.crt  pki/hub/operator-*.key
 state/keys  state/events  state/jobs  state/orch  state/mine  state/evidence-anchors
 state/event-return.offset  state/event-return-spool  state/reactor.offset
 ```
 
-plus, on a hub of 5.804 or later, `pki/ca-mldsa87.crt`, `pki/ca-mldsa87.key`,
-`pki/hub-mldsa87.crt` and `pki/hub-mldsa87.key` (the ML-DSA-87 CA and the
-hub's certificate under it, [operations](../operations.md#the-ml-dsa-87-ca)),
+plus, on a hub of 5.804 or later, `pki/hub/ca-mldsa87.crt`, `pki/hub/ca-mldsa87.key`,
+`pki/hub/hub-mldsa87.crt` and `pki/hub/hub-mldsa87.key` (the ML-DSA-87 CA and the
+hub's certificate under it, [operations](../operations.md#the-ml-dsa-87-ca)). A backup taken before the `hub/` directory existed has all of these flat in `pki/`; the hub moves them into `pki/hub/` when it starts
 and `hub.yaml` (and `hub.d/`), `policy.yaml`, `api.yaml`, `accounts.yaml`, the
 GPG key ring if you use `#!yaml|gpg` pillar (`gpg_home`), the signing keys for
 extensions (these should not be on the hub, but wherever they are), and the

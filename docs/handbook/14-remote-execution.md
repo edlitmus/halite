@@ -33,8 +33,8 @@ halite-hub keys operator create ed --admin
 policy    /etc/halite/policy.yaml (administrator)
 operator  ed
 principal cert:CN=ed
-cert      /etc/halite/pki/operator-ed.crt
-key       /etc/halite/pki/operator-ed.key
+cert      /etc/halite/pki/hub/operator-ed.crt
+key       /etc/halite/pki/hub/operator-ed.key
 expires   2026-11-10T18:24:35Z
 ```
 

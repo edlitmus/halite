@@ -238,7 +238,7 @@ func setupCmd(args []string) error {
 		return err
 	}
 
-	files := pki.Files{Dir: filepath.Join(abs, "pki")}
+	files := pki.RoleFiles(filepath.Join(abs, "pki"), pki.RoleHub)
 	ca, err := files.LoadCA(time.Now)
 	if err != nil {
 		if ca, err = files.CreateCA(pki.ECDSAP384, "simfleet enrollment CA", 10*365*24*time.Hour); err != nil {
@@ -423,7 +423,7 @@ func runCmd(args []string) error {
 		*driver, _ = os.Hostname()
 	}
 
-	files := pki.Files{Dir: filepath.Join(*root, "pki")}
+	files := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)
 	ca, err := files.ReadCert(pki.CACertFile)
 	if err != nil {
 		return err

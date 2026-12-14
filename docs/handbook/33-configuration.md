@@ -51,7 +51,7 @@ In the configuration root:
 | `grains`, `grains.d/` | the node | Custom grains ([chapter 8](08-grains.md)) |
 | `beacons.d/`, `schedule.d/` | the node | Fragments |
 | `node.d/`, `hub.d/`, `api.d/` | each program | Drop-in fragments |
-| `pki/` | all | Keys and certificates (`0700`) |
+| `pki/` | all | Keys and certificates (`0700`): the root, with `hub/` for the hub and the API and `node/` for a node |
 
 ### 2. Know how files combine
 

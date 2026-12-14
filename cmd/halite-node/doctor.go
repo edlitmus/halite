@@ -142,7 +142,7 @@ func (n *node) runningConfig(fresh *config.Config) doctor.Running {
 }
 
 func nodeCertificateCheck(args *cli.Args, n *node) doctor.Check {
-	files := pki.Files{Dir: args.Flag("pki-dir", n.cfg.PathUnderRoot("pki_dir", "pki"))}
+	files := n.pkiFiles(args)
 	// Fourteen days: long enough that a renewal is this fortnight's
 	// work rather than tonight's, short enough not to be background
 	// noise for a quarter. A node holds one certificate and one CA, so

@@ -411,7 +411,7 @@ records:   254
 from:      record 1 at 2026-10-11T18:52:40.836284Z
 to:        record 254 at 2026-10-11T19:23:33.375991Z
 head:      sha256:13fc3f9ed400c6813da24acf4ea0f43171dc11049c001fe704ae4b9eb7082f7e
-receipts:  88 checked against …/pki/ca.crt
+receipts:  88 checked against …/pki/node/ca.crt
 
 The chain holds: every record's contents match its hash and every record
 follows the one before it.

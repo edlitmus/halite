@@ -126,7 +126,7 @@ returner: local
 # produced. Pass the lifetime: the default is thirty days, and a scraper
 # cannot notice its own certificate expiring.
 #
-# metrics_client_ca: /usr/local/etc/halite/pki/ca.crt
+# metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
 #
 # Making the serving certificate above is two commands on the hub, or a
 # state that renews it; both are written out in docs/metrics.md under

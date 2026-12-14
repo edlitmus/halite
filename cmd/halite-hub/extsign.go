@@ -30,7 +30,7 @@ import (
 // extensionKeyPath is where a named key lives: beside the rest of this
 // machine's key material, as `keys signer create` puts a job signer's.
 func extensionKeyPath(h *hubContext, name string) string {
-	return filepath.Join(h.cfg.PathUnderRoot("pki_dir", "pki"), "extension-"+name+".key")
+	return h.files.Path("extension-" + name + ".key")
 }
 
 // extensionsKeyCreate is `extensions key create <name> [--out <path>]`.

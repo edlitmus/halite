@@ -103,8 +103,18 @@ func (f Files) Ensure() error {
 	if f.Dir == "" {
 		return errors.New("no key directory was given")
 	}
+	_, statErr := os.Stat(f.Dir)
+	created := errors.Is(statErr, fs.ErrNotExist)
 	if err := fileperm.MkdirAll(f.Dir, 0o700); err != nil {
 		return fmt.Errorf("creating %s: %w", f.Dir, err)
+	}
+	// A role's directory made by root inside a pki_dir that belongs to the
+	// hub's account would otherwise be root's, and every file written into it
+	// would follow (DIVERGENCE 5.834, 5.836).
+	if created {
+		if err := fileperm.InheritOwner(f.Dir, filepath.Dir(f.Dir)); err != nil {
+			return fmt.Errorf("giving %s the owner of its parent: %w", f.Dir, err)
+		}
 	}
 	// Applied on every call and not only on creation. A directory somebody
 	// made by hand, or one left by an older build, is the case that matters:

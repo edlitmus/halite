@@ -80,7 +80,7 @@ func newAnchorLabWith(t *testing.T, nodeID string, withPQ bool) *anchorLab {
 	}
 
 	pkiDir := t.TempDir()
-	files := pki.Files{Dir: pkiDir}
+	files := pki.RoleFiles(pkiDir, pki.RoleNode)
 	nodeKey, err := pki.GenerateKey(pki.ECDSAP384)
 	if err != nil {
 		t.Fatal(err)
@@ -174,7 +174,7 @@ func newAnchorLabWith(t *testing.T, nodeID string, withPQ bool) *anchorLab {
 
 func (l *anchorLab) client(t *testing.T) *transport.Client {
 	t.Helper()
-	pair, err := pki.Files{Dir: l.pkiDir}.KeyPair(pki.NodeCertFile, pki.NodeKeyFile)
+	pair, err := pki.RoleFiles(l.pkiDir, pki.RoleNode).KeyPair(pki.NodeCertFile, pki.NodeKeyFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,11 +305,11 @@ func TestAFinishedJobIsAnchoredAndTheReceiptFiled(t *testing.T) {
 // jobs, files nothing, and says so once rather than after every job.
 func TestAnOldHubIsSaidOnceAndNothingIsFiled(t *testing.T) {
 	stale, pkiDir := enrolledNode(t, "web1.example")
-	pair, err := pki.Files{Dir: pkiDir}.KeyPair(pki.NodeCertFile, pki.NodeKeyFile)
+	pair, err := pki.RoleFiles(pkiDir, pki.RoleNode).KeyPair(pki.NodeCertFile, pki.NodeKeyFile)
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, err := pki.Files{Dir: pkiDir}.ReadCert(pki.CACertFile)
+	ca, err := pki.RoleFiles(pkiDir, pki.RoleNode).ReadCert(pki.CACertFile)
 	if err != nil {
 		t.Fatal(err)
 	}

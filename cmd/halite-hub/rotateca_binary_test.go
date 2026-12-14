@@ -101,7 +101,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	hubArgs := []string{"--config", dir + "/hub/hub.yaml", "--root", dir + "/hub", "--pki-dir", dir + "/hub/pki"}
 	nodeArgs := []string{"--config", dir + "/node/node.yaml", "--root", dir + "/node"}
 	hubBin, nodeBin := filepath.Join(bin, "halite-hub"), filepath.Join(bin, "halite-node")
-	nodePKI := pki.Files{Dir: dir + "/node/pki"}
+	nodePKI := pki.RoleFiles(dir+"/node/pki", pki.RoleNode)
 
 	var hubLog, nodeLog lockedBuffer
 	start := func(log *lockedBuffer, name string, args ...string) {
@@ -157,7 +157,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		return out
 	}
 	hubPQCA := func() *x509.Certificate {
-		ca, err := pki.Files{Dir: dir + "/hub/pki"}.LoadPQCA(nil)
+		ca, err := pki.RoleFiles(dir+"/hub/pki", pki.RoleHub).LoadPQCA(nil)
 		if err != nil || ca == nil {
 			t.Fatalf("the hub holds no ML-DSA-87 CA after serve: %v", err)
 		}
@@ -205,7 +205,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		return cert.Issuer.CommonName
 	}
 
-	hubPKI := pki.Files{Dir: dir + "/hub/pki"}
+	hubPKI := pki.RoleFiles(dir+"/hub/pki", pki.RoleHub)
 	pkitest.WriteP256CAKey(t, hubPKI)
 	if err := hubPKI.WriteKey(pki.HubKeyFile, pkitest.P256Key(t)); err != nil {
 		t.Fatal(err)

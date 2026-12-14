@@ -84,8 +84,8 @@ sudo -u halite halite-hub keys operator create api
 ```
 operator  api
 principal cert:CN=api
-cert      /etc/halite/pki/operator-api.crt
-key       /etc/halite/pki/operator-api.key
+cert      /etc/halite/pki/hub/operator-api.crt
+key       /etc/halite/pki/hub/operator-api.key
 expires   2026-11-10T19:18:15Z
 ```
 

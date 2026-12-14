@@ -35,7 +35,7 @@ does not let an attacker pose as a node** to another party. And
 because a node holds only its own certificate, compromising a node does
 not let an attacker pose as the hub or as another node.
 
-The CA key (`ca.key` in the hub's `pki_dir`) is the one secret to protect
+The CA key (`ca.key` in `hub/` under the hub's `pki_dir`) is the one secret to protect
 like a root password. Anyone holding it can issue a certificate for any node
 ID. It is generated on the hub's first start. Keep it off shared media, back
 it up encrypted ([chapter 35](35-backup-and-recovery.md)), and restrict the
@@ -79,7 +79,7 @@ certificate whose SHA-256 matches the one you pinned, which is a preimage
 attack. What they cannot do is put the genuine (public) CA in the chain
 beside their own certificate: their certificate then does not chain to it,
 and the handshake fails. After the first contact the CA certificate is in
-the node's `pki_dir` and every later connection verifies against it with no
+the node's `pki_dir/node` and every later connection verifies against it with no
 fingerprint needed.
 
 (The node fetches the CA certificate from the hub with certificate
@@ -136,7 +136,7 @@ accepted web1.lab (cd:6e:55:…), expires 2027-01-09T18:24:45Z
 On the node, `halite-node enroll` again collects the certificate:
 
 ```
-enrolled: …/pki/node.crt
+enrolled: …/pki/node/node.crt
 ```
 
 (`--wait` makes the first command wait for the decision instead.) That
@@ -200,7 +200,7 @@ node        web2.lab
 fingerprint 56:2f:f9:5d:9e:dd:b1:c0:e7:3b:d7:f2:66:b5:bd:c8:3b:8d:85:ef:48:30:d3:52:44:f1:12:5f:ac:3c:f0:94
 hub         https://127.0.0.1:14510
 
-enrolled: …/pki/node.crt
+enrolled: …/pki/node/node.crt
 ```
 
 Properties of a token, all deliberate:
@@ -363,7 +363,7 @@ halite-hub keys operator create ci-pipeline --lifetime 8760h
 ```
 
 Each writes a certificate and key (`operator-<name>.crt`, `.key`) in the
-hub's `pki_dir`, and prints their path and expiry. What an operator may do
+hub's `pki_dir/hub`, and prints their path and expiry. What an operator may do
 is not in the certificate; it is in the policy, bound to the principal
 `cert:CN=<name>` ([chapter 26](26-authorization.md)). The same trust root
 issues them, so they can be revoked with the same machinery. Treat the key

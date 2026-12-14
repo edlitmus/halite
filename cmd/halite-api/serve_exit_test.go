@@ -42,7 +42,7 @@ func apiFixture(t *testing.T) (root, base string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := pki.Files{Dir: filepath.Join(root, "pki")}
+	files := pki.RoleFiles(filepath.Join(root, "pki"), pki.RoleHub)
 	if err := os.MkdirAll(files.Dir, 0o700); err != nil {
 		t.Fatal(err)
 	}

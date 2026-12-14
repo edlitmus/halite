@@ -208,7 +208,7 @@ func readCABundle(certs map[string]doctor.Expected, files pki.Files, label, file
 }
 
 func hubCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
-	files := pki.Files{Dir: args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki"))}
+	files := openHubFiles(args, cfg, nil)
 
 	// Thirty days rather than the node's fourteen. Reissuing a CA means
 	// every node re-enrolling or every certificate being reissued

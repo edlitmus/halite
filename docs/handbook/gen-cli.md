@@ -38,7 +38,8 @@ enroll and connect flags:
   --token-file <path>  read the bootstrap token from a file; unlike --token it is
                        not in the process table
   --wait               keep asking until an operator accepts the request
-  --pki-dir <dir>      key material, default /etc/halite/pki
+  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+                       this node keeps its files in <dir>/node
   --force              enrol again from a new key, moving the old one aside
   --key-algorithm <a>  ecdsa-p384, the only one (P-256 is no longer issued)
   --server-name <name> the name to verify in the hub's certificate
@@ -48,8 +49,9 @@ verify-evidence flags:
   --anchors <file>     also check the chain against the heads the hub
                        recorded, as `halite-hub evidence anchors <node>` prints them
   --ca-file <path>     the CA certificate receipts are checked against,
-                       default hub_ca_file or <pki-dir>/ca.crt
-  --pki-dir <dir>      where to find ca.crt, default /etc/halite/pki
+                       default hub_ca_file or <pki-dir>/node/ca.crt
+  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+                       ca.crt is read from <dir>/node
 
 Common flags:
   --help               describe the program without running a command
@@ -130,7 +132,8 @@ serve flags:
   --upstream-cert <path>    its certificate, instead of --upstream-pki-dir
   --upstream-key <path>     its key
   --upstream-server-name <name>  the name to verify in the upstream's certificate
-  --pki-dir <dir>      key material, default /etc/halite/pki
+  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+                       this program keeps its files in <dir>/hub
   --names <a,b>        names to issue the hub's certificate for
   --log-level <level>  error, warn, info (default), debug, or trace
   --log-fmt <format>   json (default) or console
@@ -244,7 +247,8 @@ serve flags:
   --tls-cert <path>    the certificate this service presents
   --tls-key <path>     its key
   --hub <address>      the hub this service is a client of
-  --pki-dir <dir>      key material, default /etc/halite/pki
+  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+                       this program keeps its files in <dir>/hub
   --as <name>          which operator certificate to present to the hub
   --cert <path>        an operator certificate, instead of --as
   --key <path>         its key
@@ -264,8 +268,8 @@ account flags:
 
 doctor flags:
   --tls-cert <path>    the certificate this service presents
-  --pki-dir <dir>      key material to read the operator certificate and
-                       the hub's CA from
+  --pki-dir <dir>      root of the key material; the operator certificate and
+                       the hub's CA are read from <dir>/hub
   --as <name>          which operator certificate to check, default the
                        configured api_operator
   --hub <address>      the hub to ask whether it answers

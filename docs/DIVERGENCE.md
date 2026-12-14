@@ -61702,6 +61702,111 @@ that `status` cannot see a certificate kept outside the PKI directory
   uses the check's function and a directory written by the same functions
   `begin` uses, not the command.
 
+### 5.836 A node on the hub's host overwrote the hub's `ca.crt`: `pki_dir` is now a root with a directory for each program (issue 997, item 3)
+
+The hub and the node both defaulted `pki_dir` to `<config root>/pki`, so on a
+hub host `ca.crt` was the hub's CA bundle and the node's trust copy at once.
+During a CA rotation a node's renewal wrote the bundle it was sent over the
+hub's file; the hub saw its CAs change, asked the node to renew again, and
+the node used up its limit of eight renewals (the issue reports the
+ML-DSA-87 CA six times over in `ca.crt` and in `keys rotate-ca status`). The
+issue's own account of the cause is inferred, not shown. The pair is the one
+5.285 and 5.834 name: two writers of one directory that were never told
+they shared it. The decision was Ed's: keep one setting, make it a root, and
+give each program a directory of its own.
+
+**The layout.** `pki.RoleFiles(root, role)` is the only place a root becomes
+a directory, `pki.OpenRole` is the same after migrating, and every binary
+goes through one of them (`openHubFiles`, `n.pkiFiles`, `apiFiles`), so the
+hub's path and the node's cannot be spelled two ways. `--pki-dir` names the
+root and the program appends its own directory.
+
+| File | In |
+|---|---|
+| `ca.key`, `ca-next.*`, `ca-prev.key`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*` (including `hub.key.replaced.*`), `hub-mldsa87.*`, `operator-*`, `extension-*`, `signer-*` | `hub/` |
+| `node.*` (`node.key`, `node.crt`, `node.crt.new`, `node.key.pending`, `node.key.renewed.*`) | `node/` |
+| `ca.crt`, `ca-retired.crt`, `template-random.key` | both: the hub's bundle in `hub/`, the node's trust copy in `node/`, one key per program |
+| a name none of those match | left where it is |
+
+`halite-api` reads `hub/`, because that is where `keys operator create`
+writes its certificate. `ca-retired.crt` is in the shared row, which the
+decision's list had under the hub alone: the node writes it too, when it
+adopts a bundle that drops a CA (5.787). `template-random.key` is one copy
+per program, each with the bytes the shared one had, so a render on a shared
+host draws what it drew before (5.799).
+
+**The migration.** Moved by the first start, with no operator step, and
+repeated on every start at the cost of a listing, because "the directory is
+absent" is not a state a crash preserves. Each file of the role's own is
+renamed into its directory, so owner, mode and inode are kept; the directory
+takes the owner of `pki_dir` (5.834). A file at the top level beside a
+different file of the same name in the role's directory is a refusal naming
+every such file, and nothing is moved. The same bytes in both is an
+interrupted move and the top-level file is removed. A crash between two
+renames leaves the rest at the top level, and the next start moves them.
+
+The shared files are why the order matters. If the other program's own files
+are still at the top level (a node's `node.*` for the hub, `ca.key` for the
+node) the shared file is copied, with its mode and, as root, its owner, and
+the original stays for the other to move; otherwise it is moved. So the last
+to start takes the original, a hub-only host moves `ca.crt` to `hub/`, and a
+node-only host moves it to `node/`. Starting at once is tolerated: a source
+that has gone since the plan was made re-plans, three times at most.
+
+**Measured.** On this host (FreeBSD, `beastie`), with binaries built from
+`origin/main` before this change in a temporary directory and a hub and node
+of their own on 127.0.0.1:24510 sharing one `pki_dir`: the old hub made the
+CA, the old node enrolled and was accepted; both stopped; the new hub on the
+same directory logged each file it moved and copied `ca.crt`, and came up
+with `ca.crt`, `ca.key` and `hub.key` byte-identical (md5); the new node
+then moved `ca.crt`, `node.crt` and `node.key`, connected, was asked to renew
+and renewed into `node/`, leaving the hub's `ca.crt` as it was. Run as real
+root (`mdo`) on a `pki_dir` whose files belonged to uid 65534 (a copy of that
+lab's files): both new directories, all moved files and the copied `ca.crt`
+came out owned by 65534. Unit tests cover a hub-only host, a node-only host,
+a shared host in each order, a second start (nothing reported), modes, a
+conflict (refused, nothing moved), an interrupted move and an interrupted
+copy, and root ownership through the recording chown. The regression test, a
+node writing its `ca.crt` into the one root that holds the hub's, fails with
+the flat layout (`RoleFiles` returning the root) and passes with this one.
+Making the shared-file rule always move, and making a conflict overwrite,
+each fails the tests that name them.
+
+**`relay_pki_dir`** is a separate setting, but a relay's identity is
+`halite-node enroll`'s, so what the node now writes under `node/`, the relay
+would not have found. It is read as a root too: the relay opens `node/` in
+it, and moves an identity enrolled before this layout there. The setting's
+value does not change. The simulated fleet's tool (`tools/simfleet`) reads
+the hub's directory.
+
+**Outside halite.** Anything that read `<pki_dir>/ca.crt` and the rest by
+path must be repointed: `metrics_client_ca`, a scraper's client certificate,
+a backup job. The contrib examples and the handbook were changed; nobody
+else's files could be.
+
+**Not covered, or found and not fixed.**
+
+- The duplicate ML-DSA-87 CA in the bundle the hub sends is a separate defect
+  and still there. In the lab above the node's `ca.crt` after one renewal held
+  three certificates, the enrollment CA and the ML-DSA-87 CA twice, while the
+  hub's own held two. This change stops the hub's file being the one
+  overwritten, and the renewal loop with it; it does not make the bundle the
+  hub sends correct. Not investigated here.
+- The limit of eight renewals still counts renewals the hub asks for during a
+  rotation (the issue's second question). Item 4 is also open.
+- A rollback to a binary from before this layout does not find its files
+  (a hub would make a new CA): move them up first. Not run.
+- `halite-api` as an account that cannot write `pki_dir`, before the hub has
+  started once on the new binary, cannot move the files and stops with the
+  permission error naming the file; if it cannot even list `pki_dir` it says
+  it did not check and then reads from `hub/`, which is empty. Neither was run.
+- A hub and a node started at the same moment on a shared host were not run;
+  the retry that covers it is exercised only by reasoning.
+- Windows, macOS and FreeBSD (other than this host) were compiled and vetted,
+  not run. The migration does no chown there and the role directory is made
+  with `fileperm`.
+- The fleet was not touched, and neither was the live hub or node on this host.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

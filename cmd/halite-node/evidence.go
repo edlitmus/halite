@@ -605,7 +605,7 @@ func evidenceCA(n *node, args *cli.Args) (string, []*x509.Certificate, error) {
 		}
 		return path, certs, nil
 	}
-	files := pki.Files{Dir: args.Flag("pki-dir", n.cfg.PathUnderRoot("pki_dir", "pki"))}
+	files := n.pkiFiles(args)
 	path = files.Path(pki.CACertFile)
 	current, err := files.ReadCAs(pki.CACertFile)
 	if err != nil {

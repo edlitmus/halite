@@ -23,7 +23,7 @@ import (
 func TestOperatorLifetimeIsChecked(t *testing.T) {
 	root := t.TempDir()
 	pkiDir := filepath.Join(root, "pki")
-	if _, err := (pki.Files{Dir: pkiDir}).CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour); err != nil {
+	if _, err := pki.RoleFiles(pkiDir, pki.RoleHub).CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	config := filepath.Join(root, "hub.yaml")
@@ -48,7 +48,7 @@ func TestOperatorLifetimeIsChecked(t *testing.T) {
 		if !strings.Contains(res.stderr, tc.says) || !strings.Contains(res.stderr, "--lifetime") {
 			t.Errorf("--lifetime %s: the message does not say %q and name the flag: %s", tc.lifetime, tc.says, res.stderr)
 		}
-		if _, err := os.Stat(filepath.Join(pkiDir, "operator-"+name+".crt")); err == nil {
+		if _, err := os.Stat(filepath.Join(pkiDir, "hub", "operator-"+name+".crt")); err == nil {
 			t.Errorf("--lifetime %s: a certificate was written all the same", tc.lifetime)
 		}
 	}
@@ -58,7 +58,7 @@ func TestOperatorLifetimeIsChecked(t *testing.T) {
 	if res.code != 0 {
 		t.Fatalf("--lifetime 48h: exited %d: %s", res.code, res.stderr)
 	}
-	data, err := os.ReadFile(filepath.Join(pkiDir, "operator-alice.crt"))
+	data, err := os.ReadFile(filepath.Join(pkiDir, "hub", "operator-alice.crt"))
 	if err != nil {
 		t.Fatal(err)
 	}

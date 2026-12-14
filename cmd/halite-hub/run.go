@@ -60,7 +60,7 @@ func operatorClient(args *cli.Args) *transport.Client {
 		cli.Usagef("%v", err)
 	}
 
-	files := pki.Files{Dir: args.Flag("pki-dir", cfg.PathUnderRoot("pki_dir", "pki"))}
+	files := openHubFiles(args, cfg, nil)
 
 	name := args.Flag("as", "")
 	certPath := args.Flag("cert", "")

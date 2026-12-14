@@ -339,10 +339,43 @@ sudo sysrc halite_hub_enable=YES && sudo service halite_hub start
 sudo sysrc halite_node_enable=YES && sudo service halite_node start
 ```
 
-The hub creates its enrollment CA under `pki_dir` on first run and logs
+The hub creates its enrollment CA under `pki_dir/hub` on first run and logs
 the fingerprint. That directory has to be writable by the account the
 hub runs as; the systemd unit grants exactly it with `ReadWritePaths`
 and nothing else under `/etc`.
+
+#### What is in `pki_dir`
+
+`pki_dir` (and `--pki-dir`) is a root, and each program keeps its key
+material in a directory of its own under it, so that a hub and a node on
+one host cannot overwrite each other's `ca.crt`:
+
+| Directory | Used by | Holds |
+|---|---|---|
+| `<pki_dir>/hub/` | `halite-hub` and `halite-api` | `ca.key`, `ca.crt` (the CA bundle), `ca-next.*`, `ca-prev.key`, `ca-retired.crt`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*`, `hub-mldsa87.*`, `operator-*`, `extension-*`, `signer-*`, `template-random.key` |
+| `<pki_dir>/node/` | `halite-node` | `node.key`, `node.crt`, the node's copy of `ca.crt` and `ca-retired.crt`, `template-random.key` |
+
+`relay_pki_dir` is a root in the same way: a relay's identity is in its
+`node/`. Anything outside halite that reads these files by path has to
+name the new one: a scraper's client certificate or `metrics_client_ca`
+(`<pki_dir>/hub/ca.crt`), a backup job, a monitor.
+
+**Upgrading from the flat layout.** The first time a hub, a node, the API
+or one of their commands (`doctor`, `keys`, `enroll`, `status`) starts and
+finds files of the old layout at the top of `pki_dir`, it moves its own into
+its directory, one rename each, so every file keeps its owner and mode, and
+logs each one (`pki_dir layout: moved ca.key into ...`). There is no
+operator step and no way back except moving the files up again; an older
+binary started on a migrated directory will not find its files, and a hub
+would make a new CA.
+
+On a host that runs both a hub and a node, `ca.crt`, `ca-retired.crt` and
+`template-random.key` are used by both. Whichever starts first *copies* them
+and leaves the original for the other, which then moves it. Either may go
+first. If a file of the old layout is beside a different file of the same
+name in the new directory, nothing is moved and the program refuses to
+start, naming each file: decide which is in use and remove the other.
+Files whose names it does not recognise are left where they are.
 
 The hub's unit runs with `ProtectSystem=strict`, so it can write only
 `/etc/halite/pki` (named in `ReadWritePaths=`) and the directories that
@@ -907,12 +940,12 @@ CA. `keys rotate-ca status` counts a node not yet sent the ML-DSA CA as
 unsent, so a rotation begun before the fleet has it waits for it too.
 
 The files are `ca-mldsa87.key`, `ca-mldsa87.crt`, `hub-mldsa87.key` and
-`hub-mldsa87.crt` in the PKI directory. Back them up with the others.
+`hub-mldsa87.crt` in the hub's PKI directory, `pki_dir/hub`. Back them up with the others.
 `doctor` reports the CA's and the certificate's expiry. To see which chain
 a client is shown:
 
 ```sh
-cat pki/ca.crt pki/ca-mldsa87.crt > both.crt
+cat pki/hub/ca.crt pki/hub/ca-mldsa87.crt > both.crt
 openssl s_client -connect hub:4510 -alpn halite/1,halite/1+ml-dsa-87,http/1.1 \
   -CAfile both.crt </dev/null 2>&1 | grep -E 'Peer signature type|Verify return'
 ```
@@ -1200,7 +1233,7 @@ the tree like anything else, renewed on a schedule.
 ### The API's certificate to the hub
 
 The other certificate `halite-api` holds is its operator certificate to
-the hub, `operator-<api_operator>.crt` in `pki_dir`, which
+the hub, `operator-<api_operator>.crt` in `pki_dir/hub`, which
 `halite-hub keys operator create api` issued. It lasts 30 days unless
 `--lifetime` said otherwise, and nothing renews it: an operator
 certificate has no renewal, so it is issued again, in place, with the
@@ -1242,7 +1275,7 @@ metrics_listen: ':4512'
 metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
 metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
 # and, to refuse a scraper with no certificate of its own:
-metrics_client_ca: /usr/local/etc/halite/pki/ca.crt
+metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
 ```
 
 The scraper's own certificate is
@@ -1354,7 +1387,7 @@ Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 
 | Setting | Path | Needs |
 |---|---|---|
-| `pki_dir` | `<config root>/pki` | **read/write**, 0700 — it creates the enrollment CA here on first run, and its own serving certificate, which it renews here at half its life while running |
+| `pki_dir` | `<config root>/pki` | **read/write**, 0700 — the root. It creates `hub/` and the enrollment CA in it on first run, moves a flat directory from an earlier release into `hub/`, and keeps its own serving certificate, which it renews here at half its life while running |
 | `state_dir` | `<state dir>` | **read/write**, 0700 — keys, the job cache, the event bus, the mine, orchestration |
 | `cache_dir` | `<cache dir>` | **read/write**, 0700 — cached node data, gitfs mirrors, s3 objects |
 | `policy` | `<config root>/policy.yaml` | read |
@@ -1365,7 +1398,7 @@ Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 
 | Setting | Path | Needs |
 |---|---|---|
-| `pki_dir` | `<config root>/pki` | **read/write**, 0700 — this node's private key lives here |
+| `pki_dir` | `<config root>/pki` | **read/write**, 0700 — the root. This node's private key lives in `node/` under it |
 | `state_dir` | `<state dir>` | **read/write** — extensions, returner spools |
 | `cache_dir` | `<cache dir>` | **read/write** — the tree it fetched from the hub |
 
@@ -1374,7 +1407,7 @@ Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 | Setting | Path | Needs |
 |---|---|---|
 | `state_dir` | the platform's, as the hub's | **read/write** `<state_dir>/tokens` only, 0700 — the token store |
-| `pki_dir` | `<config root>/pki` | read — its own operator certificate and the CA |
+| `pki_dir` | `<config root>/pki` | read `hub/` — its own operator certificate and the CA. It needs write too the first time it starts after an upgrade, if the hub has not already moved a flat directory into `hub/` |
 | `accounts`, `policy` | `<config root>/` | read |
 | `tls_cert`, `tls_key` | wherever they are | read |
 

@@ -162,7 +162,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"pki_dir": {
 		Group:  "Filesystem layout",
-		Detail: "Certificates and private keys. Mode matters: the node's key is 0600 and the directory 0700. On the hub this also holds the enrollment CA, which is the most valuable thing in the estate.",
+		Detail: "The root of the certificates and private keys. Each program keeps its own in a directory of its own under it: `<pki_dir>/hub` for the hub and the API (the enrollment CA, which is the most valuable thing in the estate, the hub's certificate, operator certificates) and `<pki_dir>/node` for a node, so a hub and a node on one host cannot overwrite each other's `ca.crt`. `--pki-dir` names this root, not the program's directory. Mode matters: keys are 0600 and the directories 0700. A flat directory from before this layout is moved into place the first time a program starts, keeping each file's owner and mode; see the upgrade note in the changelog.",
 	},
 	"cache_dir": {
 		Group:  "Filesystem layout",
@@ -458,7 +458,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"relay_pki_dir": {
 		Group:  "Relays",
-		Detail: "The key material this relay enrolled with upstream, which is separate from the CA it issues its own nodes' certificates from. Two identities in two directories: a relay is a client above and an authority below. The certificate here is the relay's identity upstream, so a hub reads no `node_id`, and the relay renews it at half its life, writing the new key and certificate back to this directory.",
+		Detail: "The key material this relay enrolled with upstream, which is separate from the CA it issues its own nodes' certificates from. Two identities in two directories: a relay is a client above and an authority below. The certificate here is the relay's identity upstream, so a hub reads no `node_id`, and the relay renews it at half its life, writing the new key and certificate back to this directory. It is a root like `pki_dir`: the identity is in its `node` directory, where `halite-node enroll --pki-dir` puts it, and a flat one from before that layout is moved there on first start.",
 	},
 	"relay_server_name": {
 		Group:  "Relays",
@@ -842,7 +842,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"metrics_client_ca": {
 		Group:  "Logging and diagnostics",
-		Detail: "When set, the listener refuses a scraper that does not present a client certificate signed by this CA. The enrollment CA at `<pki_dir>/ca.crt` is the obvious one, so a certificate from `halite-hub keys operator create prometheus` is what the scraper carries. Left empty the port is served to anyone who can reach it, which is a decision to make deliberately rather than by omission.",
+		Detail: "When set, the listener refuses a scraper that does not present a client certificate signed by this CA. The enrollment CA at `<pki_dir>/hub/ca.crt` is the obvious one, so a certificate from `halite-hub keys operator create prometheus` is what the scraper carries. Left empty the port is served to anyone who can reach it, which is a decision to make deliberately rather than by omission.",
 	},
 	"ldap_address": {
 		Group:  "LDAP and Active Directory",

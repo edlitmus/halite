@@ -291,7 +291,7 @@ halite-hub keys rotate-ca finish
 **Rolling back the hub** before step 3 is chapter 36's binary swap. It
 was run: the 0.2.0 hub started on the `pki/` the new hub had changed,
 ignored the four ML-DSA-87 files, and its nodes ran signed and unsigned
-jobs and renewed again. After the CA rotation, or once nodes are
+jobs and renewed again. That was run before a hub kept its key material in `pki/hub/`. A hub that has started with the separate directories has moved its files there, and a 0.2.0 binary looks for them in `pki/`, finds none, and makes a new CA. To roll back, move everything in `pki/hub/` back up into `pki/` first. That was not run. After the CA rotation, or once nodes are
 upgraded, a rollback was not run.
 
 ## What was run, and what was not
