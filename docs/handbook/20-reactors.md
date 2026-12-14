@@ -75,20 +75,21 @@ state, with functions from four families:
 # /etc/halite/reactor/config-changed.sls
 {% set node = data['id'] %}
 
-record_{{ node }}:
-  local.cmd.run:
-    - tgt: {{ node }}
-    - arg:
-      - echo "{{ data['path'] }} changed on {{ node }}" >> /tmp/halite-reactions.log
-
 announce_{{ node }}:
   runner.event.send:
     - args:
         tag: halite/audit/config_changed
         data:
           node: {{ node }}
-          path: {{ data['path'] }}
+          path: {{ data['path'] | yaml_dquote }}
 ```
+
+Everything in an event's body except `id` was written by the node that
+sent it. So this reaction passes `path` on as data, and never into a
+command line: a path of `x"; id; echo "` in a `cmd.run` line would run
+`id`. It also quotes the path with `yaml_dquote`. A reaction renders to
+YAML, and a path with a newline in it, written in bare, could add a key,
+or a whole reaction, of its own.
 
 The full file, with its comments, is in the example tree:
 
@@ -100,13 +101,14 @@ The full file, with its comments, is in the example tree:
 # `salt` and no pillar. `data` is the body of the event, plus `id` (the node
 # it concerns) and the envelope keys `_tag`, `_stamp` and `_correlation`.
 # A filechanges event's body carries `path`, `hash`, `size` and `mode`.
+#
+# Everything in the body but `id` was written by the node, so it goes on as
+# data, never into a command line: a `path` of `x"; id; echo "` in a shell
+# line runs `id`. Nor into the YAML as bare text: `yaml_dquote` makes it one
+# quoted string, so a path holding a newline cannot add a key, or a
+# reaction, of its own. This reaction puts the change on the bus, where it
+# is recorded with the principal that sent it, and runs nothing on a node.
 {% set node = data['id'] %}
-
-record_{{ node }}:
-  local.cmd.run:
-    - tgt: {{ node }}
-    - arg:
-      - echo "{{ data['path'] }} changed on {{ node }}" >> /tmp/halite-reactions.log
 
 announce_{{ node }}:
   runner.event.send:
@@ -114,7 +116,7 @@ announce_{{ node }}:
         tag: halite/audit/config_changed
         data:
           node: {{ node }}
-          path: {{ data['path'] }}
+          path: {{ data['path'] | yaml_dquote }}
 ```
 
 ### What a reaction can see
@@ -196,11 +198,13 @@ Give the principal a role in `policy.yaml`:
 ```yaml
 # The policy a reactor needs. A reaction is authorized as its principal,
 # exactly like a person, so nothing runs until a role says it may.
+#
+# This role may put an event on the bus and do nothing else. It holds no
+# execution function, because a reaction is driven by events a node writes:
+# a role with `cmd.run` on '*' runs, on every node, whatever command a
+# reaction file can be made to build from one.
 roles:
   watch:
-    - target: '*'
-      functions:
-        - 'cmd.run'
     - runners: ['event.send']
 
 bindings:
@@ -208,23 +212,27 @@ bindings:
     roles: ['watch']
 ```
 
-The role `watch` may run `cmd.run` on any node and call the `event.send`
-runner, and nothing else. Anything outside is refused and logged. Test the
-policy the same way you test a person's:
+The role `watch` may call the `event.send` runner, and nothing else.
+Anything outside is refused and logged. Test the policy the same way you
+test a person's:
 
 ```
-$ halite-hub policy test reactor:nobody web1.lab cmd.run 'echo hi'
-denied: reactor:nobody is bound to no role in policy.yaml
-$ halite-hub policy test reactor:watch web1.lab cmd.run 'echo hi'
+$ halite-hub policy test reactor:watch '*' event.send --runner
 allowed by role "watch" rule 0
-$ halite-hub policy test reactor:watch web1.lab pkg.install nginx
-denied: no rule in [watch] permits pkg.install against "web1.lab"
+it reaches no node: no rule granting it names a target
+$ halite-hub policy test reactor:watch web1.lab cmd.run 'echo hi'
+denied: no rule in [watch] permits cmd.run against "web1.lab"
 ```
 
-Note that `cmd.run` has to be named: a wildcard never grants it
-([chapter 26](26-authorization.md)). Narrow the `target` to what the
-reaction touches. A reaction that restarts nginx has no business holding a
-role that reaches the databases.
+A reactor's role is the last check between an event a node wrote and
+what runs. Give it the least that the reaction needs, and limit it with
+argument rules where you can. The self-repairing file in
+[chapter 24](24-scenarios.md#1-a-file-that-repairs-itself) holds
+`state.apply` to one named SLS with `allow_sls`. Do not give a reactor
+`cmd.run`, or any function that runs a command, on `'*'`. The policy cannot limit `cmd.run`'s arguments,
+so that role runs on every node whatever command a reaction file can be
+made to build. A wildcard never grants `cmd.run` in any case
+([chapter 26](26-authorization.md)); it has to be named.
 
 ## Test a reactor before you trust it
 
@@ -244,24 +252,18 @@ matched:
     - halite/beacon/*/filechanges/**
 reactions:
     -
-        id: record_db1.lab
-        reactor: halite/beacon/*/filechanges/**
-        principal: reactor:watch
-        kind: local
-        fun: cmd.run
-        tgt: db1.lab
-        arg:
-            - echo "/tmp/halite-watched.txt changed on db1.lab" >> /tmp/halite-reactions.log
-        authorized: allowed by role "watch" rule 0
-    -
         id: announce_db1.lab
+        sls: /etc/halite/reactor/config-changed.sls
+        reactor: halite/beacon/*/filechanges/**
         principal: reactor:watch
         kind: runner
         fun: event.send
         kwarg:
-            data: {node: db1.lab, path: /tmp/halite-watched.txt}
+            data:
+                node: db1.lab
+                path: /tmp/halite-watched.txt
             tag: halite/audit/config_changed
-        authorized: allowed by role "watch" rule 1
+        authorized: allowed by role "watch" rule 0
 ```
 
 "It renders" and "it is permitted" are different questions, and the second
@@ -271,36 +273,34 @@ prints the configured entries.
 
 ## Watching one fire
 
-The sequence, run end to end in the lab (a beacon on `db1.lab` watching
-a file; the reactor above):
+The sequence, run end to end on one machine (a node `db1.lab` whose
+`filechanges` beacon watches a file; the reactor and policy above):
 
-1. The file is edited. The `filechanges` beacon fires
+1. The beacon fires
    `halite/beacon/db1.lab/filechanges/tmp/halite-watched.txt`.
-2. The reactor matches it, renders the reaction, and dispatches two things
-   as `reactor:watch`:
-3. a `cmd.run` job to `db1.lab`, which appends a line to a log:
-
-   ```
-   /tmp/halite-watched.txt changed on db1.lab
-   ```
-
-4. an `event.send` runner job, which puts
-   `halite/audit/config_changed` on the bus, with the principal recorded:
+2. The reactor matches it, renders the reaction, and dispatches one
+   `event.send` runner job as `reactor:watch`, which puts
+   `halite/audit/config_changed` on the bus with the principal recorded:
 
    ```json
-   {"_tag":"halite/audit/config_changed","_correlation":"20261011T190452285617",
+   {"_tag":"halite/audit/config_changed","_correlation":"20261214T160050635496",
     "data":{"_principal":"reactor:watch","node":"db1.lab","path":"/tmp/halite-watched.txt"}}
    ```
 
-Both dispatches are ordinary jobs in the job cache
+The dispatch is an ordinary job in the job cache
 ([chapter 15](15-jobs.md)), submitted by `reactor:watch`:
 
 ```
-20261011T190452285617  event.send  hub       complete
-20261011T190452262292  cmd.run     db1.lab   complete
+20261214T160050635496  event.send               hub            complete
 ```
 
 so what a reactor did is as auditable as what a person did.
+
+The same run also sent the reactor an event a hostile node might send: a
+body claiming `id: web1.lab`, with a `path` holding a newline and a
+`local.cmd.run` reaction against `'*'`. The announcement named `db1.lab`,
+the node whose certificate sent it, and carried the path as one string.
+No job went to any node.
 
 ## When a reaction fails
 

@@ -173,10 +173,15 @@ reactor:
 		kinds = append(kinds, x.Reaction.Fun)
 	}
 	joined := strings.Join(kinds, ",")
-	for _, want := range []string{"state.apply", "cmd.run", "event.send"} {
+	for _, want := range []string{"state.apply", "event.send"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("the file-change reactions ran %v; want %s among them", kinds, want)
 		}
+	}
+	// config-changed runs nothing on a node: it used to send `cmd.run`
+	// with the event's path in a shell line (DIVERGENCE 5.840).
+	if strings.Contains(joined, "cmd.run") {
+		t.Errorf("the file-change reactions ran %v, cmd.run among them", kinds)
 	}
 	if !busHas(t, l, "halite/audit/config_changed") {
 		t.Error("config-changed never announced itself")
