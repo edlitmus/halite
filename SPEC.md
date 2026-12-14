@@ -2472,6 +2472,13 @@ idle expiry, a bound principal, a bound role set frozen at issue time, and an op
 CIDR. A token is revocable individually and by principal. Token material never appears in a log, in
 an event, in an error message, or in a URL query parameter.
 
+A token for a local account is honoured only while the account is. The API reads the account file
+again when it changes on disk, and refuses a login, a token and an open event stream whose `local:`
+account has been removed or set `disabled: true`; such a token is revoked, so that restoring the
+account does not restore it. An account file that will not parse refuses every local login and local
+token, revoking nothing, until it is fixed. The roles a token carries stay those frozen at issue
+(DIVERGENCE 5.841).
+
 ## 24. The extension model
 
 This section replaces Salt's dynamic module loading and is central to the supply chain goal.

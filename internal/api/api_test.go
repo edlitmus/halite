@@ -205,7 +205,7 @@ func TestASecondFactorIsRequiredWhenConfigured(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.server.Accounts.Accounts["mfa"] = &account.Account{
+	l.server.Accounts.(*account.File).Accounts["mfa"] = &account.Account{
 		Name: "mfa", Hash: hash, TOTP: "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ",
 	}
 

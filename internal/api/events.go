@@ -216,7 +216,13 @@ func (s *Server) streamTokenUnusable(token *apitoken.Token) string {
 	}
 	held := *current
 	held.LastUsed = time.Time{} // in use for as long as the stream is open
-	return held.Why(s.now())
+	if why := held.Why(s.now()); why != "" {
+		return why
+	}
+	// As authenticated asks on every request: a stream opened before the
+	// account was removed or disabled ends at the next check. 5.841.
+	why, _ := s.localAccountRefusal(token.Principal)
+	return why
 }
 
 // tagFilter reads the tag globs a caller asked for.

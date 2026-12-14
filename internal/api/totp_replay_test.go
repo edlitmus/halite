@@ -46,7 +46,7 @@ func TestATOTPCodeLogsInOnce(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l.server.Accounts.Accounts["mfa"] = &account.Account{Name: "mfa", Hash: hash, TOTP: secret}
+	l.server.Accounts.(*account.File).Accounts["mfa"] = &account.Account{Name: "mfa", Hash: hash, TOTP: secret}
 	base := time.Unix(1_800_000_000, 0)
 	l.server.Now = func() time.Time { return base }
 	step := base.Unix() / 30

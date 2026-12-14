@@ -73,7 +73,9 @@ accounts:
 
   # `disabled: true` refuses every login while keeping the record, so an
   # audit can still say who this was and what they could do. Prefer it
-  # to deleting the entry when somebody leaves.
+  # to deleting the entry when somebody leaves. The running API reads
+  # this file again when it changes: a disabled or removed account's
+  # tokens are refused, and revoked, at their next use.
   #
   # Write it as `true` or `false`. This file rejects YAML 1.1's `yes`
   # and `no` rather than guessing, because `disabled: no` is a line

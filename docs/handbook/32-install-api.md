@@ -294,11 +294,15 @@ You should see `ready` and a JSON token. Run the one command alice is allowed
 | `429` on login | The name is in a backoff window after failures from this address, or this address has spent its budget of failures across names | Wait for `Retry-After`; it doubles to 15 minutes. Another address is not held |
 | Tokens vanish after a restart | `state_dir` is not persistent | Check the token store is on durable storage |
 
-To **disable a person immediately**: remove the account or role, then
-`halite-api token revoke --principal alice` (a removed account does not
-invalidate tokens already issued). An event stream she has open ends within
-five seconds of the revocation. To see who holds tokens: `halite-api token
-list`.
+To **disable a person immediately**: set `disabled: true` on the account
+in `accounts.yaml`, or remove it. The API reads the file again when it
+changes, with no restart: her next request with a token is refused and the
+token revoked, she cannot log in, and an event stream she has open ends
+within five seconds. A file you saved with a mistake in it refuses every
+local account until it is fixed, and the log says why. For an LDAP or OIDC
+identity, or to end tokens at once without touching the file, use
+`halite-api token revoke --principal alice`. To see who holds tokens:
+`halite-api token list`.
 
 ## Key ideas
 
