@@ -270,7 +270,7 @@ func (s *Store) openLock() (*os.File, error) {
 	if err != nil {
 		return nil, fmt.Errorf("opening the key store's lock at %s: %w", path, err)
 	}
-	if err := inheritOwner(path, s.dir); err != nil {
+	if err := fileperm.InheritOwner(path, s.dir); err != nil {
 		f.Close()
 		return nil, fmt.Errorf("handing the key store's lock at %s to its directory's owner: %w", path, err)
 	}
@@ -321,12 +321,12 @@ func mkdirOwned(dir string) error {
 		return err
 	}
 	for i := len(made) - 1; i >= 0; i-- {
-		if err := inheritOwner(made[i], filepath.Dir(made[i])); err != nil {
+		if err := fileperm.InheritOwner(made[i], filepath.Dir(made[i])); err != nil {
 			return err
 		}
 	}
 	if len(made) == 0 {
-		return inheritOwner(dir, filepath.Dir(dir))
+		return fileperm.InheritOwner(dir, filepath.Dir(dir))
 	}
 	return nil
 }
@@ -605,7 +605,7 @@ func (s *Store) list() ([]*Record, error) {
 // and it never synced the directory after the rename. DIVERGENCE 5.144.
 func writeAtomic(path string, data []byte, mode os.FileMode) error {
 	return atomicfile.WritePrepared(path, data, mode, func(tmp string) error {
-		return inheritOwner(tmp, filepath.Dir(path))
+		return fileperm.InheritOwner(tmp, filepath.Dir(path))
 	})
 }
 
@@ -614,7 +614,7 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 // inheritOwner, for a file outside the store that a root command writes
 // and the hub's own account must read: the policy that
 // `keys operator create --admin` writes is the one there is.
-func InheritOwner(path, dir string) error { return inheritOwner(path, dir) }
+func InheritOwner(path, dir string) error { return fileperm.InheritOwner(path, dir) }
 
 // AcceptedAmong is Accepted for the ids asked about: those of them whose
 // records are accepted at now, in the order asked.
