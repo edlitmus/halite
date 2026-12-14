@@ -13,6 +13,15 @@ general procedure, [handbook chapter 36](handbook/36-upgrades.md): that
 chapter says how to replace a binary; this page says what has to be true
 before and after each binary, for this release only.
 
+**Warning: a rollback is not only a binary swap.** The new hub and node
+move their files out of `pki/` into `pki/hub/` and `pki/node/` the first
+time they start (DIVERGENCE 5.836). An older binary looks for them in
+`pki/`, finds none, and **makes a new CA** beside the directory. It does not
+stop, and the only sign is a warning-level log line, `created a new
+enrollment CA`. Every node then refuses the hub (`x509: certificate signed
+by unknown authority`). This was run (DIVERGENCE 5.836.1). Move the files
+back **before** the old binary starts: [Rolling back](#rolling-back).
+
 The short form:
 
 1. **Before anything:** take `key_algorithm: ecdsa-p256` out of
@@ -34,7 +43,7 @@ sample of nodes:
 
 | Question | How to answer it | If yes |
 |---|---|---|
-| Is the CA P-256? | `openssl x509 -in <pki_dir>/ca.crt -noout -text \| grep 'NIST CURVE'` | Step 6. 0.2.0 made P-256 by default, and its example `hub.yaml` set it. |
+| Is the CA P-256? | `openssl x509 -in <pki_dir>/ca.crt -noout -text \| grep 'NIST CURVE'` (`<pki_dir>/hub/ca.crt` once the new hub has started) | Step 6. 0.2.0 made P-256 by default, and its example `hub.yaml` set it. |
 | Does `hub.yaml` set `key_algorithm: ecdsa-p256`? | `grep key_algorithm hub.yaml` | Step 1, or the new hub does not start. |
 | Do nodes set `require_job_signature`? | `grep -E 'require_job_signature\|job_signer_keys' node.yaml` on a sample | Steps 1, 3 and 5. |
 | Does anything run extensions? | `extension_trust_keys` or `extension_pins` in `hub.yaml` or `node.yaml` | Step 4. |
@@ -44,8 +53,11 @@ sample of nodes:
 Also:
 
 - **A backup** of the hub's `pki/` and `state/`, as chapter 36 says. The
-  new hub adds files to `pki/` and a rollback does not need them removed
-  (below).
+  new hub moves the files in `pki/` into `pki/hub/` and adds files there,
+  and a rollback has to move them back up ([Rolling back](#rolling-back)).
+- **The hub's CA fingerprint, written down** somewhere that is not the hub:
+  the output of `halite-hub keys fingerprint`, taken before the first new
+  binary starts. The rollback check compares against it.
 - **The old `halite-hub` binary kept** where an operator can run it, for
   example `/usr/local/bin/halite-hub.0.2.0`. Step 2 says why. Chapter 36's
   `install` and `mv` already keep it.
@@ -140,8 +152,11 @@ run for this page):
 As chapter 36 says. At its first start the new hub:
 
 - warns that the CA is P-256 (step 6 moves it);
+- moves its files from `pki/` into `pki/hub/` (DIVERGENCE 5.836; a node
+  does the same into `pki/node/`), so a rollback is not a binary swap alone:
+  see [Rolling back](#rolling-back);
 - makes the ML-DSA-87 CA and serving certificate, four new files in
-  `pki/` to back up with the rest;
+  `pki/hub/` to back up with the rest;
 - replaces its own P-256 serving key with a P-384 one;
 - asks every connected node to renew. A 0.2.0 node logs `message
   type=renew` and does nothing.
@@ -290,12 +305,141 @@ halite-hub keys rotate-ca finish
 | A 0.2.0 node refuses a signed job: `does not verify against any` | Signed by the new binary | Sign with the old binary until the node is upgraded |
 | A 0.2.0 node's renewal is refused: `the request's key is P-256` | Expected once the hub is upgraded | Upgrade the node before its certificate expires |
 | `rotate-ca finish` is refused | Something holds a certificate from the old CA | `rotate-ca status` names it; operators need a new certificate |
+| An older hub logs `created a new enrollment CA` (level `warn`) and every node logs `x509: certificate signed by unknown authority` | The older hub started on a `pki/` whose files had been moved into `pki/hub/`, and made a new CA beside it | Stop it at once. [Rolling back](#rolling-back), "If the older hub already started" |
+| The new hub exits with status 78: `holds files of the old layout beside .../hub, which already has different files of the same names` | An older hub ran after the files were moved and wrote its own beside them. Nothing was moved | The same recovery: [Rolling back](#rolling-back). The files named are not all of them: `ca.crt` was not named in the run |
+| An older node logs `refused the CA bundle the hub sent with it` and `more than 8 certificates in one file`, and `renew --force` still exits 0 | A shared host was rolled back with `hub/` moved before `node/`, so the hub's `ca.crt` was replaced by the node's | [Rolling back](#rolling-back), "Shared host" |
 
-**Rolling back the hub** before step 3 is chapter 36's binary swap. It
-was run: the 0.2.0 hub started on the `pki/` the new hub had changed,
-ignored the four ML-DSA-87 files, and its nodes ran signed and unsigned
-jobs and renewed again. That was run before a hub kept its key material in `pki/hub/`. A hub that has started with the separate directories has moved its files there, and a 0.2.0 binary looks for them in `pki/`, finds none, and makes a new CA. To roll back, move everything in `pki/hub/` back up into `pki/` first. That was not run. After the CA rotation, or once nodes are
-upgraded, a rollback was not run.
+## Rolling back
+
+Chapter 36's binary swap is the whole rollback only **before** the new
+binaries have started once. After that the files are in `pki/hub/` or
+`pki/node/` (below, "What the new binaries did"), and the older binary has
+to find them where it looks: in `pki/`.
+
+Everything here was run on 2026-12-14 (DIVERGENCE 5.836.1) with the build
+just before the layout change as the "older" binary, **not** with 0.2.0 itself
+(see the end of this page). Take `<pki_dir>` to be the hub's or node's
+`pki_dir`, `/etc/halite/pki` on a default install.
+
+**What the new binaries did.** A hub-only host moved 8 files into
+`pki/hub/`. A node-only host moved `ca.crt`, `node.crt`, `node.key` and
+each `node.key.renewed.*` into `pki/node/`. On a shared host the first of
+the two to start copied `ca.crt` and the second moved it. Nothing was left
+at the top level but the role directories (mode `drwx------`). No marker
+file records that it happened.
+
+**The procedure.** Stop the hub and the node first. Then, on the host's
+shape:
+
+1. **Hub only.**
+
+   ```sh
+   cd <pki_dir>
+   mv hub/* . && rmdir hub
+   ```
+
+2. **Node only.**
+
+   ```sh
+   cd <pki_dir>
+   mv node/* . && rmdir node
+   ```
+
+3. **Shared host** (one `pki_dir` for both). **Node first, hub last:**
+
+   ```sh
+   cd <pki_dir>
+   mv node/* . && mv hub/* . && rmdir hub node
+   ```
+
+   Both directories hold a `ca.crt`, and they are different files. The
+   hub's must be the one left. Two other orders were run and both left the
+   **node's** `ca.crt` in place: `mv hub/* node/* .` and `mv hub/* . && mv
+   node/* .`. These runs had no terminal and `mv` did not ask: the
+   file moved last won. See "Shared host" below.
+4. Put the older binary back and start the hub, then the node.
+5. **Check it, all three:**
+   - the hub's log does **not** contain `created a new enrollment CA`;
+   - `halite-hub keys fingerprint` prints the fingerprint you wrote down
+     before the upgrade;
+   - `halite-node renew --force` exits 0, **and** the node's log does not
+     say `refused the CA bundle the hub sent with it`.
+
+Before you run an `mv`, `ls -A hub` (or `node`): `*` does not match a name
+that begins with a dot, so such a file stays behind and `rmdir` then says
+`Directory not empty`. The runs had none, so that is shell behaviour, not
+something they produced. The same `mv` carries every name in the layout
+table of DIVERGENCE 5.836, `ca-retired.crt` and `template-random.key`
+included, but those two never existed in the runs: the rule for them was not
+exercised.
+
+When it was done in this way, the older binaries came up on the same CA (the
+hub's `ca.key` checksum and the `ca_fingerprint` in its log were unchanged),
+the node reconnected, and `renew --force` exited 0. Starting the **new**
+binaries again then migrated the same files again with no conflict.
+
+### Shared host
+
+The `mv` order decides which `ca.crt` the hub gets, and nothing then says
+so loudly. In the two wrong orders the hub kept its `ca.key` and `hub.key`
+unchanged, and the `ca_fingerprint` in its log was still the one from before:
+**the fingerprint check does not catch this.** What showed it:
+
+- the hub's log said `the hub's CAs have changed; nodes holding the old ones
+  are asked to renew`, and the node renewed twice in a row;
+- `halite-node renew --force` logged `this node renewed its certificate and
+  refused the CA bundle the hub sent with it` with `more than 8 certificates
+  in one file`, and **still exited 0**.
+
+The hub's own `ca.crt` was replaced by the node's, and the older hub then
+wrote a third, different `ca.crt` over it, so in these runs the only copy of
+the original was the one in the backup. Restoring it from there is the way
+back, but that repair was not run.
+
+### If the older hub already started
+
+This is the worst case, and it is the one that does not fail. Started on a
+layout that had been migrated, with nothing moved, the older hub did not
+refuse. It made a new CA (and a new ML-DSA-87 CA) at the top level of
+`<pki_dir>`: new `ca.crt`, `ca.key`, `hub.crt`, `hub.key`, `ca-mldsa87.*`
+and `hub-mldsa87.*`, beside `hub/`. It logged only `warn`-level lines,
+`created a new enrollment CA` and `created the ML-DSA-87 enrollment CA`,
+kept running, and `halite-hub keys fingerprint` then printed the **new**
+CA's fingerprint. The files in `hub/`, the real CA, were not touched.
+
+The older node could not connect (`x509: certificate signed by unknown
+authority`, about once a second in the run) and did not re-enroll. The
+older node alone, on a migrated node layout, did not start, and said at
+once `this node needs hub_fingerprint to enrol...` (exit status 1). Given
+`--hub-fingerprint`, it tried to enroll and the hub refused it (`enrollment
+refused: rb1 is already known by a different key`); what that left in the
+node's directory was not captured.
+
+If it has happened:
+
+1. **Stop the older hub.**
+2. **Do not delete anything yet.** Find which top-level files are the new
+   CA's. The `created a new enrollment CA` line in the hub's log carries
+   its `fingerprint`; the older binary's `halite-hub keys fingerprint`
+   printed the same one. The real CA is the one you wrote down before the
+   upgrade, and it is in `hub/`, which you leave alone. `hub/ca.key` is the
+   real one.
+3. Only for files you have identified as the new CA's: remove the top-level
+   `ca.crt`, `ca.key`, `hub.crt`, `hub.key`, `ca-mldsa87.*` and
+   `hub-mldsa87.*`. Then do the procedure above.
+
+The new hub is a second way to find the same files. Started in this state
+it refused, with exit status 78 and the message `... holds files of the old
+layout beside .../hub, which already has different files of the same names:
+...` followed by a list, and `Nothing was moved.` That list did **not** name
+`ca.crt` in the run, although the top-level `ca.crt` was the new CA's too
+(it had a different checksum from the one in `hub/`). Remove that one as
+well.
+
+This recovery was not run end to end: the runs stopped at the refusal.
+Whether the nodes reconnect afterwards is therefore shown only by the runs
+of the procedure on a layout that had not been damaged.
+
 
 ## What was run, and what was not
 
@@ -315,3 +459,38 @@ estate is mostly FreeBSD and none of it was run there); the API; a relay;
 extension bundles; KMS signers; FIPS builds; the trees and
 monitoring changes in step 1; the hub's 10-minute retry of a node that is
 behind (seen: the ask at the hub's start); and more than two nodes.
+
+That rollback of the hub to 0.2.0 was run before a hub kept its files in
+`pki/hub/`, and says nothing about the rollback above.
+
+**The rollback of the `pki/` layout** was run on 2026-12-14, on `beastie`
+(FreeBSD, driven through a Linux compatibility shell), unprivileged, with a
+hub on 127.0.0.1 and one node, for three shapes (a hub-only host, a
+node-only host, a shared host). The "older" binaries were `d55b7e7e`, the
+commit before the layout change (DIVERGENCE 5.836), **not** 0.2.0; the new
+ones were `c23c7f1e`. Run: the migration by the new binaries; the older
+hub on the migrated layout with nothing moved (new CA made, nodes
+refuse it), and the older node on a migrated node layout; each procedure
+above, then the older binaries up on the same CA, the node reconnected and
+`renew --force`; the two wrong orders on a shared host; the new binaries
+again after a correct rollback; and the new hub after the older hub had made
+its CA (refused, status 78).
+
+Not run:
+
+- 0.2.0 itself as the older binary, and a hub that has been through the
+  CA rotation (step 6) or whose nodes are all upgraded;
+- job dispatch (`halite-hub run`) after a rollback;
+- `ca-retired.crt` and `template-random.key`, which never existed in the
+  runs;
+- the repairs: a hub's `ca.crt` restored from the backup after a wrong
+  shared-host order, and the removal of the new CA's files after the older
+  hub made them;
+- the node starting before the hub on a shared host, and both at once;
+- the rollback as root with the older binaries (only the new hub's
+  migration was run as root, and that was DIVERGENCE 5.836's run);
+- a host that has migrated for a long time, with many renewals, and so
+  anything that touches the renewal limit;
+- native FreeBSD: the shell was a Linux compatibility layer;
+- the earlier macOS estate: nothing on this page was run there for the
+  rollback of the layout.
