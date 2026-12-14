@@ -265,8 +265,18 @@ sudo systemctl restart halite-hub
 **A binary swap is not enough across the `pki/` layout change** (DIVERGENCE
 5.836): a hub or node that has started on the new build has moved its files
 into `pki/hub/` or `pki/node/`, and an older hub that finds none makes a new
-CA and keeps running. Move the files back first:
-[Rolling back](../upgrading-from-0.2.0.md#rolling-back).
+CA and keeps running. Move the files back first, with the command that does
+it and cannot get the order wrong on a host that runs both:
+
+```sh
+halite-hub undo-pki-layout --dry-run
+halite-hub undo-pki-layout
+```
+
+`halite-node undo-pki-layout` is the same on a node-only host. Stop the hub
+and the node first. [Rolling back](../upgrading-from-0.2.0.md#rolling-back)
+has what it prints, the checks, and the by-hand sequences for a build
+without it.
 
 Order for a full rollback: nodes you already moved, then the API, then the
 hub. Before 1.0, nothing below is a promise (see *Before you start*): read

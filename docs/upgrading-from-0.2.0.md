@@ -306,8 +306,8 @@ halite-hub keys rotate-ca finish
 | A 0.2.0 node's renewal is refused: `the request's key is P-256` | Expected once the hub is upgraded | Upgrade the node before its certificate expires |
 | `rotate-ca finish` is refused | Something holds a certificate from the old CA | `rotate-ca status` names it; operators need a new certificate |
 | An older hub logs `created a new enrollment CA` (level `warn`) and every node logs `x509: certificate signed by unknown authority` | The older hub started on a `pki/` whose files had been moved into `pki/hub/`, and made a new CA beside it | Stop it at once. [Rolling back](#rolling-back), "If the older hub already started" |
-| The new hub exits with status 78: `holds files of the old layout beside .../hub, which already has different files of the same names` | An older hub ran after the files were moved and wrote its own beside them. Nothing was moved | The same recovery: [Rolling back](#rolling-back). The files named are not all of them: `ca.crt` was not named in the run |
-| An older node logs `refused the CA bundle the hub sent with it` and `more than 8 certificates in one file`, and `renew --force` still exits 0 | A shared host was rolled back with `hub/` moved before `node/`, so the hub's `ca.crt` was replaced by the node's | [Rolling back](#rolling-back), "Shared host" |
+| The new hub exits with status 78: `holds files of the old layout beside .../hub, which already has different files of the same names` | An older hub ran after the files were moved and wrote its own beside them. Nothing was moved | The same recovery: [Rolling back](#rolling-back). The files named are not all of them: `ca.crt` was not named in the run. `undo-pki-layout` refuses in the same case and names them all |
+| An older node logs `refused the CA bundle the hub sent with it` and `more than 8 certificates in one file`, and `renew --force` still exits 0 | A shared host was rolled back with `hub/` moved before `node/`, so the hub's `ca.crt` was replaced by the node's | [Rolling back](#rolling-back), "Shared host". `undo-pki-layout` has no order to get wrong |
 
 ## Rolling back
 
@@ -328,8 +328,62 @@ the two to start copied `ca.crt` and the second moved it. Nothing was left
 at the top level but the role directories (mode `drwx------`). No marker
 file records that it happened.
 
-**The procedure.** Stop the hub and the node first. Then, on the host's
-shape:
+**The command.** In a build that has `undo-pki-layout` (DIVERGENCE 5.845),
+use it, from the new binary, **before** you put the older one back. Stop the
+hub and the node first: it does not check whether they run. It moves every
+file in `hub/` and `node/` back to `<pki_dir>`, and on a shared host it keeps
+the **hub's** `ca.crt`, whatever the order, so there is no order to get
+wrong. `halite-hub undo-pki-layout` and `halite-node undo-pki-layout` do the
+same on a shared host; on a hub-only host use the hub's, and on a node-only
+host the node's, because each reads its own configuration to find
+`pki_dir`. Give `--pki-dir <dir>` when it is not in the configuration, and
+`--dry-run` to see the moves without making them.
+
+```sh
+halite-hub undo-pki-layout --dry-run
+halite-hub undo-pki-layout
+```
+
+On a shared host, run on 2026-12-14, it printed:
+
+```text
+Stop halite-hub and halite-node before using the older binaries; this command does not check whether they are running.
+moved hub/ca-mldsa87.crt to ca-mldsa87.crt
+moved hub/ca-mldsa87.key to ca-mldsa87.key
+moved hub/ca.crt to ca.crt
+moved hub/ca.key to ca.key
+moved hub/hub-mldsa87.crt to hub-mldsa87.crt
+moved hub/hub-mldsa87.key to hub-mldsa87.key
+moved hub/hub.crt to hub.crt
+moved hub/hub.key to hub.key
+moved node/node.crt to node.crt
+moved node/node.key to node.key
+moved node/node.key.renewed.20261214T194532 to node.key.renewed.20261214T194532
+removed the empty directory hub/
+left in place: node/ca.crt: differs from the ca.crt at the top level, which is the other role's; kept, not deleted
+kept node/ because it still holds the files above. Older binaries do not read it, and the new ones will use what is in it again; remove it only once you have looked at them
+Start the older hub, then the older node, and check:
+  - the hub log does not contain "created a new enrollment CA"
+  - halite-hub keys fingerprint prints the fingerprint you wrote down before the upgrade
+  - the node log does not contain "refused the CA bundle"
+```
+
+The `left in place` lines are normal on a host that has run for a while: the
+node's `ca.crt` is a different file from the hub's (51703 bytes against
+41496 in the run) and is kept, not deleted. Run again it moves nothing; with
+nothing left it says `<pki_dir> is already in the flat layout; nothing to
+do.` It never overwrites. If a file at the top level has a different content
+from the one in `hub/` or `node/`, it moves nothing and exits 1, naming every
+such file: that is the case in "If the older hub already started", below,
+and the command does not delete anything for you. A run cut off half way is
+finished by running it again. The two other shared files, `ca-retired.crt`
+and `template-random.key`, follow the same rule as `ca.crt` (the hub's copy
+wins), but they never existed in the runs, so that rule is tested only by the
+package's unit tests.
+
+**The procedure by hand**, for a build without the command (the first build
+that moved the layout has none). Stop the hub and the node first. Then, on
+the host's shape:
 
 1. **Hub only.**
 
@@ -426,7 +480,18 @@ If it has happened:
    real one.
 3. Only for files you have identified as the new CA's: remove the top-level
    `ca.crt`, `ca.key`, `hub.crt`, `hub.key`, `ca-mldsa87.*` and
-   `hub-mldsa87.*`. Then do the procedure above.
+   `hub-mldsa87.*`. Then run `undo-pki-layout` (or the procedure by hand).
+
+`undo-pki-layout` is the second way to find this out. Run on the migrated
+layout after the older hub had made its CA, it exited 1 and moved nothing:
+
+```text
+halite: <pki_dir> already holds files at the top level whose names are also in hub/ or node/, with different contents: ca-mldsa87.crt, ca-mldsa87.key, ca.crt, ca.key, hub-mldsa87.crt, hub-mldsa87.key, hub.crt, hub.key. Nothing was moved. This is what an older binary leaves when it was started on the migrated layout and made new key material; decide which copy is the one in use before anything else is done
+Do not delete anything yet. The older hub may have made a new CA here; see "If the older hub already started" in docs/upgrading-from-0.2.0.md.
+```
+
+(In the run `<pki_dir>` was the full path.) Unlike the new hub's refusal, it
+named all eight files, `ca.crt` included.
 
 The new hub is a second way to find the same files. Started in this state
 it refused, with exit status 78 and the message `... holds files of the old
@@ -476,6 +541,22 @@ above, then the older binaries up on the same CA, the node reconnected and
 again after a correct rollback; and the new hub after the older hub had made
 its CA (refused, status 78).
 
+**`undo-pki-layout`** was run on 2026-12-14, on the same host and with the
+same kind of runs, using the build at the head of its branch (`200b73ac`
+plus the documentation commit) as the new binary and `d55b7e7e` as the older
+one. For a hub-only host, a node-only host and a shared host: older binaries
+create and enrol, the new ones migrate, `--dry-run` (nothing changed), the
+command, a second run, then the older binaries up. In all three the hub's
+`ca.key`, `hub.key` and `node.key` had the same checksums after the command
+as before it, the hub's `ca_fingerprint` was the one recorded, the hub log
+did not contain `created a new enrollment CA`, the node's did not contain
+`refused the CA bundle`, the node connected and `renew --force` exited 0. The
+new binaries, started again, migrated the result without a conflict. A fourth
+run started the older hub on the migrated layout so that it made a new CA,
+then ran the command: it exited 1, named all eight files and moved nothing.
+The real-binary test in `cmd/halite-hub` runs the new binaries through the
+command and a second migration, unless `go test` is given `-short`.
+
 Not run:
 
 - 0.2.0 itself as the older binary, and a hub that has been through the
@@ -493,4 +574,10 @@ Not run:
   anything that touches the renewal limit;
 - native FreeBSD: the shell was a Linux compatibility layer;
 - the earlier macOS estate: nothing on this page was run there for the
-  rollback of the layout.
+  rollback of the layout;
+- of `undo-pki-layout` in particular: a run as root, `ca-retired.crt` and
+  `template-random.key` (unit tests only), a rollback after a CA rotation,
+  job dispatch, a hub and a node started at once, and a refusal to run
+  while the hub or node is up. That last one is not built: no lock or
+  pidfile is held for as long as either runs, so the command prints a
+  reminder to stop them and checks nothing.
