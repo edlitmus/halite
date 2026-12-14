@@ -28,6 +28,7 @@ Usage:
   halite-node event send <tag> [json]            put an event on the hub's bus
   halite-node doctor                             check this node and say what to fix
   halite-node verify-evidence                    check this node's local job record
+  halite-node undo-pki-layout                    move the key directory back for an older binary
 
 enroll and connect flags:
   --hub <address>      the hub to dial, default from the hub setting
@@ -88,6 +89,18 @@ State subcommands:
   show_lowstate        print the ordered low state
   show_sls <name>...   print the high state of the named SLS files
   show_states          print the state IDs that would run
+
+undo-pki-layout flags:
+  --pki-dir <dir>      root of the key material, default from pki_dir;
+                       files in <dir>/hub and <dir>/node move back to <dir>
+  --dry-run            say each move that would be made and change nothing
+
+undo-pki-layout moves a key directory back to the flat layout that binaries
+older than the per-role pki_dir layout (DIVERGENCE 5.836) read. Use it when
+rolling back to such a binary, after the hub and the node have stopped. It
+never overwrites: a top-level file with a different content than the one in
+hub/ or node/ stops it with nothing moved. On a host that runs both roles it
+handles both, and the hub's ca.crt is the one left at the top level.
 ```
 
 ## halite-hub
@@ -110,6 +123,7 @@ Usage:
   halite-hub doctor              check this hub and say what to fix
   halite-hub extensions <sub>    the signed extensions this hub runs
   halite-hub tree <sub> <dir>    sign a state tree for nodes that require it
+  halite-hub undo-pki-layout     move the key directory back for an older binary
   halite-hub migrate <tree>      audit an existing Salt tree and report
   halite-hub lint <path>...      render and parse a file without executing
   halite-hub version             print the build identity

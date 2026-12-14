@@ -540,7 +540,7 @@ A node's identity is an X.509 certificate issued by the hub, with the node ID in
 
 The node's private key is generated on the node and never leaves it. The hub holds nothing that can impersonate a node, which is the one property that distinguishes this from Salt's arrangement, in which the master holds the minion's public key, // lexicon:allow and the trust is symmetric in practice if not in theory.
 
-**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `layout.go`, `mldsamu.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`; with tests.
+**Files:** `cabundle.go`, `carotation.go`, `fingerprint.go`, `layout.go`, `mldsamu.go`, `pki.go`, `pqca.go`, `renewal.go`, `sighash.go`, `store.go`, `undo.go`, `undocmd.go`; with tests.
 
 **Exports.**
 
@@ -598,6 +598,11 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
 - `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
+- `UndoCommand` (func): UndoCommand is the body of `undo-pki-layout`, shared by halite-hub and halite-node so that the page that quotes its output quotes one thing.
+- `UndoConflictError` (type): UndoConflictError is a refusal: a top-level file has the name of a file in a role directory and different bytes.
+- `UndoLayout` (func): UndoLayout moves a pki_dir root back to the flat layout older binaries read: every file in `<root>/hub` and `<root>/node` goes to `<root>`, and the two directories are removed when nothing is left in them.
+- `UndoReport` (type): UndoReport is what UndoLayout did.
+- `UndoStep` (type): UndoStep is one thing UndoLayout did, or in a dry run would do, to one file.
 - `ValidateNodeID` (func): ValidateNodeID accepts the identities a node may enrol under.
 
 ## `internal/pki/pkitest`

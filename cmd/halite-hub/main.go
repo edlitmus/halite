@@ -21,6 +21,7 @@ import (
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/hub"
 	"github.com/edlitmus/halite/internal/migrate"
+	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/redact"
 	"github.com/edlitmus/halite/internal/render"
 	"github.com/edlitmus/halite/internal/value"
@@ -44,6 +45,7 @@ Usage:
   halite-hub doctor              check this hub and say what to fix
   halite-hub extensions <sub>    the signed extensions this hub runs
   halite-hub tree <sub> <dir>    sign a state tree for nodes that require it
+  halite-hub undo-pki-layout     move the key directory back for an older binary
   halite-hub migrate <tree>      audit an existing Salt tree and report
   halite-hub lint <path>...      render and parse a file without executing
   halite-hub version             print the build identity
@@ -169,9 +171,10 @@ var subUsage = map[string][]string{
 	"orch":   {orchUsage},
 	"ssh":    {sshUsage},
 
-	"extensions": {extensionsUsage},
-	"tree":       {treeUsage},
-	"evidence":   {evidenceUsage},
+	"extensions":      {extensionsUsage},
+	"tree":            {treeUsage},
+	"evidence":        {evidenceUsage},
+	"undo-pki-layout": {pki.UndoUsage},
 }
 
 func main() {
@@ -234,6 +237,8 @@ func main() {
 		os.Exit(runDoctor(args))
 	case "extensions":
 		os.Exit(runExtensions(args))
+	case "undo-pki-layout":
+		os.Exit(runUndoPKILayout(args))
 	case "tree":
 		os.Exit(runTree(args))
 	default:
