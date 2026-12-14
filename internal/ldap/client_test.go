@@ -406,3 +406,56 @@ func TestThePrincipalCanComeFromAnAttribute(t *testing.T) {
 		t.Errorf("the principal is %q", identity.Principal)
 	}
 }
+
+// **Bytes that arrive with the StartTLS response, before the handshake,
+// are refused, not read later as if TLS had protected them.** The read
+// that parsed the response kept whatever followed it in the same
+// segment, and the upgrade swapped the socket for the TLS connection
+// without looking. The next read parsed those plaintext bytes first. So
+// an on-path attacker who appended a BindResponse of success, message 2,
+// to the server's StartTLS answer logged anybody in with any password,
+// and could have forged the search results that choose their groups and
+// so their roles. CVE-2011-0411 is the same defect in Postfix.
+// DIVERGENCE 5.844.
+func TestBytesBeforeTheStartTLSHandshakeAreRefused(t *testing.T) {
+	d := directoryWith(t)
+	d.configure(func(f *fakeDirectory) { f.plain = true })
+	c := clientFor(t, d, func(cfg *Config) { cfg.TLS = TLSStartTLS })
+
+	// The ordinary login works, and a wrong password is refused by the
+	// directory, which is what the attack has to get round.
+	if _, err := c.Authenticate("ed", "hunter2"); err != nil {
+		t.Fatalf("StartTLS login: %v", err)
+	}
+	if _, err := c.Authenticate("ed", "wrong"); err == nil {
+		t.Fatal("a wrong password was accepted with nothing injected")
+	}
+
+	// Connection 1 is the service account's; connection 2 is the
+	// operator's own bind, message 1 the StartTLS and message 2 the bind.
+	// The forgery answers that bind before the directory can.
+	forged := d.result(2, opBindResponse, ResultSuccess, "")
+	d.configure(func(f *fakeDirectory) {
+		f.conns = 0
+		f.injectAfterStartTLS = map[int][]byte{2: forged}
+	})
+	id, err := c.Authenticate("ed", "wrong")
+	if err == nil {
+		t.Fatalf("a forged BindResponse sent before the handshake logged ed in with a wrong password: %+v", id)
+	}
+	if !strings.Contains(err.Error(), "before the TLS handshake") {
+		t.Errorf("refused, but not for the injected bytes: %v", err)
+	}
+
+	// At the Conn too, on the first connection: Dial refuses.
+	d.configure(func(f *fakeDirectory) {
+		f.conns = 0
+		f.injectAfterStartTLS = map[int][]byte{1: forged}
+	})
+	conn, err := Dial(DialOptions{Address: d.address(), TLS: TLSStartTLS, CAFile: caFile(t),
+		ServerName: "127.0.0.1", Timeout: 5 * time.Second})
+	if err == nil {
+		conn.Close()
+		t.Fatal("Dial accepted a StartTLS response with bytes after it")
+	}
+}
