@@ -336,3 +336,23 @@ func TestAnUninstalledSourceIsRefusedWithInstructions(t *testing.T) {
 		}
 	}
 }
+
+// TestMain removes the directory the shared build was written into.
+//
+// The binary is built once per test process inside a sync.Once, so no
+// single test can own its directory and t.TempDir cannot be used: every
+// run used to leave a multi-megabyte directory in the OS temp dir (issue
+// 1046, about 700 MB in four days on the dev host). os.Exit skips
+// deferred calls, hence the explicit removal before it.
+//
+// The error is ignored on purpose. On Windows a binary that has only just
+// exited can still be held open for a moment, and failing a green run
+// over a cleanup that the OS temp-dir sweep will repeat anyway would turn
+// a tidiness defect into a test failure.
+func TestMain(m *testing.M) {
+	code := m.Run()
+	if builtPath != "" {
+		os.RemoveAll(filepath.Dir(builtPath))
+	}
+	os.Exit(code)
+}
