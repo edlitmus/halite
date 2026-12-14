@@ -2100,6 +2100,10 @@ learns its backend list.
 - A node's own `mine.get` target may not read pillar: an `I@` or `J@` term anywhere in it, nodegroups
   expanded, is refused. Whether an entry is returned would answer the term against the publisher's
   pillar, which is another node's pillar: section 12.1 gives a node no way to obtain one.
+- What a node publishes is what its configuration names. `mine.update`'s `mine_functions` argument
+  selects from the configured functions and may not add one or redefine one, its `allow_tgt`
+  included. `mine.send` publishes a function its caller names, so it declares `arbitrary_code` and no
+  wildcard grants it (section 23.5; DIVERGENCE 5.847).
 - The peer interface, `peer` and `peer_run` in Salt, is deny-by-default here and is expressed in the
   RBAC policy rather than in a separate configuration dialect. A node granted peer access may call
   only the named functions against only the target patterns granted, and every peer call is
