@@ -56,6 +56,7 @@ clause: it names the setting, the command or the file.
 | `denied: <principal> is bound to no role in policy.yaml` | The principal has no binding | Add a binding; restart the hub (and API) |
 | `denied: no rule in [role] permits fn against "target"` | A role exists but no rule matches both target and function | `halite-hub policy test` with the same arguments shows the rule that is missing |
 | `cmd.run runs arbitrary code and is never granted by a wildcard; name it …` | `functions: ['*']` does not cover it | Name `cmd.run` in the role |
+| `"<target>" matches on pillar, and which nodes it matches tells the caller what their pillar holds; …` | A `-I`/`-J` target, or a nodegroup holding one, from a role that names no pillar reader | Target by ID, grain or list; or name a pillar reader such as `pillar.get` in a rule with target `'*'` |
 | `no node matched "x"` (exit `1`) | The target matches nothing connected | `manage.status`; `nodegroups.expand`; check quoting and the target type |
 | `web1: not connected` / `no answer` (exit `3`) | The node is off or disconnected | `--offline queue` if the job can wait; `manage.down` |
 | `refused: this node requires a signature for fn (every job)` | The node enforces signed jobs | `--sign-key`, or the fleet's signing flow |

@@ -768,6 +768,12 @@ func loadPolicy(h *hubContext) (*policy.Policy, error) {
 		h.log.Warn(w.String(), "component", "policy", "path", path)
 	}
 	applyCatalog(loaded)
+	// The table dispatch compiles targets with, so the policy judges
+	// `N@group` on what it expands to (DIVERGENCE 5.839). Read by the
+	// same function serve hands the server, so the two cannot differ.
+	if loaded.Nodegroups, err = nodegroupsFrom(h.cfg); err != nil {
+		return nil, err
+	}
 	h.log.Info("policy loaded",
 		"path", path, "roles", len(loaded.Roles), "bindings", len(loaded.Bindings),
 		"never_granted_by_wildcard", len(loaded.ArbitraryCode))

@@ -470,6 +470,10 @@ func (s *Server) resolve(matcher *target.Matcher, env string) ([]string, error) 
 // consulted for the operator's expression, which may read any pillar
 // key, as Salt's `-I` does. The operator is not the party 12.4
 // distrusts, and the pillar being read was compiled under 12.4 already.
+// That holds for an operator entitled to read pillar at all: the policy
+// refuses a pillar term to a role that names no pillar reader on `*`,
+// before anything here runs, because the matched node list answers the
+// guess the term makes (policy.PillarTargetRefusal, DIVERGENCE 5.839).
 //
 // A candidate whose pillar will not compile, or who has never connected
 // so that there are no grains to compile it from, cannot be decided,
@@ -497,14 +501,7 @@ func (s *Server) resolve(matcher *target.Matcher, env string) ([]string, error) 
 // defect.
 func (s *Server) targetPillar(matcher *target.Matcher, env string) (
 	func(id string, node target.Node, failed *error) func() *value.Map, error) {
-	reads := false
-	for _, term := range matcher.Terms() {
-		if term.Kind == target.Pillar || term.Kind == target.PillarRegex {
-			reads = true
-			break
-		}
-	}
-	if !reads {
+	if !matcher.ReadsPillar() {
 		return nil, nil
 	}
 	if s.Pillar == nil || s.Pillar.Roots == nil {

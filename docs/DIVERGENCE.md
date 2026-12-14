@@ -61890,6 +61890,31 @@ one exempt renewal, and only an operator changes the bundle.
 - **Not verified**: a real hub and node through repeated rotations (see the
   pull request), and Windows and macOS beyond compiling.
 
+### 5.839 A target that matched on pillar read pillar for anybody allowed to target `*` (2026-12-14)
+
+Finding 18 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/policy/pillar.go`, `policy.go`, `internal/hub/runner.go`, `cmd/halite-hub/serve.go`, `policy.go`). The node half of the same oracle, through a node's own `mine.get`, is 5.824.
+
+**The defect.** SPEC 22.1 makes reading a node's pillar a permission of its own, and 5.563 made sure no wildcard grants a function that returns it. A target is not a function. A job targeted with `-I db_password:h*` is resolved on the hub by compiling the pillar of every candidate and testing the value against the glob, and the job's node list comes back to the submitter. So `I@db_password:h*` against `I@db_password:x*` is one bit of db1's password, and a prefix at a time it is all of it. The policy asked nothing about it: `targetCovered` lets a rule of `'*'` cover any kind, and the pillar check looks only at the function. A role of `functions: ['test.ping']` on `'*'` was a pillar reader. `test: true` did not change the answer, since the node list is decided before anything runs.
+
+Two more routes gave the same answer. The `mine.get` runner takes its target as an argument, and its return is the set of publishers the target matched; its runner request carries no target, so the policy never saw the expression. And the runner's scope check, `checkRunnerReach`, resolves the target before the runner runs and refuses with `"..." reaches db1.example, which no rule granting it covers`: that names the matched node to a caller whose rules cover `web*` only, who could not have read db1's entry at all.
+
+`internal/hub/dispatch.go`'s comment on `targetPillar` recorded the choice that the operator's expression "may read any pillar key, as Salt's `-I` does", because the operator is not who SPEC 12.4 distrusts. That is right for an operator who may read pillar and was the defect for one who may not.
+
+**Shown.** With `PillarTargetRefusal` made to answer "" (which is main's behaviour), `TestAnOperatorWithoutAPillarGrantCannotTargetOnPillar` printed the oracle: mallory's `test.ping`, under a role naming `test.ping` on `'*'`, went to `[db1.example]` for `I@db_password:h*`, to `[]` for `I@db_password:x*`, and to `[db1.example]` for `J@db_password:^h`, `* and I@db_password:h*`, `N@secretive` (a nodegroup holding the `I@` term) as a compound and as `-N`, and `-I` with `test: true`. `TestTheMineRunnerCannotTestAPillarGuess` failed for every probe: mallory's `mine.get` was answered for each, and the `web*`-scoped caller was refused for the right guesses with the message naming `db1.example` and answered for the wrong one. `TestAPillarTargetNeedsAPillarGrant` in `internal/policy` failed for all six pillar targets under `star` (every wildcard), `pinger` and `scoped`. With only the hub's runner check removed, the runner test fails and the job test passes; restored, all three pass.
+
+**The change.** `policy.PillarTargetRefusal` compiles the target and, if any leaf is a pillar term (`target.Matcher.ReadsPillar`, nodegroups expanded), requires a rule in the role set whose target covers it and that names, exactly, one of 5.563's pillar readers: `pillar.items`, `pillar.raw`, `pillar.get` or `config.get` in `functions`, or `pillar.show_pillar` or `cache.pillar` in `runners`. `AuthorizeAs` asks it for every job request, so every job route asks it: `POST /v1/jobs`, the API, a runner's dispatch, an orchestration step, a reaction and `reactor.test`'s preview. `CallRunner` asks it for a runner's target argument, for the caller and for the operator it acts for, **before** the scope check that resolves the target. Only a rule of `'*'` covers a pillar target, and a principal that names a pillar reader on `'*'` can read every node's pillar outright, so the rule takes nothing from anyone entitled to the answer.
+
+To judge `N@group` on what it expands to, the policy carries the hub's nodegroup table (`Policy.Nodegroups`). `loadPolicy` in `serve` and `policy test` both read it with `nodegroupsFrom`, the function `serve` gives the server. `halite-api` has no nodegroups. There, a target that does not compile is not refused on this ground, and the hub's check of the same request, which has the table, decides it. The direct forms (`-I`, `-J`, `I@` in a compound) are refused at the API too.
+
+**What an operator sees.** A role that targets on pillar and names no pillar reader on `'*'` is refused with `"<target>" matches on pillar, and which nodes it matches tells the caller what their pillar holds; that needs a rule with target '*' naming a pillar reader (...)`. That includes a nodegroup defined with a pillar term, used by such a role. The lab's administrator policy names the readers already, as do the documented administrator roles (5.563). SPEC 23.5's list, handbook chapter 26 and the troubleshooting table say so.
+
+**Not verified.**
+- The wiring in `serve` (`loadPolicy` setting `Nodegroups`) has no test. The hub tests set the field by hand, as `serve` does. A hub whose policy lacked the table would not refuse `N@group`, and nothing would catch it.
+- `nodegroups.expand` resolves a configured nodegroup, pillar terms included, and returns the members. Its expression is the hub's configuration, not the caller's, so it is no oracle the caller controls, and it was left alone.
+- A publisher's own `allow_tgt` (`mineAllows`) evaluates pillar terms against the reader's pillar. That is the reader's own pillar, and it was not changed.
+- `halite-hub ssh` runs with the hub's authority and is not authorized by the policy at all (5.563 says so). It was not changed.
+- Nothing ran against a real hub, the API or a fleet. The refusal's HTTP status through `halite-api` was not checked.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

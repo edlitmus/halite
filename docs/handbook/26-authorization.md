@@ -331,6 +331,14 @@ an orchestration alike, and `pillar.items` sent to a node is refused to
 pillar first. `pillar.keys` and `pillar.show_top` are not: they name the
 keys and the files, not the values.
 
+Targeting on pillar needs the same grant. The nodes a `-I` or `-J` target
+matches say what their pillar holds: `I@db:password:a*`, then `b*`, and
+so on, would spell out a secret one character at a time. So a target with
+a pillar term, directly or inside a nodegroup, is refused to a role
+that does not name a pillar reader on `'*'`. That covers `test: true`
+jobs, and `mine.get`'s `tgt` too. A role that names `pillar.get` on `'*'`
+targets on pillar as before.
+
 ```
 $ halite-hub policy test cert:CN=carol web1.prod pillar.items
 denied: pillar.items reads a node's pillar, which is its secrets, and is never granted by a wildcard; name it in the role's functions (SPEC 22.1)

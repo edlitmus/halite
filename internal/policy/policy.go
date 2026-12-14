@@ -53,6 +53,16 @@ type Policy struct {
 	// a catalog does, and it fails loudly rather than the way halite-api
 	// did, which never set ArbitraryCode and so let `*` grant `cmd.run`.
 	Shipped map[string]bool
+	// Nodegroups is the hub's nodegroup table, so that a target naming
+	// one is judged on what it expands to: `N@secretive` reads pillar
+	// when `secretive` is `I@db:password:h*`, and the text says nothing
+	// of it (see PillarTargetRefusal).
+	//
+	// The hub sets it from the same configuration it dispatches with.
+	// halite-api has no nodegroups and leaves it nil; a target it cannot
+	// expand is not refused there on this ground, and the hub, which
+	// can, decides it when the request arrives.
+	Nodegroups target.Nodegroups
 }
 
 // UseCatalog sets what a wildcard is judged against from the registries
@@ -627,6 +637,12 @@ func (p *Policy) AuthorizeAs(req Request, roles []string) Decision {
 		if kind != target.Glob {
 			best = Decision{Reason: fmt.Sprintf("no rule in %v permits %s against %s target %q",
 				roles, req.Fun, kind, req.Target)}
+		}
+		// Asked here rather than by each caller, as ReadsPillar is, so
+		// every job route -- the API's, the hub's, a runner's dispatch,
+		// an orchestration step and a reaction -- refuses it alike.
+		if reason := p.PillarTargetRefusal(roles, req.TargetKind, req.Target); reason != "" {
+			return Decision{Reason: reason}
 		}
 	}
 	for _, role := range roles {

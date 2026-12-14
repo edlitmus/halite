@@ -1,6 +1,12 @@
 package policy
 
-import "sort"
+import (
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/edlitmus/halite/internal/target"
+)
 
 // The functions that hand a node's compiled pillar to whoever asked.
 //
@@ -75,4 +81,79 @@ func PillarReaders() (functions, runners []string) {
 	sort.Strings(functions)
 	sort.Strings(runners)
 	return functions, runners
+}
+
+// PillarTargetRefusal says why a role set may not write this target, or
+// "" if it may. kindFlag is the target kind in the flag form dispatch
+// takes.
+//
+// A target with a pillar term (`I@`, `J@`, `-I`, `-J`, or one inside a
+// nodegroup) is decided on the hub by compiling the pillar of every node
+// it is tested against, and the nodes it matches come back to whoever
+// wrote it: as the job's node list, as the entries `mine.get` returns,
+// or as the node a runner's scope refusal names. One prefix glob at a
+// time, `I@db:password:a*`, `I@db:password:b*`, that is every node's
+// secrets to a principal whose role grants `test.ping` on `*` and no
+// pillar at all. SPEC 22.1 makes reading pillar a permission of its own,
+// and the target was a way round it. DIVERGENCE 5.839.
+//
+// So writing one needs the same grant reading pillar does: a rule whose
+// target covers this one and that names, exactly, a function or runner
+// that returns pillar (ReadsPillar's set). A pillar target is covered
+// only by a rule of `*` (targetCovered), and a role holding a named
+// pillar reader on `*` can read every node's pillar outright, so this
+// takes nothing from a principal that was entitled to the answer. A
+// wildcard does not count, for the reason it never grants the readers
+// themselves.
+//
+// A target that does not compile -- most often one naming a nodegroup
+// on halite-api, which has none -- is not refused here: dispatch
+// compiles it again with the hub's table, refuses what is malformed,
+// and the hub's own check of the same request, which has the table,
+// decides one that reads pillar.
+func (p *Policy) PillarTargetRefusal(roles []string, kindFlag, expr string) string {
+	if p == nil {
+		// Nothing is authorized without a policy, and AuthorizeAs says
+		// so itself; there is no pillar grant to look for.
+		return ""
+	}
+	kind, ok := target.KindFromFlag(kindFlag)
+	if !ok {
+		return ""
+	}
+	m, err := target.Compile(kind, expr, p.Nodegroups)
+	if err != nil || !m.ReadsPillar() {
+		return ""
+	}
+	for _, role := range roles {
+		for _, rule := range p.Roles[role] {
+			if !targetCovered(rule.Target, kind, expr) {
+				continue
+			}
+			if namesAPillarReader(rule.Functions, false) || namesAPillarReader(rule.Runners, true) {
+				return ""
+			}
+		}
+	}
+	return fmt.Sprintf("%q matches on pillar, and which nodes it matches tells the caller what their "+
+		"pillar holds; that needs a rule with target '*' naming a pillar reader (%s), "+
+		"which no rule in %v does (SPEC 22.1)", expr, pillarReaderList(), roles)
+}
+
+// namesAPillarReader reports whether a rule's list names, exactly, one of
+// the functions or runners that return pillar.
+func namesAPillarReader(patterns []string, runner bool) bool {
+	for _, p := range patterns {
+		if ReadsPillar(p, runner) {
+			return true
+		}
+	}
+	return false
+}
+
+// pillarReaderList is ReadsPillar's set as one phrase, for a refusal that
+// says what would be enough.
+func pillarReaderList() string {
+	functions, runners := PillarReaders()
+	return strings.Join(functions, ", ") + " in functions, or " + strings.Join(runners, ", ") + " in runners"
 }
