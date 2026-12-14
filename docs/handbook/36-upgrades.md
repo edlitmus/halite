@@ -262,6 +262,12 @@ sudo mv /usr/local/bin/halite-hub.2026-10-12 /usr/local/bin/halite-hub    # the 
 sudo systemctl restart halite-hub
 ```
 
+**A binary swap is not enough across the `pki/` layout change** (DIVERGENCE
+5.836): a hub or node that has started on the new build has moved its files
+into `pki/hub/` or `pki/node/`, and an older hub that finds none makes a new
+CA and keeps running. Move the files back first:
+[Rolling back](../upgrading-from-0.2.0.md#rolling-back).
+
 Order for a full rollback: nodes you already moved, then the API, then the
 hub. Before 1.0, nothing below is a promise (see *Before you start*): read
 the changelog of every release you are going back across, and if any of

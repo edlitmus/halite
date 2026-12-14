@@ -61868,6 +61868,61 @@ else's files could be.
   with `fileperm`.
 - The fleet was not touched, and neither was the live hub or node on this host.
 
+#### 5.836.1 The rollback of the layout, run: an older hub does not refuse, it makes a new CA (issue 1038, 2026-12-14)
+
+5.836 listed a rollback as "not run" and guessed that an older hub "would
+make a new CA". The issue asked for the run, and for a check that
+`CreateCA` refusing to write over an existing CA holds when the files are in
+`hub/`. It does not hold: the guess was right, and `docs/upgrading-from-0.2.0.md`
+now carries the measured procedure instead of the guess.
+
+**Measured.** On `beastie` (FreeBSD, a Linux compatibility shell, so not
+native), unprivileged, a hub on 127.0.0.1 and one node, three shapes (hub
+only, node only, shared `pki_dir`). The older binaries were `d55b7e7e`, the
+commit before #1030 (so it has the ML-DSA-87 CA, and is **not** 0.2.0); the
+new ones `c23c7f1e`.
+
+- The new binaries moved a hub-only host's 8 files into `hub/`, a node-only
+  host's `ca.crt`, `node.crt`, `node.key` and `node.key.renewed.*` into
+  `node/`, and on a shared host copied `ca.crt` for the first role and moved
+  it for the second. Nothing was left at the top level but the role
+  directories.
+- **The older hub on the migrated layout, nothing moved, did not refuse.** It
+  made a new enrollment CA and a new ML-DSA-87 CA at the top level beside
+  `hub/`, logged them at `warn` only, and kept running; `keys fingerprint`
+  then printed the new CA. `hub/` was untouched. The older node refused the
+  hub (`certificate signed by unknown authority`) about once a second and did
+  not re-enroll. The new hub then exited 78 naming the conflicting files, and
+  that list did not name `ca.crt`, although the top-level `ca.crt` was the
+  new CA's (it had a different checksum from `hub/ca.crt`).
+- **The procedure that worked:** hub only `mv hub/* . && rmdir hub`; node
+  only `mv node/* . && rmdir node`; shared `mv node/* . && mv hub/* . &&
+  rmdir hub node`. The older binaries came up on the same CA (`ca.key`
+  checksum and the hub's `ca_fingerprint` unchanged), the node reconnected,
+  `renew --force` exited 0, and the new binaries migrated again without a
+  conflict.
+- **The shared-host order is a trap.** Both `mv hub/* node/* .` and `mv hub/*
+  . && mv node/* .` left the node's `ca.crt` as the hub's. The hub's
+  `ca_fingerprint` stayed the same, so a fingerprint check passes; the hub
+  logged that its CAs had changed, the node renewed in a loop and logged
+  `more than 8 certificates in one file` (the shape of 997 item 3), and
+  `renew --force` **still exited 0**. The page therefore checks the node's
+  log as well. The original hub `ca.crt` was gone from the directory.
+- The older node alone on a migrated node layout failed at once with `this
+  node needs hub_fingerprint to enrol`; given `--hub-fingerprint`, the hub
+  refused its enrollment. The hub's log shows the refusal; the contents of
+  the node's directory afterwards were not captured, so the page does not
+  say.
+
+**Not run.** 0.2.0 itself as the older binary; job dispatch after the
+rollback; `ca-retired.crt` and `template-random.key` (they did not exist in
+these runs, so the rule for them is by name only); a CA rotation before the
+rollback; a node starting before the hub on a shared host; the rollback as
+root with the older binaries; a host that has migrated for long, with many
+renewals; native FreeBSD; the two repairs the page describes (the hub's
+`ca.crt` restored from the backup after the wrong order, and the removal of
+the new CA's files after the older hub made them). No command to undo the migration was built; that is a separate decision.
+
 ### 5.837 `rotate-ca` could not see a certificate kept outside `pki_dir`, and `finish` did not say so (issue 997, item 4)
 
 `keys rotate-ca status` counts the nodes, the hub's own certificate and the
