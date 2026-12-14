@@ -62273,7 +62273,7 @@ The dry-run audit (`TestEveryMutatingFunctionHonoursItsTestModeClaim`) lost both
 - The comparison is of cleaned path strings. A link to the hosts file under another name is refused, which is the safe direction. On Windows a different letter case would be refused too; nothing was run there.
 - No real node ran the change. The tests use scratch files, and the machine's own `/etc/hosts` has still never been written by these functions (the evidence note says so).
 
-### 5.845 `undo-pki-layout`: rolling back the layout no longer depends on the order of two `mv` commands (issue 1038, 2026-12-14)
+### 5.846 `undo-pki-layout`: rolling back the layout no longer depends on the order of two `mv` commands (issue 1038, 2026-12-14)
 
 The page written for 5.836.1 gave the rollback as `mv` sequences, and showed that on a host that runs both a hub and a node the order decides which `ca.crt` the older hub gets, and that nothing then fails loudly. An older binary cannot be made to refuse the migrated layout, so the new one cannot guard against it. The decision (the maintainer's) was to remove the trap by building the undo.
 

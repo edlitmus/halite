@@ -328,7 +328,7 @@ the two to start copied `ca.crt` and the second moved it. Nothing was left
 at the top level but the role directories (mode `drwx------`). No marker
 file records that it happened.
 
-**The command.** In a build that has `undo-pki-layout` (DIVERGENCE 5.845),
+**The command.** In a build that has `undo-pki-layout` (DIVERGENCE 5.846),
 use it, from the new binary, **before** you put the older one back. Stop the
 hub and the node first: it does not check whether they run. It moves every
 file in `hub/` and `node/` back to `<pki_dir>`, and on a shared host it keeps
