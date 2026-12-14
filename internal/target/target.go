@@ -372,6 +372,22 @@ func (m *Matcher) Terms() []Term {
 	return out
 }
 
+// ReadsPillar says whether any leaf of this target, nodegroups expanded,
+// is a pillar term (`I@`, `J@`, or the pillar kinds). Whoever evaluates
+// such a target reads the compiled pillar of every node it is tested
+// against, and which nodes match tells the caller what that pillar
+// holds; so the hub asks this before it lets a caller write one
+// (DIVERGENCE 5.824, 5.839). Like IdentityOnly it reads the leaves
+// rather than the text, so a term behind `N@` or `not` counts.
+func (m *Matcher) ReadsPillar() bool {
+	for _, term := range m.terms {
+		if term.Kind == Pillar || term.Kind == PillarRegex {
+			return true
+		}
+	}
+	return false
+}
+
 // IdentityOnly says whether this target's answer for a node depends on
 // nothing but the node's ID: every leaf, nodegroups expanded, is a glob,
 // a list or a regex of IDs. `*`, `web*`, `L@a,b` and `not E@^db` are;

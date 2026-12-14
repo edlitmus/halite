@@ -2430,6 +2430,13 @@ Properties that are requirements, not suggestions:
   the function's property, not the route's: the same call through `/v1/pillar`, `/v1/run`, the hub's
   runner endpoint, a reactor or an orchestration is decided the same way. `pillar.keys` and
   `pillar.show_top`, which return names rather than values, are not on the list (DIVERGENCE 5.563).
+- **Targeting on pillar is reading it.** Which nodes `I@db:password:h*` matches says what their pillar
+  holds, so a target with a pillar term (`-I`, `-J`, `I@`, `J@`, or one inside a nodegroup) needs a
+  rule whose target covers it and that names one of the pillar readers above, in `functions` or
+  `runners`. A wildcard does not count. Only a rule of `'*'` covers such a target, so this asks
+  nothing of a principal that could read every node's pillar already. It holds for a job on every
+  route and for a runner's target argument (`mine.get`). A node may not target on pillar at all
+  (sections 12.4, 19.5) (DIVERGENCE 5.839).
 - **Wildcards are explicit.** `'*'` matches; a missing field does not. A pattern in a principal,
   `functions`, `runners`, a keyword list, `deny_sls`, `allow_sls` or `allow_mods` is a glob as
   Salt's fnmatch reads it: `*`, `?`, `[seq]` and `[!seq]`, with `*` crossing `/` and no escape

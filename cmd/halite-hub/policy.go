@@ -57,6 +57,13 @@ func loadPolicyFile(cfg *config.Config) (*policy.Policy, string) {
 		fmt.Fprintf(os.Stderr, "warning: %s\n", w.String())
 	}
 	applyCatalog(loaded)
+	// As the served hub's policy has it (loadPolicy), so `policy test`
+	// answers a nodegroup target as the hub would.
+	groups, err := nodegroupsFrom(cfg)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	loaded.Nodegroups = groups
 	return loaded, path
 }
 

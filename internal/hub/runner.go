@@ -358,6 +358,14 @@ func (s *Server) CallRunner(ctx context.Context, call RunnerCall) (*RunnerOutcom
 	if narrower != nil {
 		scope = scope.Within(*narrower)
 	}
+	// Before the reach check, which resolves the target: its refusal
+	// names a node the expression matched outside the caller's scope,
+	// and for a pillar term that is the answer to the guess.
+	if err := s.checkRunnerPillarTarget(reg.mods[call.Fun], call, bound); err != nil {
+		s.warn("runner refused: a target that reads pillar",
+			"principal", call.Principal, "fun", call.Fun, "reason", err.Error())
+		return nil, &policyRefusal{reason: err.Error()}
+	}
 	if err := s.checkRunnerReach(reg.mods[call.Fun], scope, bound); err != nil {
 		s.warn("runner refused: outside the caller's scope",
 			"principal", call.Principal, "fun", call.Fun, "reason", err.Error())
@@ -687,6 +695,35 @@ func (s *Server) checkRunnerReach(m RunnerModule, scope policy.Scope, args *valu
 		return nil
 	}
 	return fmt.Errorf("%s declares no reach, and is refused rather than guessed at", m.Sig.Name())
+}
+
+// checkRunnerPillarTarget is PillarTargetRefusal for a runner that takes
+// a target, for the caller and for the operator it acts for.
+//
+// A runner's authorization asks about `runners:`, and a runner request
+// carries no target, so AuthorizeAs never sees the expression. The
+// target is an argument (`mine.get`'s `tgt`), and the hub evaluates it
+// twice: here in checkRunnerReach, and in the runner itself, whose
+// return is the set of nodes it matched. DIVERGENCE 5.839.
+func (s *Server) checkRunnerPillarTarget(m RunnerModule, call RunnerCall, args *value.Map) error {
+	if m.TargetArg == "" || s.Policy == nil {
+		return nil
+	}
+	expr := argString(args, m.TargetArg)
+	if expr == "" {
+		return nil
+	}
+	kind := argString(args, m.TargetKindArg)
+	if reason := s.Policy.PillarTargetRefusal(s.Policy.RolesFor(call.Principal), kind, expr); reason != "" {
+		return fmt.Errorf("%s may be called here, but not with this target: %s", m.Sig.Name(), reason)
+	}
+	if call.OnBehalfOf != nil {
+		if reason := s.Policy.PillarTargetRefusal(call.OnBehalfOf.Roles, kind, expr); reason != "" {
+			return fmt.Errorf("%s may be called here, but not with this target for %s: %s",
+				m.Sig.Name(), call.OnBehalfOf.Principal, reason)
+		}
+	}
+	return nil
 }
 
 func argString(args *value.Map, name string) string {
