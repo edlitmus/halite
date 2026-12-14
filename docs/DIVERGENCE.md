@@ -62002,6 +62002,23 @@ Finding 13 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W3; `contrib/exa
 - The node ran unprivileged on macOS, not as root, and not on FreeBSD or Linux.
 - The other examples in `contrib/examples/handbook/automation` were read, not run, for the same pattern. `self-heal.sls` names a fixed SLS and puts nothing from the event into its arguments.
 
+### 5.841 The refusal at the renewal limit did not say when renewal is allowed again, and the wait can be the certificate's whole life (issue 1036, 2026-12-14)
+
+Issue 1036, from the real-binary run of the limit (the 9th `halite-node renew --force` exits `1`, the hub logs a `renewal refused` warning with the same text).
+
+**The defect.** 5.573's refusal said renewal "is allowed again as the oldest replaced one expires" and named no time. An operator could not tell a wait of an hour from a wait of ninety days, nor that the wait might outlast the certificate the node holds.
+
+**Measured.** `internal/keystore/renew_lapse_test.go`, a controlled clock, the default 2160h lifetime, `pki.DueForRenewal` as the node's schedule. A node renewed `MaxSuperseded` times at one instant `t0`: the 9th is refused; at `t0+1080h` (half-life, due) it is refused; at expiry minus one second it is refused; at `t0+2160h` it is allowed. Every serial it replaced was issued with the certificate it holds, so they expire at the same instant: answer (a), refused until the certificate expires, and waiting alone leaves the node with none. A node renewed a minute apart: allowed again 7 minutes before its certificate expires (the 8 renewals span 7 minutes), answer (b). Answer (c), well before expiry, did not occur at any lifetime this test used: the gap is always the span of the loop. A node on its schedule never reaches the limit (5.573), so it does not meet this.
+
+**The change.** The refusal now gives the time, in UTC as RFC 3339 like the token expiry, and says the certificate still works. When that time is not before the certificate's `NotAfter` it says waiting alone would leave the node without a working one and names `halite-hub keys delete` and enrolling again as the way out. It carries the node id and times only. A serial recorded with no expiry is live for ever, so there the old wording stands without a date. The substrings `which is the limit`, `renewal is allowed again` and `halite-hub keys delete` are kept, and it still wraps `ErrRefused`. A renewal the hub asked for is exempt as before (5.838); the limit and what counts are unchanged.
+
+**Shown.** With the date dropped from the text, both new tests failed.
+
+**Not verified.**
+- `TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit` (real `halite-hub` and `halite-node`) was run with the new text on beastie and passed: the 9th renewal printed `renewal is allowed again at 2027-03-14T16:32:45Z`, six seconds before the certificate's expiry, and the hub logged the same. Its assertions are the old substrings; nothing asserts the date there. The `waiting alone` branch was shown only by the keystore test, not on a real binary.
+- Nothing here resets a node's count: the operator command 1036 raises is undecided and not built.
+- That `keys delete` followed by `enroll --force` leaves the node enrolled was not re-run for this entry; it rests on 5.573's account.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
