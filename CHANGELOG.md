@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **On Windows, a refused replace says when it was the fallback that refused.** On a filesystem without POSIX rename semantics the error now ends `(MoveFileEx, because ...)`, naming why the fallback ran. It read the same as a refusal from the POSIX rename. DIVERGENCE 5.833, issue 799.
 - **The enrollment limiter's `Retry-After` is now rounded up to the second, not to the nearest.** An address refused for going over its budget could be told to wait 9 seconds when 9.4 were needed, and come back early and be refused again. `Retry-After` can now say up to a second more than before. DIVERGENCE 5.832.
 - **An extension that refuses to start now says why even when it exits first.** A refusal could be reported as only `write |1: broken pipe` when the extension had gone before the host's greeting was written, dropping the reason it printed (for example, that a signing key is P-256). The reason is now appended. DIVERGENCE 5.825.
 - **A hub that starts with a batch still `batching` now warns, naming each job.** A batch does not resume by itself after a restart, deliberately, but the hub said nothing and the job showed `batching` with nodes never reached. The warning names the job and `halite-hub jobs resume <jid>`; a batch past its expiry is left out. It resumes nothing (issue 1017, DIVERGENCE 5.826).

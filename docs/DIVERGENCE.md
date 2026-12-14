@@ -61562,6 +61562,59 @@ formula could move them.
 `Retry-After` header that `server.go` writes from it was not driven end to end
 by this change.
 
+### 5.833 A refused replace did not say which of the two renames refused it (2026-12-13)
+
+Issue 799, `internal/atomicfile`, Windows. 5.733 and 5.757 left the issue
+open for CI to say whether the race is gone. This reads what CI said.
+
+**The reading.** Every `ci.yml` run created from 2026-11-23 to 2026-12-13,
+447 of them, and the windows-2022 jobs in them that started after 5.718
+merged (2026-11-23T21:05:38Z), counting a job copied into a re-run once:
+714 jobs. 660 passed, 37 failed, 17 were cancelled or had no conclusion.
+`TestAReplaceAndAReadDoNotBlockEachOther` failed in none of the failed
+jobs. The record test of 5.733 failed in one, the run 5.733 is about, and
+in none since. So neither of the issue's sightings has come back.
+
+**Its symptom has, once, and nobody had written it down.** Run 46724114759,
+the race leg, 2026-12-01, on the push of 5.769 to `main`: `Write` over a
+file held by `Open`, and `Rename` over a file held by a reader that shares
+delete, were each refused with `Access is denied.` for the whole two
+seconds of the retry. Nothing was racing. That is what `MoveFileEx` does
+to a held destination (5.718).
+
+On the same runner, tests that make a symlink, in `internal/builtin` and
+`internal/fileserver`, failed with *"A required privilege is not held by
+the client."* The test leg of the same run passed all of those packages on
+the same runner image, 20261123.376.1, on another machine (the failing one
+was in westus2, the passing one in eastus2). So that machine differed from
+the others in at least what it let a standard account do. Whether the
+rename and the symlinks have one cause is not known.
+
+**What the log could not say.** Whether the POSIX rename was refused with
+`Access is denied.`, or was declined and `MoveFileEx` then refused. Both
+are an `*os.LinkError` saying `rename`, so the two read the same, and the
+fallback discarded why it had been taken.
+
+**The change.** When the fallback is refused, the error ends
+`(MoveFileEx, because POSIX rename semantics are not available here: …)`
+with the refusal. An error without that suffix, from a file, is the POSIX
+rename's own. The refusal is text and not wrapped, so `retry` still sorts
+the failure by `MoveFileEx`'s errno. A directory goes to `MoveFileEx` by
+design and gets no suffix. The behaviour of the replace is unchanged.
+
+**Demonstrated** on Ed-PC (Windows 11 Pro, build 26320).
+`TestARefusedFallbackReplaceSaysItWasTheFallback` stands in a POSIX
+refusal and replaces a read-only file. With the annotation taken out on
+purpose it fails, the message being a bare `Access is denied.`.
+`internal/atomicfile` passes, also under `-race`.
+
+**Not covered, and issue 799 stays open.** The 2026-12-01 failure is not
+explained and was not reproduced, and this change would not have prevented
+it. Which call refused on that runner is what the next such failure will
+say. The reading covers `ci.yml` only, and the logs of failed and
+cancelled jobs: a passing job prints no timings, so how often a replace
+there needed its retry is not known. One cancelled job had no log.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
