@@ -134,7 +134,12 @@ func changeEntryPath(path string, c entryChange, follow bool) error {
 			path = resolved
 		}
 	}
-	root, err := os.OpenRoot(filepath.Dir(path))
+	// openDirTrusted, not os.OpenRoot: the directory holding path is
+	// reached without following a link another account could have planted
+	// above it (DIVERGENCE 5.854). os.OpenRoot followed every one, so a
+	// state whose own path was not a link still changed whatever such a
+	// link led to.
+	root, err := openDirTrusted(filepath.Dir(path))
 	if err != nil {
 		return err
 	}

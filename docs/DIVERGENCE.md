@@ -62830,6 +62830,42 @@ The owner of a directory can rename anything in it, whoever owns the entry. So o
 - **A configured `state_dir` stays where the operator put it,** even if that is the hub's. The doctor check warns about it if another account owns it.
 - **Fleet coverage.** The root-only test is in `cmd/halite-node`, which no fleet leg runs. It ran in the jail above.
 
+### 5.854 file.directory followed a link planted above its name, and root gave a system directory away (2026-12-15)
+
+Finding 5 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/builtin/file.go`, `entryattrs_unix.go`, `followlink_unix.go`). It also closes the chmod and chown half of findings 6 and 14, which reach the same code.
+
+**The defect.** 5.558 made the file states refuse a symbolic link another account could have planted, but only a link at the path's end: `followLink` asks `resolveTrusted` only when the last component is a link. Everything before the last component was followed without a question:
+- `file.directory` began with `os.Lstat(path)`, which follows every component but the last.
+- `changeEntryPath`, which every chmod and chown of a file state goes through, opened the parent with `os.OpenRoot(filepath.Dir(path))`, which follows them too. It then judged that directory with `dirTrusted`, found it root's, and changed the entry by name.
+
+So an account that owns a directory above a root state's `name` (its home, or an app directory handed over with `user:`) could make a subdirectory a link to a root directory. Take `file.directory name=/home/deploy/app/bin user=deploy` with `~/app -> /usr`. The state described `/usr/bin`, opened `/usr`, found it trusted, and gave `/usr/bin` to deploy, or set the state's mode on it. With `makedirs`, it made directories inside it.
+
+**Shown on a real FreeBSD.** In two fresh bastille jails on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards, as root. The test binary was cross-compiled from this branch, once as it is and once with both changes below taken out, which is main's code path.
+- **main's path:** in `/var/tmp`, `home-deploy` was `nobody`'s and held `app -> usr`, with `usr` and `usr/bin` root's and 0755.
+  - `file.directory name=home-deploy/app/bin user=nobody mode=0777` said "was updated". `usr/bin` was then uid 65534, mode 777.
+  - With `makedirs` it said "was created" and made `usr/bin/x`.
+  - `applyOwnership` through the link returned no error.
+- **this branch:** every one of those was refused, naming the link and that the directory on the way belongs to uid 65534, and `usr/bin` stayed root's and 0755. The control passed: a directory with no link in `nobody`'s home was given to `nobody`. The existing planted-link and operator-link live tests (5.558) passed too.
+
+**The change.**
+- **`openDirTrusted` (`followlink_unix.go`)** opens a directory as an `os.Root` one component at a time, starting from `/`.
+  - It applies `resolveTrusted`'s rule to every link on the way. A link is followed only if root or the node made it, in a directory nobody else can write. Once a directory on the way is one another account can change, every link below it is refused.
+  - Each name is looked at with `Lstat` in the directory already open. It is then opened from that same handle and compared with `os.SameFile`, so a name swapped for a link between the two is refused rather than followed.
+  - It does not refuse a directory another account owns. That is where a user's own files are, and `changeEntryAt` already treats it as untrusted.
+- **`changeEntryPath`** opens the parent with it, so every file state's chmod and chown is held to the rule, whatever its own path checks miss. That includes `file.managed`'s `user:` and `mode:` (finding 6) and `file.recurse`'s (finding 14).
+- **`file.directory`** checks the directories above `name` before anything else, through `checkDirsAbove`, which starts from the deepest that exists because `makedirs` names some that do not. Its `recurse` opens the directory the same way.
+- **Windows** opens as before. It has no Unix owner to judge a link by, as `resolveTrusted`'s Windows version already says.
+
+**Broken on purpose.** With the check in `file.directory` removed, the `makedirs` cases failed: a directory was made inside the link's target. The `mode` and `recurse` cases were still refused, by `changeEntryPath`, which is the second layer working. With `changeEntryPath` back on `os.OpenRoot`, `TestAChangeDoesNotFollowALinkPlantedAboveIt` failed. With the walk following every link, every case failed.
+
+**Found on the way, and not fixed here.** `file.directory` with `makedirs: true` and no `dir_mode` fails every time, with `The dir_mode for … is invalid: empty mode`. The signature fills `dir_mode` with `""`, so the `"0755"` fallback in `states.Str` never applies, though the parameter's own documentation says an empty value means 0755. Seen in the jail above, through main's code path. It is a separate defect, and the tests here pass `dir_mode` explicitly.
+
+**Not verified, and what is still open.**
+- **The writes of findings 6 and 14.** `writeAtomic` still creates its temporary file and renames it in `filepath.Dir(path)` through an intermediate link, and `file.recurse` still makes its directories with `MkdirAll`. Root can still be made to write the tree's file into a directory an account chose. Only the chmod and chown that would give it to the account are refused now. Those two are next.
+- **The swap check** (`os.SameFile` after each open) was not shown failing: making the race happen on demand needs a second process timed between two system calls. It is there by construction.
+- **`file.directory`'s own `os.Mkdir` and `makeParents`** still create by path after the check. An account that swaps a directory for a link in the moment between the two gets an empty root-owned directory made where the link points. The chmod and chown that follow refuse it.
+- **Linux and macOS.** The unit tests ran on macOS, not as root. The live test is named so that the `linux` and `macos` fleet legs' filter for live planted-link tests picks it up, and the `freebsd` leg runs every `TestLive*`. It has run as root only in the jails above.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

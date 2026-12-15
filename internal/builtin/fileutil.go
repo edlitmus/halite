@@ -99,6 +99,23 @@ func followLink(path string) (string, error) {
 	return resolveTrusted(path)
 }
 
+// checkDirsAbove refuses a path whose directories lead through a link
+// another account could have planted (openDirTrusted). It checks the
+// deepest of them that exists, because a state that makes its parents
+// (`makedirs`) names directories that are not there yet, and those
+// cannot be links. DIVERGENCE 5.854.
+func checkDirsAbove(path string) error {
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		root, err := openDirTrusted(dir)
+		if err == nil {
+			return root.Close()
+		}
+		if !errors.Is(err, fs.ErrNotExist) || filepath.Dir(dir) == dir {
+			return err
+		}
+	}
+}
+
 // writeConfigFile is writeAtomic for the system configuration files the
 // modules own (/etc/hosts, hostname, sysctl, fstab, locale.gen, modprobe
 // and the package repositories): it writes through a symbolic link at

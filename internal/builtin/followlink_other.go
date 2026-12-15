@@ -22,3 +22,7 @@ func resolveTrusted(path string) (string, error) {
 	}
 	return real, nil
 }
+
+// openDirTrusted, without Unix ownership to judge a link by, opens dir as
+// it is; see resolveTrusted above for what that leaves unchecked.
+func openDirTrusted(dir string) (*os.Root, error) { return os.OpenRoot(dir) }
