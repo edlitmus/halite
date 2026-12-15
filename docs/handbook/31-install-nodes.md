@@ -77,14 +77,16 @@ You need:
 ```sh
 sudo install -m 0755 bin/halite-node /usr/local/bin/
 sudo install -d -m 0755 /etc/halite
-sudo install -d -m 0700 /etc/halite/pki /var/lib/halite /var/cache/halite
+sudo install -d -m 0700 /etc/halite/pki /var/lib/halite-node /var/cache/halite-node
 sudo install -d -m 0750 /var/log/halite
 sudo install -m 0644 man/man8/halite-node.8 /usr/local/share/man/man8/
 halite-node version
 ```
 
-(FreeBSD: `/usr/local/etc/halite` and `/var/db/halite` instead.) A node runs
-as root, so these are root-owned. On a FreeBSD host with no packages,
+(FreeBSD: `/usr/local/etc/halite` and `/var/db/halite-node` instead.) A node runs
+as root, so these are root-owned. The state and cache directories are the
+node's own and not the hub's `/var/lib/halite`: on a host that runs both,
+the hub's account owns that one, and the node trusts what it keeps here. On a FreeBSD host with no packages,
 `/usr/local/bin` does not exist, and the first `install` fails with
 `install: /usr/local/bin: No such file or directory`. Run
 `sudo install -d -m 0755 /usr/local/bin` first.

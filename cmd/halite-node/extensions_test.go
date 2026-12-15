@@ -35,7 +35,7 @@ func TestTheExtensionCacheDoesNotFollowRoot(t *testing.T) {
 		}
 		return &node{cfg: cfg}
 	}
-	if got, want := load("{}\n").extensionDir(), filepath.Join(config.DefaultStateDir, "ext"); got != want {
+	if got, want := load("{}\n").extensionDir(), filepath.Join(config.DefaultNodeStateDir, "ext"); got != want {
 		t.Errorf("extensionDir() under --root %s = %q, want %q: --root must not relocate it", root, got, want)
 	}
 	if got, want := load("state_dir: "+state+"\n").extensionDir(), filepath.Join(state, "ext"); got != want {

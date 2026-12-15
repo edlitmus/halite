@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/pillarstore"
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/transport"
@@ -29,7 +28,7 @@ func (n *node) removePillarStoreIfDisabled() {
 }
 
 func (n *node) pillarStoreDir() string {
-	return filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "pillar-cache")
+	return filepath.Join(nodeStateDir(n.cfg), "pillar-cache")
 }
 
 // pillarStore is this node's last known good pillar, or nil when

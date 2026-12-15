@@ -865,6 +865,12 @@ SERVICEDIR != case "$(INSTALL_KIND)" in rcd) echo /usr/local/etc/rc.d ;; openrc|
 MANDIR    ?= /usr/local/share/man/man8
 CACHEDIR  ?= /var/cache/halite
 LOGDIR    ?= /var/log/halite
+# The node's own state and cache, apart from the hub's and root's: the
+# node runs as root and trusts what it keeps there, and the hub's account
+# owns STATEDIR and CACHEDIR (DIVERGENCE 5.853). Made empty; a node that
+# finds its entries in STATEDIR moves them in when it first starts.
+NODESTATEDIR != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /var/db/halite-node ;; *) echo /var/lib/halite-node ;; esac
+NODECACHEDIR ?= /var/cache/halite-node
 
 # The account the hub and the API run as. A node runs as root, and root
 # can write what this account owns, so one owner serves both.
@@ -999,7 +1005,7 @@ install: make-supports-bang
 		$(NEAREST_EXISTING); \
 		test -w "$$a" || { \
 			echo "cannot write $$d — run make install as root, or point BINDIR," >&2; \
-			echo "CONFDIR, STATEDIR, CACHEDIR, LOGDIR and SERVICEDIR somewhere writable" >&2; \
+			echo "CONFDIR, STATEDIR, CACHEDIR, NODESTATEDIR, NODECACHEDIR, LOGDIR and SERVICEDIR somewhere writable" >&2; \
 			exit 1; }; \
 	done
 	@echo "installing for $(INSTALL_OS)"
@@ -1018,7 +1024,8 @@ install: make-supports-bang
 	fi; \
 	if [ "`id -u`" = 0 ]; then rootowner="-o 0 -g 0"; else rootowner=""; fi; \
 	for d in "$(CONFDIR) 0755 root" "$(CONFDIR)/pki 0755 root" "$(CONFDIR)/pki/hub 0700 service" \
-		"$(STATEDIR) 0700 service" "$(CACHEDIR) 0700 service" "$(LOGDIR) 0750 service"; do \
+		"$(STATEDIR) 0700 service" "$(CACHEDIR) 0700 service" "$(LOGDIR) 0750 service" \
+		"$(NODESTATEDIR) 0700 root" "$(NODECACHEDIR) 0700 root"; do \
 		set -- $$d; \
 		echo "  $$1"; \
 		if [ "$$3" = root ]; then o="$$rootowner"; else o="$$owner"; fi; \

@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/runner"
@@ -627,10 +626,7 @@ func newExecutor(n *node, depth int, returns func(*job.Return)) *executor {
 // `state_dir`, beside the evidence chain, because it has to survive what
 // the evidence chain survives.
 func (n *node) signedReplayPath() string {
-	if n.cfg == nil {
-		return filepath.Join(config.DefaultStateDir, "signed-jobs")
-	}
-	return filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "signed-jobs")
+	return filepath.Join(nodeStateDir(n.cfg), "signed-jobs")
 }
 
 // ErrQueueFull is what a node says instead of growing.

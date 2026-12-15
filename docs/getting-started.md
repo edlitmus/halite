@@ -72,7 +72,8 @@ for the platform it is run on:
 |---|---|---|---|
 | binaries | `/usr/local/bin` | `/usr/local/bin` | `/usr/local/bin` |
 | configuration | `/usr/local/etc/halite` | `/etc/halite` | `/etc/halite` |
-| durable state | `/var/db/halite` | `/var/lib/halite` | `/var/lib/halite` |
+| durable state, hub and API | `/var/db/halite` | `/var/lib/halite` | `/var/lib/halite` |
+| durable state, node | `/var/db/halite-node` | `/var/lib/halite-node` | `/var/lib/halite-node` |
 | service files | `/usr/local/etc/rc.d` | `/etc/systemd/system` | none |
 
 The binaries go to the same place on all three because that is the path
@@ -115,6 +116,7 @@ back to its system default, and if that default is writable — as
 mkdir -p /tmp/stage/bin /tmp/stage/etc /tmp/stage/rc.d
 make install BINDIR=/tmp/stage/bin CONFDIR=/tmp/stage/etc/halite \
     STATEDIR=/tmp/stage/db CACHEDIR=/tmp/stage/cache \
+    NODESTATEDIR=/tmp/stage/node-db NODECACHEDIR=/tmp/stage/node-cache \
     LOGDIR=/tmp/stage/log SERVICEDIR=/tmp/stage/rc.d \
     MANDIR=/tmp/stage/man8
 ```
@@ -141,12 +143,18 @@ ls dist/halite-node-*
 Where each platform keeps its files, which is where halite looks unless
 a `--config` says otherwise:
 
-| Platform | Configuration | State | Cache |
-|---|---|---|---|
-| Linux | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` |
-| FreeBSD and the other BSDs | `/usr/local/etc/halite` | `/var/db/halite` | `/var/cache/halite` |
-| macOS | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` |
-| Windows | `%PROGRAMDATA%\Halite` | `%PROGRAMDATA%\Halite\lib` | `%PROGRAMDATA%\Halite\cache` |
+| Platform | Configuration | State | Cache | Node state | Node cache |
+|---|---|---|---|---|---|
+| Linux | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` | `/var/lib/halite-node` | `/var/cache/halite-node` |
+| FreeBSD and the other BSDs | `/usr/local/etc/halite` | `/var/db/halite` | `/var/cache/halite` | `/var/db/halite-node` | `/var/cache/halite-node` |
+| macOS | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` | `/var/lib/halite-node` | `/var/cache/halite-node` |
+| Windows | `%PROGRAMDATA%\Halite` | `%PROGRAMDATA%\Halite\lib` | `%PROGRAMDATA%\Halite\cache` | `%PROGRAMDATA%\Halite\node\lib` | `%PROGRAMDATA%\Halite\node\cache` |
+
+The node keeps its state and cache apart from the hub's. The hub and the
+API run as an unprivileged account that owns their directories; the node
+runs as root and trusts what it keeps in its own, so its directories are
+root's and nobody else's. A node upgraded from a release that shared the
+directory moves its own entries across the first time it starts.
 
 macOS takes the Linux paths deliberately: Homebrew's prefix is not fixed,
 so `/etc` is the honest default rather than a guess at one.

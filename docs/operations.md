@@ -722,7 +722,7 @@ the network, so a reboot while the hub is down still starts the agent.
 The knobs, all optional:
 
 ```sh
-sysrc halite_node_ca_file=/var/db/halite/hub-ca.crt   # first enrollment only
+sysrc halite_node_ca_file=/var/db/halite-node/hub-ca.crt   # first enrollment only
 sysrc halite_node_token='<secret>'                    # for token enrollment
 sysrc halite_node_enroll=NO                           # provision certificates yourself
 ```
@@ -1390,7 +1390,10 @@ starts and fails later, somewhere that does not name the directory.
 `<config root>` is `/usr/local/etc/halite` on a BSD, `/etc/halite` on
 Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 `/var/db/halite` on a BSD, `%PROGRAMDATA%\Halite\lib` on Windows, and
-`/var/lib/halite` elsewhere.
+`/var/lib/halite` elsewhere. `<node state dir>` is the node's own beside it:
+`/var/db/halite-node` on a BSD, `%PROGRAMDATA%\Halite\node\lib` on Windows,
+`/var/lib/halite-node` elsewhere; `<node cache dir>` is
+`/var/cache/halite-node`, or `%PROGRAMDATA%\Halite\node\cache`.
 
 **`halite-hub`**, as `halite`:
 
@@ -1408,8 +1411,18 @@ Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 | Setting | Path | Needs |
 |---|---|---|
 | `pki_dir` | `<config root>/pki` | **read/write**, 0700 — the root. This node's private key lives in `node/` under it |
-| `state_dir` | `<state dir>` | **read/write** — extensions, returner spools |
-| `cache_dir` | `<cache dir>` | **read/write** — the tree it fetched from the hub |
+| `state_dir` | `<node state dir>` | **read/write**, 0700, root's and nobody else's — extensions, returner spools, the evidence chain, the signed-job replay record, the cached pillar |
+| `cache_dir` | `<node cache dir>` | **read/write**, 0700, root's — the tree it fetched from the hub |
+
+The node's two are apart from the hub's because the node runs as root and
+reads back what it keeps there, and the hub's account owns `<state dir>`. A
+node upgraded from a release that shared `<state dir>` moves its own entries
+into `<node state dir>` the first time it starts, and only then: only entries
+root left (root's, writable by nobody else, not a symlink, one hard link),
+and only into a directory that is missing or empty. `ext` and `ext-work`,
+which the hub used too, are copied rather than moved. A rename that fails
+stops the node with a message, rather than starting it without its replay
+record. A `state_dir` set in `node.yaml` is left as it is.
 
 **`halite-api`**, as `halite`:
 
@@ -1481,9 +1494,14 @@ install -d -o halite -g halite -m 0700 /usr/local/etc/halite/pki/hub
 install -d -o halite -g halite -m 0700 /var/db/halite
 install -d -o halite -g halite -m 0700 /var/cache/halite
 install -d -o halite -g halite -m 0750 /var/log/halite
+install -d -o root -g wheel -m 0700 /var/db/halite-node /var/cache/halite-node
 ```
 
-On Linux the state directory is `/var/lib/halite`. The hub's systemd
+The last line is the node's, root's rather than `halite`'s (see [What
+each program needs](#what-each-program-needs)).
+
+On Linux the state directory is `/var/lib/halite`, and the node's
+`/var/lib/halite-node`. The hub's systemd
 unit creates the state, cache and log directories itself, with the
 right owner, through `StateDirectory=`, `CacheDirectory=` and
 `LogsDirectory=`; the API's unit creates `/var/lib/halite/tokens` the
@@ -1499,17 +1517,21 @@ not been run under systemd.
 ```sh
 find /usr/local/etc/halite/pki/hub /var/db/halite /var/cache/halite \
      /var/log/halite ! -user halite -print
-find /usr/local/etc/halite /usr/local/etc/halite/pki -maxdepth 0 ! -user root -print
+find /usr/local/etc/halite /usr/local/etc/halite/pki \
+     /var/db/halite-node /var/cache/halite-node -maxdepth 0 ! -user root -print
 ```
 
 Anything the first command prints is a directory the hub cannot use. The usual cause
-is a `halite-hub` or `halite-node` run by hand as root before the
-service was enabled, which creates whatever was missing owned by root.
+is a `halite-hub` run by hand as root before the service was enabled,
+which creates whatever was missing owned by root. (A `halite-node` run
+by hand used to do the same, when it shared the hub's directories; it
+has its own now.)
 Give that tree back to the account that runs the service — recursively,
 because the files inside it are root's too.
 
 Anything the second prints is the other way round, and worse: the
-configuration root, or `pki` itself, owned by an account other than root.
+configuration root, `pki` itself, or the node's state or cache directory,
+owned by an account other than root.
 A node on that host runs as root and trusts what is in them, so their
 owner can make it run anything; `make install` made them the hub
 account's before DIVERGENCE 5.852. Give them to root, not recursively:

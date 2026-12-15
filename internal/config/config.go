@@ -456,7 +456,8 @@ func (c *Config) Redacted() *value.Map {
 func (c *Config) Effective(role Role) *value.Map {
 	out := c.Redacted()
 	for _, k := range Keys {
-		if !k.appliesTo(role) || k.Default == "" || strings.HasPrefix(k.Default, "<") {
+		def := k.DefaultFor(role)
+		if !k.appliesTo(role) || def == "" || strings.HasPrefix(def, "<") {
 			continue
 		}
 		if _, set := c.Get(k.Name); set {
@@ -469,7 +470,7 @@ func (c *Config) Effective(role Role) *value.Map {
 			out.Set(k.Name, filepath.Join(c.Root(), name))
 			continue
 		}
-		out.Set(k.Name, typedDefault(k.Default))
+		out.Set(k.Name, typedDefault(def))
 	}
 	return out
 }

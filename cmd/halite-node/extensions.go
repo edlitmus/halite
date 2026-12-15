@@ -10,7 +10,6 @@ import (
 
 	"github.com/edlitmus/halite/ext"
 	"github.com/edlitmus/halite/internal/cli"
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/extension"
 	"github.com/edlitmus/halite/internal/fileserver"
@@ -160,13 +159,13 @@ func (n *node) extensionDir() string {
 	if dir := n.cfg.String("extension_dir", ""); dir != "" {
 		return dir
 	}
-	return filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "ext")
+	return filepath.Join(nodeStateDir(n.cfg), "ext")
 }
 
 // extensionWorkDir is where extensions may write, which is never inside
 // the cache they are verified from.
 func (n *node) extensionWorkDir() string {
-	return filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "ext-work")
+	return filepath.Join(nodeStateDir(n.cfg), "ext-work")
 }
 
 func (n *node) extensionLoadOptions() extension.LoadOptions {

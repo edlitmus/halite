@@ -1833,7 +1833,7 @@ for. An extension pinned to a different version is not fetched at all.
 ### Trusting one
 
 ```yaml
-extension_dir: /var/db/halite/ext
+extension_dir: /var/db/halite-node/ext
 extension_trust_keys:
   - 'release AAAAC3NzaC1lZDI1NTE5AAAAI...'
 extension_require_signature: true

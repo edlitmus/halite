@@ -59,6 +59,7 @@ func all(t *testing.T) []Check {
 		RenderIsolation(RenderIsolationState{}),
 		StateSignatures(StateSignatureState{Mode: "true", Keys: 1, Now: time.Now()}),
 		ServedTreeSignatures(1, nil, false),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"}}),
 	}
 }
 
@@ -239,6 +240,12 @@ func everyOutcome(t *testing.T) []Result {
 		ServedTreeSignatures(0, nil, false),
 		ServedTreeSignatures(1, []string{"environment base: _halite holds notes.txt"}, false),
 		ServedTreeSignatures(1, nil, true),
+
+		// Every branch of the state directory check.
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node", "/var/cache/halite-node"}}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"},
+			Problems: []string{"/var/lib/halite-node is owned by uid 1001, not root or this node's account"}}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"}, Pending: "/var/lib/halite"}),
 	)
 
 	var out []Result
