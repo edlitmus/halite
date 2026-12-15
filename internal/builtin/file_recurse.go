@@ -243,7 +243,9 @@ func applyRecurse(dir string, targets []recurseTarget, args *value.Map, f recurs
 	if !f.group {
 		wantGroup = ""
 	}
-	root, err := os.OpenRoot(dir)
+	// Reached as changeEntryPath reaches a directory: without following a
+	// link another account could have planted above it. DIVERGENCE 5.854.
+	root, err := openDirTrusted(dir)
 	if err != nil {
 		return err
 	}

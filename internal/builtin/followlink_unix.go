@@ -172,3 +172,139 @@ func splitPath(p string) []string {
 	}
 	return out
 }
+
+// openDirTrusted opens dir, a directory, as an os.Root, refusing any
+// symbolic link on the way to it that another account could have made or
+// redirected -- resolveTrusted's rule, applied to the directories above a
+// path rather than only to a link at its end. DIVERGENCE 5.854.
+//
+// **Why the directories, and not only the last name.** os.Lstat and
+// os.OpenRoot(filepath.Dir(path)) look at a path's last component without
+// following it, and follow every component before it. An account that
+// owns a directory above a root state's `name` -- its home, an app
+// directory handed to it with `user:` -- can make a subdirectory of it a
+// link to /usr. `file.directory name=/home/deploy/app/bin user=deploy`
+// then saw /usr/bin as the existing directory it was asked about, opened
+// /usr as the directory holding it, found /usr root's and trusted, and
+// gave /usr/bin to deploy. The last component was never a link, so
+// followLink and resolveTrusted were never asked.
+//
+// **One component at a time, from /, so that nothing can be swapped
+// between the check and the use.** Each name is looked at with Lstat in
+// the directory already open, and a directory is then opened from that
+// same handle and compared with what Lstat saw: a name replaced by a
+// link in between opens something else, and is refused. A trusted link
+// is followed as resolveTrusted follows it; once a directory on the way
+// is one another account can change, every link below it is refused,
+// because that account could have put it there.
+//
+// What it does not do is refuse a directory another account owns. That
+// is where the state's file is, and changeEntryAt already treats such a
+// directory as one it cannot trust; refusing the path would refuse every
+// state that manages a user's own files.
+func openDirTrusted(dir string) (*os.Root, error) {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return nil, err
+	}
+	type open struct {
+		root   *os.Root
+		path   string
+		info   os.FileInfo
+		unsafe string
+	}
+	var stack []open
+	closeAll := func() {
+		for _, o := range stack {
+			o.root.Close()
+		}
+	}
+	fromRoot := func() error {
+		for _, o := range stack {
+			o.root.Close()
+		}
+		stack = nil
+		r, err := os.OpenRoot("/")
+		if err != nil {
+			return err
+		}
+		info, err := r.Stat(".")
+		if err != nil {
+			r.Close()
+			return err
+		}
+		stack = []open{{root: r, path: "/", info: info, unsafe: componentUnsafe("/", info, info)}}
+		return nil
+	}
+	if err := fromRoot(); err != nil {
+		return nil, err
+	}
+	rest := splitPath(abs)
+	for hops := 0; len(rest) > 0; {
+		name := rest[0]
+		rest = rest[1:]
+		cur := stack[len(stack)-1]
+		if name == ".." {
+			if len(stack) > 1 {
+				cur.root.Close()
+				stack = stack[:len(stack)-1]
+			}
+			continue
+		}
+		next := filepath.Join(cur.path, name)
+		info, err := cur.root.Lstat(name)
+		if err != nil {
+			closeAll()
+			return nil, err
+		}
+		why := cur.unsafe
+		if why == "" {
+			why = componentUnsafe(next, info, cur.info)
+		}
+		switch {
+		case info.Mode()&os.ModeSymlink != 0:
+			if hops++; hops > 255 {
+				closeAll()
+				return nil, fmt.Errorf("%s: %w", dir, syscall.ELOOP)
+			}
+			to, err := cur.root.Readlink(name)
+			if err != nil {
+				closeAll()
+				return nil, err
+			}
+			if why != "" {
+				closeAll()
+				return nil, fmt.Errorf("%s leads through %s, a symbolic link to %s, and it was not followed: %s, "+
+					"so another account could have made it point anywhere. A file this node changes as root "+
+					"is not reached through such a link; name the directory it is in instead", dir, next, to, why)
+			}
+			if filepath.IsAbs(to) {
+				if err := fromRoot(); err != nil {
+					return nil, err
+				}
+			}
+			rest = append(splitPath(to), rest...)
+		case info.IsDir():
+			sub, err := cur.root.OpenRoot(name)
+			if err != nil {
+				closeAll()
+				return nil, err
+			}
+			opened, err := sub.Stat(".")
+			if err != nil || !os.SameFile(info, opened) {
+				sub.Close()
+				closeAll()
+				return nil, fmt.Errorf("%s changed while it was being opened, so it was not changed", next)
+			}
+			stack = append(stack, open{root: sub, path: next, info: opened, unsafe: why})
+		default:
+			closeAll()
+			return nil, fmt.Errorf("%s: %w", next, syscall.ENOTDIR)
+		}
+	}
+	last := stack[len(stack)-1]
+	for _, o := range stack[:len(stack)-1] {
+		o.root.Close()
+	}
+	return last.root, nil
+}

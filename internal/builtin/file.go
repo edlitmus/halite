@@ -703,6 +703,14 @@ func fileDirectory(c *exec.Context, args *value.Map) (states.Result, error) {
 	path := filepath.Clean(states.Str(args, "name", ""))
 	changes := value.NewMap(2)
 
+	// Before anything is looked at: os.Lstat below follows every
+	// component but the last, so a link another account planted above
+	// the directory made this state describe, and then chown, whatever
+	// the link led to. DIVERGENCE 5.854.
+	if err := checkDirsAbove(path); err != nil {
+		return states.False(fmt.Sprintf("%s was not looked at: %v", path, err)), nil
+	}
+
 	info, statErr := os.Lstat(path)
 	exists := statErr == nil
 	if exists && !info.IsDir() {

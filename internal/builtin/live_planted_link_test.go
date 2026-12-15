@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/edlitmus/halite/internal/value"
@@ -209,5 +210,64 @@ func TestLiveOperatorLinksAreStillFollowedAsRoot(t *testing.T) {
 				t.Errorf("the link was replaced: %v", err)
 			}
 		})
+	}
+}
+
+// Audit finding 5, as root: `nobody` owns home-deploy and makes app in it
+// a link to a root directory, usr. A root `file.directory` for
+// home-deploy/app/bin with `user: nobody` and a mode gave usr/bin to
+// nobody and set its mode, because the link was above the name and not
+// at it. DIVERGENCE 5.854.
+func TestLivePlantedLinkAboveADirectoryIsNotFollowedAsRoot(t *testing.T) {
+	w := liveLinkGate(t)
+	usr := w.dir(t, "usr", 0o755, 0, 0)
+	bin := filepath.Join(usr, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := w.dir(t, "home-deploy", 0o755, w.otherUID, w.otherGID)
+	w.link(t, usr, filepath.Join(home, "app"), w.otherUID)
+	why := "belongs to uid " + strconv.Itoa(w.otherUID)
+
+	for _, args := range []*value.Map{
+		value.MapOf("name", filepath.Join(home, "app", "bin"), "user", "nobody", "mode", "0777"),
+		value.MapOf("name", filepath.Join(home, "app", "bin", "x"), "user", "nobody", "makedirs", true, "dir_mode", "0755"),
+	} {
+		res, err := New().States.Call(newCtx(false), "file.directory", args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if res.Result == nil || *res.Result || !strings.Contains(res.Comment, why) {
+			t.Errorf("file.directory %v: result %v, %q", args, res.Result, res.Comment)
+		}
+	}
+	if err := applyOwnership(filepath.Join(home, "app", "bin"), "nobody", ""); err == nil || !strings.Contains(err.Error(), why) {
+		t.Errorf("applyOwnership through the link: %v", err)
+	}
+	fi, err := os.Stat(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 0 || fi.Mode().Perm() != 0o755 {
+		t.Errorf("the directory the link leads to is now uid %d mode %o", st.Uid, fi.Mode().Perm())
+	}
+	if entries, _ := os.ReadDir(bin); len(entries) != 0 {
+		t.Errorf("something was made in it: %v", entries)
+	}
+
+	// The control: the same state for a directory in nobody's home, with
+	// no link, still gives it to nobody.
+	own := filepath.Join(home, "app2")
+	res, err := New().States.Call(newCtx(false), "file.directory",
+		value.MapOf("name", own, "user", "nobody", "mode", "0750"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(own); res.Result == nil || !*res.Result || err != nil ||
+		int(fi.Sys().(*syscall.Stat_t).Uid) != w.otherUID {
+		t.Errorf("a directory in the account's own home, no link: %v, %q, %v", res.Result, res.Comment, err)
 	}
 }
