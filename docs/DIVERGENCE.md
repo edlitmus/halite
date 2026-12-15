@@ -62501,6 +62501,29 @@ The check refuses rather than passing `--`. Both sysctls accepted `--` above, bu
 - Only procps-ng 3.3.17 and FreeBSD 15.1's sysctl were run. The write was seen on Linux in a namespace, and on FreeBSD only as a refused attempt inside a jail.
 - `TestLiveSysctlGetCannotAssign` asks the real kernel whether a refused `get` left the value alone. On the PR's first fleet run it passed as root on both legs that run it: the `linux` leg, with `vm.swappiness`, and the `freebsd` leg, a FreeBSD 15.1-RELEASE GENERIC amd64 VM, with `kern.ipc.somaxconn`. It was never run against main's code, where on those legs it would have set the parameter and then restored it.
 
+### 5.850 `sysrc.get` and `sysrc.absent` passed an unchecked name to sysrc, so a read wrote shell into rc.conf (2026-12-15)
+
+Finding 17 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/builtin/sysrc.go`).
+
+**The defect.** `sysrcValid` has refused a name that is not a shell variable's since issue 321 (M-45), but only `sysrc.set` and `sysrc.present` called it. `sysrcGet` ran `sysrc [-f file] -n <name>` with the caller's name unchecked. It serves `sysrc.get`, which declares no privilege and no mutation, and `sysrc.absent`, which reads before it looks at test mode. sysrc takes an operand holding `=` as an assignment, with `-n` or not, and writes it unescaped. So a read-only grant, or a test-mode run of `absent`, could write any line into rc.conf.
+
+The audit gave the impact as root code at the next boot. It is sooner than that. sysrc reads a file by sourcing it, so an injected line runs as root the next time anything on the node reads rc.conf through sysrc.
+
+**Shown on a real sysrc.** In fresh bastille jails on beastie (FreeBSD 15.1-RELEASE), against scratch files, all destroyed afterwards:
+- `sysrc -f F -n 'foo=$(id -u)'`, exactly what `sysrc.get` built, exited 0 and wrote `foo="$(id -u)"` into F. Sourcing F ran `id`.
+- `sysrc -f F -n 'bar=x"; echo pwned; "'` wrote `bar="x"; echo pwned; ""`. The next `sysrc -f F -n -a`, a read, printed `pwned`.
+- `sysrc -n -a` treated the name as the flag and listed every setting. `sysrc -f F -x keep_enable=NO` removed `keep_enable`, a different operand from the one named.
+
+**The change.** `sysrcGet` refuses a name that is not a shell name before it builds the command. That covers `get`, `present` and `absent`. `sysrcAbsent` checks again where `-x` takes the name. With the `sysrcGet` check removed, `TestSysrcNameCannotBecomeAnAssignmentOrAnOption` fails. With both checks removed, the `sysrc -x` with the crafted name runs as well. With only the second check removed, the test stays green, because `absent` reads through `sysrcGet` first. That check is a backstop.
+
+**Shown on the real tool after the change.** `TestLiveSysrcReadsCannotWrite` drives `sysrc.get` and `sysrc.absent`, in and out of test mode, against a file the test owns. It requires the file to be unchanged. It was run on FreeBSD 15.1 in a beastie jail, cross-compiled from this branch:
+- **With the fix:** it passed, as did both earlier live sysrc tests.
+- **With both checks removed:** it failed. `sysrc.get("keep_enable=NO")` returned `YES -> NO`, `sysrc.absent` reported success both ways, and the file ended up empty.
+
+**Not verified.**
+- **The fleet `freebsd` leg has not run the new test yet.** It runs every `TestLive*` in the package, and `internal/builtin/sysrc*.go` triggers it.
+- **The jail runs were as the jail's root, never on a host's real `/etc/rc.conf`.** The module's `file` argument was used throughout.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

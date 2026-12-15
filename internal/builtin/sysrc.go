@@ -155,7 +155,23 @@ func sysrcArgv(file string, rest ...string) []string {
 }
 
 // sysrcGet returns the setting's value and whether it is set at all.
+//
+// **The name is checked here, because a read is not a read to sysrc
+// unless the name is a name** (DIVERGENCE 5.850). sysrc takes any operand
+// holding `=` as an assignment, `-n` or not: on FreeBSD 15.1, `sysrc -f F
+// -n 'foo=$(id -u)'` -- what `sysrc.get` built for that name -- exited 0
+// and wrote `foo="$(id -u)"` into F, unescaped. sysrc reads by sourcing
+// the file, so that line runs as root at the next sysrc read on the node,
+// not only at boot. `sysrc.get` declares no privilege and no mutation,
+// and `sysrc.absent` reads before it looks at test mode, so either let a
+// read-only or test-mode grant write rc.conf. A leading `-` is an option
+// instead (`-a` listed every setting). sysrcValid has refused both on
+// the write path since issue 321; this puts the name half of it on every
+// path that hands a name to sysrc.
 func sysrcGet(c *exec.Context, name, file string) (string, bool, error) {
+	if !isShellName(name) {
+		return "", false, sysrcNameError(name)
+	}
 	res, err := c.Run(exec.Command{
 		Argv:           sysrcArgv(file, "-n", name),
 		IgnoreExitCode: true,
@@ -203,13 +219,17 @@ func sysrcSet(c *exec.Context, name, val, file string) error {
 // addresses, paths -- need none of these.
 func sysrcValid(name, val string) error {
 	if !isShellName(name) {
-		return fmt.Errorf("%q is not an rc.conf setting name: rc.conf variables are shell names", name)
+		return sysrcNameError(name)
 	}
 	if strings.ContainsAny(val, "\"$`\\") || strings.IndexFunc(val, unicode.IsControl) >= 0 {
 		return fmt.Errorf("the value for %s holds a quote, `$`, a backquote, a backslash or a control character; "+
 			"rc.conf is sourced as root at boot and sysrc does not escape it, so it would run as code", name)
 	}
 	return nil
+}
+
+func sysrcNameError(name string) error {
+	return fmt.Errorf("%q is not an rc.conf setting name: rc.conf variables are shell names", name)
 }
 
 func sysrcPresent(c *exec.Context, args *value.Map) (states.Result, error) {
@@ -265,6 +285,12 @@ func sysrcAbsent(c *exec.Context, args *value.Map) (states.Result, error) {
 	changes := value.MapOf(name, states.Change(current, nil))
 	if c.Test {
 		return states.WouldChange(fmt.Sprintf("%s would be removed from rc.conf.", name), changes), nil
+	}
+	// sysrcGet refused a name that is not a shell name already; this is
+	// the same check where `-x` takes it, because `sysrc -x a=b` removed
+	// `a` on FreeBSD 15.1, a different setting from the one named.
+	if !isShellName(name) {
+		return states.False(sysrcNameError(name).Error()), nil
 	}
 	if _, err := c.Run(exec.Command{Argv: sysrcArgv(file, "-x", name)}); err != nil {
 		return states.False(fmt.Sprintf("%s could not be removed: %v", name, err)), nil
