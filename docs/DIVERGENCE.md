@@ -60866,6 +60866,31 @@ So no ping on a quiet host came near 8 s, and the relay's debug settings, the on
 
 **Not verified.** UFS, Linux, AWS, two tiers; what makes a ZFS sync take a second here, and how often it would in production; the first ping's extra half second.
 
+#### 5.808.16 Four scans of the job store decoded every record whole, node lists and all; at a start they held about 0.8 GB for a 238 MB store, and now under 0.1 GB (2026-12-15)
+
+**The question.** 5.808.8 left one read of the job store per upstream start, in `queueIndex.seed`, and said it cost about 0.5 GB for RL9's 221 MB store. Issue 1053 carried it. That figure was not measured: it is 27.9 GB divided among the 54 seeds that had been running at once.
+
+**What was found.** On `r720` (FreeBSD 15.1, ZFS, `GOMAXPROCS=4`), 5.808.9's lab: one upstream and one relay of 25,000 simulated nodes, 40 pings, the store grown five-fold to 200 records and 238 MB of `job.json`, the upstream restarted from a snapshot while the relay reconnected. A first fix made `seed` read only what it keeps, and the peak did not move: 810, 832 and 834 MB on `main` (90e57458), 891, 815 and 779 MB with it. A heap profile 12 s after a start showed why: `seed` was one of three things a start did that walked the store with `List`, which decodes every record whole and holds them all until it returns. The other two, `warnOfBatchesLeftBatching` (5.826) and `AbandonRunnerJobs`, ran before the relay connected and allocated about 1.25 GB each, and they set the peak; `seed` had added 0.87 GB on top. A fourth, `Settle`, runs every minute and decoded the newest 500 records whole to look at two fields of each.
+
+**The defect.** Each of the four needed a few fields of each record -- its id, state, expiry, target, submitter, offline policy, or the nodes still queued -- and read all of them, including `nodes` and `delivered`, a name per node each, which are nearly all of a large job's record. Decoded, those lists cost about five times their text.
+
+**The fix.** `job.Cache.Summaries` walks the store as `List` does, in its order and within its limit, and decodes a `Summary`: the record's fields that are not lists of nodes. `encoding/json` skips the fields a struct does not name without building them. `EachQueued` decodes the three fields the queue index needs. `seed`, `AbandonRunnerJobs`, `warnOfBatchesLeftBatching` and `Settle` use them, and the last two read a record whole only for a job they act on: a batch they report, a job they settle. `List`, `Summaries` and `EachQueued` share one walk, so what one finds the others do. `jobs active`, which an operator runs, still reads whole records, and its comment no longer says the hub's seed does the same.
+
+**Tests.** `TestASummaryIsTheJobsOwnFields` holds each of `Summary`'s fields to `Job`'s by name, type and JSON tag, since a drifted tag reads as empty and nothing would say so; with `target` tagged `targets` it failed. `TestSummariesFindWhatListFinds` compares values, order and limit. `TestEachQueuedGivesOnlyTheJobsThatStillQueue` covers a job with nothing left queued, one without the policy, a directory with no record and an unreadable record. And one test for each of the four callers measures what it allocates against the bytes of `job.json` it reads, in a store of 24 records naming 20,000 nodes each, and fails past 1.5 times: with the fix each allocated 1.0 to 1.06 times, and with `List` put back into each in turn 5.1 to 5.3 times, every one failing. The allocator's own count is used because it is exact, where a peak sampled from another goroutine is not.
+
+**On FreeBSD**, the same lab, the upstream restarted three times with each build, alternating, `debug_socket` on:
+
+| Upstream build | Peak RSS | Allocated in its first 12 s | 25,001 known after |
+|---|---|---|---|
+| `main` at 90e57458 | 758, 752, 848 MB | 4.06 GB each time | 9, 8, 8 s |
+| with the fix | 99, 71, 81 MB | 0.89 GB each time | 8, 8, 8 s |
+
+What the fix still allocates is the records' bytes, read and dropped: 727 MB of the 0.89 GB was `os.ReadFile`, three reads of the 238 MB store (two at start, one for the seed).
+
+**What this corrects.** 5.808.8 and 5.808.9 recorded the seed as the start's cost, and 5.808.9's "0.69 to 0.80 GB with it" was the other two scans; nobody had profiled a start with one seed. The number in issue 1053 was a division, and the question it asked was answered by a profile.
+
+**Not verified.** UFS, Linux, AWS, two tiers, and a store larger than 238 MB. A store of many small records, where the fields a summary keeps are a larger share of each. Each scan still reads every record's bytes, so a start reads the store three times, and `Settle` up to 500 records a minute; that is time and I/O, not held memory, and was not measured.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

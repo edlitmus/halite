@@ -295,18 +295,30 @@ func (s *Server) Settle() (int, error) {
 	}
 	// Recent jobs only. Anything older has been settled already, or
 	// predates this hub and is not worth a full scan every minute.
-	jobs, err := s.Jobs.List(500)
-	if err != nil {
+	//
+	// Summaries, not List: this runs every minute, and List decoded each of
+	// the 500 records whole, node lists and all, to look at two fields
+	// (DIVERGENCE 5.808.16). A job to settle is read whole, for its node
+	// lists; once settled it is neither dispatched nor batching, so it is
+	// read whole once.
+	now := s.now()
+	var due []job.ID
+	if err := s.Jobs.Summaries(500, func(j *job.Summary) bool {
+		if (j.State == job.Dispatched || j.State == job.Batching) && j.Expired(now) {
+			due = append(due, j.JID)
+		}
+		return false
+	}); err != nil {
 		return 0, err
 	}
-	now := s.now()
 	settled := 0
-	for _, j := range jobs {
-		if j.State != job.Dispatched && j.State != job.Batching {
+	for _, id := range due {
+		j, err := s.Jobs.Get(id)
+		if errors.Is(err, job.ErrNoJob) {
 			continue
 		}
-		if !j.Expired(now) {
-			continue
+		if err != nil {
+			return settled, err
 		}
 		closed, err := s.settleExpired(j)
 		if err != nil {
@@ -418,15 +430,19 @@ func (s *Server) AbandonRunnerJobs() (int, error) {
 	if s.Jobs == nil {
 		return 0, nil
 	}
-	jobs, err := s.Jobs.List(runnerJobWindow)
-	if err != nil {
+	// Summaries, not List: this runs at every start, and List decoded every
+	// record in the window whole, node lists and all (DIVERGENCE 5.808.16).
+	var orphaned []job.Summary
+	if err := s.Jobs.Summaries(runnerJobWindow, func(j *job.Summary) bool {
+		if j.Target == RunnerTarget && j.State == job.Dispatched {
+			orphaned = append(orphaned, *j)
+		}
+		return false
+	}); err != nil {
 		return 0, err
 	}
 	closed := 0
-	for _, j := range jobs {
-		if j.Target != RunnerTarget || j.State != job.Dispatched {
-			continue
-		}
+	for _, j := range orphaned {
 		if _, err := s.Jobs.Update(j.JID, func(cur *job.Job) error {
 			if cur.State == job.Dispatched {
 				cur.State = job.Aborted

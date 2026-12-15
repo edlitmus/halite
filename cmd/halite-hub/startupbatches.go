@@ -25,13 +25,23 @@ import (
 // start over a diagnostic would take away the means of fixing it (the
 // reasoning behind "a node that cannot boot cannot be fixed").
 func warnOfBatchesLeftBatching(log *hlog.Logger, jobs *job.Cache, now time.Time) {
-	all, err := jobs.List(0)
-	if err != nil {
+	// Summaries, not List: this runs at every start, and List decoded every
+	// record whole, node lists and all (DIVERGENCE 5.808.16). A batch left
+	// batching is rare, and only its record is read whole, for the counts.
+	var left []job.ID
+	if err := jobs.Summaries(0, func(j *job.Summary) bool {
+		if j.State == job.Batching && !j.Expired(now) {
+			left = append(left, j.JID)
+		}
+		return false
+	}); err != nil {
 		log.Warn("could not look for batches the last hub left batching", "error", err.Error())
 		return
 	}
-	for _, j := range all {
-		if j.State != job.Batching || j.Expired(now) {
+	for _, id := range left {
+		j, err := jobs.Get(id)
+		if err != nil {
+			log.Warn("could not look for batches the last hub left batching", "jid", string(id), "error", err.Error())
 			continue
 		}
 		log.Warn("a batch was still being delivered when the last hub stopped, and does not resume by itself",

@@ -277,18 +277,20 @@ func (q *queueIndex) seed(jobs *job.Cache) error {
 		return nil
 	}
 	q.reads.Add(1)
-	all, err := jobs.List(0)
-	if err != nil {
+	// A record at a time, keeping only what is queued. It read the cache
+	// with List, which decoded every record whole, node lists and all, and
+	// held them together until the index was filled: about 0.5 GB for
+	// RL9's 221 MB store (DIVERGENCE 5.808.16).
+	if err := jobs.EachQueued(func(id job.ID, queued []string) {
+		q.mu.Lock()
+		q.addNodesLocked(id, queued)
+		q.mu.Unlock()
+	}); err != nil {
 		return err
 	}
 	q.mu.Lock()
-	defer q.mu.Unlock()
-	for _, j := range all {
-		if j.Offline == job.Queue {
-			q.addLocked(j)
-		}
-	}
 	q.seeded = true
+	q.mu.Unlock()
 	return nil
 }
 
@@ -299,15 +301,17 @@ func (q *queueIndex) add(j *job.Job) {
 	q.addLocked(j)
 }
 
-func (q *queueIndex) addLocked(j *job.Job) {
+func (q *queueIndex) addLocked(j *job.Job) { q.addNodesLocked(j.JID, j.Queued) }
+
+func (q *queueIndex) addNodesLocked(id job.ID, nodes []string) {
 	if q.by == nil {
 		q.by = map[string]map[job.ID]struct{}{}
 	}
-	for _, node := range j.Queued {
+	for _, node := range nodes {
 		if q.by[node] == nil {
 			q.by[node] = map[job.ID]struct{}{}
 		}
-		q.by[node][j.JID] = struct{}{}
+		q.by[node][id] = struct{}{}
 	}
 }
 
