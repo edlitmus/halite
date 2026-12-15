@@ -61966,8 +61966,9 @@ Linux, macOS and Windows.
 
 **Found on the way, and not fixed here.** A second rotation on the same day
 made a CA named exactly as the one it replaced, `halite enrollment CA
-2026-12-15`. How the name is chosen was not read; both carried the day's date.
-`begin`'s output, `status` and the trust lists then name one CA twice, and only
+2026-12-15`. `begin` names the new CA `halite enrollment CA ` and the UTC date
+(`cmd/halite-hub/rotateca.go`), so any second rotation begun on the day of an
+earlier one repeats its name. `begin`'s output, `status` and the trust lists then name one CA twice, and only
 the fingerprints tell them apart. TLS was unaffected in this run. Whether
 anything that picks a CA by name can pick the wrong one was not looked at.
 
