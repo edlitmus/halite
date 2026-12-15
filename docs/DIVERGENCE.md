@@ -60789,6 +60789,34 @@ So about 1.7 s a part on this pool, 1.7 ms a write, against 8.3 s on AWS. The fi
 
 **Not verified.** That this was RL9's 8.3 s, as above. UFS, Linux, AWS, two tiers, and a relay larger than 25,000. What the writes, now behind the reply, cost a dispatch on the upstream while they run, which is what 5.797.3 and 5.797.5 measured for direct nodes and not for relayed ones.
 
+#### 5.808.13 A relay logged its fleet sync only when the sync finished, so a slow one left it silent while its returns waited (2026-12-15)
+
+**What was seen.** In RL9 (5.808.8) middle relay M1 took minutes to send its reset upstream, a 1,000-node part every 8.3 s, and logged nothing until the end. Its drain waits for that sync (`syncThenDrain`), so its spool did not move either, and from the relay's own log there was no telling it apart from a hung process. 5.808.12 fixed the likely cause on the upstream. This entry is the other half of that item in issue 1053: whatever makes the next sync slow, the relay says so.
+
+**The defect.** `sync` logged one line, `told the upstream the fleet changed`, after the last part was acknowledged, and a line on failure. A part's send can wait 30 s, and a reset of 100,000 nodes is 100 parts. Between the first and the last there was nothing.
+
+**The fix.** While a sync runs, a ticker logs every 10 s, at info: `still telling the upstream the fleet changed; returns wait until it has been told`, with `reset`, `parts` and `sent` (what has been acknowledged), `of` (the entries this sync has to tell), `waiting_for_part` and `elapsed`. It is a ticker rather than a line per part because the case that most needs a line is a part that does not come back. It is stopped, and waited for, before the final line, so no progress line follows it; and it says nothing once every part is in, when there is no part left to wait for. The final line now has `took`. A sync that finishes inside 10 s logs what it did before, plus `took`. Ten seconds is chosen, not measured: a 25,000-node reset against a well upstream takes about a second (5.808.12).
+
+`TestASlowSyncSaysSoWhileItRuns` holds the second of three parts until the relay has logged that it is waiting for part 2 with 1,000 of 2,500 sent, wants nothing logged after the final line, and wants that line last. `TestAQuickSyncLogsOnlyItsEnd` wants one line from a 25,000-node sync at the default interval. Broken on purpose: with the ticker's log call skipped the first failed (no line in 5 s); with `stop` not waiting for the ticker, and a line logged as it exits, it failed on the line after the end; with the default interval at a microsecond the second failed on 3,287 lines. Both passed three times under `-race`, and so did the rest of `internal/relay`.
+
+**On FreeBSD** (`r720`, 15.1, ZFS; 2026-12-15). The lab of 5.808.12, one upstream and one relay on loopback with 25,000 simulated nodes and the upstream at `grain_stale_after: 2m`, with the upstream built from `main` before 5.808.12 (c178b258) so that a reset with stale records is slow on purpose, and the relay built from this change (on c80cd1cb). The relay's log, every line `sync` logged:
+
+| Sync | Took | Progress lines |
+|---|---|---|
+| first contact, reset (364 connected, 24,636 absent) | 1.65 s | none |
+| first contact, 1,864 joined | 7.43 s | none |
+| first contact, 3,150 joined | 12.46 s | one, at 10 s: 2 parts of 4 in, waiting for part 3 |
+| first contact, 5,754 joined | 22.81 s | two, at 10 s and 20 s |
+| first contact, 10,554 joined | 27.78 s | two |
+| first contact, 3,314 joined | 5.26 s | none |
+| upstream restarted 75 s later, reset of 25,000 | 45.45 s | four, at 10, 20, 30 and 40 s, with 5, 11, 15 and 21 parts of 25 in |
+
+The upstream's log has the 25 parts of that reset, and `simfleet wait` saw 25,001 nodes 50 s after the restart. No progress line came after a line saying its sync was done. That each line's `waiting_for_part` was the part the upstream was then reading was not checked against the upstream's timestamps. That the first contact took 91 s is the slow upstream, not this change.
+
+The relay also warned 16 times. Fourteen are the 75 s the upstream was stopped: a connection that ended and a sync that could not be sent, every 10 s from 14:40:21 to 14:41:21, and the upstream was up again at 14:41:26. One is the ML-DSA-87 enrollment CA being created. The last, at 14:38:40, two seconds after the relay started, is its first reset failing on `context canceled` with the upstream up, the session it belonged to having ended; the reset in the table's first row is the one after. Why that first session ended was not looked into.
+
+**Not verified.** Linux, AWS, two tiers, and a relay above 25,000. Whether 10 s is the right interval for an operator reading a real outage: it is a guess that the line is rare enough not to matter and frequent enough to be seen. The drain still waits for the sync; this makes the wait visible, not shorter.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

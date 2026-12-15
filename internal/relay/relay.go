@@ -133,6 +133,8 @@ type Relay struct {
 	absentFn      func() ([]string, error)
 	subordinateFn func(id string) transport.Subordinate
 	sendFn        func(ctx context.Context, u transport.RelayUpdate) error
+	// progressEvery is syncProgressEvery's interval; zero is its default.
+	progressEvery time.Duration
 	// returnFn posts one return upstream; nil is Options.Upstream.
 	returnFn func(ctx context.Context, ret *job.Return) error
 	// drainMu makes one drain at a time. Two at once read the same oldest
@@ -936,12 +938,17 @@ func (r *Relay) sync(ctx context.Context) error {
 	sort.Strings(left)
 
 	parts := 0
+	began := time.Now()
+	progress := r.reportSyncProgress(reset, len(joined)+len(gone)+len(left), began)
+	defer progress.stop()
 	flush := func(u transport.RelayUpdate, since map[string]time.Time) error {
 		if err := r.send(ctx, u); err != nil {
 			return fmt.Errorf("part %d of the fleet update (%d joined, %d absent, %d left): %w",
 				parts+1, len(u.Subordinates), len(u.Absent), len(u.Left), err)
 		}
 		parts++
+		progress.parts.Add(1)
+		progress.nodes.Add(int64(len(u.Subordinates) + len(u.Absent) + len(u.Left)))
 		r.mu.Lock()
 		if r.reported == nil {
 			r.reported = map[string]time.Time{}
@@ -1008,9 +1015,80 @@ func (r *Relay) sync(ctx context.Context) error {
 	if err := flush(u, since); err != nil {
 		return err
 	}
+	progress.stop()
 	r.opts.log("info", "told the upstream the fleet changed",
-		"joined", len(joined), "absent", len(gone), "left", len(left), "reset", reset, "parts", parts)
+		"joined", len(joined), "absent", len(gone), "left", len(left), "reset", reset, "parts", parts,
+		"took", time.Since(began).Round(time.Millisecond).String())
 	return nil
+}
+
+// syncProgress is what one sync has had acknowledged so far, for
+// reportSyncProgress's line.
+type syncProgress struct {
+	parts, nodes atomic.Int64
+	done         chan struct{}
+	exited       chan struct{}
+	once         sync.Once
+}
+
+// stop ends the progress line and waits for it, so no "still telling" line
+// follows the one saying the sync finished. It may be called twice.
+func (p *syncProgress) stop() {
+	p.once.Do(func() { close(p.done) })
+	<-p.exited
+}
+
+// syncProgressEvery is how often a sync still running says so.
+//
+// A relay logged its sync only when the sync finished. In RL9 a middle relay
+// reset at one 1,000-node part every 8.3 seconds, so for minutes the relay
+// logged nothing at all, and its spool waited behind the sync with nothing
+// to say why: it looked dead, and the only way to tell it was not was to
+// read the upstream's log (DIVERGENCE 5.808.13). The upstream side of that
+// slow sync was fixed in 5.808.12; this is for the next one, whatever makes
+// it slow. Ten seconds, because a sync that finishes inside that says
+// nothing more than it did, and the 25 parts of a 25,000-node reset take
+// about a second when the upstream is well. The number is chosen, not
+// measured.
+func (r *Relay) syncProgressEvery() time.Duration {
+	if r.progressEvery > 0 {
+		return r.progressEvery
+	}
+	return 10 * time.Second
+}
+
+// reportSyncProgress logs, every syncProgressEvery until stopped, how much of
+// a sync of total entries the upstream has acknowledged, and which part it is
+// waiting for. It is a ticker rather than a line per part because the case
+// that needs it most is a part that does not come back: a send waits up to
+// 30 seconds, and a line logged when a part is acknowledged says nothing
+// while one is not.
+func (r *Relay) reportSyncProgress(reset bool, total int, began time.Time) *syncProgress {
+	p := &syncProgress{done: make(chan struct{}), exited: make(chan struct{})}
+	go func() {
+		defer close(p.exited)
+		tick := time.NewTicker(r.syncProgressEvery())
+		defer tick.Stop()
+		for {
+			select {
+			case <-p.done:
+				return
+			case <-tick.C:
+				parts, sent := p.parts.Load(), p.nodes.Load()
+				if parts > 0 && sent >= int64(total) {
+					// Every part is acknowledged and the sync is
+					// finishing: there is no part to wait for, and the
+					// line saying so is about to be logged.
+					continue
+				}
+				r.opts.log("info", "still telling the upstream the fleet changed; "+
+					"returns wait until it has been told",
+					"reset", reset, "parts", parts, "sent", sent, "of", total,
+					"waiting_for_part", parts+1, "elapsed", time.Since(began).Round(time.Second).String())
+			}
+		}
+	}()
+	return p
 }
 
 // watchFleet tells the upstream when the subordinate set changes, once
