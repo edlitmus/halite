@@ -57,6 +57,27 @@ func (b *lockedBuffer) String() string {
 // the switch, and after `finish` it can still reach the hub (it renews a
 // third time, which needs both sides to accept the new CA alone).
 func TestARotationCarriesARunningNodeAcross(t *testing.T) {
+	runRotation(t, false)
+}
+
+// The same rotation with the hub and the node given one pki_dir root, as
+// a hub host that left both at the default is (issue 1035, item 3). That
+// is the arrangement 5.836 exists for: with the flat layout the node's
+// renewal wrote the bundle it was sent over the hub's ca.crt, the hub saw
+// its CAs change and asked again, and the node renewed until the limit.
+// So beyond the rotation finishing, each program's ca.crt is checked at
+// every phase -- the hub's against the node's, each certificate once --
+// and the node must renew no more often than it does on separate roots.
+func TestARotationOnASharedPKIRootLeavesEachProgramItsOwnBundle(t *testing.T) {
+	runRotation(t, true)
+}
+
+// renewalsOnSeparateRoots is how many times the node renews across begin,
+// switch and finish: once when asked at each.
+const renewalsOnSeparateRoots = 3
+
+func runRotation(t *testing.T, shared bool) {
+	t.Helper()
 	if testing.Short() {
 		t.Skip("builds and runs a hub and a node")
 	}
@@ -96,12 +117,16 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	// would be refused.
 	write("hub/hub.yaml", fmt.Sprintf("listen: %s\nstate_dir: %[2]s/hub/state\ncache_dir: %[2]s/hub/cache\n"+
 		"enrollment_mode: manual\n", addr, dir))
-	write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: rotate1\npki_dir: %[2]s/node/pki\nstate_dir: %[2]s/node/state\n"+
-		"cache_dir: %[2]s/node/cache\n", addr, dir))
-	hubArgs := []string{"--config", dir + "/hub/hub.yaml", "--root", dir + "/hub", "--pki-dir", dir + "/hub/pki"}
+	hubRoot, nodeRoot := dir+"/hub/pki", dir+"/node/pki"
+	if shared {
+		hubRoot, nodeRoot = dir+"/pki", dir+"/pki"
+	}
+	write("node/node.yaml", fmt.Sprintf("hub: %s\nnode_id: rotate1\npki_dir: %s\nstate_dir: %[3]s/node/state\n"+
+		"cache_dir: %[3]s/node/cache\n", addr, nodeRoot, dir))
+	hubArgs := []string{"--config", dir + "/hub/hub.yaml", "--root", dir + "/hub", "--pki-dir", hubRoot}
 	nodeArgs := []string{"--config", dir + "/node/node.yaml", "--root", dir + "/node"}
 	hubBin, nodeBin := filepath.Join(bin, "halite-hub"), filepath.Join(bin, "halite-node")
-	nodePKI := pki.RoleFiles(dir+"/node/pki", pki.RoleNode)
+	nodePKI := pki.RoleFiles(nodeRoot, pki.RoleNode)
 
 	var hubLog, nodeLog lockedBuffer
 	start := func(log *lockedBuffer, name string, args ...string) {
@@ -143,8 +168,9 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	// The P-384 generations the node trusts, which is what the rotation
 	// moves; the ML-DSA-87 CA beside them (5.804) is asked separately, by
 	// nodeHoldsPQ, and is expected throughout.
-	nodeCAs := func() []string {
-		cas, err := nodePKI.ReadCAs(pki.CACertFile)
+	hubPKI := pki.RoleFiles(hubRoot, pki.RoleHub)
+	p384CAs := func(files pki.Files) []string {
+		cas, err := files.ReadCAs(pki.CACertFile)
 		if err != nil {
 			return nil
 		}
@@ -156,8 +182,44 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		}
 		return out
 	}
+	nodeCAs := func() []string { return p384CAs(nodePKI) }
+	// Each program's bundle at a settled phase: the hub's holds the same
+	// P-384 generations the node was sent (a node's renewal writing the
+	// hub's file breaks that, 5.836), and neither holds a certificate twice,
+	// as the node's did on the flat layout (5.804.1). That second defect
+	// needs the first: the hub's own ca.crt never holds the ML-DSA-87 CA,
+	// so undoing 5.804.1 alone would not fail this check.
+	bundlesAgree := func(phase string) {
+		t.Helper()
+		for _, side := range []struct {
+			name  string
+			files pki.Files
+		}{{"hub", hubPKI}, {"node", nodePKI}} {
+			cas, err := side.files.ReadCAs(pki.CACertFile)
+			if err != nil {
+				t.Errorf("%s: the %s's %s: %v", phase, side.name, side.files.Path(pki.CACertFile), err)
+				continue
+			}
+			for i := range cas {
+				for j := i + 1; j < len(cas); j++ {
+					if cas[i].Equal(cas[j]) {
+						t.Errorf("%s: the %s's ca.crt holds %q twice", phase, side.name, cas[i].Subject.CommonName)
+					}
+				}
+			}
+		}
+		hub, node := p384CAs(hubPKI), nodeCAs()
+		slices.Sort(hub)
+		slices.Sort(node)
+		if !slices.Equal(hub, node) {
+			t.Errorf("%s: the hub's ca.crt holds %v and the node's %v", phase, hub, node)
+		}
+		if shared && hubPKI.Path(pki.CACertFile) == nodePKI.Path(pki.CACertFile) {
+			t.Errorf("%s: the hub and the node read one ca.crt, %s", phase, hubPKI.Path(pki.CACertFile))
+		}
+	}
 	hubPQCA := func() *x509.Certificate {
-		ca, err := pki.RoleFiles(dir+"/hub/pki", pki.RoleHub).LoadPQCA(nil)
+		ca, err := hubPKI.LoadPQCA(nil)
 		if err != nil || ca == nil {
 			t.Fatalf("the hub holds no ML-DSA-87 CA after serve: %v", err)
 		}
@@ -205,7 +267,6 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		return cert.Issuer.CommonName
 	}
 
-	hubPKI := pki.RoleFiles(dir+"/hub/pki", pki.RoleHub)
 	pkitest.WriteP256CAKey(t, hubPKI)
 	if err := hubPKI.WriteKey(pki.HubKeyFile, pkitest.P256Key(t)); err != nil {
 		t.Fatal(err)
@@ -273,6 +334,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	if _, ok := shownTo().(*mldsa.PublicKey); !ok {
 		t.Fatal("a node holding the ML-DSA-87 CA was not shown the hub's ML-DSA chain")
 	}
+	bundlesAgree("after enrolling")
 	start(&nodeLog, nodeBin, append([]string{"connect"}, nodeArgs...)...)
 
 	// begin: the node is asked to renew, and is sent both CAs.
@@ -283,6 +345,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		v := status()
 		return v.Phase == pki.RotationTrust && v.Live == 1 && len(v.Unsent) == 0 && len(nodeCAs()) == 2
 	})
+	bundlesAgree("after begin")
 	if out, err := hubCmd("keys", "rotate-ca", "finish"); err == nil {
 		t.Fatalf("finish before switch succeeded:\n%s", out)
 	}
@@ -301,6 +364,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		return v.Phase == pki.RotationSwitched && len(v.OldIssuer) == 0 && !v.HubCertFromOld &&
 			nodeIssuer() == newCA
 	})
+	bundlesAgree("after switch")
 	if got := nodeCurve(); got != elliptic.P384().Params().Name {
 		t.Errorf("after the switch the node's key is %s, not P-384", got)
 	}
@@ -320,6 +384,7 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 		cas := nodeCAs()
 		return v.Phase == "none" && len(v.Unsent) == 0 && len(cas) == 1 && cas[0] == newCA
 	})
+	bundlesAgree("after finish")
 	// The P-384 rotation left the ML-DSA CA where it was, and the node
 	// is still shown the ML-DSA chain.
 	if !nodeHoldsPQ() {
@@ -331,5 +396,12 @@ func TestARotationCarriesARunningNodeAcross(t *testing.T) {
 	retired, err := nodePKI.ReadRetiredCAs()
 	if err != nil || len(retired) != 1 || retired[0].Subject.CommonName == newCA {
 		t.Errorf("the node's retired CAs are %d (%v), not the old one", len(retired), err)
+	}
+	// Meant for the renewal loop of 5.836, a hub that sees its own bundle
+	// change under it asking the node again and again. Not yet seen to
+	// fail: the one break tried stopped the rotation at begin, earlier.
+	if n := strings.Count(nodeLog.String(), "renewed this node's certificate"); n != renewalsOnSeparateRoots {
+		t.Errorf("the node renewed %d times across the rotation; on separate roots it renews %d\n--- node ---\n%s",
+			n, renewalsOnSeparateRoots, nodeLog.String())
 	}
 }
