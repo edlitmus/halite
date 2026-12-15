@@ -967,6 +967,16 @@ INSTALL_SERVICE_SUMMARY_darwin = echo "  service files  none (no launchd job is 
 # first use, because a directory created by running a command as root is
 # one the service account cannot use afterwards — and the symptoms name
 # neither the directory nor the account. See DIVERGENCE 5.20.
+#
+# Except the configuration root and pki_dir, which are root's (DIVERGENCE
+# 5.852). The node runs as root and trusts what is in them: node.yaml, the
+# executables in grains.d, and its own keys in pki/node. A directory the
+# service account owns is one whose entries it can replace, so with both
+# owned by HALITE_USER the hub's account could make the node on the same
+# host run anything as root. The hub gets pki/hub, the one place it writes.
+# install -d leaves an existing directory's owner alone unless -o is
+# given (FreeBSD 15.1), so the root owner is passed explicitly: running
+# this again is what corrects a host installed before.
 # Deliberately does not depend on `build`, so that the build never runs
 # as root: that leaves root-owned binaries in bin/ and a root-owned Go
 # build cache, both of which obstruct the next ordinary build. Depending
@@ -1006,11 +1016,19 @@ install: make-supports-bang
 		echo "  ! the hub and the API cannot use them until it does. Create it, then run this again:" >&2; \
 		$(INSTALL_ACCOUNT_HINT_$(INSTALL_KIND)); \
 	fi; \
-	for d in "$(CONFDIR) 0755" "$(CONFDIR)/pki 0700" "$(STATEDIR) 0700" "$(CACHEDIR) 0700" "$(LOGDIR) 0750"; do \
+	if [ "`id -u`" = 0 ]; then rootowner="-o 0 -g 0"; else rootowner=""; fi; \
+	for d in "$(CONFDIR) 0755 root" "$(CONFDIR)/pki 0755 root" "$(CONFDIR)/pki/hub 0700 service" \
+		"$(STATEDIR) 0700 service" "$(CACHEDIR) 0700 service" "$(LOGDIR) 0750 service"; do \
 		set -- $$d; \
 		echo "  $$1"; \
-		install -d $$owner -m $$2 $$1 || exit 1; \
-		if [ -n "$$owner" ] && [ -z "`find $$1 -maxdepth 0 -user $(HALITE_USER) 2>/dev/null`" ]; then \
+		if [ "$$3" = root ]; then o="$$rootowner"; else o="$$owner"; fi; \
+		install -d $$o -m $$2 $$1 || exit 1; \
+		if [ "$$3" = root ] && [ -n "$$o" ] && [ -z "`find $$1 -maxdepth 0 -user 0 2>/dev/null`" ]; then \
+			echo "  ! $$1 is not owned by root and install did not say so" >&2; \
+			echo "  ! the node, which runs as root, trusts what is in it" >&2; \
+			exit 1; \
+		fi; \
+		if [ "$$3" = service ] && [ -n "$$o" ] && [ -z "`find $$1 -maxdepth 0 -user $(HALITE_USER) 2>/dev/null`" ]; then \
 			echo "  ! $$1 is not owned by $(HALITE_USER) and install did not say so" >&2; \
 			echo "  ! the hub and the API cannot use it; run this as root" >&2; \
 			exit 1; \

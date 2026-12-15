@@ -157,14 +157,20 @@ archive, the equivalent is:
 # paths: Linux /etc/halite, /var/lib/halite; FreeBSD /usr/local/etc/halite, /var/db/halite
 sudo install -d -m 0755 /usr/local/bin        # FreeBSD with no packages: the directory does not exist
 sudo install -m 0755 bin/halite-hub bin/halite-node bin/halite-api /usr/local/bin/
-sudo install -d -o halite -m 0755 /etc/halite
-sudo install -d -o halite -m 0700 /etc/halite/pki /var/lib/halite /var/cache/halite
+sudo install -d -o root -m 0755 /etc/halite /etc/halite/pki
+sudo install -d -o halite -m 0700 /etc/halite/pki/hub /var/lib/halite /var/cache/halite
 sudo install -d -o halite -m 0750 /var/log/halite
 sudo install -d -m 0755 /usr/local/share/man/man5 /usr/local/share/man/man7 /usr/local/share/man/man8
 sudo install -m 0644 man/man5/*.5 /usr/local/share/man/man5/
 sudo install -m 0644 man/man7/*.7 /usr/local/share/man/man7/
 sudo install -m 0644 man/man8/*.8 /usr/local/share/man/man8/
 ```
+
+`/etc/halite` and `/etc/halite/pki` are root's, not the hub account's. A
+node runs as root and trusts what is in them, its configuration, its
+`grains.d` programs and its own keys in `pki/node`, and an account that owns a
+directory can replace anything in it. The hub writes only `pki/hub`, which is
+the account's ([DIVERGENCE 5.852](../DIVERGENCE.md)).
 
 The archive holds `man/man5`, `man/man7` and `man/man8`. An earlier version of
 this step installed only `man8`. The `man5` and `man7` lines were not run by

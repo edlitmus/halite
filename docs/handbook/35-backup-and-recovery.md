@@ -51,7 +51,7 @@ state/event-return.offset  state/event-return-spool  state/reactor.offset
 
 plus, on a hub of 5.804 or later, `pki/hub/ca-mldsa87.crt`, `pki/hub/ca-mldsa87.key`,
 `pki/hub/hub-mldsa87.crt` and `pki/hub/hub-mldsa87.key` (the ML-DSA-87 CA and the
-hub's certificate under it, [operations](../operations.md#the-ml-dsa-87-ca)). A backup taken before the `hub/` directory existed has all of these flat in `pki/`; the hub moves them into `pki/hub/` when it starts
+hub's certificate under it, [operations](../operations.md#the-ml-dsa-87-ca)). A backup taken before the `hub/` directory existed has all of these flat in `pki/`. Restore them into `pki/hub/`: the hub used to move them there when it started, and since `pki/` became root's it cannot
 and `hub.yaml` (and `hub.d/`), `policy.yaml`, `api.yaml`, `accounts.yaml`, the
 GPG key ring if you use `#!yaml|gpg` pillar (`gpg_home`), the signing keys for
 extensions (these should not be on the hub, but wherever they are), and the
@@ -172,7 +172,8 @@ is only easy if `pki/` and `state/keys` were in the backup.
 
 1. Reinstall the programs ([chapter 30](30-install-hub.md) steps 1 to 3).
 2. Restore `/etc/halite` and the state directory from backup, preserving modes
-   and ownership (the hub's account owns them, `pki/` is `0700`).
+   and ownership: `/etc/halite` and `pki/` are root's and `0755`, and `pki/hub/`
+   is the hub's account's and `0700`.
 3. Start the hub. Do not create a new CA.
 4. Verify as in step 3 above.
 
@@ -259,7 +260,7 @@ You have a recovery plan when you can answer yes to all of these:
 |---|---|---|
 | After a restore nodes log `unknown authority` | You restored the wrong `pki/`, or started a fresh one | Stop the hub; restore the right `pki/`; start it |
 | After a restore `keys list` is empty | `state/keys` was not in the backup | Nodes hold valid certificates but the hub has no record; re-accept each, or re-enrol |
-| The hub refuses to start after a restore | Modes or ownership wrong (`pki/` must be `0700` and the hub's account's) | `chown -R halite`, `chmod 0700 pki` |
+| The hub refuses to start after a restore | Modes or ownership wrong (`pki/hub/` must be `0700` and the hub's account's) | `chown -R halite pki/hub`, `chmod 0700 pki/hub`; leave `pki/` itself root's |
 | The hub starts but nodes cannot verify it | The new host's names are not on the serving certificate | Restart with `--names` listing every name nodes use |
 | Operators cannot log in after a restore | Operator certificates expired in the meantime | `keys operator create` again |
 | `serve` refuses to start | The restored tree overlaps `state_dir`/`pki_dir` | Keep them apart |
