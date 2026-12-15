@@ -23,7 +23,7 @@ hub_fingerprint: sha256:00000000000000000000000000000000000000000000000000000000
 # a CA this node has not already pinned is one it is being asked to
 # start trusting, whichever way it arrived.
 #
-# hub_ca_file: /var/db/halite/hub-ca.crt
+# hub_ca_file: /usr/local/etc/halite/pki/node/hub-ca.crt
 
 # Where this node keeps its key. The private key is generated here and
 # never leaves: the hub holds nothing that can impersonate a node. The
@@ -49,8 +49,11 @@ require_job_signature: false
 
 # Where files fetched from the hub are kept. They are verified against
 # the digest the hub published before being moved into place, and asked
-# for conditionally afterwards.
-cache_dir: /var/cache/halite
+# for conditionally afterwards. The node's own, apart from the hub's
+# /var/cache/halite: the hub's account owns that one, and this node runs
+# as root and applies what it finds here. The default; set it only to
+# move it.
+# cache_dir: /var/cache/halite-node
 
 # One job at a time, per SPEC section 9.6. This bounds what waits; a
 # full queue is refused out loud rather than held in memory.

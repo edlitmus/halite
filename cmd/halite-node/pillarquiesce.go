@@ -86,7 +86,7 @@ func allowlistValue(v any) []string {
 const pillarQuiesceFile = "pillar-quiesce.json"
 
 func pillarQuiescePath(cfg *config.Config) string {
-	return filepath.Join(cfg.String("state_dir", config.DefaultStateDir), pillarQuiesceFile)
+	return filepath.Join(nodeStateDir(cfg), pillarQuiesceFile)
 }
 
 // pillarQuiesce is what the last pillar this agent read said, shared by

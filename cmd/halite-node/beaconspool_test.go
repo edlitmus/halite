@@ -114,7 +114,7 @@ func TestAKeptBeaconEventSurvivesTheNodeRestarting(t *testing.T) {
 	n, _ := beaconSpooling(t)
 	_ = n.sendBeaconEvent("beacon/service/sshd", map[string]any{"big": int64(9007199254740993)})
 
-	reopened, err := relay.OpenSpool(filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "beacon-spool"), 0)
+	reopened, err := relay.OpenSpool(filepath.Join(nodeStateDir(n.cfg), "beacon-spool"), 0)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -166,11 +166,11 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"cache_dir": {
 		Group:  "Filesystem layout",
-		Detail: "Everything here can be deleted at any time and will be refetched — the cached tree, gitfs mirrors, s3 objects. It is the first thing to point at a larger filesystem.",
+		Detail: "Everything here can be deleted at any time and will be refetched — the cached tree, gitfs mirrors, s3 objects. It is the first thing to point at a larger filesystem. The node's default is `<node cache dir>`, apart from the hub's for the reason `state_dir` gives; nothing is moved into it, since everything in a cache is fetched again.",
 	},
 	"state_dir": {
 		Group:  "Filesystem layout",
-		Detail: "Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs.",
+		Detail: "Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs. The node's default is a directory of its own, `<node state dir>`, apart from the hub's: the hub runs as a service account that owns `<state dir>`, and the node runs as root and reads back what it keeps here -- its pillar, the record of which signed jobs it has run -- so the node's must be root's and nobody else's. A node that leaves this unset and finds its entries in the old shared directory moves them across the first time it starts, once; one that sets it keeps the directory it names. `halite-node doctor` warns when the node's directory is not root's or can be written by its group or others.",
 	},
 	"socket_dir": {
 		Group:  "Filesystem layout",

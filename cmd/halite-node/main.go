@@ -377,7 +377,12 @@ type node struct {
 }
 
 // setup loads configuration, resolves the identity, and collects grains.
-func setup(args *cli.Args) *node {
+func setup(args *cli.Args) *node { return setupWith(args, true) }
+
+// setupWith is setup, saying whether this command may move the node's
+// state out of the directory it shared with the hub. Every command may
+// but doctor, which changes nothing.
+func setupWith(args *cli.Args, moveState bool) *node {
 	root := args.Flag("root", config.DefaultRoot)
 	cfg, err := config.Load(config.Node, config.LoadOptions{
 		Path:         args.Flag("config", ""),
@@ -440,6 +445,15 @@ func setup(args *cli.Args) *node {
 		indent:        cli.IntFlag(args, "indent", 0, 0),
 		undef:         template.Strict,
 	}
+	// Before anything reads state_dir: the move is from the directory
+	// this node used to share with the hub, and once only. Every
+	// command, as pkiFiles is, so that a host whose first command after
+	// the upgrade is `halite-node call` does not read an empty state
+	// directory beside the full one. DIVERGENCE 5.853.
+	if moveState {
+		n.moveSharedState()
+	}
+	n.warnStateDirs()
 	useTemplateRandomKey(n.pkiFiles(args).Dir, logger)
 	if args.Bool("permissive", false) || cfg.String("undefined", "strict") == "permissive" {
 		n.undef = template.Permissive

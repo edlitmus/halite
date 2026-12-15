@@ -213,10 +213,16 @@ Configuration on the BSDs.
 Configuration elsewhere.
 .It Pa /usr/local/etc/halite/pki
 Key material: this node's certificate and key, and the hub's CA.
-.It Pa /var/db/halite
+.It Pa /var/db/halite-node
 Durable state on the BSDs;
-.Pa /var/lib/halite
+.Pa /var/lib/halite-node
 elsewhere.
+Root's, and apart from the hub's
+.Pa /var/db/halite ,
+which another account owns.
+A node that finds its entries there moves them across the first time it starts.
+.It Pa /var/cache/halite-node
+Files fetched from the hub.
 .El
 .Sh EXIT STATUS
 A state run

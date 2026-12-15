@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/relay"
 	"github.com/edlitmus/halite/internal/transport"
@@ -21,7 +20,7 @@ import (
 const respoolEvery = 30 * time.Second
 
 func (n *node) openReturnSpool() {
-	dir := filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "return-spool")
+	dir := filepath.Join(nodeStateDir(n.cfg), "return-spool")
 	spool, err := relay.OpenSpool(dir, 0)
 	if err != nil {
 		// Not fatal: a node that will not start is one no job can repair.

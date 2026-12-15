@@ -149,3 +149,39 @@ func TestEveryRootRelativeKeyIsKnownToEffective(t *testing.T) {
 		}
 	}
 }
+
+// The node's state and cache directories are its own, and the hub's and
+// the API's are not moved: the hub runs as a service account that owns
+// the shared directory, and the node runs as root and trusts what it
+// keeps in its own. DIVERGENCE 5.853.
+func TestTheNodeReadsStateAndCacheDirectoriesOfItsOwn(t *testing.T) {
+	cfg, err := Load(Node, LoadOptions{Root: t.TempDir(), AllowMissing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		role      Role
+		key, want string
+	}{
+		{Node, "state_dir", DefaultNodeStateDir},
+		{Node, "cache_dir", DefaultNodeCacheDir},
+		{Hub, "state_dir", DefaultStateDir},
+		{Hub, "cache_dir", DefaultCacheDir},
+		{API, "state_dir", DefaultStateDir},
+	} {
+		if got, _ := cfg.Effective(c.role).Get(c.key); got != c.want {
+			t.Errorf("%s reads %s = %v, want %s", c.role, c.key, got, c.want)
+		}
+	}
+	// Apart, on every platform: neither inside the other, since a
+	// directory inside the hub's is one the hub's account can rename away.
+	for _, goos := range []string{"linux", "freebsd", "openbsd", "darwin", "windows"} {
+		for _, kind := range []string{"lib", "cache"} {
+			node, hub := NodeVarPathFor(goos, kind), VarPathFor(goos, kind)
+			if node == hub || strings.HasPrefix(node, hub+"/") || strings.HasPrefix(node, hub+`\`) ||
+				strings.HasPrefix(hub, node+"/") || strings.HasPrefix(hub, node+`\`) {
+				t.Errorf("%s %s: the node's %s and the hub's %s are not apart", goos, kind, node, hub)
+			}
+		}
+	}
+}

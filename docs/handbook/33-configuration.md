@@ -31,6 +31,8 @@ kept in version control.
 | Configuration root (`<config root>`) | `/etc/halite` | `/usr/local/etc/halite` |
 | State (`state_dir`) | `/var/lib/halite` | `/var/db/halite` |
 | Cache (`cache_dir`) | `/var/cache/halite` | `/var/cache/halite` |
+| Node state (`state_dir` on a node) | `/var/lib/halite-node` | `/var/db/halite-node` |
+| Node cache (`cache_dir` on a node) | `/var/cache/halite-node` | `/var/cache/halite-node` |
 | Sockets (`socket_dir`) | `/run/halite` | `/var/run/halite` |
 | Logs | `/var/log/halite` (or the journal) | `/var/log/halite` |
 | Binaries | `/usr/local/bin` | `/usr/local/bin` |

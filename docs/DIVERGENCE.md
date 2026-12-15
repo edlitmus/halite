@@ -62775,6 +62775,61 @@ I did not run a real `halite-node` and watch it run the planted file. The live t
 - **The hub's systemd unit still opens all of `/etc/halite/pki`.** File permissions now stop the hub writing outside `pki/hub`, so the sandbox was not narrowed, and `internal/config`'s unit test holds it as it is.
 - **Fleet coverage.** The new live test is in the fleet `freebsd` leg, which runs every `TestLive*` in `internal/builtin`. It is not in the `linux` leg's filter.
 
+### 5.853 The node kept its replay record in a directory the hub's account owns (2026-12-15)
+
+The follow-up 5.852 left open, under "Not verified, and what is still open" (`internal/config`, `cmd/halite-node`, `Makefile`).
+
+**The defect.** `state_dir` and `cache_dir` had one default for all three programs: `/var/lib/halite` (`/var/db/halite` on the BSDs) and `/var/cache/halite`. `make install` gives both to `HALITE_USER`, because the hub and the API run as that account. The node runs as root and keeps its own state there too:
+- `signed-jobs`, the record that stops a signed job being run twice (SPEC 6.3, 5.328);
+- `evidence`, its audit chain;
+- `pillar-cache`, `pillar-quiesce.json`, `tree-revisions`, the return and beacon spools, the returner's file;
+- `ext` and `ext-work`, which the hub uses under the same names;
+- in `cache_dir`, the tree it fetched from the hub.
+
+The owner of a directory can rename anything in it, whoever owns the entry. So on a host running both, the hub's account could move the node's replay record aside and put its own in its place. The node, as root, would then read it. Shown below on FreeBSD.
+
+**Shown on a real FreeBSD.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards. The binaries were cross-compiled from main at 88291aa9 and from this branch. `/var/db/halite` was `halite` 0700, as `make install` makes it. It held root's `signed-jobs`, `evidence`, `returns.ndjson` and `ext`, as a node of an earlier release leaves them, and the hub's `keys`.
+- **main's node** answered `config.get state_dir` with `/var/db/halite`. As `halite`, `mv signed-jobs signed-jobs.aside && mkdir signed-jobs` succeeded, and left a `halite`-owned replay record where the node reads it.
+- **this branch's node,** with `/var/db/halite-node` made empty and root's 0700 as `make install` now does, answered `/var/db/halite-node`. Its first start moved `signed-jobs`, `evidence` and `returns.ndjson` and copied `ext`, and the record read back unchanged. It left two plants by `halite` where they were, with a warning naming each: a `beacon-spool` owned by uid 1001, and a `pillar-quiesce.json` that was a hard link to FreeBSD's root-only password file in `/etc`. (`security.bsd.hardlink_check_uid` is 0 there, so `halite` could make the link. A node that had moved it would have written its quiesce record into the password file.) The password file still had 2 links afterwards: the plant stayed in `/var/db/halite`, and nothing was written to it. The hub's `keys` stayed.
+- **The hub's account and the new directory.** `mkdir /var/db/halite-node/x` and `ls /var/db/halite-node` as `halite` were both `Permission denied`.
+- **A second start** with a `pillar-cache` newly made in the old directory moved nothing and said nothing.
+- **doctor** said `pass state directories`. With the directory at 0770, the startup warning and `warn state directories` both named the mode.
+- **The unit tests,** cross-compiled, passed in the jail as root, including `TestAnEntryAnotherAccountOwnsIsNotMovedAsRoot`, which needs root to make a `nobody`-owned entry. Run as `halite`, `TestAMoveThatFailsIsAnError` passed. It skips as root, because root renames out of a directory it cannot write. The putting back after a half-done move was added after that run. A second fresh jail (15.1-RELEASE, destroyed afterwards) ran the final test binary as root and as `halite`. Every test in the file passed under one account or the other, `TestAMoveThatFailsHalfwayIsPutBack` included, as `halite`.
+
+**The change.**
+- **`internal/config`** has `DefaultNodeStateDir` and `DefaultNodeCacheDir`: `/var/lib/halite-node` (`/var/db/halite-node` on the BSDs), `/var/cache/halite-node`, and `%PROGRAMDATA%\Halite\node\{lib,cache}` on Windows. They are siblings of the hub's directories, not children: a child of a directory the hub's account owns is one that account can rename away. `Key.DefaultFor(role)` gives the node these and the hub and the API the old ones. `Effective`, and so the node's `config.get`, uses it, and the generated `configuration.md` shows both defaults.
+- **`cmd/halite-node`** reads both through `nodeStateDir` and `nodeCacheDir`, every caller. `file.patch`'s backups follow, because they read `cache_dir` from `Effective`.
+- **The move** runs at every command but `doctor`, before anything reads `state_dir`, and only when `state_dir` is not set in `node.yaml`.
+  - It moves into the node's directory only while that is missing or empty, and only if root or the node owns it and nobody else can write it. So it happens once, and the old directory is not a way in afterwards.
+  - It takes only entries root or the node owns, that group and others cannot write, that are not symlinks, and, for a regular file, that have one link.
+  - It checks each moved entry again after the rename, with `os.SameFile`, and puts a swapped one back.
+  - `ext` and `ext-work` are copied, not moved, because the hub used them too. The copy is of directories and regular files only, and is removed whole if anything else is in it. The bundles are verified on every load anyway.
+  - A rename that fails stops the node with a message saying to move it by hand or set `state_dir` to the old directory. Starting without `signed-jobs` would forget which signed jobs it had run. What had already moved is put back first. Otherwise the node's directory would not be empty, and the next start would skip the move and run without the rest, saying nothing.
+  - Nothing moves into the node's cache: a cache is fetched again.
+- **A warning** at startup, and a new doctor check, **state directories**, warn when the node's state or cache directory is not root's (or the node's account's), or is writable by group or others. SPEC 26.4 names the check, and `internal/doctor`'s guard holds the two together. `doctor` itself moves nothing, because it changes nothing. It says the move is pending instead.
+- **`make install`** makes `NODESTATEDIR` and `NODECACHEDIR` root's and 0700, empty, and checks the owner as it does for the configuration root.
+- **The documents** say the same: SPEC 27.3, `getting-started.md` (both tables, and `TestTheDocumentedPlatformTableMatchesTheCode` now reads the node's paths too), handbook chapters 12, 31 and 33, `operations.md`, the node's man page, and `contrib/examples/node-with-hub.yaml`. That example set `cache_dir: /var/cache/halite` for a node, the hub's cache, and suggested `hub_ca_file` under the hub's state directory: a CA the node pins, in a directory another account owns. `operations.md`'s `halite_node_ca_file` and `command-reference.md`'s `extension_dir` example said the same, and now name the node's own.
+
+**Broken on purpose.** Each guard was removed, and its test failed:
+- the "only into a missing or empty directory" check;
+- the hard-link check;
+- the mode check (both the move and the warning);
+- the error on a failed rename;
+- the putting back after a rename fails part of the way through;
+- the removal of a partial copy;
+- the check of an existing node directory's owner;
+- `Effective`'s use of `DefaultFor`.
+
+**Not verified, and what is still open.**
+- **Linux and its systemd unit.** The node's unit runs as root with `ProtectSystem=no`, so it can make `/var/lib/halite-node`. That was read, not run: the move was demonstrated on FreeBSD only.
+- **Windows** checks only that an entry is not a symlink. Ownership there is an access list, and nothing reads one yet, as 5.852's grain check says too. The Windows paths change, and the move runs there, but no Windows host has run it.
+- **The group of a moved entry.** On FreeBSD a file takes its directory's group, so the old node's entries were `root:halite`, and they keep that group after the move. Their modes give the group nothing, and the node's directory is `root:wheel` 0700, which `halite` cannot enter, so the group grants nothing. They were not changed.
+- **The old directory is left behind** on a node-only host, with whatever was not moved, and the old cache is not removed. The CHANGELOG says they can be deleted.
+- **File backups.** `file.list_backups` and `file.restore_backup` read `cache_dir` through `Effective`, so they now look in the node's cache. Backups taken before the upgrade stay in the old cache, where those functions no longer find them. They were not moved, because nothing in a cache is, and this was read from the code, not run. The CHANGELOG says so.
+- **What the hub's account did before the upgrade.** It could rearrange the old directory first: rename root's `ext` to `signed-jobs`, say, or take `signed-jobs` away. Those entries are still root's, so they pass the checks and are moved. The move stops the account writing the node's state from now on. It cannot undo what was done while the account could.
+- **A configured `state_dir` stays where the operator put it,** even if that is the hub's. The doctor check warns about it if another account owns it.
+- **Fleet coverage.** The root-only test is in `cmd/halite-node`, which no fleet leg runs. It ran in the jail above.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

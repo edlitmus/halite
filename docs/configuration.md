@@ -38,6 +38,8 @@ that lives beside the configuration needs no roots set at all.
 | `<config root>` | `/etc/halite` | `/usr/local/etc/halite` |
 | `<state dir>` | `/var/lib/halite` | `/var/db/halite` |
 | `<cache dir>` | `/var/cache/halite` | `/var/cache/halite` |
+| `<node state dir>` | `/var/lib/halite-node` | `/var/db/halite-node` |
+| `<node cache dir>` | `/var/cache/halite-node` | `/var/cache/halite-node` |
 | `<socket dir>` | `/run/halite` | `/var/run/halite` |
 | `<log dir>` | `/var/log/halite` | `/var/log/halite` |
 
@@ -251,11 +253,11 @@ splitting state across filesystems sets all of them.
 
 ### `cache_dir`
 
-*all three programs · `<cache dir>` · SPEC section 27.3*
+*all three programs · `<cache dir>` (halite-node: `<node cache dir>`) · SPEC section 27.3*
 
 Discardable cache.
 
-Everything here can be deleted at any time and will be refetched — the cached tree, gitfs mirrors, s3 objects. It is the first thing to point at a larger filesystem.
+Everything here can be deleted at any time and will be refetched — the cached tree, gitfs mirrors, s3 objects. It is the first thing to point at a larger filesystem. The node's default is `<node cache dir>`, apart from the hub's for the reason `state_dir` gives; nothing is moved into it, since everything in a cache is fetched again.
 
 ### `config_file`
 
@@ -291,11 +293,11 @@ Unix sockets and PID files. On a system with a tmpfs `/run` this is cleared on b
 
 ### `state_dir`
 
-*all three programs · `<state dir>` · SPEC section 27.3*
+*all three programs · `<state dir>` (halite-node: `<node state dir>`) · SPEC section 27.3*
 
 Durable state: job cache, events, evidence.
 
-Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs.
+Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs. The node's default is a directory of its own, `<node state dir>`, apart from the hub's: the hub runs as a service account that owns `<state dir>`, and the node runs as root and reads back what it keeps here -- its pillar, the record of which signed jobs it has run -- so the node's must be root's and nobody else's. A node that leaves this unset and finds its entries in the old shared directory moves them across the first time it starts, once; one that sets it keeps the directory it names. `halite-node doctor` warns when the node's directory is not root's or can be written by its group or others.
 
 ## Enrollment and certificates
 
@@ -2181,7 +2183,7 @@ Every setting, and which programs read it.
 | `api_operator` | `halite-api` | `api` | The API service |
 | `beacon_tick` | `halite-node` | `250ms` | Scheduling and beacons |
 | `beacons` | `halite-node` | — | Scheduling and beacons |
-| `cache_dir` | all three programs | `<cache dir>` | Filesystem layout |
+| `cache_dir` | all three programs | `<cache dir>` (halite-node: `<node cache dir>`) | Filesystem layout |
 | `certificate_lifetime` | `halite-hub` | `2160h` | Enrollment and certificates |
 | `cloud_grains` | `halite-node` | `false` | Grains and the mine |
 | `cloud_grains_exclude` | `halite-node` | — | Grains and the mine |
@@ -2405,7 +2407,7 @@ Every setting, and which programs read it.
 | `startup_states` | `halite-node` | — | State runs |
 | `state_allowlist` | `halite-node`, `halite-hub` | — | State runs |
 | `state_denylist` | `halite-node`, `halite-hub` | — | State runs |
-| `state_dir` | all three programs | `<state dir>` | Filesystem layout |
+| `state_dir` | all three programs | `<state dir>` (halite-node: `<node state dir>`) | Filesystem layout |
 | `state_manifest_max_age` | `halite-node` | `720h` | Node execution controls |
 | `state_signature_local` | `halite-node` | `true` | Node execution controls |
 | `state_signer_keys` | `halite-node` | — | Node execution controls |

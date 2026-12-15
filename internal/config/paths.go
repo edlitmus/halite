@@ -106,6 +106,18 @@ var (
 	DefaultStateDir  = varPath("lib")
 	DefaultLogDir    = varPath("log")
 	DefaultSocketDir = runPath()
+
+	// DefaultNodeStateDir and DefaultNodeCacheDir are the node's own,
+	// apart from the hub's. The hub and the API run as an unprivileged
+	// service user and own DefaultStateDir; the node runs as root and
+	// keeps its replay record, its evidence chain and its pillar cache
+	// in state_dir. Sharing one directory meant that whoever held the
+	// hub's account could write the files a root process trusts -- plant
+	// a pillar, rewind the replay record -- on any host that ran both.
+	// A directory of the node's own, owned by root, closes that without
+	// asking anybody to configure it. DIVERGENCE 5.853.
+	DefaultNodeStateDir = nodeVarPath("lib")
+	DefaultNodeCacheDir = nodeVarPath("cache")
 )
 
 // varPath maps FHS's /var/<kind>/halite onto the local convention. A BSD
@@ -123,6 +135,23 @@ func VarPathFor(goos, kind string) string {
 		return "/var/db/halite"
 	}
 	return posixJoin("/var", kind, "halite")
+}
+
+// nodeVarPath is varPath for the node's own directories.
+func nodeVarPath(kind string) string { return NodeVarPathFor(runtime.GOOS, kind) }
+
+// NodeVarPathFor is /var/<kind>/halite-node in the local convention: a
+// sibling of the hub's directory rather than a child of it, because a
+// child inherits nothing useful and a parent writable by the hub's user
+// could rename the child away.
+func NodeVarPathFor(goos, kind string) string {
+	if goos == "windows" {
+		return winJoin(windowsRoot(), "node", kind)
+	}
+	if isBSDFor(goos) && kind == "lib" {
+		return "/var/db/halite-node"
+	}
+	return posixJoin("/var", kind, "halite-node")
 }
 
 // runPath is /run on Linux and /var/run on a BSD.
@@ -146,6 +175,8 @@ var pathTokens = []struct{ path, token string }{
 	{DefaultRoot, "<config root>"},
 	{DefaultStateDir, "<state dir>"},
 	{DefaultCacheDir, "<cache dir>"},
+	{DefaultNodeStateDir, "<node state dir>"},
+	{DefaultNodeCacheDir, "<node cache dir>"},
 	{DefaultSocketDir, "<socket dir>"},
 	{DefaultLogDir, "<log dir>"},
 }
@@ -189,6 +220,8 @@ func PathTable() []struct{ Token, Linux, BSD string } {
 		{"<config root>", "/etc/halite", "/usr/local/etc/halite"},
 		{"<state dir>", "/var/lib/halite", "/var/db/halite"},
 		{"<cache dir>", "/var/cache/halite", "/var/cache/halite"},
+		{"<node state dir>", "/var/lib/halite-node", "/var/db/halite-node"},
+		{"<node cache dir>", "/var/cache/halite-node", "/var/cache/halite-node"},
 		{"<socket dir>", "/run/halite", "/var/run/halite"},
 		{"<log dir>", "/var/log/halite", "/var/log/halite"},
 	}

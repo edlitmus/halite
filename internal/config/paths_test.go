@@ -183,6 +183,8 @@ func TestTheDocumentedPlatformTableMatchesTheCode(t *testing.T) {
 			RootFor(c.goos),
 			VarPathFor(c.goos, "lib"),
 			VarPathFor(c.goos, "cache"),
+			NodeVarPathFor(c.goos, "lib"),
+			NodeVarPathFor(c.goos, "cache"),
 		} {
 			if !strings.Contains(text, "`"+want+"`") {
 				t.Errorf("%s: getting-started.md does not name %s", c.label, want)

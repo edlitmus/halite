@@ -118,12 +118,7 @@ compiles for itself.
 
 		fmt.Fprintf(&b, "## %s\n\n%s\n\n", g.Name, strings.TrimSpace(g.Intro))
 		for _, k := range keys {
-			def := config.PortablePath(k.Default)
-			if def == "" {
-				def = "no default"
-			} else {
-				def = "`" + def + "`"
-			}
+			def := keyDefault(k, "no default")
 			fmt.Fprintf(&b, "### `%s`\n\n", k.Name)
 			fmt.Fprintf(&b, "*%s · %s · SPEC section %s*\n\n",
 				readBy(k), def, k.Section)
@@ -141,18 +136,40 @@ Every setting, and which programs read it.
 	indexed := append([]config.Key(nil), config.Keys...)
 	sort.Slice(indexed, func(i, j int) bool { return indexed[i].Name < indexed[j].Name })
 	for _, k := range indexed {
-		def := config.PortablePath(k.Default)
-		if def == "" {
-			def = "—"
-		} else {
-			def = "`" + def + "`"
-		}
+		def := keyDefault(k, "—")
 		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n",
 			k.Name, readBy(k), def, config.KeyDocs[k.Name].Group)
 	}
 	b.WriteString("\n")
 
 	return b.String()
+}
+
+// keyDefault renders a key's default, and beside it the default of any
+// program that reads one of its own: state_dir is `<state dir>` for the
+// hub and `<node state dir>` for the node, and a page that gave only the
+// first would send an operator to the wrong directory.
+func keyDefault(k config.Key, none string) string {
+	def := config.PortablePath(k.Default)
+	if def == "" {
+		def = none
+	} else {
+		def = "`" + def + "`"
+	}
+	own := k.RoleDefaults()
+	for _, r := range []struct {
+		role config.Role
+		name string
+	}{
+		{config.Node, "halite-node"},
+		{config.Hub, "halite-hub"},
+		{config.API, "halite-api"},
+	} {
+		if d, ok := own[r.role]; ok {
+			def += fmt.Sprintf(" (%s: `%s`)", r.name, config.PortablePath(d))
+		}
+	}
+	return def
 }
 
 // readBy names the programs that read a setting, in a fixed order so

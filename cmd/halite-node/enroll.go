@@ -811,7 +811,7 @@ func (n *node) useHubTree(client *transport.Client) {
 	// Set here as well as in attachToHub: a one-shot command reaches this
 	// directly, with no connection loop to set it.
 	n.link().set(client)
-	cacheDir := n.cfg.String("cache_dir", config.DefaultCacheDir)
+	cacheDir := nodeCacheDir(n.cfg)
 	remote := fileserver.NewRemote(n.link(), cacheDir, nil)
 	remote.HashType = n.cfg.String("hash_type", "sha256")
 	remote.Unreachable = transport.Unreachable

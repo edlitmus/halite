@@ -186,9 +186,20 @@ on their own.
 | Directory | Setting | Holds |
 |---|---|---|
 | `/etc/halite/pki/node` | `pki_dir` (the root; the node's directory is `node/` in it) | The node's **private key** (generated here, never sent anywhere), its certificate, the hub CA it pinned |
-| `/var/lib/halite` | `state_dir` | The **evidence chain** (below), the returner's local file |
-| `/var/cache/halite` | `cache_dir` | Files fetched from the hub, kept so a second run asks only "has it changed?" |
+| `/var/lib/halite-node` | `state_dir` | The **evidence chain** (below), the record of which signed jobs it has run, its cached pillar, the returner's local file |
+| `/var/cache/halite-node` | `cache_dir` | Files fetched from the hub, kept so a second run asks only "has it changed?" |
 | `/etc/halite/node.yaml`, `grains`, `grains.d/` | | Configuration and custom grains |
+
+The node's state and cache are **its own**, not the hub's `/var/lib/halite`
+and `/var/cache/halite` (on FreeBSD the state is `/var/db/halite-node`
+beside the hub's `/var/db/halite`). The hub runs as the `halite` account and
+owns its directories; the node runs as root and reads back what it keeps in
+its own -- its pillar, the record that stops a signed job being run twice --
+so they are root's and nobody else's. On a host that runs both, an account
+that could write the node's state could rewrite those. A node upgraded from a
+release that shared the directory moves its entries across the first time it
+starts, and `halite-node doctor` warns under **state directories** when the
+node's directories are not root's or can be written by another account.
 
 The **evidence chain** is the node's own record of every job it accepted,
 who asked, and the result, in an append-only log in which each record

@@ -2909,7 +2909,7 @@ and needs no OpenTelemetry SDK. Tracing is off by default and sampled when on.
 `halite-node doctor`, `halite-hub doctor` and `halite-api doctor` check configuration validity,
 clock skew against the
 hub, certificate validity and expiry, connectivity, file server reachability, pillar compilation,
-quiesce, disk space, queue depths, extension signatures, state signatures, module verification, evidence chain, FIPS mode consistency, and render isolation,
+quiesce, disk space, queue depths, extension signatures, state signatures, module verification, evidence chain, FIPS mode consistency, render isolation, and state directories,
 and print a pass or fail per check with a remediation line.
 Each command runs the subset that applies to it: a check that does not apply to the role is not run
 at all rather than skipped. `halite-api` holds three certificates — the one it presents to callers,
@@ -2999,8 +2999,10 @@ is used, and are the part that is not negotiable.
 | `/etc/halite/pki/` | The root of the key material: `hub/` for the hub and the API (CA, hub and operator certificates, signer keys), `node/` for a node |
 | `/etc/halite/grains`, `grains.d/` | Static and executable grains |
 | `/etc/halite/policy.yaml` | RBAC policy |
-| `/var/lib/halite/` | Job cache, events, extension cache, node evidence |
-| `/var/cache/halite/` | File server cache on the node, and gitfs mirrors on the hub (section 13.3); discardable |
+| `/var/lib/halite/` | The hub's and the API's durable state: job cache, events, key store, extension cache |
+| `/var/cache/halite/` | gitfs mirrors and the other caches of the hub (section 13.3); discardable |
+| `/var/lib/halite-node/` | The node's durable state: evidence, the signed-job replay record, the pillar cache, extension cache. Root's, apart from the hub's, because the node runs as root and trusts it and the hub runs as another account |
+| `/var/cache/halite-node/` | File server cache on the node; discardable |
 | `/var/log/halite/` | Logs when not using the journal |
 | `/run/halite/` | Sockets and PID files |
 | `/srv/halite/states/`, `/srv/halite/pillar/` | Default state and pillar roots, with `/srv/salt` and `/srv/pillar` also read by default so an existing tree needs no move |

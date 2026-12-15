@@ -17,6 +17,30 @@ type Key struct {
 	Section string
 }
 
+// roleDefaults are the defaults one program reads differently from the
+// others. The table has one Default per key, which is right for nearly
+// every key; state_dir and cache_dir are the exception, because the node
+// keeps its own apart from the hub's (DefaultNodeStateDir says why). The
+// loader, Effective and the generated documentation all ask DefaultFor,
+// so the node's `config.get state_dir` and the page an operator reads
+// name the directory the node actually uses.
+var roleDefaults = map[string]map[Role]string{
+	"state_dir": {Node: DefaultNodeStateDir},
+	"cache_dir": {Node: DefaultNodeCacheDir},
+}
+
+// DefaultFor is the key's default as role reads it.
+func (k Key) DefaultFor(r Role) string {
+	if d, ok := roleDefaults[k.Name][r]; ok {
+		return d
+	}
+	return k.Default
+}
+
+// RoleDefaults lists the programs that read a default of their own for
+// this key, for the generated documentation.
+func (k Key) RoleDefaults() map[Role]string { return roleDefaults[k.Name] }
+
 func (k Key) appliesTo(r Role) bool {
 	for _, role := range k.Roles {
 		if role == r {

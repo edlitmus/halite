@@ -22,7 +22,7 @@ import (
 // returns somewhere.
 func (n *node) openReturner(post func(context.Context, *job.Return) error) {
 	name := n.cfg.String("returner", "local")
-	stateDir := n.cfg.String("state_dir", config.DefaultStateDir)
+	stateDir := nodeStateDir(n.cfg)
 
 	opts := returner.Options{
 		StateDir: stateDir,

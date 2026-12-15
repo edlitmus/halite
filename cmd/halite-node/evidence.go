@@ -13,7 +13,6 @@ import (
 
 	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/cli"
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/doctor"
 	"github.com/edlitmus/halite/internal/fileperm"
 	"github.com/edlitmus/halite/internal/job"
@@ -53,7 +52,7 @@ func (n *node) evidenceDir() string {
 	if dir := n.cfg.String("evidence_dir", ""); dir != "" {
 		return dir
 	}
-	return filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "evidence")
+	return filepath.Join(nodeStateDir(n.cfg), "evidence")
 }
 
 // evidenceLog opens the chain on first use and returns nil when there is

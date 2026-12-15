@@ -31,7 +31,10 @@ import (
 // is already wrong, and a diagnostic with a side effect is one nobody
 // dares run twice.
 func runDoctor(args *cli.Args) int {
-	n := setup(args)
+	// setupWith, not setup: doctor changes nothing, so it does not move
+	// the node's state out of the shared directory. It says the move is
+	// pending instead (nodeStateDirCheck).
+	n := setupWith(args, false)
 	ctx := context.Background()
 
 	report := doctor.Run(ctx, doctor.RoleNode, []doctor.Check{
@@ -49,6 +52,7 @@ func runDoctor(args *cli.Args) int {
 		nodeEvidenceCheck(n),
 		nodeFIPSCheck(n),
 		nodeRenderIsolationCheck(n),
+		nodeStateDirCheck(n),
 	})
 
 	// Scrubbed on the way out, both ways out.
@@ -287,10 +291,22 @@ func nodeQuiesceCheck(n *node) doctor.Check {
 	return doctor.Quiesce(state)
 }
 
+// nodeStateDirCheck gathers what doctor.StateDirectories judges.
+func nodeStateDirCheck(n *node) doctor.Check {
+	state := doctor.StateDirState{
+		Dirs:     []string{nodeStateDir(n.cfg), nodeCacheDir(n.cfg)},
+		Problems: stateDirProblems(n.cfg),
+	}
+	if m := n.sharedStateMove(); m.pending() {
+		state.Pending = m.From
+	}
+	return doctor.StateDirectories(state)
+}
+
 func nodeDiskCheck(n *node) doctor.Check {
 	return doctor.DiskFree(freeSpaceOf(
-		n.cfg.String("state_dir", config.DefaultStateDir),
-		n.cfg.String("cache_dir", config.DefaultCacheDir),
+		nodeStateDir(n.cfg),
+		nodeCacheDir(n.cfg),
 	), 1<<30, 128<<20)
 }
 

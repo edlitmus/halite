@@ -9,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/relay"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/value"
@@ -38,7 +37,7 @@ type keptEvent struct {
 }
 
 func (n *node) openBeaconSpool() {
-	dir := filepath.Join(n.cfg.String("state_dir", config.DefaultStateDir), "beacon-spool")
+	dir := filepath.Join(nodeStateDir(n.cfg), "beacon-spool")
 	spool, err := relay.OpenSpool(dir, 0)
 	if err != nil {
 		// Not fatal: a node that will not start is one no beacon can repair.

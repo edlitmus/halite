@@ -138,7 +138,8 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 			// stage is <stage>/svc, which the cases above look for.
 			for _, v := range [][2]string{{"BINDIR", "bin"}, {"CONFDIR", "etc"},
 				{"STATEDIR", "state"}, {"SERVICEDIR", "svc"}, {"MANDIR", "man"},
-				{"CACHEDIR", "cache"}, {"LOGDIR", "log"}} {
+				{"CACHEDIR", "cache"}, {"LOGDIR", "log"},
+				{"NODESTATEDIR", "nodestate"}, {"NODECACHEDIR", "nodecache"}} {
 				args = append(args, v[0]+"="+filepath.Join(stage, v[1]))
 			}
 
@@ -335,7 +336,8 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 				}
 				for _, v := range [][2]string{{"BINDIR", "usr/local/bin"}, {"CONFDIR", "usr/local/etc/halite"},
 					{"STATEDIR", "var/db/halite"}, {"CACHEDIR", "var/cache/halite"}, {"LOGDIR", "var/log/halite"},
-					{"SERVICEDIR", tc.servicedir}, {"MANDIR", "usr/local/share/man/man8"}} {
+					{"SERVICEDIR", tc.servicedir}, {"MANDIR", "usr/local/share/man/man8"},
+					{"NODESTATEDIR", "var/db/halite-node"}, {"NODECACHEDIR", "var/cache/halite-node"}} {
 					args = append(args, v[0]+"="+filepath.Join(stage, v[1]))
 				}
 				cmd := exec.Command(mk, args...)
@@ -362,7 +364,8 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 					checkInstalledScript(t, filepath.Join(src, "contrib", tc.host, "halite-node"),
 						filepath.Join(stage, tc.servicedir, "halite-node"))
 				}
-				for _, d := range []string{"usr/local/etc/halite/pki", "var/db/halite", "var/cache/halite", "var/log/halite"} {
+				for _, d := range []string{"usr/local/etc/halite/pki", "var/db/halite", "var/cache/halite", "var/log/halite",
+					"var/db/halite-node", "var/cache/halite-node"} {
 					if fi, err := os.Stat(filepath.Join(stage, d)); err != nil || !fi.IsDir() {
 						t.Errorf("the directory %s was not made: %v", d, err)
 					}

@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
-	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/jobsign"
 	"github.com/edlitmus/halite/internal/treesign"
@@ -64,8 +63,8 @@ func (n *node) buildTreeGuard() {
 			cli.Fatalf("state_manifest_max_age: %v is not a duration; 0 turns the bound off", raw)
 		}
 	}
-	stateDir := n.cfg.String("state_dir", config.DefaultStateDir)
-	cacheDir := n.cfg.String("cache_dir", config.DefaultCacheDir)
+	stateDir := nodeStateDir(n.cfg)
+	cacheDir := nodeCacheDir(n.cfg)
 	n.treeGuard = &fileserver.TreeGuard{
 		Mode:    mode,
 		Keys:    keys,

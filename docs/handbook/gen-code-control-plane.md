@@ -1018,6 +1018,7 @@ One key is refused rather than translated. \`auto\_accept: True\` has no equival
 - `Load` (func): Load reads a configuration: the primary file, then every drop-in fragment in lexical order, then the overrides.
 - `LoadDefinitions` (func): LoadDefinitions reads every fragment in a directory and deep-merges them in lexical order, returning nil for a directory that is not there.
 - `LoadOptions` (type): LoadOptions control a load.
+- `NodeVarPathFor` (func): NodeVarPathFor is /var/<kind>/halite-node in the local convention: a sibling of the hub's directory rather than a child of it, because a child inherits nothing useful and a parent writable by the hub's user could rename the child away.
 - `PathTable` (func): PathTable describes what each token resolves to, for the documentation that uses them.
 - `PortablePath` (func): PortablePath renders a default path without the platform in it.
 - `ReadSecretFile` (func): ReadSecretFile reads a shared secret out of a file.
