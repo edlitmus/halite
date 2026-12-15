@@ -59711,6 +59711,16 @@ from 5.788, which made the CAs per handshake. 5.803 fixes it.
 This entry does not depend on that gate: the token is read in
 `GetCertificate`.
 
+#### 5.804.1 `Bundle()` sent the ML-DSA-87 CA twice when `ca.crt` already held it (issue 1037, 2026-12-15)
+
+`Bundle()` is the trusted CAs and then `PQ`, and it did not look at whether `Trusted` already held `PQ`. A throwaway test showed it: with `[classical, ML-DSA-87]` in `ca.crt` the bundle had three certificates, the ML-DSA-87 CA twice, and a node adopts what it is sent verbatim (`AdoptCABundle`). Nothing in the hub writes that CA into `ca.crt`, so this is not known to happen on the per-role layout (5.836). It happened in issue 997 because a node wrote its bundle over the hub's `ca.crt`.
+
+`Bundle()` now returns `Trusted` as it is when one of its certificates equals `PQ`'s, comparing certificates and not names. `TestBundleSendsTheMLDSACAOnceWhateverCACrtHolds` fails without the change (the CA in the bundle 2 times, want once).
+
+The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-recorded with their versions kept: they import `internal/pki`, so the digest moves, and neither calls `Bundle()` or loads a `CASet` (grep of `cmd/halite-ext-signer-*` and `internal/extsigner` found neither), so their behaviour is the same.
+
+**Not decided here:** whether `LoadCASet` should refuse a `ca.crt` that holds a non-classical CA. Today `ReadCAs` accepts it and `keys rotate-ca status` lists it under `trusts`. **Not run:** a hub and node on real binaries with such a `ca.crt`; the test builds the set in memory.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

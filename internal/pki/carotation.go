@@ -90,6 +90,15 @@ func (s *CASet) Bundle() []*x509.Certificate {
 	if s.PQ == nil {
 		return s.Trusted
 	}
+	// A ca.crt that already holds the ML-DSA-87 CA would send it twice,
+	// and a node adopts the bundle verbatim (AdoptCABundle). The hub
+	// writes none there, but a node's bundle written over the hub's
+	// ca.crt did (#997), so compare the certificates, not the names.
+	for _, c := range s.Trusted {
+		if c.Equal(s.PQ.Cert) {
+			return s.Trusted
+		}
+	}
 	return append(append([]*x509.Certificate(nil), s.Trusted...), s.PQ.Cert)
 }
 
