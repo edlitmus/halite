@@ -60827,6 +60827,23 @@ The relay also warned 16 times. Fourteen are the 75 s the upstream was stopped: 
 
 **Not verified.** Linux, AWS, two tiers, and a relay above 25,000. Whether 10 s is the right interval for an operator reading a real outage: it is a guess that the line is rare enough not to matter and frequent enough to be seen. The drain still waits for the sync; this makes the wait visible, not shorter.
 
+#### 5.808.14 RL9g's wait for the upstream ran out because it read a scrape nothing wrote, and was killed before it could say so; the lab kit, not halite (2026-12-15)
+
+**What was seen.** In RL9g (5.808.8) the kit's step "waiting for the upstream" printed nothing and ended 900 s later, at 20:21:12. The ping right after it saw 100,006 of 100,006 admitted in 16 ms. 5.808.8 recorded that and did not look into it, and issue 1053 carried it.
+
+**The cause.** Two faults in the lab kit (`kit-relay5`, which is not in this repository), and nothing in halite.
+
+- *The wrong file.* `rkit.sh start RUN` writes the hub's metrics scrape to `runs/RUN/metrics.txt`, and the upstream that RL9g waited on had been started by `run.sh` for RL9, so its scrape was in `runs/RL9`. `replay.sh` set its own `RUN=RL9g` for its other files, and `wait-up.sh` read `runs/$RUN/metrics.txt`, so it read `runs/RL9g/metrics.txt`, which nothing ever wrote. It counted 0 for the whole wait.
+- *No report.* `wait-up.sh` looped 900 times with a one-second sleep and printed its one line after the loop, so it took more than 900 s, and `replay.sh` gave SSM an `executionTimeout` of 900 s (`run.sh` gave 1000). SSM killed it before the line. `ssm.sh` printed `=== <instance> TimedOut`, and the caller's `| grep upstream` dropped that.
+
+Both were read from the kit's scripts, not from RL9g's own output, which is the one silent line above; the instances are gone. Each was then reproduced on this Mac with the kit's own `wait-up.sh`, its paths moved and its loop cut to 5 iterations: with a scrape saying 100,006 under `runs/RL9`, run as RL9 it reported 100,006 of 100,006 at once, and run as RL9g it reported 0 of 100,006 after the full wait; and under `timeout 5`, as SSM was, nothing passed `grep upstream`.
+
+**The fix, in the kit.** `wait-up.sh` stops with `upstream wait: FAILED` when there is no scrape to read, is bounded by 840 s of time rather than by a count of iterations, says `upstream wait: RAN OUT at N of WANT` when the count was not reached, and always prints its last line. `replay.sh` waits on RL9's run directory with 1000 s for SSM, and both callers' filters keep an SSM status of Failed, TimedOut, Cancelled, Undeliverable or Terminated. Each case was run on this Mac with the bound cut to 3 s: no scrape, met, ran out, and a TimedOut status through the filter. The kit was saved before the change.
+
+**Why it matters here.** A wait in a kit that runs out silently reads as a slow fleet. RL9g's 900 s was in 5.808.8 as an open question about the upstream; it was about the kit. `simfleet wait` (5.770.2), which reads the hub's own count, prints `NOT ALL ADMITTED` and exits 1 when it runs out, and a kit that uses it instead of its own scrape does not have the first fault.
+
+**Not verified.** The fixed kit has not run on AWS; nothing in it has been through SSM since the change.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
