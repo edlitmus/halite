@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"crypto/x509"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
@@ -164,5 +166,41 @@ func TestNodeDoctorReportsAnUnreadableCertificateAsUnreadable(t *testing.T) {
 	if res.Status != doctor.Fail || !strings.Contains(res.Detail, "could not be read") ||
 		strings.Contains(res.Detail, "expired") {
 		t.Errorf("an unparseable certificate: %s %q", res.Status, res.Detail)
+	}
+}
+
+// Two CAs that share a common name are each checked (issue 1067): the
+// node's ca.crt is the bundle the hub sends, so a second rotation begun on
+// one day gives every node two CAs of one name. Keyed by the name alone,
+// the later overwrote the earlier, and the one about to expire went unseen.
+func TestNodeDoctorChecksTwoCAsWithOneName(t *testing.T) {
+	n := nodeForEvidence(t, "")
+	dir := t.TempDir()
+	nodeDir := filepath.Join(dir, string(pki.RoleNode))
+	if err := os.MkdirAll(nodeDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const name = "halite enrollment CA 2026-12-15"
+	soon, err := pki.NewCA(pki.ECDSAP384, name, 4*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, err := pki.NewCA(pki.ECDSAP384, name, 3600*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The expiring one first: the order in which the old code lost it.
+	if err := os.WriteFile(filepath.Join(nodeDir, pki.CACertFile),
+		pki.EncodeCerts([]*x509.Certificate{soon.Cert, later.Cert}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	args, err := cli.Parse([]string{"--pki-dir", dir})
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := nodeCertificateCheck(args, n).Run(context.Background())
+	soonFP := pki.Names([]*x509.Certificate{soon.Cert})
+	if res.Status == doctor.Pass || !strings.Contains(res.Detail, soonFP+" expires in") {
+		t.Errorf("a CA four days from expiry, beside one of the same name (%s): %s %q", soonFP, res.Status, res.Detail)
 	}
 }
