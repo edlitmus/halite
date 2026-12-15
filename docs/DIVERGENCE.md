@@ -60844,6 +60844,28 @@ Both were read from the kit's scripts, not from RL9g's own output, which is the 
 
 **Not verified.** The fixed kit has not run on AWS; nothing in it has been through SSM since the change.
 
+#### 5.808.15 main's 17 s first ping was not reproduced; a ping through a relay takes 2.2 to 3 s on r720, and its outliers are one return-log fsync of about a second (2026-12-15)
+
+**The question.** 5.808.11's run timed three ordinary pings on `main` through one relay of 25,000 at 17, 9 and 10 s, and said the 17 was one run and not explained. Issue 1053 carried it. 5.808.10's run had measured 8, 13 and 8 s, the 13 a second ping.
+
+**Measured.** `r720`, FreeBSD 15.1, ZFS, `main` at b311bb15: one upstream and one relay on loopback, 25,000 simulated nodes, a fresh setup a round, then pings one after another. Each ping was timed as 5.808.11 timed it (`jobs missing` polled every 0.2 s until empty), and split by both hubs' `return recorded` lines: from the submit to the relay's last return, and from that to the upstream's last.
+
+| Rounds | Pings | Took |
+|---|---|---|
+| 4, plain | 20 | 2.18 to 2.98 s, but for 4.37 s once; and a fourth round under load, below |
+| 4, alternating plain and the relay's `debug_socket` with `debug_mutex_fraction: 20`, as 5.808.11's relay had | 20 | plain 2.32 to 3.32 s, with the debug socket 2.29 to 4.95 s; the medians 2.4 s either way |
+| 2, a build logging any return-log fsync over 200 ms | 20 | 2.19 to 2.74 s, but for 5.57 s once |
+
+So no ping on a quiet host came near 8 s, and the relay's debug settings, the one difference in configuration from 5.808.11's run, made none that showed.
+
+**The outliers are one fsync.** In the alternating rounds, two pings took 4.95 and 4.91 s. In each, the upstream recorded returns at its usual rate, then nothing for 1.07 and 1.24 s (after 3,609 and 5,256 returns), then the rest; neither hub logged anything in the gap. The upstream acknowledges a return only once it is synced, one sync a batch (5.769), so the build that logs a slow return-log fsync was run: of its 20 pings one stalled, for 1.038 s after 13,275 returns from 18:40:04.152, and the build had logged a 1,038 ms fsync starting at 18:40:04.152, after two of 265 and 270 ms. The other 19 had no fsync over 200 ms and no gap over 0.28 s. That is the contract, a return acknowledged when it is durable, meeting a ZFS sync that took a second; why that sync took a second (a transaction group being written, by the look of it) was not looked into.
+
+**Two smaller things the timings show.** The first ping of a fresh round was the slowest in every quiet round, 2.55 to 2.98 s against 2.18 to 2.68 s for the rest, and the extra is mostly between the submit and the relay's last return. And in nearly every ping the upstream's returns start in steps of 63, the relay client's request slots on its one connection: the largest early gaps fall after 63, 126, 189 and 252 returns, 0.05 to 0.3 s each. Neither was looked into further.
+
+**What was not reproduced, and why it is left.** 5.808.11's 17 s, and 5.808.10's 13. The logs of those pings were not kept, so what they were made of is not known. The one round here run while Plex's media scanner held about 880% of `r720`'s 20 threads, at a load average of 21, had pings of 2.66 to 5.81 s, and its slow parts were in both legs; `r720` is a shared machine, and its load was not recorded in either earlier run. That is a candidate, not a finding.
+
+**Not verified.** UFS, Linux, AWS, two tiers; what makes a ZFS sync take a second here, and how often it would in production; the first ping's extra half second.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
