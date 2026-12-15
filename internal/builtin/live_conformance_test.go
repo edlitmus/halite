@@ -993,11 +993,31 @@ WantedBy=multi-user.target
 // real `sysrc`, which is the half a fixture cannot check. DIVERGENCE 5.101
 // is the entry about `sysrc` output this project got wrong from
 // documentation.
+//
+// The file sits in a directory of its own, which Setup adds to the places
+// `file` may name and Cleanup takes away again. `file` is confined to
+// rc.conf's and loader.conf's places because sysrc runs what it reads
+// (DIVERGENCE 5.851), and the temporary directory itself must stay
+// outside them: on FreeBSD it is /tmp, where the unit test plants the
+// file that must be refused.
 func rcConfCases() []liveCase {
 	r := New()
 	root := liveRoot()
 
-	path := filepath.Join(os.TempDir(), liveConformancePrefix+"-rc.conf")
+	dir := filepath.Join(os.TempDir(), liveConformancePrefix+"-rc.conf.d")
+	path := filepath.Join(dir, "rc.conf")
+	allow := func() error {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return err
+		}
+		for _, d := range SysrcFileDirs {
+			if d == dir {
+				return nil
+			}
+		}
+		SysrcFileDirs = append(append([]string(nil), SysrcFileDirs...), dir)
+		return nil
+	}
 	const setting = "halite_conformance_enable"
 
 	probe := func() (string, error) {
@@ -1010,14 +1030,28 @@ func rcConfCases() []liveCase {
 		}
 		return strings.TrimSpace(string(b)), nil
 	}
-	blank := func() error { return os.WriteFile(path, []byte("# halite conformance\n"), 0o644) }
+	blank := func() error {
+		if err := allow(); err != nil {
+			return err
+		}
+		return os.WriteFile(path, []byte("# halite conformance\n"), 0o644)
+	}
 	withValue := func() error {
 		if err := blank(); err != nil {
 			return err
 		}
 		return applyForSetup(r, root, "sysrc.present", value.MapOf("name", setting, "value", "NO", "file", path))
 	}
-	remove := func() { _ = os.Remove(path) }
+	remove := func() {
+		_ = os.RemoveAll(dir)
+		kept := SysrcFileDirs[:0:0]
+		for _, d := range SysrcFileDirs {
+			if d != dir {
+				kept = append(kept, d)
+			}
+		}
+		SysrcFileDirs = kept
+	}
 
 	freebsd := func(lc liveCase) liveCase {
 		lc.platforms = []string{"freebsd"}

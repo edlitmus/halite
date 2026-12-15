@@ -43,6 +43,7 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	}
 
 	rc := filepath.Join(t.TempDir(), "rc.conf")
+	useSysrcDir(t, filepath.Dir(rc))
 	if err := os.WriteFile(rc, []byte("# written by a test\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -157,6 +158,7 @@ func TestLiveSysrcTellsUnsetFromABrokenFile(t *testing.T) {
 	c := &exec.Context{Runner: &exec.OSRunner{}}
 	dir := t.TempDir()
 	good := filepath.Join(dir, "rc.conf")
+	useSysrcDir(t, dir)
 	if err := os.WriteFile(good, []byte("foo_enable=\"YES\"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -199,6 +201,7 @@ func TestLiveSysrcReadsCannotWrite(t *testing.T) {
 		t.Skip("this FreeBSD has no sysrc")
 	}
 	rc := filepath.Join(t.TempDir(), "rc.conf")
+	useSysrcDir(t, filepath.Dir(rc))
 	original := []byte("keep_enable=\"YES\"\n")
 	if err := os.WriteFile(rc, original, 0o644); err != nil {
 		t.Fatal(err)
@@ -222,5 +225,42 @@ func TestLiveSysrcReadsCannotWrite(t *testing.T) {
 		if now, err := os.ReadFile(rc); err != nil || string(now) != string(original) {
 			t.Fatalf("after %q the file is %q (err %v); it was %q", name, now, err, original)
 		}
+	}
+}
+
+// **A file outside rc.conf's family is never handed to sysrc**
+// (DIVERGENCE 5.851).
+//
+// sysrc reads by sourcing, as root: before the fix, `sysrc.get` and
+// `sysrc.show` pointed at a file holding `/usr/bin/touch <marker>` ran it.
+// This plants that file somewhere `file` may not name, calls both, and
+// requires the marker never to appear.
+func TestLiveSysrcFileOutsideRCConfIsNotRun(t *testing.T) {
+	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALITE_SYSTEM_LIVE=1 to run the real sysrc")
+	}
+	if runtime.GOOS != "freebsd" {
+		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)
+	}
+	c := newCtx(false)
+	c.Runner = &exec.OSRunner{}
+	if c.Which("sysrc") == "" {
+		t.Skip("this FreeBSD has no sysrc")
+	}
+	dir := t.TempDir()
+	marker := filepath.Join(dir, "ran")
+	planted := filepath.Join(dir, "planted")
+	if err := os.WriteFile(planted, []byte("foo=1\n/usr/bin/touch "+marker+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New()
+	if got, err := r.Exec.Call(c, "sysrc.get", value.MapOf("name", "foo", "file", planted)); err == nil {
+		t.Errorf("sysrc.get read %s and returned %#v", planted, got)
+	}
+	if got, err := r.Exec.Call(c, "sysrc.show", value.MapOf("file", planted)); err == nil {
+		t.Errorf("sysrc.show read %s and returned %#v", planted, got)
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Fatalf("sysrc ran the planted file: %s exists", marker)
 	}
 }
