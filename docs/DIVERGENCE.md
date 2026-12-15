@@ -62461,7 +62461,7 @@ The check refuses rather than passing `--`. Both sysctls accepted `--` above, bu
 
 **Not verified.**
 - Only procps-ng 3.3.17 and FreeBSD 15.1's sysctl were run. The write was seen on Linux in a namespace, and on FreeBSD only as a refused attempt inside a jail.
-- `TestLiveSysctlGetCannotAssign` asks the real kernel whether a refused `get` left the value alone. It runs as root in the fleet `linux` leg and the `freebsd` leg, and has not run yet. It was never run against main's code, where on those legs it would have set `vm.swappiness` or `kern.ipc.somaxconn` and then restored it.
+- `TestLiveSysctlGetCannotAssign` asks the real kernel whether a refused `get` left the value alone. On the PR's first fleet run it passed as root on both legs that run it: the `linux` leg, with `vm.swappiness`, and the `freebsd` leg, a FreeBSD 15.1-RELEASE GENERIC amd64 VM, with `kern.ipc.somaxconn`. It was never run against main's code, where on those legs it would have set the parameter and then restored it.
 
 ## 6. Everything else not started
 
