@@ -62433,6 +62433,36 @@ From `list`, the file's lines did not come back to the caller: `nftListRaw` retu
 - `TestLiveNFTablesReadOnlyFunctionsRunNothingElse` drives the fixed functions against a real nft in a throwaway namespace. It includes a probe that would add a table if a second command ran. It has not run yet: it is Linux only, and runs in the fleet `linux` leg and the ordinary `test` job where namespaces are allowed. It was never run against main's code; main's behaviour is shown by the direct nft runs above and by the unit test.
 - Only nft 1.0.2 was run by hand. The module's evidence note records nft 1.0.9 for its earlier live runs; whether the joining of arguments differs between the two was not checked.
 
+### 5.849 `sysctl.get` passed an unchecked name to `sysctl -n`, so a read-only grant could set a kernel parameter as root (2026-12-15)
+
+Finding 16 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/builtin/sysctl.go`).
+
+**The defect.** `sysctl.get` declares no privilege and no mutation, so RBAC can grant it to a role trusted only to read. It ran `sysctl -n <name>` with the caller's `name` and checked nothing. sysctl(8) reads an operand holding `=` as an assignment, and `-n` does not stop that. So `name: "kernel.core_pattern=|/tmp/x"` would set the core pattern as root on every targeted node, which is code execution on the next crash. `sysctl.present` checked its name with `sysctlValid`, but only `present` called it. `sysctl.assign` did not check its name either. It is root-only and mutating already, but a name holding `=` set a different parameter from the one the call named.
+
+A name that begins with `-` is the second way out of the operand: sysctl reads it as a flag. `sysctlValid` allowed a leading `-`, so `present` was open to that too.
+
+**Shown on a real sysctl.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards:
+- `sysctl -n kern.ipc.somaxconn=1023` exited 1 with `sysctl: kern.ipc.somaxconn=1023: Operation not permitted`. That is sysctl trying to set the parameter and the jail refusing it. As root outside a jail, the write would have gone through. That step was not run, because the only FreeBSD host at hand was beastie itself.
+- `sysctl -n -a` printed all 22,104 parameters: the "name" was taken as the flag.
+- `sysctl -n -- kern.ipc.somaxconn` read the value. FreeBSD accepts `--`.
+
+And on ref-salt1 (Ubuntu 22.04 arm64, kernel 5.15.0-1121-aws-fips, procps-ng 3.3.17), as root through SSM, inside `unshare -n` so that only a throwaway network namespace's copy of the parameter could move:
+- `sysctl -n net.ipv4.ip_forward=1` printed `1`, exited 0, and the namespace's `net.ipv4.ip_forward` went from 0 to 1. The host's stayed 0. This is the step the audit had marked as inferred.
+- `sysctl -n -a` printed 813 parameters, and `sysctl -n -- net.ipv4.ip_forward` read the value.
+
+**The change.** One check, `sysctlName`: a key's characters only (letters, digits, `._-/*`) and no leading `-`. It is called in three places, and each was taken out in turn against the test:
+- **`sysctlGet`**, the one place a name becomes a `sysctl -n` operand. It covers `sysctl.get` and the read that `sysctl.present` makes before it changes anything. Without it, `kernel.core_pattern=|/tmp/x` reached sysctl.
+- **`sysctlAssign`**. Without it, `sysctl -w kernel.core_pattern=|/tmp/x=1` ran.
+- **`sysctlValid`**, which guards the configuration file. Taking it out left the test green, because `present` reads through `sysctlGet` first. It stays as the check on the file write, which does not go through sysctl.
+
+The check refuses rather than passing `--`. Both sysctls accepted `--` above, but a refusal also keeps a name with `=` from reaching sysctl at all, which `--` would not.
+
+**Shown in the code.** `TestSysctlNameCannotBecomeAnAssignmentOrAFlag` sends eight bad names through `sysctl.get`, `sysctl.assign` and `sysctl.present` with a recording runner, and requires a refusal with nothing run. It also requires that ordinary names, including the `/` spelling Linux accepts, still reach `sysctl -n` unchanged.
+
+**Not verified.**
+- Only procps-ng 3.3.17 and FreeBSD 15.1's sysctl were run. The write was seen on Linux in a namespace, and on FreeBSD only as a refused attempt inside a jail.
+- `TestLiveSysctlGetCannotAssign` asks the real kernel whether a refused `get` left the value alone. It runs as root in the fleet `linux` leg and the `freebsd` leg, and has not run yet. It was never run against main's code, where on those legs it would have set `vm.swappiness` or `kern.ipc.somaxconn` and then restored it.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

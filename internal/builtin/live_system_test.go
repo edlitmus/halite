@@ -402,6 +402,45 @@ func TestLiveSysctlSetsARealKernelParameter(t *testing.T) {
 	}
 }
 
+// **sysctl.get cannot set a parameter, on a real sysctl** (DIVERGENCE
+// 5.849).
+//
+// `sysctl -n name=value` is an assignment to both implementations, `-n`
+// notwithstanding, so before the fix this call set the parameter as root
+// from a function that declares itself a read. It must be refused, and the
+// kernel asked directly must still hold the value it had.
+func TestLiveSysctlGetCannotAssign(t *testing.T) {
+	c := system(t)
+	r := New()
+	name, want := liveSysctlKey(t)
+
+	res, err := c.Run(exec.Command{Argv: []string{"sysctl", "-n", name}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := strings.TrimSpace(res.Stdout)
+	if original == want {
+		t.Fatalf("%s is already %q, so an assignment would be invisible; "+
+			"choose another value with HALITE_SYSCTL_VALUE", name, want)
+	}
+	t.Cleanup(func() {
+		if _, err := c.Run(exec.Command{Argv: []string{"sysctl", name + "=" + original}}); err != nil {
+			t.Errorf("%s may have been left changed from %q: %v", name, original, err)
+		}
+	})
+
+	if got, err := r.Exec.Call(c, "sysctl.get", value.MapOf("name", name+"="+want)); err == nil {
+		t.Errorf("sysctl.get(%s=%s) was accepted and returned %v", name, want, got)
+	}
+	after, err := c.Run(exec.Command{Argv: []string{"sysctl", "-n", name}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if now := strings.TrimSpace(after.Stdout); now != original {
+		t.Fatalf("sysctl.get changed the kernel: %s is %q and was %q", name, now, original)
+	}
+}
+
 // **The persistent half, written where this platform reads it.**
 //
 // `sysctl.present` is the state that matters, because the running value

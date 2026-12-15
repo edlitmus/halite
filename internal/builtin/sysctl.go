@@ -128,7 +128,24 @@ func registerSysctl(r *Registries) {
 	})
 }
 
+// sysctlGet reads one parameter's running value.
+//
+// The name is checked here rather than in the callers, because this is
+// the one place it becomes an operand of sysctl(8), and that operand is
+// not only a name. Both sysctls read `key=value` as an assignment with
+// `-n` beside it and no `-w`: procps-ng 3.3.17 set net.ipv4.ip_forward
+// for `sysctl -n net.ipv4.ip_forward=1`, and FreeBSD 15.1 tried to set
+// kern.ipc.somaxconn for `sysctl -n kern.ipc.somaxconn=1023`.
+// `sysctl.get` is a read that declares no privilege and no mutation, so
+// a role granted only it could set kernel.core_pattern as root
+// (DIVERGENCE 5.849). A leading `-` is the other way out of the operand:
+// both took `-a` as the flag and printed every parameter. Both also
+// accept `--`, but that would still hand sysctl a name holding `=`, so
+// the name is refused instead.
 func sysctlGet(c *exec.Context, name string) (string, error) {
+	if err := sysctlName(name); err != nil {
+		return "", err
+	}
 	res, err := c.Run(exec.Command{Argv: []string{"sysctl", "-n", name}, IgnoreExitCode: true})
 	if err != nil {
 		return "", err
@@ -140,6 +157,12 @@ func sysctlGet(c *exec.Context, name string) (string, error) {
 }
 
 func sysctlAssign(c *exec.Context, name, val string) error {
+	// The name is half of a `name=value` operand, so a name holding `=`
+	// sets a different parameter from the one the call names, and one
+	// beginning with `-` is read as a flag.
+	if err := sysctlName(name); err != nil {
+		return err
+	}
 	// Both spellings exist: BSD sysctl takes `name=value`, Linux's takes
 	// `-w name=value`. The BSD form works on Linux too.
 	_, err := c.Run(exec.Command{Argv: []string{"sysctl", "-w", name + "=" + val}})
@@ -255,13 +278,24 @@ func sysctlConfValue(path, name string) (string, string) {
 // take a list -- and no control character. The state checks before it
 // sets the running value, so a refusal changes nothing at all.
 func sysctlValid(name, want string) error {
-	if name == "" || strings.IndexFunc(name, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/*", r))
-	}) >= 0 {
-		return fmt.Errorf("%q is not a sysctl name", name)
+	if err := sysctlName(name); err != nil {
+		return err
 	}
 	if strings.IndexFunc(want, unicode.IsControl) >= 0 {
 		return fmt.Errorf("the value for %s holds a newline or another control character, which would start another line of the sysctl configuration", name)
+	}
+	return nil
+}
+
+// sysctlName refuses anything that is not a sysctl key: a key's
+// characters only, so no `=`, no space and no control character, and no
+// leading `-`, which sysctl(8) would read as a flag. See sysctlGet for
+// what each of those did on a real sysctl.
+func sysctlName(name string) error {
+	if name == "" || name[0] == '-' || strings.IndexFunc(name, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._-/*", r))
+	}) >= 0 {
+		return fmt.Errorf("%q is not a sysctl name", name)
 	}
 	return nil
 }
