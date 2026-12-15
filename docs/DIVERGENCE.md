@@ -62565,6 +62565,10 @@ The path must already be absolute and clean. `..` and `//` are refused, not reso
 
 **Shown on the real tool after the change.** `TestLiveSysrcFileOutsideRCConfIsNotRun` plants a file that touches a marker, outside the allowed places, and calls `sysrc.get` and `sysrc.show` on it. Cross-compiled and run in a FreeBSD 15.1 jail on beastie:
 - **With the fix:** it passed, as did the three earlier live sysrc tests. Those now add their temporary directory to the allowed set.
+
+**Two things the PR's first CI run caught.**
+- **The live conformance suite's three sysrc cases failed on the fleet `freebsd` leg.** They pointed `file` at `/tmp/halitecf-rc.conf`, which the check refused, correctly. They now keep the file in a directory of their own, which their Setup allows and their Cleanup takes away. The directory is not `/tmp` itself, because the unit test plants its file there. Run in a FreeBSD 15.1 jail on beastie after the change, all three passed, nothing was left in `/tmp`, and the unit test passed after them in the same process.
+- **`test (windows-2022)` failed.** The check used `path/filepath`, and on Windows that package treats `/etc/rc.conf` as a relative path and cleans it into backslashes. So the unit test's allowed forms were refused there. The check now uses `path`, since these are FreeBSD's paths.
 - **With every file allowed:** it failed. Both functions returned the file's `foo`, and the marker existed.
 
 **Not verified, and a choice an operator may meet.**

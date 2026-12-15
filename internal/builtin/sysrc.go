@@ -2,7 +2,7 @@ package builtin
 
 import (
 	"fmt"
-	"path/filepath"
+	"path"
 	"strings"
 	"unicode"
 
@@ -196,16 +196,19 @@ func sysrcArgv(file string, rest ...string) ([]string, error) {
 	return append(argv, rest...), nil
 }
 
+// sysrcFileAllowed uses path, not path/filepath: these are FreeBSD's
+// paths, and filepath on Windows -- where the unit tests run too -- calls
+// /etc/rc.conf relative and cleans it into backslashes.
 func sysrcFileAllowed(file string) error {
-	if filepath.IsAbs(file) && filepath.Clean(file) == file {
+	if path.IsAbs(file) && path.Clean(file) == file {
 		for _, f := range SysrcFiles {
 			if file == f {
 				return nil
 			}
 		}
-		dir, base := filepath.Split(file)
+		dir, base := path.Split(file)
 		for _, d := range SysrcFileDirs {
-			if filepath.Clean(dir) == d && base != "" && !strings.HasPrefix(base, ".") {
+			if path.Clean(dir) == d && base != "" && !strings.HasPrefix(base, ".") {
 				return nil
 			}
 		}
