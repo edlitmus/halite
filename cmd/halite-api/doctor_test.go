@@ -272,6 +272,53 @@ func TestAnExpiringServingCertificateIsSentToItsOwnCA(t *testing.T) {
 	}
 }
 
+// Two CAs that share a common name are each checked (issue 1067). `begin`
+// names a CA by its UTC date, so a second rotation begun on one day makes a
+// CA named as the one it rotates from, and ca.crt holds both. Keyed by the
+// name alone, the later row overwrote the earlier: with the CA about to
+// expire written first, the report passed and never named it. 5.835 had
+// recorded the hole and judged that a rotation could not reach it.
+func TestTwoCAsWithOneNameAreEachChecked(t *testing.T) {
+	now := time.Now()
+	root := t.TempDir()
+	hubDir := filepath.Join(root, "pki", "hub")
+	if err := os.MkdirAll(hubDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	const name = "halite enrollment CA 2026-12-15"
+	soon, err := pki.NewCA(pki.ECDSAP384, name, 4*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	later, err := pki.NewCA(pki.ECDSAP384, name, 3600*24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The expiring one first: the order in which the old code lost it.
+	if err := os.WriteFile(filepath.Join(hubDir, pki.CACertFile),
+		pki.EncodeCerts([]*x509.Certificate{soon.Cert, later.Cert}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	serving := filepath.Join(root, "api.crt")
+	writeAPICert(t, serving, "api.example", now.Add(-time.Hour), now.Add(3000*24*time.Hour))
+	writeAPICert(t, filepath.Join(hubDir, pki.OperatorCertFile("api")), "api",
+		now.Add(-time.Hour), now.Add(3000*24*time.Hour))
+	if err := os.WriteFile(filepath.Join(root, "api.yaml"),
+		[]byte("tls_cert: "+serving+"\nhub: 127.0.0.1:4599\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errb, _ := run(t, "doctor", "--root", root, "--pki-dir", filepath.Join(root, "pki"))
+	row := certificateRow(out + errb)
+	if !strings.HasPrefix(strings.TrimSpace(row), "warn") || !strings.Contains(row, "expires in") {
+		t.Errorf("a CA four days from expiry, beside one of the same name, did not warn:\n%s", row)
+	}
+	soonFP := pki.Names([]*x509.Certificate{soon.Cert})
+	if !strings.Contains(row, soonFP) {
+		t.Errorf("the warning does not name the expiring CA by its fingerprint (%s):\n%s", soonFP, row)
+	}
+}
+
 // certificateRow is the certificate check's row of a text report, detail
 // and remedy, and nothing after it. The connectivity row beneath it names
 // `keys operator create` for a reason of its own -- the fixture holds no

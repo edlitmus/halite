@@ -62069,6 +62069,41 @@ that `status` cannot see a certificate kept outside the PKI directory
   uses the check's function and a directory written by the same functions
   `begin` uses, not the command.
 
+#### 5.835.1 The node's and the API's `doctor` lost a CA that shared its name with another (issue 1067, 2026-12-15)
+
+The first item above was found and judged out of reach: "`begin` gives the
+new CA a dated name, so a rotation does not hit it today". The date is the
+UTC day and nothing else, so a `begin` on the day a rotation was begun and
+finished makes a CA named as the one it rotates from, and `ca.crt` holds
+both. That was seen in the 5.834.1 lab. (`abort` removes the CA it was
+begun with, so repeated begin and abort pairs, as in 5.838.1, never hold two
+CAs of one name at once.)
+
+With such a pair in `ca.crt`, `halite-node doctor` and `halite-api doctor`
+kept one row of the two, the later in the file. Reproduced on `main` with the
+CA four days from expiry written first: both reported **pass**, naming only
+the healthy CA. In the other order they warned. So whether an operator was
+told depended on the order of the file.
+
+Both now name each CA's row as the hub's check does: common name and the
+first 11 characters of its fingerprint (`pki.Names`).
+`TestTwoCAsWithOneNameAreEachChecked` (the API, through its `doctor`
+command) and `TestNodeDoctorChecksTwoCAsWithOneName` (the node's check
+function) write the expiring CA first. Both fail on `main`, with the
+**pass** above, and pass with the change.
+
+- Matching is not affected by the name: halite finds a certificate's CA by
+  key identifier (`pki.IssuerID`), and a grep of `cmd` and `internal` found
+  no comparison of a CA's common name outside the reports. In the 5.834.1
+  run TLS was unaffected with two such CAs trusted.
+- `rotate-ca status` reports `issuer` and `trusted` by common name alone, so
+  it cannot tell such a pair apart either. The name is made unique at
+  `begin` in a change of its own; that does not touch the CAs already
+  issued.
+- Not run: either `doctor` command against a real rotation's files; the API
+  test drives the command against written files, the node test the check's
+  function.
+
 ### 5.836 A node on the hub's host overwrote the hub's `ca.crt`: `pki_dir` is now a root with a directory for each program (issue 997, item 3)
 
 The hub and the node both defaulted `pki_dir` to `<config root>/pki`, so on a

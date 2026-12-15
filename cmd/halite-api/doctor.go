@@ -196,8 +196,11 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 				Kind: doctor.EnrollmentCA, Cert: cas[0], WarnWithin: servingNotice,
 			}
 		default:
+			// Named with a fingerprint, as the hub's check is (5.835): two
+			// CAs begun on one day share a common name, and a key of the
+			// name alone let the later overwrite the earlier.
 			for _, ca := range cas {
-				certs[fmt.Sprintf("the hub's CA %q", ca.Subject.CommonName)] = doctor.Expected{
+				certs["the hub's CA "+pki.Names([]*x509.Certificate{ca})] = doctor.Expected{
 					Kind: doctor.EnrollmentCA, Cert: ca, WarnWithin: servingNotice,
 				}
 			}
