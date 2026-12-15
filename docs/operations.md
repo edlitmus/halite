@@ -1476,7 +1476,8 @@ override them.
 By hand, on FreeBSD:
 
 ```sh
-install -d -o halite -g halite -m 0700 /usr/local/etc/halite/pki
+install -d -o root -g wheel -m 0755 /usr/local/etc/halite /usr/local/etc/halite/pki
+install -d -o halite -g halite -m 0700 /usr/local/etc/halite/pki/hub
 install -d -o halite -g halite -m 0700 /var/db/halite
 install -d -o halite -g halite -m 0700 /var/cache/halite
 install -d -o halite -g halite -m 0750 /var/log/halite
@@ -1496,15 +1497,23 @@ not been run under systemd.
 ### Checking it
 
 ```sh
-find /usr/local/etc/halite/pki /var/db/halite /var/cache/halite \
+find /usr/local/etc/halite/pki/hub /var/db/halite /var/cache/halite \
      /var/log/halite ! -user halite -print
+find /usr/local/etc/halite /usr/local/etc/halite/pki -maxdepth 0 ! -user root -print
 ```
 
-Anything that prints is a directory the hub cannot use. The usual cause
+Anything the first command prints is a directory the hub cannot use. The usual cause
 is a `halite-hub` or `halite-node` run by hand as root before the
 service was enabled, which creates whatever was missing owned by root.
-Give the tree back to the account that runs the service — recursively,
+Give that tree back to the account that runs the service — recursively,
 because the files inside it are root's too.
+
+Anything the second prints is the other way round, and worse: the
+configuration root, or `pki` itself, owned by an account other than root.
+A node on that host runs as root and trusts what is in them, so their
+owner can make it run anything; `make install` made them the hub
+account's before DIVERGENCE 5.852. Give them to root, not recursively:
+`pki/hub` stays the hub's, and running `make install` again does both.
 
 ### What it looks like when it is wrong
 

@@ -62677,6 +62677,41 @@ The path must already be absolute and clean. `..` and `//` are refused, not reso
 - **The allowed set is a judgement**, taken from where FreeBSD keeps files in this format. No tree in this repository passes `file` at all. A tree that kept settings in, say, a jail's `/usr/local/bastille/jails/<name>/root/etc/rc.conf` is now refused, with a message naming the allowed places.
 - **The set trusts those directories to be root's.** File ownership is not checked. A symlink in one of them, to a file someone else can write, would pass the check. Whether sysrc then follows it was not tried.
 
+### 5.852 `make install` gave the hub's account the directory the root node trusts, so it could make that node run anything (2026-12-15)
+
+Finding 12 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W5 and W6; `Makefile`, `internal/grains`).
+
+**The chain, and the half already closed.** The audit chained two links. The first was a pillar template calling `cmd.run` on the hub, as the hub's account. 5.813 closed that by giving hub pillar templates only SPEC 25.5's hub-safe functions. The second link is independent of the first. It is an escalation from the hub's account to root, wherever the hub and a node share a host. Anything that gets code running as `halite` can use it.
+
+**The defect.**
+- **The directories.** `make install` created the configuration root (`/etc/halite`, `/usr/local/etc/halite` on the BSDs) and `pki_dir` owned by `HALITE_USER`. `halite-node` runs as root with the same root by default. It reads `node.yaml` there, runs every executable in `grains.d` at every grain collection, and keeps its keys in `pki/node`. The owner of a directory can replace anything in it. So the hub's account could plant a grain provider, which root ran, or move `pki/node` aside and put another CA in its place.
+- **The point of use.** `mergeGrainsDir` ran any file with an execute bit, without checking who owned it.
+
+The shipped systemd unit limits the hub's writes under `/etc/halite` to `pki`. That still left `pki/node` reachable on Linux. On FreeBSD, tier 1, the rc.d script has no sandbox at all.
+
+**Shown on a real FreeBSD.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards. I ran `make install` as root with a `halite` account, using stand-in binaries, from main's Makefile and then from this one's:
+- **main's:** `/usr/local/etc/halite` was `halite` 0755 and `pki` was `halite` 0700. As `halite`, I could create `grains.d/x` with mode 0755, and I could rename `pki/node` away.
+- **this one's:** both directories are `root` 0755 and `pki/hub` is `halite` 0700. Both of those moves failed with `Permission denied`.
+- **Running this one's again over main's layout** corrected both owners. A separate run showed why it must pass the owner: `install -d -m 0755` on an existing `halite`-owned directory left its owner `halite`. Only `-o root -g wheel` changed it.
+
+I did not run a real `halite-node` and watch it run the planted file. The live test below shows the collector doing it as root.
+
+**The change.**
+- **`make install`, when run as root,** creates the configuration root and `pki` owned by uid 0 and mode 0755, and refuses to go on if they end up owned by anyone else. It creates `pki/hub` for `HALITE_USER` at 0700, the one place the hub writes. Run as an ordinary user into writable directories, which is how `internal/buildpolicy`'s install test runs, it changes no owner.
+- **`mergeGrainsDir` (unix)** runs a provider only when the provider and `grains.d` are each owned by root or by the node's own account, and neither is writable by group or others. Anything else is skipped with a warning, and collection goes on. Static YAML files are still read. The node writes those itself, and they are not programs.
+- **The documentation** of the by-hand install (handbook chapter 30, `operations.md`), the restore steps (chapter 35) and the ownership check in `operations.md` now say the same thing. The old check advised a recursive `chown halite` of `pki`, which would have handed `pki/node` back to the hub's account.
+
+**Shown in the code and on the real system.**
+- **Unit:** `TestGrainsProviderOthersCouldWriteIsNotRun` covers six owner-and-mode combinations, with a marker file showing whether the program ran. With `providerTrusted` accepting everything, the group- and world-writable cases ran. With the directory check alone removed, the two writable-directory cases ran.
+- **Live:** `TestLiveGrainsProviderOwnedByAnotherAccountIsNotRun` needs root, to make a file `nobody` owns. In the same jail, cross-compiled from this branch, it passed: the control (root's provider in root's directory) ran, and nobody's provider and root's provider in nobody's directory did not. With the check removed it failed: both ran, as root.
+
+**Not verified, and what is still open.**
+- **Upgrading a flat key directory.** A hub whose `pki_dir` is still in the flat layout from before 5.836 cannot finish moving its files into `pki/hub` once `pki` is root's. Start the hub once before running `make install` again, or move the files by hand. That is in the CHANGELOG. This was not run.
+- **`state_dir` and `cache_dir` are still shared.** On a shared host the node also keeps state there, in directories `make install` gives to `HALITE_USER`: `<state_dir>/signed-jobs` (5.328's replay records), the pillar cache and its spools. Extensions in `<state_dir>/ext` require a signature by default, so a planted one is refused. The replay records are not protected the same way: the hub's account could delete them. Giving the node a state directory of its own is a layout change, like 5.836's, and is not made here.
+- **Windows** accepts every provider: its trust is an ACL, and nothing reads ACLs yet.
+- **The hub's systemd unit still opens all of `/etc/halite/pki`.** File permissions now stop the hub writing outside `pki/hub`, so the sandbox was not narrowed, and `internal/config`'s unit test holds it as it is.
+- **Fleet coverage.** The new live test is in the fleet `freebsd` leg, which runs every `TestLive*` in `internal/builtin`. It is not in the `linux` leg's filter.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

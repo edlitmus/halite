@@ -470,6 +470,15 @@ func mergeGrainsDir(g *value.Map, dir string, timeout time.Duration) []Warning {
 	}
 	sort.Strings(names)
 
+	// A directory that someone else could write is one whose programs
+	// someone else chose, so none of them runs (DIVERGENCE 5.852).
+	var dirErr error
+	if dinfo, err := os.Stat(dir); err != nil {
+		dirErr = err
+	} else {
+		dirErr = providerTrusted(dir, dinfo)
+	}
+
 	var warnings []Warning
 	for _, name := range names {
 		path := dir + string(os.PathSeparator) + name
@@ -482,6 +491,14 @@ func mergeGrainsDir(g *value.Map, dir string, timeout time.Duration) []Warning {
 		// and there is no such bit on Windows, where this was false for
 		// every file and so parsed every provider script as YAML.
 		if isRunnable(path, info) {
+			if dirErr != nil {
+				warnings = append(warnings, Warning{Source: path, Msg: dirErr.Error()})
+				continue
+			}
+			if err := providerTrusted(path, info); err != nil {
+				warnings = append(warnings, Warning{Source: path, Msg: err.Error()})
+				continue
+			}
 			m, w := runGrainProvider(path, timeout)
 			if w != nil {
 				warnings = append(warnings, *w)

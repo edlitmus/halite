@@ -37,6 +37,11 @@ func isRunnable(path string, info os.FileInfo) bool {
 	return false
 }
 
+// providerTrusted accepts every provider on Windows. Its trust is an ACL
+// rather than an owner and a mode, and nothing here reads ACLs yet; the
+// unix check is DIVERGENCE 5.852's.
+func providerTrusted(string, os.FileInfo) error { return nil }
+
 // pathext is the machine's list of runnable extensions, with the
 // documented default for a service started without one.
 func pathext() string {
