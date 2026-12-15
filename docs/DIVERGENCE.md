@@ -62142,6 +62142,47 @@ renewals; native FreeBSD; the two repairs the page describes (the hub's
 `ca.crt` restored from the backup after the wrong order, and the removal of
 the new CA's files after the older hub made them). No command to undo the migration was built; that is a separate decision.
 
+#### 5.836.2 A full rotation on one shared `pki_dir` root, run on real binaries (issue 1035, item 3, 2026-12-15)
+
+5.836 was measured as an upgrade: the new binaries migrated a shared root and
+the node renewed once. No `keys rotate-ca` had been run with a hub and a node
+on one root, which is the arrangement the layout exists for, because the
+rotation is when a bundle changes and the node writes what it is sent.
+
+`TestARotationOnASharedPKIRootLeavesEachProgramItsOwnBundle`
+(`cmd/halite-hub/rotateca_binary_test.go`) is the existing
+`TestARotationCarriesARunningNodeAcross` with both programs given one root:
+real `halite-hub` and `halite-node`, a P-256 CA, `begin`, `switch`, `finish`,
+the node connected throughout. It adds three checks, made in both tests: after
+enrolling and after each phase, the hub's `hub/ca.crt` holds the same P-384
+CAs as the node's `node/ca.crt`, and neither file holds a certificate twice;
+and across the rotation the node renews exactly 3 times, once per phase.
+
+**Measured.** Both tests pass, three runs each, natively on `beastie`
+(FreeBSD 15.2, test and binaries built `GOOS=freebsd`), at about 15s, and once
+each as Linux binaries in the compatibility shell. On both roots the node
+renewed 3 times. The count is meant to catch the renewal loop of 997 item 3,
+but has not been seen to: under the break below the rotation stopped at
+`begin`, before the node renewed at all.
+
+**Broken on purpose.** `RoleFiles` giving the node the hub's directory (so the
+two programs write one `ca.crt` again, the flat layout's defect, while separate
+roots are unaffected): the separate-root test passed and the shared one failed.
+With the check that the two paths differ turned off, it still failed, on
+behaviour: the node's bundle, which carries the ML-DSA-87 CA, had replaced the
+hub's `ca.crt`, and `rotate-ca begin` refused with `holds 2 CAs ... and no
+rotation is recorded`. That is a second face of the same defect, one the
+issue's renewal loop did not show: an operator could not start a rotation at
+all. `RoleFiles` returning the root itself was too coarse a break, failing
+both tests before the hub had a CA, so it shows nothing about this one.
+
+**Not covered.** A hub and a node *starting* at the same moment on a shared
+root (5.836's retry is still exercised only by reasoning); an ML-DSA-87
+rotation, which has no `rotate-ca` of its own; the CA bundle checked mid-phase
+rather than at each settled point; Windows, where the test skips; native
+macOS and Linux, which this entry was written before CI ran. Items 1 and 4 of
+the issue are open.
+
 ### 5.837 `rotate-ca` could not see a certificate kept outside `pki_dir`, and `finish` did not say so (issue 997, item 4)
 
 `keys rotate-ca status` counts the nodes, the hub's own certificate and the
