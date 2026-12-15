@@ -200,3 +200,29 @@ func TestLoadCASetRefusesABundleWithoutTheIssuer(t *testing.T) {
 		t.Errorf("LoadCASet = %v", err)
 	}
 }
+
+// A ca.crt that already holds the ML-DSA-87 CA, as one a node's bundle
+// was written over did (#997), must not send it twice (#1037).
+func TestBundleSendsTheMLDSACAOnceWhateverCACrtHolds(t *testing.T) {
+	f, _ := newHubCA(t)
+	if _, _, err := f.EnsurePQCA("pq CA", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	set := mustSet(t, f)
+	if set.PQ == nil {
+		t.Fatal("this hub has no ML-DSA-87 CA, so there is nothing to duplicate")
+	}
+	if got := len(set.Bundle()); got != len(set.Trusted)+1 {
+		t.Fatalf("a fresh hub's bundle has %d certificates, want %d", got, len(set.Trusted)+1)
+	}
+	set.Trusted = append(set.Trusted, set.PQ.Cert)
+	count := 0
+	for _, c := range set.Bundle() {
+		if c.Equal(set.PQ.Cert) {
+			count++
+		}
+	}
+	if count != 1 {
+		t.Errorf("the ML-DSA-87 CA is in the bundle %d times, want once", count)
+	}
+}
