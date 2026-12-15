@@ -61934,6 +61934,44 @@ by the `halite-hub` binary against a hub running as another account was not
 run; `switch`, `finish` and `abort` are covered by the recording chown, not
 by a real one. Windows was compiled and vetted, not run.
 
+#### 5.834.1 A whole rotation run as root against an unprivileged hub and node: every file stays the account's (issue 1035, item 4, 2026-12-15)
+
+The run 5.834 listed as not done, with the real `halite-hub` binary and a real
+chown rather than the recording one.
+
+**Measured.** On `beastie` (FreeBSD 15.2), native binaries built from
+`26deb38c` with the shared-root test of 5.836.2 on top (no code of its own), in
+a lab with its own port, roots and state under a temporary directory. A hub
+(`serve`) and a node (`enroll`, then `connect`) ran as `ed` (uid 1001), on one
+`pki_dir` root, so both `hub/` and `node/` were in play. `keys rotate-ca`
+ran as real root through `mdo` (`id` there: uid 0), every time with explicit
+`--config`, `--root` and `--pki-dir`. The steps were `begin`, `switch`,
+`finish`, then a second `begin` and `abort`. After the baseline and each step,
+`find <pki_dir> ! -user ed`, run as root, listed nothing, across 14, 18, 17,
+17, 20 and 17 entries. Root wrote `ca-next.key`, `ca-next.crt`,
+`ca-rotation.json`, `ca.crt`, `ca-prev.key`, the replaced `ca.key` and
+`ca-retired.crt` in turn, all of them uid 1001, at mode 0600 for keys and
+0644 for the rest. The hub, as `ed`, read every step: `keys rotate-ca status`
+after each and `keys list` at the end, with no `permission denied` and no
+error-level line in either log. The node renewed 5 times, once per step, and
+after `switch` its certificate and the hub's were issued by the new CA
+(`openssl x509 -issuer`).
+
+**Not covered.** The service account was `ed`, not `halite`: `mdo -u halite`
+fails on this host with `setcred(): Operation not permitted`. Group ownership:
+the lab's directory was group `wheel` (0), which is what FreeBSD gives a new
+file anyway, so the run cannot tell a handed-over group from an inherited one.
+Separate `pki_dir` roots; a node running as root beside an unprivileged hub;
+Linux, macOS and Windows.
+
+**Found on the way, and not fixed here.** A second rotation on the same day
+made a CA named exactly as the one it replaced, `halite enrollment CA
+2026-12-15`. `begin` names the new CA `halite enrollment CA ` and the UTC date
+(`cmd/halite-hub/rotateca.go`), so any second rotation begun on the day of an
+earlier one repeats its name. `begin`'s output, `status` and the trust lists then name one CA twice, and only
+the fingerprints tell them apart. TLS was unaffected in this run. Whether
+anything that picks a CA by name can pick the wrong one was not looked at.
+
 ### 5.835 `hub doctor` failed on a rotation's two-CA ca.crt and then said there was no rotation (2026-12-13)
 
 Issue 997, item 2. Between `keys rotate-ca begin` and `finish`, `ca.crt`
