@@ -175,8 +175,10 @@ func runJobs(args *cli.Args) int {
 		// carry their time and expiry is per job, so there is no earlier
 		// point at which the scan could stop and be sure. The cost is a
 		// read of each record, within the retention the cache already
-		// enforces, and the hub reads the whole cache the same way to
-		// seed its offline queue (queueIndex.seed). DIVERGENCE 5.610.
+		// enforces. DIVERGENCE 5.610. (This said the hub read the whole
+		// cache the same way to seed its offline queue; since 5.808.16 the
+		// hub's own scans read a summary of each record, and this, run
+		// when an operator asks, still reads them whole.)
 		jobs, err := cache().List(0)
 		if err != nil {
 			cli.Fatalf("%v", err)

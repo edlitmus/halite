@@ -234,6 +234,7 @@ The hub and the node both depend on this, and they have to agree exactly: a jid 
 - `SignedReplay` (type): SignedReplay is the node's record of every signed job it has accepted, kept on disk until the job's own expiry has passed: the replay cache SPEC 6.3 asks for, for the jobs whose replay a node can actually be made to suffer.
 - `SigningPayload` (func): SigningPayload is what SPEC 25.6's signature covers.
 - `State` (type): State is where a job has got to.
+- `Summary` (type): Summary is the part of a job's record that a scan of the whole store needs: everything but the lists with a name per node in them (nodes, delivered, queued), which are most of a large job's record and which no scan reads.
 - `WireKwargs` (func): WireKwargs is the keyword arguments as a node will receive them.
 
 ## `internal/jobsign`

@@ -419,9 +419,28 @@ func (c *Cache) Missing(id ID) ([]string, error) {
 
 // List returns the most recent jobs, newest first.
 func (c *Cache) List(limit int) ([]*Job, error) {
+	var out []*Job
+	err := c.walk(func(id ID) (bool, error) {
+		j, err := c.Get(id)
+		if errors.Is(err, ErrNoJob) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		out = append(out, j)
+		return limit > 0 && len(out) >= limit, nil
+	})
+	return out, err
+}
+
+// walk calls fn with every job's ID, newest day first and newest job within
+// it, until fn says stop or fails. List, Summaries and EachQueued all walk
+// with it, so that what one finds the others do.
+func (c *Cache) walk(fn func(id ID) (stop bool, err error)) error {
 	days, err := os.ReadDir(c.dir)
 	if err != nil {
-		return nil, fmt.Errorf("reading the job cache at %s: %w", c.dir, err)
+		return fmt.Errorf("reading the job cache at %s: %w", c.dir, err)
 	}
 	var names []string
 	for _, d := range days {
@@ -432,12 +451,10 @@ func (c *Cache) List(limit int) ([]*Job, error) {
 	// Newest day first, and newest job within it: the answer to "what
 	// just happened" should not need paging.
 	sort.Sort(sort.Reverse(sort.StringSlice(names)))
-
-	var out []*Job
 	for _, day := range names {
 		jobs, err := os.ReadDir(filepath.Join(c.dir, day))
 		if err != nil {
-			return nil, err
+			return err
 		}
 		var ids []string
 		for _, e := range jobs {
@@ -447,20 +464,106 @@ func (c *Cache) List(limit int) ([]*Job, error) {
 		}
 		sort.Sort(sort.Reverse(sort.StringSlice(ids)))
 		for _, id := range ids {
-			j, err := c.Get(ID(id))
-			if errors.Is(err, ErrNoJob) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, j)
-			if limit > 0 && len(out) >= limit {
-				return out, nil
+			stop, err := fn(ID(id))
+			if err != nil || stop {
+				return err
 			}
 		}
 	}
-	return out, nil
+	return nil
+}
+
+// Summary is the part of a job's record that a scan of the whole store needs:
+// everything but the lists with a name per node in them (nodes, delivered,
+// queued), which are most of a large job's record and which no scan reads.
+type Summary struct {
+	JID       ID        `json:"jid"`
+	Fun       string    `json:"fun"`
+	Target    string    `json:"target,omitempty"`
+	Submitter string    `json:"submitter,omitempty"`
+	State     State     `json:"state,omitempty"`
+	Offline   Offline   `json:"offline,omitempty"`
+	Expires   time.Time `json:"expires"`
+}
+
+// Expired is Job.Expired for a summary.
+func (s *Summary) Expired(now time.Time) bool {
+	return !s.Expires.IsZero() && now.After(s.Expires)
+}
+
+// Summaries calls fn with the summary of each job, newest first, until fn
+// says stop or limit have been read (0 for every job), as List would find
+// them.
+//
+// **Why not List.** List decodes every record whole and holds them all
+// until it returns, and three things a hub does at every start walked the
+// store with it: the queue index (seed), the warning about batches left
+// batching, and closing runner calls a restart orphaned. On FreeBSD, with
+// 200 records of a 25,000-node estate (238 MB of job.json), the three
+// allocated about 3.4 GB between them in the first seconds after a start
+// and the hub held about 0.8 GB from then on, of which the node lists were
+// most (DIVERGENCE 5.808.16). encoding/json skips the fields a struct does
+// not name without building them, so a summary costs the record's bytes
+// while it is read, and nothing after.
+func (c *Cache) Summaries(limit int, fn func(*Summary) (stop bool)) error {
+	n := 0
+	return c.walk(func(id ID) (bool, error) {
+		var s Summary
+		found, err := c.readPart(id, &s)
+		if err != nil || !found {
+			return false, err
+		}
+		n++
+		return fn(&s) || (limit > 0 && n >= limit), nil
+	})
+}
+
+// queuedOnly is the part of a record EachQueued reads.
+type queuedOnly struct {
+	JID     ID       `json:"jid"`
+	Offline Offline  `json:"offline,omitempty"`
+	Queued  []string `json:"queued,omitempty"`
+}
+
+// EachQueued calls fn for every job with the queue policy that still has
+// nodes queued, with its ID as its record gives it and those nodes, a
+// record at a time; see Summaries for why not List. It is what the hub's
+// queue index is filled from, when the first node or relay connects after a
+// start (DIVERGENCE 5.808.8, 5.808.16).
+func (c *Cache) EachQueued(fn func(id ID, queued []string)) error {
+	return c.walk(func(id ID) (bool, error) {
+		var j queuedOnly
+		found, err := c.readPart(id, &j)
+		if err != nil || !found {
+			return false, err
+		}
+		if j.Offline == Queue && len(j.Queued) > 0 {
+			fn(j.JID, j.Queued)
+		}
+		return false, nil
+	})
+}
+
+// readPart decodes the fields of a job's record that v names, and reports
+// false for a job with no record, which List skips too. A record that cannot
+// be read is an error, as it is for Get, so that a scan fails rather than
+// answering short of a job.
+func (c *Cache) readPart(id ID, v any) (bool, error) {
+	dir, err := c.jobDir(id)
+	if err != nil {
+		return false, err
+	}
+	raw, err := atomicfile.Read(filepath.Join(dir, "job.json"))
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("reading the record for %s: %w", id, err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return false, fmt.Errorf("the record for %s is not readable: %w", id, err)
+	}
+	return true, nil
 }
 
 // Prune enforces retention: by age first, because an old record is the
