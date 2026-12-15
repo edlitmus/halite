@@ -62541,6 +62541,37 @@ The audit gave the impact as root code at the next boot. It is sooner than that.
 - **The fleet `freebsd` leg has not run the new test yet.** It runs every `TestLive*` in the package, and `internal/builtin/sysrc*.go` triggers it.
 - **The jail runs were as the jail's root, never on a host's real `/etc/rc.conf`.** The module's `file` argument was used throughout.
 
+### 5.851 sysrc sources the file it reads, so `sysrc.get` and `sysrc.show` ran any file a read-only grant named (2026-12-15)
+
+Found while fixing 5.850, and not in the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/builtin/sysrc.go`).
+
+**The defect.** Every sysrc function takes `file`, a path documented as "An rc.conf other than the default", and passed it to `sysrc -f` unchecked. sysrc does not parse the file. It reads a file by sourcing it in sh, as root. So `sysrc.get` and `sysrc.show`, which declare no privilege and no mutation, ran as root any file a caller could name. That includes any file that an account with less privilege can write, in `/tmp`, a home directory or an upload area. The mutating functions also wrote `name="value"` lines into any file. The check on `name` and `value` (5.850, issue 321) made those lines inert as shell, but not inert in a file of another format.
+
+**Shown on a real sysrc.** In fresh bastille jails on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards. As `nobody`, I wrote `/tmp/planted` holding `foo=1` and `/usr/bin/id -u > /tmp/proof`. Then, as root:
+- `sysrc -f /tmp/planted -n foo`, what `sysrc.get` built, printed `1`, and `/tmp/proof` held `0`.
+- `sysrc -f /tmp/planted -a`, what `sysrc.show` built, did the same.
+- The first attempt used a bare `id`, which left `/tmp/proof` empty. sysrc's `f_sysrc_get` (`/usr/share/bsdconfig/sysrc.subr`) runs `f_clean_env` before it sources, which clears `PATH`, and sends output to `/dev/null`. That stops a bare command name and nothing else.
+
+**The change.** `sysrcArgv`, which every sysrc command now goes through (`sysrc.show` built its own before), refuses any `file` that is not one of these:
+- `/etc/rc.conf`, `/etc/rc.conf.local`, `/boot/loader.conf` or `/boot/loader.conf.local`;
+- a file directly inside `/etc/rc.conf.d`, `/usr/local/etc/rc.conf.d` or `/boot/loader.conf.d`, whose name does not begin with `.`.
+
+The path must already be absolute and clean. `..` and `//` are refused, not resolved, so the path checked is the path sysrc opens. `sysrc.set` checks the file before it returns in test mode, so a dry run predicts the refusal. The parameter's documentation now lists the allowed places.
+
+**Shown in the code.** `TestSysrcFileIsAnRCConfOrALoaderConf` sends ten bad paths through `get`, `show`, `set`, `present` and `absent`, in test mode and out of it, and requires that nothing runs. It also requires the seven allowed forms still to reach `sysrc -f`. Three breaks each fail it:
+- With every file allowed, all seven commands ran against `/tmp/planted`.
+- Without the clean-path rule, `//etc/rc.conf` was accepted.
+- Without `set`'s own check, a test-mode `set` accepted `/tmp/planted`.
+
+**Shown on the real tool after the change.** `TestLiveSysrcFileOutsideRCConfIsNotRun` plants a file that touches a marker, outside the allowed places, and calls `sysrc.get` and `sysrc.show` on it. Cross-compiled and run in a FreeBSD 15.1 jail on beastie:
+- **With the fix:** it passed, as did the three earlier live sysrc tests. Those now add their temporary directory to the allowed set.
+- **With every file allowed:** it failed. Both functions returned the file's `foo`, and the marker existed.
+
+**Not verified, and a choice an operator may meet.**
+- **The fleet `freebsd` leg has not run the new test yet.**
+- **The allowed set is a judgement**, taken from where FreeBSD keeps files in this format. No tree in this repository passes `file` at all. A tree that kept settings in, say, a jail's `/usr/local/bastille/jails/<name>/root/etc/rc.conf` is now refused, with a message naming the allowed places.
+- **The set trusts those directories to be root's.** File ownership is not checked. A symlink in one of them, to a file someone else can write, would pass the check. Whether sysrc then follows it was not tried.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

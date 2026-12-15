@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"fmt"
+	"path/filepath"
 	"strings"
 	"unicode"
 
@@ -26,7 +27,7 @@ func registerSysrc(r *Registries) {
 				Doc: "Return an rc.conf setting, or an empty string when it is not set.",
 				Params: []signature.Param{
 					req("name", signature.String, "The setting."),
-					opt("file", signature.Path, "", "An rc.conf other than the default."),
+					opt("file", signature.Path, "", sysrcFileDoc),
 				},
 				TestMode:  signature.TestNotApplicable,
 				Platforms: []string{"freebsd"},
@@ -42,16 +43,16 @@ func registerSysrc(r *Registries) {
 				Module: "sysrc", Function: "show",
 				Doc: "Return every rc.conf setting.",
 				Params: []signature.Param{
-					opt("file", signature.Path, "", "An rc.conf other than the default."),
+					opt("file", signature.Path, "", sysrcFileDoc),
 				},
 				TestMode:  signature.TestNotApplicable,
 				Platforms: []string{"freebsd"},
 				Section:   "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				argv := []string{"sysrc", "-a"}
-				if f := states.Str(args, "file", ""); f != "" {
-					argv = append([]string{"sysrc", "-f", f, "-a"}, nil...)
+				argv, err := sysrcArgv(states.Str(args, "file", ""), "-a")
+				if err != nil {
+					return nil, err
 				}
 				res, err := c.Run(exec.Command{Argv: argv, IgnoreExitCode: true})
 				if err != nil {
@@ -73,7 +74,7 @@ func registerSysrc(r *Registries) {
 				Params: []signature.Param{
 					req("name", signature.String, "The setting."),
 					req("value", signature.String, "The value."),
-					opt("file", signature.Path, "", "An rc.conf other than the default."),
+					opt("file", signature.Path, "", sysrcFileDoc),
 				},
 				Mutates: true, TestMode: signature.TestReliable,
 				Privileges: []string{"root"},
@@ -83,6 +84,9 @@ func registerSysrc(r *Registries) {
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				name, val := states.Str(args, "name", ""), states.Str(args, "value", "")
 				if err := sysrcValid(name, val); err != nil {
+					return nil, err
+				}
+				if _, err := sysrcArgv(states.Str(args, "file", "")); err != nil {
 					return nil, err
 				}
 				if c.Test {
@@ -101,7 +105,7 @@ func registerSysrc(r *Registries) {
 		return []signature.Param{
 			nameParam("The setting. Defaults to the state ID."),
 			req("value", signature.String, "The value."),
-			opt("file", signature.Path, "", "An rc.conf other than the default."),
+			opt("file", signature.Path, "", sysrcFileDoc),
 		}
 	}
 	sysrcSetSig := func(function, doc string) signature.Signature {
@@ -132,7 +136,7 @@ func registerSysrc(r *Registries) {
 				Doc: "Ensure an rc.conf setting is not present.",
 				Params: []signature.Param{
 					nameParam("The setting. Defaults to the state ID."),
-					opt("file", signature.Path, "", "An rc.conf other than the default."),
+					opt("file", signature.Path, "", sysrcFileDoc),
 				},
 				Mutates:    true,
 				TestMode:   signature.TestReliable,
@@ -145,13 +149,70 @@ func registerSysrc(r *Registries) {
 	)
 }
 
+// sysrcFileDoc is the `file` parameter's documentation, shared by every
+// function that takes one.
+const sysrcFileDoc = "Another rc.conf or loader.conf, since sysrc runs the file it reads: " +
+	"/etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, " +
+	"or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d."
+
+// SysrcFiles and SysrcFileDirs are where `file` may point: the files
+// FreeBSD keeps in sysrc's format, and the directories that hold more of
+// them. Variables so a test can add a directory it owns.
+var (
+	SysrcFiles = []string{
+		"/etc/rc.conf", "/etc/rc.conf.local",
+		"/boot/loader.conf", "/boot/loader.conf.local",
+	}
+	SysrcFileDirs = []string{
+		"/etc/rc.conf.d", "/usr/local/etc/rc.conf.d", "/boot/loader.conf.d",
+	}
+)
+
 // sysrcArgv builds an argument vector, honouring an alternate file.
-func sysrcArgv(file string, rest ...string) []string {
+//
+// **sysrc reads a file by sourcing it, as root, so `file` names code**
+// (DIVERGENCE 5.851). On FreeBSD 15.1, a file that `nobody` wrote in /tmp
+// holding `/usr/bin/id -u > /tmp/proof` left `0` in /tmp/proof when root
+// ran `sysrc -f <it> -n foo`, what `sysrc.get` builds, and again for
+// `sysrc -f <it> -a`, what `sysrc.show` builds. sysrc clears PATH and
+// discards the output first, which stops nothing that names a command by
+// its path. Both functions declare no privilege, so a read-only grant ran
+// any file it could name, and any account that can write one, as root.
+//
+// So `file` is one of the files FreeBSD keeps in this format, or a file
+// directly inside one of their `.d` directories, all of them root's. The
+// path must already be clean and absolute: `..` and `//` are refused
+// rather than resolved, so that the path checked is the path sysrc opens.
+// Every function goes through here, so none of them can be pointed
+// anywhere else.
+func sysrcArgv(file string, rest ...string) ([]string, error) {
 	argv := []string{"sysrc"}
 	if file != "" {
+		if err := sysrcFileAllowed(file); err != nil {
+			return nil, err
+		}
 		argv = append(argv, "-f", file)
 	}
-	return append(argv, rest...)
+	return append(argv, rest...), nil
+}
+
+func sysrcFileAllowed(file string) error {
+	if filepath.IsAbs(file) && filepath.Clean(file) == file {
+		for _, f := range SysrcFiles {
+			if file == f {
+				return nil
+			}
+		}
+		dir, base := filepath.Split(file)
+		for _, d := range SysrcFileDirs {
+			if filepath.Clean(dir) == d && base != "" && !strings.HasPrefix(base, ".") {
+				return nil
+			}
+		}
+	}
+	return fmt.Errorf("%q is not an rc.conf or loader.conf file: sysrc reads a file by running it as root, "+
+		"so `file` must be one of %s, or a file in %s", file,
+		strings.Join(SysrcFiles, ", "), strings.Join(SysrcFileDirs, ", "))
 }
 
 // sysrcGet returns the setting's value and whether it is set at all.
@@ -172,8 +233,12 @@ func sysrcGet(c *exec.Context, name, file string) (string, bool, error) {
 	if !isShellName(name) {
 		return "", false, sysrcNameError(name)
 	}
+	argv, err := sysrcArgv(file, "-n", name)
+	if err != nil {
+		return "", false, err
+	}
 	res, err := c.Run(exec.Command{
-		Argv:           sysrcArgv(file, "-n", name),
+		Argv:           argv,
 		IgnoreExitCode: true,
 	})
 	if err != nil {
@@ -201,7 +266,11 @@ func sysrcSet(c *exec.Context, name, val, file string) error {
 	if err := sysrcValid(name, val); err != nil {
 		return err
 	}
-	_, err := c.Run(exec.Command{Argv: sysrcArgv(file, name+"="+val)})
+	argv, err := sysrcArgv(file, name+"="+val)
+	if err != nil {
+		return err
+	}
+	_, err = c.Run(exec.Command{Argv: argv})
 	return err
 }
 
@@ -292,7 +361,11 @@ func sysrcAbsent(c *exec.Context, args *value.Map) (states.Result, error) {
 	if !isShellName(name) {
 		return states.False(sysrcNameError(name).Error()), nil
 	}
-	if _, err := c.Run(exec.Command{Argv: sysrcArgv(file, "-x", name)}); err != nil {
+	argv, err := sysrcArgv(file, "-x", name)
+	if err != nil {
+		return states.False(err.Error()), nil
+	}
+	if _, err := c.Run(exec.Command{Argv: argv}); err != nil {
 		return states.False(fmt.Sprintf("%s could not be removed: %v", name, err)), nil
 	}
 	return states.Changed(fmt.Sprintf("%s was removed from rc.conf.", name), changes), nil

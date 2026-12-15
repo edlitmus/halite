@@ -8801,7 +8801,7 @@ sysrc.get(name: string, file: path = )
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | *required* | The setting. |
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *SPEC section 15.2*
 
@@ -8817,7 +8817,7 @@ sysrc.set(name: string, value: string, file: path = )
 |---|---|---|---|
 | `name` | string | *required* | The setting. |
 | `value` | string | *required* | The value. |
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *changes the system · honours `--test` · SPEC section 15.2*
 
@@ -8831,7 +8831,7 @@ sysrc.show(file: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *SPEC section 15.2*
 
@@ -12540,7 +12540,7 @@ sysrc.absent(name: string, file: path = )
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | string | — | The setting. Defaults to the state ID. |
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 
@@ -12556,7 +12556,7 @@ sysrc.managed(name: string, value: string, file: path = )
 |---|---|---|---|
 | `name` | string | — | The setting. Defaults to the state ID. |
 | `value` | string | *required* | The value. |
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 
@@ -12572,7 +12572,7 @@ sysrc.present(name: string, value: string, file: path = )
 |---|---|---|---|
 | `name` | string | — | The setting. Defaults to the state ID. |
 | `value` | string | *required* | The value. |
-| `file` | path | `` | An rc.conf other than the default. |
+| `file` | path | `` | Another rc.conf or loader.conf, since sysrc runs the file it reads: /etc/rc.conf, /etc/rc.conf.local, /boot/loader.conf, /boot/loader.conf.local, or a file in /etc/rc.conf.d, /usr/local/etc/rc.conf.d or /boot/loader.conf.d. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 
