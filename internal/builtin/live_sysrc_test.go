@@ -178,3 +178,49 @@ func TestLiveSysrcTellsUnsetFromABrokenFile(t *testing.T) {
 		t.Errorf("the error does not carry sysrc's reason: %v", err)
 	}
 }
+
+// **A read through the real sysrc writes nothing** (DIVERGENCE 5.850).
+//
+// Before the fix, `sysrc.get` with a name of `foo=$(id -u)` ran `sysrc -f
+// F -n 'foo=$(id -u)'`, and FreeBSD 15.1's sysrc wrote `foo="$(id -u)"`
+// into F; `sysrc.absent` did the same before it looked at test mode. This
+// drives both against a file the test owns and requires the file to be
+// byte-for-byte what it was.
+func TestLiveSysrcReadsCannotWrite(t *testing.T) {
+	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALITE_SYSTEM_LIVE=1 to run the real sysrc")
+	}
+	if runtime.GOOS != "freebsd" {
+		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)
+	}
+	c := newCtx(false)
+	c.Runner = &exec.OSRunner{}
+	if c.Which("sysrc") == "" {
+		t.Skip("this FreeBSD has no sysrc")
+	}
+	rc := filepath.Join(t.TempDir(), "rc.conf")
+	original := []byte("keep_enable=\"YES\"\n")
+	if err := os.WriteFile(rc, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r := New()
+	for _, name := range []string{"foo=$(id -u)", "keep_enable=NO", "-a"} {
+		if got, err := r.Exec.Call(c, "sysrc.get", value.MapOf("name", name, "file", rc)); err == nil {
+			t.Errorf("sysrc.get(%q) was accepted and returned %#v", name, got)
+		}
+		for _, test := range []bool{true, false} {
+			c.Test = test
+			res, err := r.States.Call(c, "sysrc.absent", value.MapOf("name", name, "file", rc))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Succeeded() {
+				t.Errorf("sysrc.absent(%q), test=%v, succeeded: %s", name, test, res.Comment)
+			}
+		}
+		c.Test = false
+		if now, err := os.ReadFile(rc); err != nil || string(now) != string(original) {
+			t.Fatalf("after %q the file is %q (err %v); it was %q", name, now, err, original)
+		}
+	}
+}
