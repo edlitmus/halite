@@ -506,7 +506,7 @@ func Read(path string) ([]byte, error) {
 				return err
 			}
 			defer f.Close()
-			b, err := io.ReadAll(f)
+			b, err := readSized(f)
 			if err != nil {
 				return err
 			}
@@ -518,6 +518,49 @@ func Read(path string) ([]byte, error) {
 		return nil, err
 	}
 	return out, nil
+}
+
+// readSized reads f to its end into a buffer sized from the file, as
+// os.ReadFile does and io.ReadAll cannot.
+//
+// io.ReadAll knows nothing of the length and grows its buffer as it goes,
+// so the bytes are copied each time it fills and the garbage left behind
+// is about the file's size again. That was what Read did here, while the
+// Unix Read is os.ReadFile, so a scan of the job store allocated about
+// twice as much on Windows as anywhere else: 2.2 times the records against
+// 1.0 elsewhere, on the windows-2022 runner, which is what failed the
+// allocation tests of DIVERGENCE 5.808.16 there and on no other leg.
+//
+// The size is a hint, not a promise. A file that grows after the Stat is
+// read to its end all the same, by append growing the buffer; one that
+// shrinks leaves capacity unused. The one byte over the size is
+// os.ReadFile's too: it lets the read that finds the end land in the
+// buffer rather than force a grow to learn there was nothing more.
+func readSized(f *os.File) ([]byte, error) {
+	var size int
+	if info, err := f.Stat(); err == nil {
+		if n := info.Size(); n > 0 && int64(int(n)) == n {
+			size = int(n)
+		}
+	}
+	size++
+	if size < 512 {
+		size = 512
+	}
+	data := make([]byte, 0, size)
+	for {
+		n, err := f.Read(data[len(data):cap(data)])
+		data = data[:len(data)+n]
+		if err != nil {
+			if err == io.EOF {
+				return data, nil
+			}
+			return nil, err
+		}
+		if len(data) >= cap(data) {
+			data = append(data, 0)[:len(data)]
+		}
+	}
 }
 
 // Open is Read for a caller that streams the file rather than holding it
