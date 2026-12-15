@@ -11,6 +11,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/job"
+	"github.com/edlitmus/halite/internal/render"
 )
 
 // runOneshotFor runs `halite-node oneshot` in-process against req, with
@@ -29,6 +30,16 @@ func runOneshotFor(t *testing.T, req OneshotRequest) (int, string, string) {
 	saved := oneshotTempRoot
 	oneshotTempRoot = temp
 	t.Cleanup(func() { oneshotTempRoot = saved })
+
+	// runOneshot points the process's template random key at
+	// <root>/pki/node/template-random.key, and the key is made lazily at
+	// the first render. This test's root is deleted when it ends, but the
+	// pointer is process-wide: a later in-process test that renders without
+	// naming a key of its own (TestAModuleThatPanicsIsAFailedReturnAnd-
+	// NotAStoppedNode) made the key, and the directories above it, back
+	// inside the dead root. Cleanups run last-in first-out, so this one
+	// runs before t.TempDir removes the root.
+	t.Cleanup(func() { render.UseRandomKey(nil) })
 
 	encoded, err := json.Marshal(req)
 	if err != nil {

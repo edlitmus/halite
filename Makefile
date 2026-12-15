@@ -130,7 +130,7 @@ TIER3_TARGETS = openbsd/amd64 openbsd/arm64 netbsd/amd64 netbsd/arm64 \
 	linux/riscv64 linux/ppc64le linux/s390x
 TARGETS = $(TIER12_TARGETS) $(TIER3_TARGETS)
 
-.PHONY: all make-supports-bang build test chaos perf perf-bench simfleet race vet cover check release release-gate cross clean tidy vendor policy fmt \
+.PHONY: all make-supports-bang build test test-leaks chaos perf perf-bench simfleet race vet cover check release release-gate cross clean tidy vendor policy fmt \
 	install install-service install-man handbook \
 	fips fips-cross fips-verify fips-test \
 	saltdiff saltdiff-image zfscheck zfscheck-image racecheck racecheck-image \
@@ -192,6 +192,12 @@ release: make-supports-bang
 # thirteen settings that had just started being read.
 test:
 	@env $(DEV_ENV) go test -count=1 ./...
+
+# Runs the unit suite with TMPDIR pointing at an empty directory and fails
+# listing what the tests left in it (issue 1046). Not part of `check`: it
+# repeats `test`, and it only covers tests that run unprivileged here.
+test-leaks:
+	@sh tools/test-leaks.sh
 
 # SPEC 31's chaos layer, run on its own so the scenarios can be read.
 #
