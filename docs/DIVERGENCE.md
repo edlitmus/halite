@@ -59717,6 +59717,8 @@ This entry does not depend on that gate: the token is read in
 
 `Bundle()` now returns `Trusted` as it is when one of its certificates equals `PQ`'s, comparing certificates and not names. `TestBundleSendsTheMLDSACAOnceWhateverCACrtHolds` fails without the change (the CA in the bundle 2 times, want once).
 
+The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-recorded with their versions kept: they import `internal/pki`, so the digest moves, and neither calls `Bundle()` or loads a `CASet` (grep of `cmd/halite-ext-signer-*` and `internal/extsigner` found neither), so their behaviour is the same.
+
 **Not decided here:** whether `LoadCASet` should refuse a `ca.crt` that holds a non-classical CA. Today `ReadCAs` accepts it and `keys rotate-ca status` lists it under `trusts`. **Not run:** a hub and node on real binaries with such a `ca.crt`; the test builds the set in memory.
 
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
