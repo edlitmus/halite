@@ -62326,6 +62326,42 @@ one exempt renewal, and only an operator changes the bundle.
 - **Not verified**: a real hub and node through repeated rotations (see the
   pull request), and Windows and macOS beyond compiling.
 
+#### 5.838.1 Repeated rotations on real binaries: the asked renewals are never refused, and leave all eight (issue 1035, item 1, 2026-12-15)
+
+The run 5.838 lists as not verified. Until now its evidence was the key store
+alone, with real CA files.
+
+`TestANodeAskedToRenewByEveryBundleChangeIsNeverRefused`
+(`cmd/halite-hub/renewal_limit_rotation_binary_test.go`) runs a real hub and a
+node with its connect loop running, and changes the bundle `MaxSuperseded`+2
+times: five `rotate-ca begin` and `abort` pairs. Each step waits for the node
+to log one more renewal, so every change is answered before the next. No
+renewal may be refused. Passing that alone would also fit a limit that never
+applies. So the node is then stopped and forced to renew (`renew --force`)
+against the unchanged bundle until refused, and exactly `MaxSuperseded` must
+succeed. Had the asked renewals counted, the first forced one would be refused.
+
+**Measured.** Natively on `beastie` (FreeBSD 15.2, test and binaries built
+`GOOS=freebsd`), three runs, about 30s each, and once as Linux binaries. The
+node renewed 10 times through the rotations without a refusal, then 8 forced
+renewals succeeded and the 9th was refused at the limit. Separately, by hand
+in the lab of 5.834.1 (hub and node as `ed`, a node that had already renewed
+5 times there): ten pairs, 20 renewals, no refusal in either log.
+
+**Broken on purpose, twice, one half each.** `asked` forced to false (every
+renewal counts, the defect 5.838 fixed): refused at cycle 5's `begin`, the 9th
+renewal, in the rotation half. Then `asked` left alone but `issueAs` told
+`false` (asked renewals let through, yet recorded as counted): the rotation
+half passed, and 0 forced renewals succeeded where 8 should, in the second
+half. Each half catches a defect the other cannot.
+
+**Not covered.** Rotations that go past `switch` (this test only begins and
+aborts); a node disconnected while the bundle changes and asked when it
+returns; renewals at a lifetime short enough for a superseded serial to
+expire during the run; Windows, where the test skips; native macOS and Linux,
+not yet run by CI when this was written. Every CA the pairs made carried the
+same name (issue 1067); that did not stop any renewal.
+
 ### 5.839 A target that matched on pillar read pillar for anybody allowed to target `*` (2026-12-14)
 
 Finding 18 of the 2026-12-10 security audit (`THREAT-MODEL.md`, W4; `internal/policy/pillar.go`, `policy.go`, `internal/hub/runner.go`, `cmd/halite-hub/serve.go`, `policy.go`). The node half of the same oracle, through a node's own `mine.get`, is 5.824.
