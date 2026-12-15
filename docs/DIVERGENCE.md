@@ -62021,6 +62021,35 @@ earlier one repeats its name. `begin`'s output, `status` and the trust lists the
 the fingerprints tell them apart. TLS was unaffected in this run. Whether
 anything that picks a CA by name can pick the wrong one was not looked at.
 
+#### 5.834.2 `rotate-ca begin` names its CA by the second, not the day (issue 1067, 2026-12-15)
+
+The name found repeated in 5.834.1 is now `halite enrollment CA`, then the
+UTC date and time to the second, then `UTC`: for example
+`halite enrollment CA 2026-12-15 20:31:07 UTC`. Ed chose the time over
+refusing a repeated name or leaving it, on 2026-12-15.
+
+Looked at for this: nothing matches a CA by its name. A certificate finds
+its CA by key identifier (`pki.IssuerID`), and a grep of `cmd` and
+`internal` found no comparison of a CA's common name outside the reports.
+The reports were the harm: `begin`, `status` and the trust lists named one
+CA twice, and the node's and the API's `doctor` lost one of the pair, which
+is fixed on its own (5.835.1).
+
+`TestTwoRotationsBegunOnOneDayNameTheirCAsApart`
+(`cmd/halite-hub/rotateca_test.go`) names CAs for two times on one day and
+requires them to differ, in UTC whatever the clock's zone. With the date-only
+name put back it fails, naming both CAs `halite enrollment CA 2026-12-15`.
+The three binary tests in `cmd/halite-hub` that run `begin` pass with it.
+
+- **Still possible**: two rotations begun in the same second. That needs a
+  whole rotation, `begin` to `finish`, inside one second, and `switch`
+  waits for every node to be sent the new CA.
+- CAs already made keep their names: a hub that rotated twice in one day
+  before this keeps two CAs of one name until `finish` drops the older.
+- The first CA a hub makes is still `halite enrollment CA`, undated.
+- Not run: `begin` against a hub that already holds a CA of the same day's
+  date-only name; nothing reads the name, so none was expected.
+
 ### 5.835 `hub doctor` failed on a rotation's two-CA ca.crt and then said there was no rotation (2026-12-13)
 
 Issue 997, item 2. Between `keys rotate-ca begin` and `finish`, `ca.crt`

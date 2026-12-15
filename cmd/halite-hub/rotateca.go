@@ -92,7 +92,7 @@ func rotateBegin(h *hubContext, args *cli.Args) int {
 	var next *pki.CA
 	err = h.store.Locked(func() error {
 		var err error
-		_, next, err = h.files.BeginRotation(alg, "halite enrollment CA "+now.UTC().Format("2006-01-02"), lifetime, now)
+		_, next, err = h.files.BeginRotation(alg, rotationCAName(now), lifetime, now)
 		return err
 	})
 	if err != nil {
@@ -109,6 +109,16 @@ func rotateBegin(h *hubContext, args *cli.Args) int {
 		"Copy ca.crt to every halite-api that verifies against it.\n" +
 		"Then `keys rotate-ca status` until no node is unsent, and `keys rotate-ca switch`.\n")
 	return 0
+}
+
+// rotationCAName names the CA `begin` makes by the UTC second it was made.
+// It was the date alone, so a rotation begun on the day of an earlier one
+// made a CA named as the one it replaced, and `begin`, `status` and the
+// trust lists named one CA twice (DIVERGENCE 5.834.1, issue 1067). Nothing
+// matches a CA by name -- certificates find their CA by key identifier --
+// so the name is for the operator, and is what they read.
+func rotationCAName(now time.Time) string {
+	return "halite enrollment CA " + now.UTC().Format("2006-01-02 15:04:05") + " UTC"
 }
 
 func printCA(label string, c *x509.Certificate) {
