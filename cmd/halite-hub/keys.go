@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/fileperm"
 	"github.com/edlitmus/halite/internal/jobsign"
@@ -661,10 +662,18 @@ func runKeysOperator(args *cli.Args) int {
 	// The key first and 0600, because a certificate written beside a
 	// key that failed to write is a credential nobody can use and
 	// everybody can see.
-	if err := fileperm.WriteFile(base+".key", keyPEM, 0o600); err != nil {
+	//
+	// Each by rename, because a re-issue is a renewal and the pair it
+	// replaces may be in use: written in place, a reader could find
+	// either file empty or half written (DIVERGENCE 5.862). Two renames
+	// still leave a moment with the new key beside the old certificate;
+	// loadPair reads a pair that does not match again, which is the
+	// other half of the fix. A destination that is a symbolic link is
+	// now replaced by a file rather than written through.
+	if err := atomicfile.Write(base+".key", keyPEM, 0o600); err != nil {
 		cli.Fatalf("%v", err)
 	}
-	if err := os.WriteFile(base+".crt", pki.EncodeCert(der), 0o644); err != nil {
+	if err := atomicfile.Write(base+".crt", pki.EncodeCert(der), 0o644); err != nil {
 		cli.Fatalf("%v", err)
 	}
 	cert, err := pki.DecodeCert(pki.EncodeCert(der))
@@ -720,7 +729,7 @@ func runKeysOperator(args *cli.Args) int {
 func mayReplaceOperatorPair(base, name string, defaultPlace bool) error {
 	certPath, keyPath := base+".crt", base+".key"
 	_, keyErr := os.Lstat(keyPath)
-	raw, certErr := os.ReadFile(certPath)
+	raw, certErr := atomicfile.Read(certPath)
 	switch {
 	case certErr == nil:
 		cert, err := pki.DecodeCert(raw)

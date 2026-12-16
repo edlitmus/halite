@@ -1,0 +1,191 @@
+package main
+
+import (
+	"encoding/pem"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/edlitmus/halite/internal/pki"
+)
+
+// Re-running `keys operator create <name>` is how an operator certificate is
+// renewed, and the pair it replaces may be in use: an operator command
+// started at that moment loads it. The command wrote the key and then the
+// certificate as two plain writes, so a reader could find either file empty
+// or half written, or a new key beside the old certificate. A reader looping
+// through 200 re-issues failed 227 of 5,187 loads (DIVERGENCE 5.745).
+//
+// Two things are held here, separately, because they are fixed in two
+// places. Each file, read on its own, is always a whole PEM block: the
+// writer replaces it by rename. And loadPair, which every operator command
+// goes through, never fails: a key and certificate that do not match are
+// read again, because between the two renames that is what a reader sees.
+// DIVERGENCE 5.862.
+func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
+	if testing.Short() {
+		t.Skip("re-issues an operator certificate sixty times in subprocesses")
+	}
+	root := t.TempDir()
+	pkiDir := filepath.Join(root, "pki")
+	files := pki.RoleFiles(pkiDir, pki.RoleHub)
+	if _, err := files.CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(root, "hub.yaml")
+	body := fmt.Sprintf("pki_dir: %s\nstate_dir: %s\ncache_dir: %s\n",
+		pkiDir, filepath.Join(root, "state"), filepath.Join(root, "cache"))
+	if err := os.WriteFile(config, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	create := []string{"keys", "operator", "create", "ed", "--config", config}
+	if res := run(t, create...); res.code != 0 {
+		t.Fatalf("operator create: exited %d: %s", res.code, res.stderr)
+	}
+	certPath := files.Path("operator-ed.crt")
+	keyPath := files.Path("operator-ed.key")
+
+	// The torn reads above are caught by sampling, and a writer put back
+	// to writing in place was caught in four runs of five. This is the
+	// deterministic half: a file replaced by rename is a new file, and one
+	// written in place is the same file truncated. Not on Windows, where
+	// os.SameFile on a stored stat is resolved from its path again
+	// (certreload's comment) and so cannot tell.
+	before := map[string]os.FileInfo{}
+	for _, p := range []string{certPath, keyPath} {
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[p] = fi
+	}
+
+	const reissues = 60
+	var done atomic.Bool
+	failed := make(chan string, 1)
+	go func() {
+		defer done.Store(true)
+		for i := 0; i < reissues; i++ {
+			if res := run(t, create...); res.code != 0 {
+				failed <- fmt.Sprintf("re-issue %d exited %d: %s", i, res.code, res.stderr)
+				return
+			}
+		}
+	}()
+
+	var loads, torn, unloadable int
+	var firstTorn, firstUnloadable string
+	whole := func(path string) bool {
+		b, err := atomicfile.Read(path)
+		if err != nil {
+			return false
+		}
+		block, rest := pem.Decode(b)
+		return block != nil && len(rest) == 0
+	}
+	for !done.Load() {
+		loads++
+		for _, p := range []string{certPath, keyPath} {
+			if !whole(p) {
+				torn++
+				if firstTorn == "" {
+					firstTorn = p
+				}
+			}
+		}
+		if _, err := loadPair(certPath, keyPath); err != nil {
+			unloadable++
+			if firstUnloadable == "" {
+				firstUnloadable = err.Error()
+			}
+		}
+	}
+	select {
+	case msg := <-failed:
+		t.Fatal(msg)
+	default:
+	}
+	t.Logf("%d loads during %d re-issues", loads, reissues)
+	if torn > 0 {
+		t.Errorf("%d reads found a file that was not one whole PEM block, the first %s", torn, firstTorn)
+	}
+	if unloadable > 0 {
+		t.Errorf("%d of %d loads failed, the first: %s", unloadable, loads, firstUnloadable)
+	}
+	if _, err := loadPair(certPath, keyPath); err != nil {
+		t.Errorf("after the last re-issue: %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		for p, fi := range before {
+			after, err := os.Stat(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if os.SameFile(fi, after) {
+				t.Errorf("%s is the same file after %d re-issues: it was written in place, not replaced", p, reissues)
+			}
+		}
+	}
+}
+
+// A pair that is wrong for good is still an error, after loadPair has
+// waited pairSettle for it to become right: the retry absorbs a renewal in
+// progress and must not hide a broken credential.
+func TestLoadPairStillRefusesAPairThatNeverMatches(t *testing.T) {
+	settle, retry := pairSettle, pairRetry
+	pairSettle, pairRetry = 100*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() { pairSettle, pairRetry = settle, retry })
+
+	dir := t.TempDir()
+	files := pki.RoleFiles(dir, pki.RoleHub)
+	ca, err := files.CreateCA(pki.ECDSAP384, "test CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certKey, err := pki.GenerateKey(pki.ECDSAP384)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := ca.IssueOperator(certKey, "ed", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherKey, err := pki.GenerateKey(pki.ECDSAP384)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyPEM, err := pki.EncodeKey(otherKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	certPath, keyPath := filepath.Join(dir, "op.crt"), filepath.Join(dir, "op.key")
+	if err := os.WriteFile(certPath, pki.EncodeCert(der), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	_, err = loadPair(certPath, keyPath)
+	if err == nil || !strings.Contains(err.Error(), "do not go together") {
+		t.Fatalf("loadPair = %v, want a refusal", err)
+	}
+	if took := time.Since(start); took < pairSettle {
+		t.Errorf("refused after %v, before pairSettle (%v): it did not wait for a renewal", took, pairSettle)
+	}
+
+	// A file that is not there is said at once: no renewal removes one.
+	start = time.Now()
+	if _, err := loadPair(filepath.Join(dir, "absent.crt"), keyPath); err == nil {
+		t.Fatal("loadPair of a missing certificate succeeded")
+	}
+	if took := time.Since(start); took >= pairSettle {
+		t.Errorf("a missing file took %v to report", took)
+	}
+}
