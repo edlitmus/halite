@@ -29,13 +29,17 @@ func spoolReturns(t *testing.T, r *Relay, n int) {
 // sorted the directory to find one entry, and the log line's Count listed
 // it again: with 25,000 spooled that was 25.8 ms a return on a Mac before
 // anything was sent, and on AWS 25,000 drained at 26 to 38 a second
-// (DIVERGENCE 5.808.2, 5.808.5). Every return still goes, oldest first.
+// (DIVERGENCE 5.808.2, 5.808.5). Every return still goes, once. The order
+// they go in is TestADrainSendsTheOldestFirstAndSeveralAtOnce's.
 func TestADrainListsTheSpoolOnce(t *testing.T) {
 	r := relayForTest(t)
 	spoolReturns(t, r, 200)
-	var sent []string
+	var mu sync.Mutex
+	sent := map[string]int{}
 	r.returnFn = func(_ context.Context, ret *job.Return) error {
-		sent = append(sent, ret.NodeID)
+		mu.Lock()
+		sent[ret.NodeID]++
+		mu.Unlock()
 		return nil
 	}
 	before := r.spool.listings.Load()
@@ -43,8 +47,105 @@ func TestADrainListsTheSpoolOnce(t *testing.T) {
 	if n := r.spool.listings.Load() - before; n > 2 {
 		t.Errorf("draining 200 returns listed the spool %d times, want at most 2", n)
 	}
-	if len(sent) != 200 || sent[0] != "r1-00001.simfleet" || sent[199] != "r1-00200.simfleet" {
-		t.Errorf("sent %d returns, first %v; want all 200, oldest first", len(sent), sent[:min(1, len(sent))])
+	for i := 1; i <= 200; i++ {
+		if n := sent[fmt.Sprintf("r1-%05d.simfleet", i)]; n != 1 {
+			t.Errorf("r1-%05d.simfleet was sent %d times, want once", i, n)
+		}
+	}
+	if c := r.spool.Count(); c != 0 {
+		t.Errorf("%d returns left in the spool", c)
+	}
+}
+
+// **A drain sends the oldest first, and several at once.** It sent one and
+// waited for it, and the upstream makes a return durable before it answers,
+// so every drained return paid a sync of its own: a million drained at about
+// 400 a second on r720 (DIVERGENCE 5.808.17). Now drainInFlight are on their
+// way together, the oldest drainInFlight first, and no more than that.
+func TestADrainSendsTheOldestFirstAndSeveralAtOnce(t *testing.T) {
+	r := relayForTest(t)
+	spoolReturns(t, r, 100)
+	arrived := make(chan string, 100)
+	release := make(chan struct{})
+	r.returnFn = func(_ context.Context, ret *job.Return) error {
+		arrived <- ret.NodeID
+		<-release
+		return nil
+	}
+	done := make(chan struct{})
+	go func() { r.drain(context.Background()); close(done) }()
+
+	first := map[string]bool{}
+	deadline := time.After(5 * time.Second)
+	for len(first) < drainInFlight {
+		select {
+		case id := <-arrived:
+			first[id] = true
+		case <-deadline:
+			close(release)
+			t.Fatalf("%d returns were on their way at once, want %d", len(first), drainInFlight)
+		}
+	}
+	for i := 1; i <= drainInFlight; i++ {
+		if id := fmt.Sprintf("r1-%05d.simfleet", i); !first[id] {
+			t.Errorf("%s, among the %d oldest, was not among the first sent", id, drainInFlight)
+		}
+	}
+	select {
+	case id := <-arrived:
+		t.Errorf("%s was sent while %d were still on their way; the drain has no bound", id, drainInFlight)
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	<-done
+	if c := r.spool.Count(); c != 0 {
+		t.Errorf("%d returns left in the spool", c)
+	}
+}
+
+// **A drain that meets a failure loses nothing and sends nothing twice.**
+// With several returns on their way, a failure stops the handing out and
+// not the sends already started; each of those is kept or removed by its
+// own answer. The next drain sends what is left, once.
+func TestADrainThatFailsLosesNothingAndSendsNothingTwice(t *testing.T) {
+	r := relayForTest(t)
+	spoolReturns(t, r, 300)
+	var mu sync.Mutex
+	took := map[string]int{}
+	var calls atomic.Int64
+	r.returnFn = func(_ context.Context, ret *job.Return) error {
+		if calls.Add(1) > 100 {
+			return fmt.Errorf("the upstream has gone")
+		}
+		mu.Lock()
+		took[ret.NodeID]++
+		mu.Unlock()
+		return nil
+	}
+	// A deadline, so that a drain which does not stop at the failure ends
+	// and fails the count below rather than listing the spool for ever.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	r.drain(ctx)
+	cancel()
+	if n := calls.Load(); n > 100+int64(drainInFlight) {
+		t.Errorf("the drain made %d sends after the upstream went, want at most %d: "+
+			"it did not stop at the failure", n-100, drainInFlight)
+	}
+	if left, want := r.spool.Count(), 300-len(took); left != want {
+		t.Errorf("%d returns are spooled after the upstream took %d of 300, want %d", left, len(took), want)
+	}
+
+	r.returnFn = func(_ context.Context, ret *job.Return) error {
+		mu.Lock()
+		took[ret.NodeID]++
+		mu.Unlock()
+		return nil
+	}
+	r.drain(context.Background())
+	for i := 1; i <= 300; i++ {
+		if n := took[fmt.Sprintf("r1-%05d.simfleet", i)]; n != 1 {
+			t.Errorf("the upstream took r1-%05d.simfleet %d times, want once", i, n)
+		}
 	}
 	if c := r.spool.Count(); c != 0 {
 		t.Errorf("%d returns left in the spool", c)
