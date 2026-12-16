@@ -736,7 +736,7 @@ Package api is the HTTP API of SPEC section 22.
 
 It is a client of the hub, not a component of it. In Salt the API process loads the control plane's own configuration and calls into its internals, so a flaw in the API is a flaw in the control plane. Here it holds an operator certificate like any other caller, and its worst case is bounded by the RBAC policy that certificate is bound to. \<!-- lexicon:allow -->
 
-**Files:** `auth.go`, `authorize.go`, `events.go`, `execute.go`, `hook.go`, `ldap.go`, `loginlimit.go`, `metrics.go`, `metrics_families.go`, `nodes.go`, `oidc.go`, `runnerwait.go`, `server.go`, `wsevents.go`; with tests.
+**Files:** `account_settle.go`, `auth.go`, `authorize.go`, `events.go`, `execute.go`, `hook.go`, `ldap.go`, `loginlimit.go`, `metrics.go`, `metrics_families.go`, `nodes.go`, `oidc.go`, `runnerwait.go`, `server.go`, `wsevents.go`; with tests.
 
 **Exports.**
 
@@ -794,6 +794,7 @@ Deliberately not the primary operator path. OIDC is that, and a local account ex
 - `Hash` (func): Hash produces a verifier for a password.
 - `Load` (func): Load reads an account file.
 - `OpenSource` (func): OpenSource reads the file at path once, so that a service with a bad file refuses to start, as it did when it read the file only then.
+- `OpenSourceWithClock` (func): OpenSourceWithClock is OpenSource with the clock Steady measures by, for a test that cannot wait for it.
 - `Source` (type): Source is the account file as it is on disk now, for a service that runs for longer than one edit of it.
 - `TOTPAvailable` (func): TOTPAvailable reports whether this build can check a TOTP code.
 - `TOTPSteps` (type): TOTPSteps remembers, per account, the last time step a code was accepted for, and refuses that step and every earlier one.

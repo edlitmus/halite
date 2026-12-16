@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -17,6 +18,11 @@ import (
 type lab struct {
 	server *Server
 	http   *httptest.Server
+
+	// later holds the looks the server scheduled at a revocation the
+	// account file had not settled, for letTheAccountFileSettle to run.
+	laterMu sync.Mutex
+	later   []func()
 }
 
 func newLab(t *testing.T) *lab {

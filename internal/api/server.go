@@ -69,6 +69,12 @@ type Server struct {
 	// tokenRecheck is how often an open event stream rechecks its token;
 	// zero is defaultTokenRecheck. A field for the tests.
 	tokenRecheck time.Duration
+	// after schedules a later look at a revocation the account file has
+	// not yet settled; nil is time.AfterFunc. A field for the tests.
+	after func(time.Duration, func())
+
+	settling   map[string]bool // token IDs with a later look scheduled
+	settlingMu sync.Mutex
 
 	// MaxBody bounds a request before it is parsed. Zero takes the
 	// transport's limit.
@@ -400,14 +406,14 @@ func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, *ap
 		// A token outlives nothing its principal does not. A local
 		// account removed or disabled since the token was issued ends it
 		// here, on its next use, and the token is revoked so that
-		// re-enabling the account does not bring it back.
+		// re-enabling the account does not bring it back -- once the
+		// file has held the removal long enough to be an edit and not a
+		// write in progress (revokeOnceSettled, 5.858.1).
 		if why, gone := s.localAccountRefusal(token.Principal); why != "" {
 			s.warn("token refused: its local account", "principal", token.Principal,
 				"token_id", token.ID, "remote", remoteHost(r), "reason", why)
 			if gone {
-				if _, err := s.Tokens.Revoke(token.ID); err == nil {
-					s.m().tokensRevoked.Inc()
-				}
+				s.revokeOnceSettled(token.ID, token.Principal)
 			}
 			writeError(w, http.StatusUnauthorized, why)
 			return
