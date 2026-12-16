@@ -659,6 +659,25 @@ func (r *Relay) kickDrain() {
 	}
 }
 
+// drainInFlight is how many spooled returns a drain has on their way upstream
+// at once.
+//
+// It was one. The upstream acknowledges a return only once it is durable,
+// and it makes returns durable in groups: one sync for whatever arrived
+// while the last was being written (DIVERGENCE 5.769). A drain that waits
+// for each return before sending the next never lets a group form, so every
+// return paid a sync of its own. On r720 (FreeBSD, ZFS) a million spooled
+// returns drained at about 400 a second, 2,491 s in all, and the same
+// 20,000 drained at about 500 a second with the upstream's state on ZFS and
+// at more than 1,600 with it on a tmpfs, where a sync costs nothing
+// (DIVERGENCE 5.808.17).
+//
+// Half the client's request slots (transport.ShortRequestLimit, 63), so
+// that the returns this relay's nodes are still sending, which go upstream
+// through the same slots, are not queued behind the backlog. A variable for
+// a test.
+var drainInFlight = 32
+
 // drain sends what is spooled, oldest first, until the spool is empty, a
 // return cannot be sent, or the upstream refuses one it has refused fewer
 // than maxSpoolAttempts times.
@@ -670,7 +689,7 @@ func (r *Relay) kickDrain() {
 // on AWS a relay drained 25,000 at 26 to 38 a second, faster as the spool
 // shrank (DIVERGENCE 5.808.2, 5.808.5).
 //
-// One at a time: another drain already running is left to it.
+// One drain at a time: another drain already running is left to it.
 func (r *Relay) drain(ctx context.Context) {
 	if !r.drainMu.TryLock() {
 		return
@@ -681,68 +700,117 @@ func (r *Relay) drain(ctx context.Context) {
 		if err != nil || len(names) == 0 {
 			return
 		}
-		for i, name := range names {
-			if ctx.Err() != nil {
-				return
-			}
-			remaining := len(names) - i - 1
-			entry, err := r.spool.Read(name)
-			if errors.Is(err, fs.ErrNotExist) {
-				continue
-			}
-			if err != nil {
-				r.opts.log("warn", "a spooled return could not be read; keeping it",
-					"file", name, "error", err.Error())
-				return
-			}
-			var ret job.Return
-			if err := json.Unmarshal(entry.Body, &ret); err != nil {
-				// Not a return. Removed rather than retried for ever: it
-				// will never become one.
-				r.opts.log("warn", "a spooled entry is not a return; discarding it", "file", entry.Name)
-				_ = r.spool.Remove(entry)
-				continue
-			}
-			sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			err = r.postReturn(sendCtx, &ret)
-			cancel()
-			var refused *transport.RefusedError
-			if errors.As(err, &refused) {
-				// A refusal is dropped only after several attempts, never
-				// on the first. Leaving it at the head of the spool for
-				// ever would block every later return behind it, but
-				// dropping it at once discards a return the upstream
-				// refused only because it had not yet caught up with who
-				// this relay proxies for.
-				n := r.attempt(entry.Name)
-				if n < maxSpoolAttempts {
-					r.opts.log("warn", "the upstream refused a spooled return; keeping it",
-						"jid", string(ret.JID), "node_id", ret.NodeID,
-						"attempt", n, "error", refused.Error())
-					return
-				}
-				r.returnsUp.With("discarded").Inc()
-				r.opts.log("warn", "the upstream refused a spooled return too often; discarding it",
-					"jid", string(ret.JID), "node_id", ret.NodeID,
-					"attempts", n, "error", refused.Error())
-				r.forget(entry.Name)
-				_ = r.spool.Remove(entry)
-				continue
-			}
-			if err != nil {
-				// Stopped at the first failure, so the order is kept and
-				// the upstream is not hammered while it is down.
-				r.opts.log("warn", "a spooled return could not be sent; keeping it",
-					"jid", string(ret.JID), "remaining", remaining+1, "error", err.Error())
-				return
-			}
-			r.returnsUp.With("drained").Inc()
-			r.opts.log("info", "drained a spooled return",
-				"jid", string(ret.JID), "node_id", ret.NodeID, "remaining", remaining)
-			r.forget(entry.Name)
-			_ = r.spool.Remove(entry)
+		if !r.drainNames(ctx, names) {
+			return
 		}
 	}
+}
+
+// drainNames sends the returns names, oldest first, with up to
+// drainInFlight of them on their way at once. It answers whether the drain
+// should list the spool again: false once one return could not be sent or
+// was refused, or the session ended.
+//
+// The order a return is handed out is still its age, but the upstream may
+// record the returns of one window in another order. Nothing reads meaning
+// into that: a return stands alone, and two returns of one node to one job
+// do not exist. Oldest first still matters across the spool -- an outage's
+// first returns are the ones somebody is waiting longest for -- and that is
+// kept.
+//
+// A failure stops the handing out, not the returns already on their way.
+// Each of those ends as it would have alone: removed once the upstream
+// has it, kept if not. So a stop loses nothing and sends nothing twice, and
+// at most drainInFlight sends meet an upstream that has gone, where one
+// did, before the drain waits for its next turn.
+func (r *Relay) drainNames(ctx context.Context, names []string) bool {
+	var stop atomic.Bool
+	var wg sync.WaitGroup
+	slots := make(chan struct{}, drainInFlight)
+	for i, name := range names {
+		select {
+		case slots <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil || stop.Load() {
+			break
+		}
+		wg.Add(1)
+		go func(name string, remaining int) {
+			defer wg.Done()
+			defer func() { <-slots }()
+			if !r.drainOne(ctx, name, remaining) {
+				stop.Store(true)
+			}
+		}(name, len(names)-i-1)
+	}
+	wg.Wait()
+	return !stop.Load() && ctx.Err() == nil
+}
+
+// drainOne sends one spooled return, and answers false when the drain
+// should stop: the return could not be read or sent, or the upstream
+// refused it and may yet take it.
+func (r *Relay) drainOne(ctx context.Context, name string, remaining int) bool {
+	entry, err := r.spool.Read(name)
+	if errors.Is(err, fs.ErrNotExist) {
+		return true
+	}
+	if err != nil {
+		r.opts.log("warn", "a spooled return could not be read; keeping it",
+			"file", name, "error", err.Error())
+		return false
+	}
+	var ret job.Return
+	if err := json.Unmarshal(entry.Body, &ret); err != nil {
+		// Not a return. Removed rather than retried for ever: it
+		// will never become one.
+		r.opts.log("warn", "a spooled entry is not a return; discarding it", "file", entry.Name)
+		_ = r.spool.Remove(entry)
+		return true
+	}
+	sendCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	err = r.postReturn(sendCtx, &ret)
+	cancel()
+	var refused *transport.RefusedError
+	if errors.As(err, &refused) {
+		// A refusal is dropped only after several attempts, never
+		// on the first. Leaving it at the head of the spool for
+		// ever would block every later return behind it, but
+		// dropping it at once discards a return the upstream
+		// refused only because it had not yet caught up with who
+		// this relay proxies for.
+		n := r.attempt(entry.Name)
+		if n < maxSpoolAttempts {
+			r.opts.log("warn", "the upstream refused a spooled return; keeping it",
+				"jid", string(ret.JID), "node_id", ret.NodeID,
+				"attempt", n, "error", refused.Error())
+			return false
+		}
+		r.returnsUp.With("discarded").Inc()
+		r.opts.log("warn", "the upstream refused a spooled return too often; discarding it",
+			"jid", string(ret.JID), "node_id", ret.NodeID,
+			"attempts", n, "error", refused.Error())
+		r.forget(entry.Name)
+		_ = r.spool.Remove(entry)
+		return true
+	}
+	if err != nil {
+		// Stopped at the first failure, so the upstream is not
+		// hammered while it is down. Up to drainInFlight sends can
+		// fail together when it goes, so the warning is written
+		// once per perReturnLogEvery with the rest counted, as
+		// Return's own are.
+		r.logPerReturn("a spooled return could not be sent; keeping it",
+			"jid", string(ret.JID), "remaining", remaining+1, "error", err.Error())
+		return false
+	}
+	r.returnsUp.With("drained").Inc()
+	r.opts.log("info", "drained a spooled return",
+		"jid", string(ret.JID), "node_id", ret.NodeID, "remaining", remaining)
+	r.forget(entry.Name)
+	_ = r.spool.Remove(entry)
+	return true
 }
 
 // postReturn sends one return upstream.

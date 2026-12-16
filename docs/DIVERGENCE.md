@@ -60893,6 +60893,45 @@ What the fix still allocates is the records' bytes, read and dropped: 727 MB of 
 
 **Not verified.** UFS, Linux, AWS, two tiers, and a store larger than 238 MB. A store of many small records, where the fields a summary keeps are a larger share of each. Each scan still reads every record's bytes, so a start reads the store three times, and `Settle` up to 500 records a minute; that is time and I/O, not held memory, and was not measured.
 
+#### 5.808.17 A relay drained its spool one return at a time, so each paid an upstream sync of its own; a million took 41.5 minutes, and now take under 4 (2026-12-16)
+
+**The question.** Issue 1053: 5.808.10 saw a million spooled returns drain at about 400 a second, roughly 45 minutes, and nobody watched one finish. The spool's size limit (512 MB by default) was not reached either.
+
+**Watched to the end.** On `r720` (FreeBSD 15.1, ZFS, every core): one upstream, one relay, 25,000 simulated nodes behind it, each holding its return 300 s (`simfleet run -return-after`, 5.808.1). Forty `test.ping`s went out, the upstream was stopped, and every return was spooled at the relay. Then the upstream was started again. On `main` at f18a1997:
+
+- The drain took 2,491 s, steady at about 400 a second from the first return to the last.
+- None was lost: each of the 40 jobs held all 25,000 returns at the upstream.
+- The spool held 1,000,000 files and 490 MB, under the 512 MB limit. That is about 515 bytes a `test.ping` return, so about 1.04 million would reach the limit. A larger return reaches it sooner. The limit was not reached here, and a full spool was not run.
+
+**The cause.** The drain sent one return and waited for its answer before sending the next. The upstream answers a return only once it is durable. It makes returns durable in groups: one sync for whatever arrived while the last batch was being written (5.769). With one return in flight, no group forms, so each drained return paid a full sync. The same 20,000-return drain, run twice on `r720` with only the upstream's `state_dir` changed:
+
+| Upstream state on | 20,000 drained in | Rate |
+|---|---|---|
+| ZFS | 40 s | about 500 a second |
+| a tmpfs, where a sync costs nothing | under 20 s; 16,098 in the first 10 s | at least 1,600 a second |
+
+So about two thirds of each return's time was the sync, and the rest was the round trip, which was also paid one return at a time.
+
+**The fix.** A drain now has up to 32 spooled returns on their way at once (`drainInFlight`). The number is half the client's 63 request slots, so the returns this relay's nodes are still sending are not queued behind the backlog. That number is chosen, not measured. The returns are still handed out oldest first. The upstream may record the returns of one window in another order. A return stands alone, and no node has two returns to one job, so nothing depends on that order. A failure stops the handing out, but not the sends already started. Each of those is removed from the spool if the upstream took it, and kept if not. So a stop loses nothing and sends nothing twice. When the upstream goes, up to 32 sends can fail together, so the "could not be sent" warning is now written once per 10 s, with the rest counted, as `Relay.Return`'s own warnings are (5.808.10).
+
+**Tests.** `TestADrainSendsTheOldestFirstAndSeveralAtOnce` holds the sends and checks that the 32 oldest are the first out and that no 33rd goes while they wait. `TestADrainThatFailsLosesNothingAndSendsNothingTwice` fails every send after the 100th. It checks that at most 32 more were tried, that what the upstream did not take is still spooled, and that a second drain sends each of the 300 once. `TestADrainListsTheSpoolOnce` no longer checks an exact order, and its count is now locked. Three breaks, each failing a test: one at a time again ("1 returns were on their way at once, want 32"); no bound (younger returns went before the oldest 32); and no stop at a failure (273,556 sends after the upstream went, in the test's 10 s). The last one first hung the test, because a drain that never stops lists the spool for ever, so the test now gives that drain a deadline.
+
+**On `r720`**, the same million-return run with the fix:
+
+| | `main` at f18a1997 | this change |
+|---|---|---|
+| a million spooled returns drained in | 2,491 s | 235 s |
+| rate | about 400 a second | about 4,250 a second |
+| returns missing at the upstream, 40 jobs | 0 | 0 |
+| "drained" lines at the relay | 1,000,000 | 1,000,000 |
+| upstream RSS at the end of the drain | 313 MB | 423 MB |
+
+The fix's run started with `r720`'s load average at about 2, against about 0.7 for `main`'s run, so the rates are not from an equally quiet machine.
+
+**Found on the way, not fixed here.** The relay's RSS rose from 2.7 GB to 22.6 GB (21.0 GB in the fix's run) in the 80 s in which its nodes handed it the million returns, and it stayed there through the drain. That is the node side that nothing bounds, which issue 1053 lists separately (5.808.10, 5.808.11).
+
+**Not verified.** UFS, Linux, AWS, and two tiers. Returns larger than `test.ping`, and a spool that is actually full. Whether 32 is the right number: no other value was run. A drain while the relay's nodes are still sending returns at rate, which is what the half of the slots left free is for. Why the upstream's RSS was higher at the end of the fix's run.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
