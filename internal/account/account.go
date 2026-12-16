@@ -99,7 +99,26 @@ func (f *File) Names() []string {
 //
 // An absent file is an empty set rather than an error: an estate on
 // OIDC alone has none, and refusing to start without one would make the
-// break-glass path mandatory.
+// break-glass path mandatory. That is the caller's to decide, because an
+// absent file never reaches here.
+//
+// A present file names no accounts only by saying so, `accounts: {}`.
+// An empty file, one of nothing but comments, one with no `accounts`
+// key, and one whose `accounts` is null are each refused, because each
+// is also what a reader sees of a file that is being written: os.WriteFile,
+// `cat >` and an editor that saves in place all truncate first and write
+// after, and the file starts with a comment header and then `accounts:`.
+// Taken as "no accounts", a request that landed in that gap found its
+// account gone, and the API revoked its token -- a permanent answer to a
+// file that existed for a moment (DIVERGENCE 5.858). Refused, the
+// gap refuses local principals while it lasts and decides nothing, as a
+// typo does (Source). `accounts: {}` cannot be torn into: every prefix of
+// it that parses is one of the refused forms.
+//
+// What this does not close is a file torn after its first complete
+// record: that parses as a smaller set of accounts, and nothing in the
+// bytes tells it from a removal. 5.858 says so; the remedy is writing the
+// file whole, by a rename.
 func Load(src []byte, path string) (*File, error) {
 	f := &File{Path: path, Accounts: map[string]*Account{}}
 	doc, warnings, err := yaml.Parse(src, yaml.Options{File: path})
@@ -113,7 +132,8 @@ func Load(src []byte, path string) (*File, error) {
 		return nil, fmt.Errorf("%s: %s", path, w.String())
 	}
 	if doc == nil {
-		return f, nil
+		return nil, fmt.Errorf("%s holds no YAML document, which is also what a file part-way through being written "+
+			"looks like; a file with no accounts says `accounts: {}`, or is removed", path)
 	}
 	root, ok := doc.(*value.Map)
 	if !ok {
@@ -121,7 +141,8 @@ func Load(src []byte, path string) (*File, error) {
 	}
 	raw, ok := root.Get("accounts")
 	if !ok || raw == nil {
-		return f, nil
+		return nil, fmt.Errorf("%s: `accounts` is missing or empty, which is also what a file part-way through being "+
+			"written looks like; a file with no accounts says `accounts: {}`, or is removed", path)
 	}
 	accounts, ok := raw.(*value.Map)
 	if !ok {
