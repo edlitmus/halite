@@ -54,16 +54,28 @@ func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 	// The torn reads above are caught by sampling, and a writer put back
 	// to writing in place was caught in four runs of five. This is the
 	// deterministic half: a file replaced by rename is a new file, and one
-	// written in place is the same file truncated. Not on Windows, where
-	// os.SameFile on a stored stat is resolved from its path again
-	// (certreload's comment) and so cannot tell.
-	before := map[string]os.FileInfo{}
-	for _, p := range []string{certPath, keyPath} {
-		fi, err := os.Stat(p)
-		if err != nil {
-			t.Fatal(err)
+	// written in place is the same file truncated.
+	//
+	// The originals are held open until the end, not only stat'ed. The
+	// first version compared a stored stat with the file at the end, and
+	// on ubuntu-24.04 the certificate after 60 renames had the original's
+	// inode number: ext4 handed the freed inode back to a later temporary
+	// file, so a rename looked like a write in place. An open file's inode
+	// is not freed, so it cannot be handed out again.
+	//
+	// Not on Windows, where os.SameFile on a stored stat is resolved from
+	// its path again (certreload's comment), and a plain open file does
+	// not share delete, so holding it would fight the rename it watches.
+	held := map[string]*os.File{}
+	if runtime.GOOS != "windows" {
+		for _, p := range []string{certPath, keyPath} {
+			f, err := os.Open(p)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { f.Close() })
+			held[p] = f
 		}
-		before[p] = fi
 	}
 
 	const reissues = 60
@@ -121,15 +133,17 @@ func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 	if _, err := loadPair(certPath, keyPath); err != nil {
 		t.Errorf("after the last re-issue: %v", err)
 	}
-	if runtime.GOOS != "windows" {
-		for p, fi := range before {
-			after, err := os.Stat(p)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if os.SameFile(fi, after) {
-				t.Errorf("%s is the same file after %d re-issues: it was written in place, not replaced", p, reissues)
-			}
+	for p, f := range held {
+		was, err := f.Stat()
+		if err != nil {
+			t.Fatal(err)
+		}
+		now, err := os.Stat(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if os.SameFile(was, now) {
+			t.Errorf("%s is the same file after %d re-issues: it was written in place, not replaced", p, reissues)
 		}
 	}
 }

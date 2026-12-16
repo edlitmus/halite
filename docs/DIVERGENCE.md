@@ -63494,7 +63494,21 @@ to 2,320 loads during 60 re-issues each, no failure; with
 passing beside it. A binary with the in-place writer failed there as on
 macOS. The jail was destroyed and the binaries removed.
 
-**Not covered.** Linux was not run: Docker was not running on this Mac.
+**The new-file check was wrong at first, and CI said so.** It stored a
+stat of each file before the re-issues and compared it with the file after.
+On the PR's first run, `test (ubuntu-24.04)` failed it with the fix in
+place: `operator-ed.crt is the same file after 60 re-issues`, while the key
+passed. A file replaced by rename can be given the inode number of one that
+was freed earlier, and after 60 renames the certificate had the original's.
+That is the explanation that fits a rename-only writer and a match on one
+file of two; it was not reproduced on a Linux machine here. The test now
+holds both originals open until the end, so their inodes cannot be freed and
+handed out again, and compares the open file with the path. With the writer
+put back to writing in place it still failed in each of three runs on
+macOS.
+
+**Not covered.** Linux was not run here: Docker was not running on this
+Mac, so CI's `test (ubuntu-24.04)` is the Linux run.
 Windows was not run; there the new-file check is skipped, because
 `os.SameFile` on a stored stat cannot tell (`certreload`'s comment), so the
 sampled torn-read count is the only check of the writer. A reader that is
