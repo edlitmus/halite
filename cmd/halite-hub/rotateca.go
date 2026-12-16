@@ -136,6 +136,9 @@ type rotationView struct {
 	Phase   string   `json:"phase"`
 	Issuer  string   `json:"issuer"`
 	Trusted []string `json:"trusted"`
+	// Ignored is what ca.crt holds that is not an enrollment CA, such as
+	// the ML-DSA-87 CA (pki.CASet.Ignored, DIVERGENCE 5.864).
+	Ignored []string `json:"ignored,omitempty"`
 	keystore.RotationProgress
 	// HubCertFromOld and Operators are what this command can see beyond
 	// the key store: the hub's own certificate, and the operator
@@ -161,6 +164,9 @@ func rotationState(h *hubContext) (*pki.CASet, *rotationView) {
 	v := &rotationView{Phase: "none", Issuer: set.Issuer.Cert.Subject.CommonName, RotationProgress: *p}
 	for _, c := range set.Trusted {
 		v.Trusted = append(v.Trusted, c.Subject.CommonName)
+	}
+	for _, c := range set.Ignored {
+		v.Ignored = append(v.Ignored, c.Subject.CommonName)
 	}
 	if set.Rotation != nil {
 		v.Phase = set.Rotation.Phase
@@ -201,6 +207,9 @@ func rotateStatus(h *hubContext, args *cli.Args) int {
 		return writeOut(args, v)
 	}
 	fmt.Printf("rotation: %s\nissues from: %q\ntrusts: %s\n", v.Phase, v.Issuer, quoteAll(v.Trusted))
+	if len(v.Ignored) > 0 {
+		fmt.Printf("ignored in ca.crt, not an enrollment CA: %s (remove them from the file)\n", quoteAll(v.Ignored))
+	}
 	fmt.Printf("nodes with a live certificate: %d\n", v.Live)
 	fmt.Printf("  not yet sent the hub's CAs: %d%s\n", len(v.Unsent), some(v.Unsent))
 	fmt.Printf("  holding a certificate from another CA: %d%s\n", len(v.OldIssuer), some(v.OldIssuer))

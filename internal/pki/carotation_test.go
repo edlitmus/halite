@@ -226,3 +226,34 @@ func TestBundleSendsTheMLDSACAOnceWhateverCACrtHolds(t *testing.T) {
 		t.Errorf("the ML-DSA-87 CA is in the bundle %d times, want once", count)
 	}
 }
+
+// A ca.crt holding the ML-DSA-87 CA, as a node's bundle written over the
+// hub's left it in issue 997: the hub leaves that CA out of what it trusts,
+// says so, sends it once, and can still begin a rotation, which it refused
+// with "holds 2 CAs" while the CA counted as trusted (DIVERGENCE 5.864).
+func TestACACrtHoldingTheMLDSACAIgnoresItAndCanStillRotate(t *testing.T) {
+	f, _ := newHubCA(t)
+	if _, _, err := f.EnsurePQCA("pq CA", time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	before := mustSet(t, f)
+	written := append(append([]*x509.Certificate(nil), before.Trusted...), before.PQ.Cert)
+	if err := os.WriteFile(f.Path(CACertFile), EncodeCerts(written), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	set := mustSet(t, f)
+
+	if len(set.Trusted) != 1 || !set.Trusted[0].Equal(before.Trusted[0]) {
+		t.Errorf("trusted is %s, want the classical CA alone", Names(set.Trusted))
+	}
+	if len(set.Ignored) != 1 || !set.Ignored[0].Equal(before.PQ.Cert) {
+		t.Errorf("ignored is %s, want the ML-DSA-87 CA", Names(set.Ignored))
+	}
+	if got := len(set.Bundle()); got != 2 {
+		t.Errorf("the bundle has %d certificates, want the classical CA and the ML-DSA-87 CA once each", got)
+	}
+	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, time.Now()); err != nil {
+		t.Errorf("a rotation could not begin: %v", err)
+	}
+}

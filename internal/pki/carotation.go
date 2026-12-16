@@ -2,6 +2,9 @@ package pki
 
 import (
 	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/rsa"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -78,6 +81,24 @@ type CASet struct {
 	// against and what a rotation rewrites, and the ML-DSA CA certifies no
 	// client. It is in Bundle, which is what a node is sent.
 	PQ *CA
+	// Ignored is what ca.crt held that is not a classical CA, left out of
+	// Trusted. The ML-DSA-87 CA got there when a node's bundle was written
+	// over the hub's ca.crt (issue 997), and in Trusted it made a hub with
+	// one CA look like one mid-rotation: `rotate-ca begin` refused with
+	// "holds 2 CAs". Left out rather than refused, so the hub still starts;
+	// the hub logs it and `rotate-ca status` lists it (DIVERGENCE 5.864).
+	Ignored []*x509.Certificate
+}
+
+// isClassicalCA is whether a certificate's key is one the hub's enrollment
+// CA can be: ECDSA, RSA or Ed25519. Anything else, the ML-DSA-87 CA
+// included, certifies no client the hub verifies against Trusted.
+func isClassicalCA(c *x509.Certificate) bool {
+	switch c.PublicKey.(type) {
+	case *ecdsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey:
+		return true
+	}
+	return false
 }
 
 // Bundle is what a node is sent with every certificate it is issued: the
@@ -169,7 +190,15 @@ func (f Files) LoadCASet(now func() time.Time) (*CASet, error) {
 	if err != nil {
 		return nil, err
 	}
-	set := &CASet{Trusted: trusted}
+	set := &CASet{}
+	for _, c := range trusted {
+		if isClassicalCA(c) {
+			set.Trusted = append(set.Trusted, c)
+		} else {
+			set.Ignored = append(set.Ignored, c)
+		}
+	}
+	trusted = set.Trusted
 	for _, c := range trusted {
 		if keyMatches(c, key) {
 			set.Issuer = &CA{Cert: c, Key: key, Now: now}
