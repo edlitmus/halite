@@ -78,6 +78,7 @@ func (s *Server) reconcileCAs(records []*keystore.Record) {
 		}
 		s.info("the hub's CAs have changed; nodes holding the old ones are asked to renew",
 			"trusted", pki.Names(set.Trusted), "issuer", set.Issuer.Cert.Subject.CommonName, "rotation", phase)
+		s.closeRetiredConns(set)
 		if s.OnCAChange != nil {
 			s.OnCAChange(set)
 		}

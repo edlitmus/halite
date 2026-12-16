@@ -83,7 +83,10 @@ type Server struct {
 	// built from them outside this package, the hub's own serving
 	// certificate, follows. May be nil.
 	OnCAChange func(*pki.CASet)
-	Log        *log.Logger
+	// conns is every connection Serve holds, for closing the ones a
+	// retired CA admitted (retiredca.go).
+	conns conns
+	Log   *log.Logger
 	// Now is the clock, for the tests.
 	Now func() time.Time
 	// Context bounds work the hub starts on its own -- a batch in
@@ -386,7 +389,8 @@ func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 }
 
 // authenticated refuses a request that arrives without a verified
-// client certificate, or with a revoked one.
+// client certificate, with a revoked one, or with one from a CA the hub
+// no longer trusts (retiredca.go).
 //
 // The revocation check is here as well as in the handshake because a
 // connection outlives the handshake that opened it. A revoked node in
@@ -404,6 +408,11 @@ func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, str
 			transport.WriteError(w, http.StatusUnauthorized, transport.CodeRefused, err)
 			return
 		}
+		if s.fromRetiredCA(r) {
+			s.warn("a node is still connected on a certificate from a retired CA", "node_id", nodeID)
+			transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, errRetiredCA)
+			return
+		}
 		if revoker := s.Authority.Revoker; revoker != nil {
 			if reason, revoked := revoker.Revoked(pki.SerialString(peer)); revoked {
 				s.warn("a revoked node is still connected", "node_id", nodeID, "reason", reason)
@@ -417,7 +426,8 @@ func (s *Server) authenticated(next func(http.ResponseWriter, *http.Request, str
 }
 
 // operator refuses a request that does not arrive on an operator
-// certificate.
+// certificate, or arrives on a revoked one or one from a CA the hub no
+// longer trusts (retiredca.go).
 //
 // A node's certificate authenticates a node and nothing else: SPEC 9.1
 // has the hub authorize a submission against RBAC, and the first half
@@ -433,6 +443,11 @@ func (s *Server) operator(next func(http.ResponseWriter, *http.Request, string))
 		name, err := pki.OperatorFromCert(peer)
 		if err != nil {
 			transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, err)
+			return
+		}
+		if s.fromRetiredCA(r) {
+			s.warn("an operator is still connected on a certificate from a retired CA", "operator", name)
+			transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, errRetiredCA)
 			return
 		}
 		if revoker := s.Authority.Revoker; revoker != nil {

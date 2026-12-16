@@ -292,6 +292,10 @@ func runServe(args *cli.Args) int {
 		cli.Fatalf("%v", err)
 	}
 	serving := hub.NewServingCert(pair)
+	if cas, err := h.auth.CAs(); err == nil && len(cas.Ignored) > 0 {
+		h.log.Warn("ca.crt holds CAs that are not an enrollment CA; they are ignored, and the hub does not trust or send them from there. Remove them from the file",
+			"file", h.files.Path(pki.CACertFile), "ignored", pki.Names(cas.Ignored))
+	}
 	if pq, err := servingPQCertificate(h, names, time.Now()); err != nil {
 		h.log.Warn("the hub's ML-DSA-87 certificate could not be loaded or issued; serving the P-384 chain alone",
 			"error", err.Error())

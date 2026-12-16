@@ -496,7 +496,7 @@ func decodeReturn(r *job.Return) any {
 // is beside the old certificate. An operator command started in that moment
 // failed with "do not go together" on a pair that was sound a few
 // milliseconds later: 195 of 5,187 loads through 200 re-issues (DIVERGENCE
-// 5.745, 5.864). Two files cannot be replaced together, so the reader is
+// 5.745, 5.866). Two files cannot be replaced together, so the reader is
 // where the moment has to be absorbed.
 //
 // Only a pair that reads and does not load is retried. A file that is not

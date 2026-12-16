@@ -61068,6 +61068,69 @@ So the relay holds 9 GB less and its requests wait a sixteenth as long, and it d
 
 **Not verified.** The drain after the fill: this run stopped once the spool settled, so missing returns at the upstream were not counted, and the tests are what show no record is lost or reordered. A batch containing an `FsyncAlways` record, on a real disk (no test watches the sync). UFS, Linux, AWS, two tiers, a real `halite-node` fleet. Whether a hub's own nodes, not a relay's, see the same change. The `fsync: interval` timer running during a rotation, other than in the test that closes the segment by hand.
 
+#### 5.808.20 What limited the million-return burst on r720 was r720: the relay and the simulated fleet shared its 20 cores, and it was 0% idle; 5.808.19's "about 40 s, no faster" was not measured (2026-12-16)
+
+**The question.** After 5.808.19, 38.5 of the relay's 41.6 hours of lock waiting were on the job cache's per-job lock (`job.(*Cache).File`). Was that lock what bounded how fast the relay filed returns?
+
+**It was not.** The waiting is charged to two map operations, at the two unlocks of `Cache.File`. The mutex profile sums every waiter's time, and when 25,000 returns for one job arrive together that sum is hours however short each hold is. It measures a queue, not lost throughput. The relay's log of 5.808.19's run settles it: per job, from the first return filed to the last,
+
+| Job | First filed | Last filed |
+|---|---|---|
+| 1st | 0.0 s | 23.0 s |
+| 20th | 4.7 s | 23.6 s |
+| 40th | 10.5 s | 23.8 s |
+
+A per-job lock would make every job take about as long, and finish one after another. Instead the first job took 23 s, the last 13 s, and all forty finished within a second of each other. Something every job shares set the pace.
+
+**What it was.** The same build again (PR 1086's, before it was rebased), with no mutex sampling, a 5 s execution trace of the relay from 4 s into the burst, and `top` sampled every second or so from 5 s before it:
+
+| | |
+|---|---|
+| machine idle during the burst | under 2% in 19 of the 25 samples over about 25 s, and at most 40% |
+| relay, mean over the burst | 9.9 cores |
+| simulated fleet, mean over the burst | 6.7 cores |
+| the million filed in | 24.5 s |
+| the first job | all 25,000 in 1.0 s, before the burst filled the machine |
+
+The trace agrees: in those 5 s the relay's goroutines spent about 116,000 s, summed, runnable and waiting for a processor, which is about 23,000 of them ready to run at any moment. So the limit was the machine, which the relay shares with the fleet driving it. On an estate the nodes are other machines, and nothing here says what a relay with 20 cores to itself would do.
+
+**Corrections to 5.808.19.**
+
+- *"The million filed in about 40 s" in both columns, and "it filed the returns no faster."* Neither was measured. This build filed the million in about 24 s in 5.808.19's run and in 24.5 s here. `main`'s run kept only counts per 10 s, which put its filing somewhere between about 20 and 40 s, and its relay log is gone. Whether 5.808.19 filed faster is not known. The CHANGELOG line said the same, and is corrected with this entry.
+- *Relay RSS, peak, 6.5 GB.* One run. The same binary peaked at 9.2 GB in this entry's run, so a single run of this burst does not pin the peak within a few GB. Both are well under `main`'s 15.8 GB, which is also one run.
+- *The CPU profile.* The 10 s profile from 5.808.19's run holds 56 s of samples, 5.6 cores, while `top` showed the relay at 8 to 13 cores through the burst. The profile's proportions are what this entry uses; its totals undercount, for a reason not established.
+
+**Where the relay's CPU goes**, by that profile: allocation and collection about 20%, the spool's writer 13%, the reactor reading the bus 11.5%, completing finished jobs 8% (once per job, 5.634), TLS 6%. The reactor's share is 5.808.21.
+
+**Not verified.** The relay on a machine of its own, with the fleet elsewhere, which is the run that would say what a relay can file. Linux, AWS, two tiers. Why FreeBSD's profile undercounts.
+
+#### 5.808.21 A reactor decoded every record on the bus to find the few it watches; it now reads the tag first, and a read of 20,000 records it does not watch takes a seventh as long (2026-12-16)
+
+**The defect.** `Bus.Read` decoded every record and then matched its tag against the patterns asked for. A reactor reads the whole bus for the tags its rules name, so on a hub filing returns it decoded every `ret` event to throw it away. The lab relay of 5.808.20 has two rules, for `halite/node/*/simfleet/noop` and `…/ping`, which nothing in a run of pings publishes, and its reactor was still 11.5% of the relay's CPU.
+
+**The fix.** `lineTag` reads a record's tag off the front of its line, where `Event.encode` puts it: `{"_stamp":"…","_tag":"…",`. A record whose tag no pattern matches is skipped without being decoded, and its offset still advances. Anything not in that exact shape -- a tag JSON had to escape (a quote, a backslash, `<`, `>`, `&`), a line written some other way, a torn line -- is left to the decoder, as before. So the fast path can only skip a record the decoder would have read with the same tag and then skipped.
+
+**Tests.** `TestLineTagAgreesWithTheDecoder` encodes records with eight tags, plain, non-ASCII, 511 bytes, and five that JSON escapes or rewrites, each with a payload that carries a decoy `_tag` of its own, and holds `lineTag` to the decoder: the same tag where it answers, and no answer for the escaped ones. It also gives it five lines not in `encode`'s shape. `TestAFilteredReadMatchesDecodingEverything` writes 60 records and a torn one and checks that a filtered read returns the same records at the same offsets, and continues from the same place, as reading everything and filtering, all at once and seven at a time. The tag `halite/odd/\xff` was expected to be escaped; Go writes it as a raw U+FFFD, and `lineTag` and the decoder agree on it, so the test now expects the fast path there. Four breaks, each failing a test:
+
+| Break | Failure |
+|---|---|
+| No check for a backslash in the tag | a tag read as `halite/odd/\u003chtml…`, the decoder's `<html>&` |
+| No check of what follows the tag | a tag read from a line not in `encode`'s shape |
+| Skipping the records that match | 0 events read, in two of the bus's existing tests |
+| Skipping without advancing the offset | the paged read, and a subscriber resuming from an offset |
+
+**Measured.** A benchmark, not kept, read 20,000 `ret` records for two patterns that match none of them, 500 at a time, on this Mac (`GOMAXPROCS=2`):
+
+| | `main` at 5bb0bfd0 | this change |
+|---|---|---|
+| time per read of all 20,000 | 46.9 ms | 6.4 ms |
+| bytes allocated | 39.7 MB | 6.1 MB |
+| allocations | 580,814 | 40,074 |
+
+On `r720`, 5.808.20's run with this change: the burst again filled the machine (24 one-second samples under 50% idle, the relay at a mean of 10.5 cores, the fleet 6.5), and the million again took 24.6 s, which is the shared machine, not the relay. In the 15 s after the burst, while the relay caught up, it used a mean of 1.5 cores, from 2.7 in 5.808.20's run. That the difference is the reactor is inferred from the profile, not measured in this run. Its peak RSS was 5.5 GB, inside 5.808.20's spread.
+
+**Not verified.** A hub with reactor rules that do match most of what it publishes, where this saves nothing. Linux, AWS. A relay with the machine to itself.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
@@ -63473,7 +63536,72 @@ Each break was refused at the check, naming the directory, rather than by the ke
 - **The check is from modes only.** ACLs, MAC policies and supplementary groups are not read. A host where one of these denies what the modes allow still fails at `fork/exec`, as before.
 - **The hub as root.** The hub refuses `extension_user` unless it runs as root, and it was not run as root with the setting.
 
-### 5.864 An operator certificate re-issue could be read half done (2026-12-16)
+### 5.863 A connection a retired CA had admitted was still served after `keys rotate-ca finish` (2026-12-16)
+
+Finding 49 of the 2026-12-10 security audit (`THREAT-MODEL.md`). The code is in `internal/hub/retiredca.go`, `server.go`, `listen.go` and `carotation.go`.
+
+**The defect.** The listener asks which CAs to trust at every ClientHello (5.787). So after `finish`, a certificate from the old CA cannot open a new connection. A connection it had opened before then went on being served as its node or operator:
+- When the reconcile loop found the CA change, `OnCAChange` renewed the hub's own certificate and did nothing else. No connection was closed.
+- `authenticated` and `operator` checked only the revocation denylist, not who issued the certificate. Revocation is checked on every request because "a connection outlives the handshake", but retiring a CA had no such check.
+- The server has no write timeout, and `IdleTimeout` ends only idle connections. So an HTTP/2 connection kept busy was never closed.
+
+This kept access for anyone holding an old-CA certificate on an open connection:
+- a node that `finish --force` cut off;
+- an operator certificate written with `--out`, which `status` cannot count;
+- a certificate minted with the old CA's key, which is the usual reason to rotate.
+
+For a node, this included the node's subscribe stream, which is one request held open, and so the jobs it carries.
+
+**Shown in-process, over real TLS.** There are two new tests in `internal/hub`. Each runs a hub whose CAs are read from its PKI directory (`keystore.Authority.CAFiles`, and the listener's roots from `Authority.CAs`). Each runs `pki.Files`' `BeginRotation`, `SwitchRotation` and `FinishRotation` under the running hub. Both were run with this branch's tests over `main`'s code (dc05e4da).
+- **`TestARetiredCAsCertificateIsRefusedOnAnOpenConnection`.**
+  - The setup: a node and an operator, both from the old CA, each make a request. The rotation is then finished, and the hub reads its CAs again, without the reconcile loop.
+  - On `main`, the next request on each open connection reached its handler: `this hub keeps no node data` and `nothing is authorized`. The lab keeps no node data and has no policy, so these are the handlers' own answers, after authentication.
+  - On this branch, both are refused with `this certificate is from a CA the hub no longer trusts`. A new connection would fail in the handshake with a TLS error instead, so the text shows the connection was reused.
+- **`TestRetiringACAClosesTheConnectionsItAdmitted`.**
+  - The setup: a node from the old CA holds its subscribe stream open. After `switch`, a second node enrolls from the new CA and subscribes. After `finish`, the reconcile loop runs once.
+  - On `main`, the old CA's stream was still open 5 seconds later.
+  - On this branch, it ends. The new CA's stream stays open, and so does the old CA's stream until `finish`.
+
+**The change.**
+- **On every request,** `authenticated` and `operator` refuse a connection whose verified chain does not end at a CA in the trusted set the reconcile loop last read. The root the handshake found is compared by its bytes, so no signature is verified on each request. If `ca.crt` cannot be read, the CA the authority started with is used, as the listener does.
+- **When the reconcile loop finds the CAs have changed,** it closes every connection whose certificate chains to none of them. Connections are tracked by the server's `ConnState` from the first request. By then their handshake is complete, so asking for their state never waits on a slow client. A connection with no client certificate (health, enroll) is not touched.
+
+**What an operator sees.** Within one reconcile interval of `finish` (two seconds), every connection the old CA admitted is closed. The hub logs `closed connections whose certificate is from a CA the hub no longer trusts` with the count. A node that had not renewed reconnects and is refused in the handshake, as before. Nothing changes before `finish`: `begin` and `switch` keep the old CA trusted.
+
+**Broken on purpose.**
+- With `fromRetiredCA` returning false, the first test failed with the two handler answers above. The second test still passed.
+- With `closeRetiredConns` doing nothing, the second test failed: `the stream the retired CA admitted is still open after the hub saw finish`. The first test still passed.
+
+So each half holds its own test, and neither covers the other.
+
+**Not verified, and what is still open.**
+- **A running `halite-hub serve` with the `keys rotate-ca` command** was not run. The tests drive the hub's `Server` and its real TLS and HTTP/2 stack on loopback, with the rotation phases the command calls. They do not use the command's lock or a separate process.
+- **No platform run.** This is Go's TLS and HTTP stack, the same on every platform, and it ran on macOS only. FreeBSD was not run.
+- **The suites.** `internal/hub`, `cmd/halite-hub`, `internal/keystore` and `internal/pki` passed. The new tests and the revocation and rotation tests passed under `-race`.
+- **The node's metrics listener** (`cmd/halite-node/metrics.go`) has the same shape. It reads its client CA file at each handshake and leaves open connections alone, so a scraper from a retired CA keeps a connection it holds open. It serves metrics only, read-only, and it is not fixed here.
+
+### 5.864 A hub whose ca.crt held the ML-DSA-87 CA could not begin a rotation (2026-12-16)
+
+Issue 1037, the question 5.804.1 left open (`internal/pki/carotation.go`; `cmd/halite-hub/serve.go`, `rotateca.go`).
+
+**The defect.** 5.804.1 made `Bundle()` send the ML-DSA-87 CA once when `ca.crt` already holds it, and left undecided whether `LoadCASet` should accept such a `ca.crt`. It did, and the CA counted as trusted. That was not only a label in `keys rotate-ca status`. `BeginRotation` counts the trusted CAs, so a hub with one enrollment CA and the ML-DSA-87 CA in `ca.crt` refused `keys rotate-ca begin` with "holds 2 CAs … and no rotation is recorded, so there is no one CA to rotate from". Nothing in the hub writes the ML-DSA-87 CA there. A node's bundle written over the hub's `ca.crt` did, in issue 997, and the per-role layout (5.836) stops that one way in.
+
+**The change.** `LoadCASet` keeps in `Trusted` only the certificates whose key is ECDSA, RSA or Ed25519, the keys an enrollment CA can have. It puts the others in a new `CASet.Ignored`. The hub still starts. At startup it logs a warning naming `ca.crt` and each ignored CA, and `keys rotate-ca status` lists them on an `ignored in ca.crt` line, and in its JSON as `ignored`. The ML-DSA-87 CA is still sent, once, from `ca-mldsa87.crt`, where it belongs. Refusing to start was the other choice, and Ed chose this one: a hub that will not start cannot be put right by halite.
+
+The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-recorded with their versions kept, as in 5.804.1. Both import `internal/pki`, so the digest moves. Neither loads a `CASet` or calls `Bundle()` or `LoadCA` (a grep of `cmd/halite-ext-signer-*` and `internal/extsigner` found none), so they behave the same.
+
+**Shown with real binaries,** on beastie (FreeBSD 15.2-RELEASE). A fresh `halite-hub serve` made both CAs, `ca-mldsa87.crt` was appended to `ca.crt`, and the hub was started again.
+- **`main` at 5bb0bfd0, the base of this change:** `status` listed the ML-DSA-87 CA under `trusts`, and `rotate-ca begin` refused with "holds 2 CAs".
+- **This change:** the hub started and logged the warning, `status` listed the CA as ignored, and `begin` began the rotation.
+
+**Broken on purpose.** With every certificate treated as classical, `TestACACrtHoldingTheMLDSACAIgnoresItAndCanStillRotate` failed on all three of its checks: trusted, ignored and the rotation, which refused with "holds 2 CAs".
+
+**Not verified.**
+- **A rotation carried through** with such a `ca.crt`. `begin` was run, and not `switch` or `finish`. `begin` writes `ca.crt` as the issuer and the new CA, and that does take the ML-DSA-87 CA out of the file: `status` afterwards listed the two enrollment CAs and nothing ignored.
+- **Linux and macOS.** The code is not platform-specific, and CI runs the unit test on all three.
+- **The node.** A node reads its CA bundle through `AdoptCABundle` and `ReadCAs`, not `LoadCASet`, so a node's `ca.crt` holding the ML-DSA-87 CA is unchanged by this. That is where the CA belongs on a node.
+
+### 5.866 An operator certificate re-issue could be read half done (2026-12-16)
 
 5.745 found this beside the fix it records, and left it. `keys operator
 create <name>` renews an operator certificate by writing over the pair, and

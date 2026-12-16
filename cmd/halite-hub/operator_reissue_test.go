@@ -27,7 +27,7 @@ import (
 // writer replaces it by rename. And loadPair, which every operator command
 // goes through, never fails: a key and certificate that do not match are
 // read again, because between the two renames that is what a reader sees.
-// DIVERGENCE 5.864.
+// DIVERGENCE 5.866.
 func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 	if testing.Short() {
 		t.Skip("re-issues an operator certificate sixty times in subprocesses")

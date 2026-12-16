@@ -340,7 +340,20 @@ func TestAReceiptThatDoesNotVerifyIsNotFiled(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lab.server.Authority = &keystore.Authority{CA: impostor}
+	// A hub that still trusts the node's CA, so the node's connection is
+	// served, and issues -- so signs receipts -- from another, which the
+	// node does not pin. Replacing the authority with one that held only
+	// the impostor made the hub trust a CA other than the one its listener
+	// admits by, which no hub does, and the hub now refuses a connection
+	// its authority does not trust (DIVERGENCE 5.863).
+	hubPKI := pki.Files{Dir: t.TempDir()}
+	if err := hubPKI.WriteKey(pki.CAKeyFile, impostor.Key); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hubPKI.Path(pki.CACertFile), pki.EncodeCerts([]*x509.Certificate{impostor.Cert, lab.ca.Cert}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	lab.server.Authority = &keystore.Authority{CAFiles: &hubPKI}
 
 	n := nodeForEvidence(t, "")
 	var logged bytes.Buffer

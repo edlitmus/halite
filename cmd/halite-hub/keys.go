@@ -665,7 +665,7 @@ func runKeysOperator(args *cli.Args) int {
 	//
 	// Each by rename, because a re-issue is a renewal and the pair it
 	// replaces may be in use: written in place, a reader could find
-	// either file empty or half written (DIVERGENCE 5.864). Two renames
+	// either file empty or half written (DIVERGENCE 5.866). Two renames
 	// still leave a moment with the new key beside the old certificate;
 	// loadPair reads a pair that does not match again, which is the
 	// other half of the fix. A destination that is a symbolic link is
