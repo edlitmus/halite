@@ -63260,6 +63260,24 @@ it was not made here.
 editor or `cat >` was run against a live `halite-api serve`, and the
 window's size on FreeBSD or Linux was not measured.
 
+### 5.859 An event bus offset with a negative segment held a hub core for 9.2e18 steps (2026-12-16)
+
+Finding 9 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/eventbus/bus.go`).
+
+**The defect.** `parseOffset` read an offset's segment with `strconv.Atoi` and accepted any integer, including a negative one. `Lag` then counted from that segment up to the oldest segment the bus holds, one step at a time, and nothing cancelled the loop. An API token holder granted `event.listen` sends the offset as `Last-Event-ID` or `from` on `GET /v1/events`. An operator certificate sends it as `from` on the hub's event route. `-9223372036854775808:0` then held one hub core for about 9.2e18 iterations, and closing the request did not stop it. A few such requests took the hub's cores, and with them dispatch, returns and enrollment for the whole fleet. `Read` calls `Lag` before `Resolve`, so every reader of the bus reached the loop. Smaller offsets got wrong answers rather than a hang. `-1:0` and `0:0` were told that segments had been pruned from under them (a 410 on the hub route), when no such segment ever existed.
+
+**Shown.** On macOS, on `main`'s code (081004ab), in `TestAnOffsetBelowTheFirstSegmentIsRefusedAtOnce`. `Read("-9223372036854775808:0")` was still running after five seconds. `Resolve` accepted all four bad offsets (`-9223372036854775808:0`, `-1:0`, `0:0` and `00000000:0`). `Read` reported `-1:0` as 2 segments pruned and `0:0` as 1.
+
+**The change.**
+- **`parseOffset` refuses a segment below 1** with `ErrBadOffset`. Segments are numbered from 1, so no such offset was ever issued. The hub route answers it with a 400, as it answers any other malformed offset.
+- **`Lag` computes the count** as `segments[0] - segment`, not with a loop. The refusal bounds the loop now, but a loop whose length a caller chooses is the wrong shape whatever bounds it.
+
+**Broken on purpose.**
+- With the refusal taken out, all four cases of the first test failed: each got a lag error rather than `ErrBadOffset`. They failed at once and did not hang, because the subtraction no longer walks.
+- With the count wrong, `TestLagCountsThePrunedSegmentsWithoutWalkingThem` failed. It checks that the count is what the loop computed.
+
+**Not verified.** The two HTTP routes were not driven with the offset. Both take it through `Resolve` or `Read`, which the test covers, and the hub route's 400 for an `ErrBadOffset` from `Resolve` is the handler's existing behaviour. The change was not run on FreeBSD or Linux. It is parsing and arithmetic with no platform branch.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

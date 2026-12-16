@@ -311,25 +311,33 @@ func (b *Bus) Lag(from string) error {
 	if len(segments) == 0 || segment >= segments[0] {
 		return nil
 	}
-	pruned := 0
-	for seq := segment; seq < segments[0]; seq++ {
-		pruned++
-	}
+	// The difference, not a walk. It was a loop counting from segment up
+	// to segments[0] one step at a time, which parseOffset's refusal of a
+	// segment below 1 now bounds, but a loop whose length a caller chooses
+	// is the wrong shape whatever bounds it today. DIVERGENCE 5.859.
 	return &LagError{
 		From:     from,
 		Oldest:   fmt.Sprintf("%08d:%d", segments[0], 0),
-		Segments: pruned,
+		Segments: segments[0] - segment,
 	}
 }
 
 // parseOffset reads a segment and position.
+//
+// **A segment below 1 is not an offset this bus issued** -- segments are
+// numbered from 1 -- and it is refused as one (audit finding 9).
+// strconv.Atoi took a negative one, and Lag then counted from it to the
+// oldest segment a step at a time: `-9223372036854775808:0` as
+// Last-Event-ID held a hub core for about 9.2e18 steps that the request
+// could not cancel, and `-1:0` was told, falsely, that segments had been
+// pruned from under it. DIVERGENCE 5.859.
 func parseOffset(offset string) (int, int64, error) {
 	seg, pos, ok := strings.Cut(offset, ":")
 	if !ok {
 		return 0, 0, fmt.Errorf("%w: %q", ErrBadOffset, offset)
 	}
 	segment, err := strconv.Atoi(seg)
-	if err != nil {
+	if err != nil || segment < 1 {
 		return 0, 0, fmt.Errorf("%w: %q", ErrBadOffset, offset)
 	}
 	at, err := strconv.ParseInt(pos, 10, 64)
