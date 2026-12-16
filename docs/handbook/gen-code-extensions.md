@@ -82,6 +82,7 @@ The wire format and the author's half of the protocol are in package ext, which 
 
 **Exports.**
 
+- `AccountIDs` (func): AccountIDs resolves the account an extension drops to, and its group: the named group, or the account's own when none is named.
 - `DefaultSandbox` (func): DefaultSandbox is what an extension gets when it declares nothing.
 - `From` (func): From builds a sandbox for what an extension declared.
 - `Info` (type): Info is what an extension declared about itself.
@@ -100,13 +101,17 @@ Package extension is the distribution and trust half of SPEC section 24: a signe
 
 SPEC 24.4's claim is that this is materially better than Salt, and the reasons are checkable: code delivered to a node must be signed by a key the node trusts, must be pinned by version and digest, runs out of process, and runs sandboxed. This package is the first two.
 
-**Files:** `bundle.go`, `manifest.go`, `pins.go`, `platform.go`, `runtime.go`, `sign.go`, `store.go`, `sync.go`, `trust.go`; with tests.
+**Files:** `bundle.go`, `confine_other.go`, `confine_unix.go`, `manifest.go`, `pins.go`, `platform.go`, `runtime.go`, `sign.go`, `store.go`, `sync.go`, `trust.go`; with tests.
 
 **Exports.**
 
+- `Account` (type): Account is who a confined extension runs as.
 - `Build` (func): Build makes a manifest for a directory, digesting everything in it.
 - `Bundle` (type): Bundle is an unpacked extension on disk.
+- `CanDrop` (func): CanDrop says why this process cannot start another as a different account, or nil.
 - `Change` (type): Change is what happened to one bundle.
+- `Confine` (func): Confine is what a program does when `extension_user` is set, before it loads or fetches an extension: refuse unless it can drop to another account, resolve the account, and make the cache and the working root usable by it.
+- `ConfinedRoot` (func): ConfinedRoot is where a program keeps its extensions when they run as `extension_user`: beside `state_dir`, never inside it.
 - `CreateSigningKey` (func): CreateSigningKey makes a signing key at path, readable by its owner alone, and refuses to replace one: every extension signed with the old key would stop verifying the moment a node trusted only the new one.
 - `DigestFile` (func): DigestFile is the SHA-384 of a file, hexadecimal: 96 characters.
 - `EncodeSigningKey` (func): EncodeSigningKey is the file LoadSigningKey reads: a PKCS #8 block per half, P-384 first.
@@ -119,6 +124,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `LoadOptions` (type): LoadOptions is how a bundle is verified.
 - `LoadSigningKey` (func): LoadSigningKey reads a key CreateSigningKey wrote: an ECDSA P-384 private key, PKCS #8 in PEM, and since DIVERGENCE 5.802 an ML-DSA-87 key after it in a second block.
 - `Loaded` (type): Loaded is one extension the runtime knows about.
+- `LookupAccount` (func): LookupAccount resolves `extension_user` and `extension_group` the way the drop itself does, so that what is shared with the account and the account the process becomes cannot disagree.
 - `Manifest` (type): Manifest describes a bundle.
 - `MerkleRoot` (func): MerkleRoot is the root of a bundle's file tree: the file half of what the signature covers.
 - `ParseManifest` (func): ParseManifest reads one and checks it.
@@ -127,6 +133,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 - `ParseTrustKeys` (func): ParseTrustKeys reads every `extension_trust_keys` line and keeps the ones that parse.
 - `Pin` (type): Pin is what an estate fixes an extension at.
 - `Platform` (func): Platform is the `<goos>/<goarch>` key for this build.
+- `PrepareConfinedDirs` (func): PrepareConfinedDirs makes the cache and the working directories' parent usable by the account and by nobody else: the cache owned by this process and the account's group, 0750, which the account may read and search but not change; the working root 0711, which it may pass through to its own directory but not list.
 - `Report` (type): Report is what a synchronization did.
 - `Runtime` (type): Runtime holds the extensions a node has loaded and running.
 - `Sign` (func): Sign produces the detached signature over a bundle's signing root (Manifest.SigningRoot): ECDSA P-384 over SHA-384 of the domain and the root, ASN.1 DER, and for a hybrid key the ML-DSA-87 signature over the domain and the root themselves, appended (DIVERGENCE 5.802).

@@ -36,6 +36,10 @@ import (
 // did not load is fatal, because a hub that serves pillar without the
 // source that holds the secrets is the partial pillar SPEC 12.7 refuses.
 func (h *hubContext) openExtensions() *extension.Runtime {
+	if _, err := h.confineExtensions(); err != nil {
+		h.log.Warn("no extension is started", "error", err.Error())
+		return &extension.Runtime{}
+	}
 	store := &extension.Store{
 		Dir:     h.extensionDir(),
 		Options: h.extensionLoadOptions(),
@@ -106,13 +110,36 @@ func (h *hubContext) extensionDir() string {
 	if dir := h.cfg.String("extension_dir", ""); dir != "" {
 		return dir
 	}
+	if root := h.confinedRoot(); root != "" {
+		return filepath.Join(root, "bundles")
+	}
 	return filepath.Join(h.cfg.String("state_dir", config.DefaultStateDir), "ext")
 }
 
 // extensionWorkDir is where extensions may write, which is never inside
 // the cache they are verified from.
 func (h *hubContext) extensionWorkDir() string {
+	if root := h.confinedRoot(); root != "" {
+		return filepath.Join(root, "work")
+	}
 	return filepath.Join(h.cfg.String("state_dir", config.DefaultStateDir), "ext-work")
+}
+
+// confinedRoot is where extensions live when they run as extension_user,
+// or "" when they run as the hub: state_dir is the hub's alone, 0700, and
+// that account could not reach anything in it (DIVERGENCE 5.862).
+func (h *hubContext) confinedRoot() string {
+	if h.cfg.String("extension_user", "") == "" {
+		return ""
+	}
+	return extension.ConfinedRoot(h.cfg.String("state_dir", config.DefaultStateDir))
+}
+
+// confineExtensions readies the account extensions run as, or answers why
+// none can: nil, nil when extension_user is unset.
+func (h *hubContext) confineExtensions() (*extension.Account, error) {
+	return extension.Confine(h.cfg.String("extension_user", ""), h.cfg.String("extension_group", ""),
+		h.extensionDir(), h.extensionWorkDir())
 }
 
 func (h *hubContext) extensionLoadOptions() extension.LoadOptions {
@@ -205,11 +232,16 @@ func (h *hubContext) syncExtensions(roots *fileserver.Roots, env string) (extens
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return extension.Report{}, err
 	}
+	acct, err := h.confineExtensions()
+	if err != nil {
+		return extension.Report{}, err
+	}
 	syncer := &extension.Syncer{
 		Source:  &rootsSource{roots: roots, env: env},
 		Dir:     dir,
 		Options: h.extensionLoadOptions(),
 		Pins:    h.extensionPins(),
+		Share:   acct,
 	}
 	return syncer.Sync()
 }

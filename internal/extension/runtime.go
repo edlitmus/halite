@@ -219,9 +219,38 @@ func (l *Loaded) ensure(ctx context.Context) (*bridge.Pool, error) {
 		// Without this the failure is `fork/exec <executable>: no such
 		// file or directory` — which names the executable, exists, and
 		// sends whoever reads it to entirely the wrong place.
+		//
+		// An extension that drops to another account has to be able to
+		// use it, and to reach and run its executable, as that account.
+		// Neither was arranged, and the failure was the same misleading
+		// `fork/exec <executable>: permission denied` (5.862). Checked
+		// here, before the start, so the refusal names the directory.
+		var acct *Account
+		if l.Sandbox != nil && l.Sandbox.User != "" {
+			if acct, err = LookupAccount(l.Sandbox.User, l.Sandbox.Group); err != nil {
+				l.poolErr = fmt.Errorf("%s runs as %s: %w", name, l.Sandbox.User, err)
+				return
+			}
+		}
 		if dir := l.rt.workDir(name); dir != "" {
-			if err := fileperm.MkdirAll(dir, 0o700); err != nil {
+			prepare := func() error { return fileperm.MkdirAll(dir, 0o700) }
+			if acct != nil {
+				prepare = func() error { return prepareWorkDir(dir, acct) }
+			}
+			if err := prepare(); err != nil {
 				l.poolErr = fmt.Errorf("the working directory for %s: %w", name, err)
+				return
+			}
+			if acct != nil {
+				if err := checkReachable(dir, acct, 0o7); err != nil {
+					l.poolErr = fmt.Errorf("the working directory for %s: %w", name, err)
+					return
+				}
+			}
+		}
+		if acct != nil {
+			if err := checkReachable(exe, acct, 0o5); err != nil {
+				l.poolErr = fmt.Errorf("the executable for %s: %w", name, err)
 				return
 			}
 		}

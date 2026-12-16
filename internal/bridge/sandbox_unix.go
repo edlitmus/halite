@@ -33,7 +33,7 @@ func (s *Sandbox) applyPlatform(cmd *exec.Cmd) (func() error, func(), error) {
 		Setpgid: true,
 	}
 	if s.User != "" {
-		uid, gid, err := lookupIDs(s.User, s.Group)
+		uid, gid, err := AccountIDs(s.User, s.Group)
 		if err != nil {
 			return noHook, nothing, err
 		}
@@ -43,7 +43,11 @@ func (s *Sandbox) applyPlatform(cmd *exec.Cmd) (func() error, func(), error) {
 	return noHook, nothing, nil
 }
 
-func lookupIDs(name, group string) (uint32, uint32, error) {
+// AccountIDs resolves the account an extension drops to, and its group:
+// the named group, or the account's own when none is named. Exported for
+// the extension store and runtime, which give that account its bundle
+// and its working directory and have to agree with the drop on who it is.
+func AccountIDs(name, group string) (uint32, uint32, error) {
 	u, err := user.Lookup(name)
 	if err != nil {
 		return 0, 0, fmt.Errorf("the extension account %q: %w", name, err)
