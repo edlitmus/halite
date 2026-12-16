@@ -63260,6 +63260,69 @@ it was not made here.
 editor or `cat >` was run against a live `halite-api serve`, and the
 window's size on FreeBSD or Linux was not measured.
 
+#### 5.858.1 A file torn after a complete account still revoked the accounts after it; now a revocation waits for the file to hold still (2026-12-16)
+
+5.858 left this open: `ed` and `bob`, the file read cut just before `bob:`,
+parses as a valid file without bob, and nothing in the bytes tells it from
+an edit that removed him. bob's token was refused and revoked, and stayed
+revoked once the write finished. It is now a kept test,
+`TestAnAccountFileTornAfterAnAccountRevokesNothing`, which failed so on
+`main` at 64038e38 before the change.
+
+What tells the two apart is time: a write finishes and an edit stays.
+
+**The change.** Refusing is unchanged and immediate: the token is refused,
+the login is refused, a stream ends at its next check. Revoking now waits
+until the account file has held the removal, unchanged, for ten seconds
+(`accountSettle`). A removal already that old is revoked on the refusal
+itself, as before. A newer one schedules a look for when it could be, and
+that look revokes if the account is still gone and the file has not
+changed since, waits again if it has, and drops it if the account is back.
+
+- **How long, by whose clock.** `account.Source` records when it first saw
+  the file as it is now, by its own clock, and `Source.Steady` answers from
+  that. Not from the file's modification time, which `cp -p`, `touch -d`
+  or a wrong clock can set to anything and which some filesystems keep to
+  a second or two: too old an answer says "steady" of a file being written
+  now. `Steady` stats the file again too, so a write that finished after
+  the answer was read makes it unsteady before anybody reads the new one.
+- **Why a later look, not only a wait.** Without it, a token refused in
+  the ten seconds after an edit and never presented again would not be
+  revoked, and putting the account back would bring it back, which 5.842
+  promised it would not. `TestARemovedOrDisabledAccountEndsItsTokensAndLogins`
+  now depends on the look: neither token is presented between the refusal
+  and the accounts coming back.
+- **Bounded.** A file that keeps changing is looked at six times
+  (`accountSettleLooks`), about a minute, and then not revoked, with a
+  warning. The token is still refused while the account is gone, and the
+  next refusal starts the looks again.
+  `TestARevocationStopsWaitingForAFileThatKeepsChanging` holds the count.
+- **A file read once** (`*account.File`, what tests and one-shot commands
+  use) never changes, so a removal in it is revoked at once, as before.
+
+- **Broken on purpose**, three ways. With `Steady` always true, the torn
+  test, the keeps-changing test and the unit test
+  `TestASourceSaysWhenAnAnswerHasHeldStill` failed. With no later look,
+  the removal test failed (both old tokens answered 200 with the accounts
+  back) and the keeps-changing test counted one look, not six. With
+  `Steady` not looking at the file again, the unit test failed; the API
+  tests did not, because the API reads the file before it asks, so that
+  stat is a guard against a write landing between the two.
+- `go test -race` on `internal/account` and `internal/api` passes.
+
+**What it costs.** Taking somebody out and putting them back within ten
+seconds no longer revokes the tokens refused in between, because that is
+what a torn write looks like. Their tokens were refused throughout.
+
+**Still not closed.** A write that pauses longer than ten seconds part-way
+-- `cat >` typed by hand, a paste that stalls -- still reads as a removal
+of everyone after the pause. The handbook still says to save the file
+whole.
+
+**Not verified.** Only on macOS, under `go test`, with the clock and the
+timers replaced; the real `time.AfterFunc` path in `halite-api serve` was
+not run, and no real editor was.
+
 ### 5.859 An event bus offset with a negative segment held a hub core for 9.2e18 steps (2026-12-16)
 
 Finding 9 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/eventbus/bus.go`).

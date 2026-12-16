@@ -47,12 +47,35 @@ func accountsOnDisk(t *testing.T, l *lab, body string) func(string) {
 		}
 	}
 	write(body)
-	src, err := account.OpenSource(path)
+	// The server's clock, so that moving it -- passTheLoginBackoff,
+	// letTheAccountFileSettle -- moves how long the file has held still;
+	// and the server's later looks queued here, not on timers that would
+	// outlive the test.
+	src, err := account.OpenSourceWithClock(path, l.server.now)
 	if err != nil {
 		t.Fatal(err)
 	}
 	l.server.Accounts = src
+	l.server.after = func(_ time.Duration, f func()) {
+		l.laterMu.Lock()
+		defer l.laterMu.Unlock()
+		l.later = append(l.later, f)
+	}
 	return write
+}
+
+// letTheAccountFileSettle moves the server's clock past accountSettle and
+// runs the looks it scheduled, as their timers would have.
+func (l *lab) letTheAccountFileSettle() {
+	base := l.server.now().Add(accountSettle + time.Second)
+	l.server.Now = func() time.Time { return base }
+	l.laterMu.Lock()
+	due := l.later
+	l.later = nil
+	l.laterMu.Unlock()
+	for _, f := range due {
+		f()
+	}
 }
 
 func accountsYAML(t *testing.T, records ...string) string {
@@ -112,7 +135,11 @@ func TestARemovedOrDisabledAccountEndsItsTokensAndLogins(t *testing.T) {
 	}
 
 	// Putting the accounts back lets them log in again, and does not
-	// bring back the tokens that were refused: those were revoked.
+	// bring back the tokens that were refused: those were revoked, once
+	// the file had held the edit for accountSettle -- by the look the
+	// server scheduled at the refusal, because neither token is
+	// presented again before the accounts are back (5.858.1).
+	l.letTheAccountFileSettle()
 	write(accountsYAML(t, "ed", "bob"))
 	l.passTheLoginBackoff()
 	again := l.login(t, "ed", "hunter2")
@@ -242,5 +269,97 @@ func TestAStreamThatReadsAnAccountFileMidWriteRevokesNothing(t *testing.T) {
 	write(full)
 	if res, body := l.get(t, PathToken, out.Token); res.StatusCode != http.StatusOK {
 		t.Errorf("the stream's token once the write finished: %d %s", res.StatusCode, body)
+	}
+}
+
+// **A file torn after a complete account is not a removal of the ones
+// after it.** 5.858 refused the torn files that name no accounts, and
+// left this: `ed` and `bob`, the file cut just before `bob:`, parses as a
+// valid file without bob, and nothing in the bytes tells it from an edit
+// that removed him. bob's token was refused and revoked, and stayed
+// revoked once the write finished. 5.858.1.
+func TestAnAccountFileTornAfterAnAccountRevokesNothing(t *testing.T) {
+	l := newLab(t)
+	full := accountsYAML(t, "ed", "bob")
+	write := accountsOnDisk(t, l, full)
+	bob := l.login(t, "bob", "hunter2")
+
+	write(full[:strings.Index(full, "  bob:")])
+	res, body := l.get(t, PathToken, bob.Token)
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "no longer exists") {
+		t.Errorf("bob's token with the file torn before him: %d %s", res.StatusCode, body)
+	}
+
+	write(full)
+	l.letTheAccountFileSettle()
+	if res, body := l.get(t, PathToken, bob.Token); res.StatusCode != http.StatusOK {
+		t.Errorf("bob's token once the write finished: %d %s", res.StatusCode, body)
+	}
+}
+
+// A removal the file has already held for accountSettle is revoked on the
+// refusal itself, with nothing left for later. 5.858.1.
+func TestASettledRemovalIsRevokedAtOnce(t *testing.T) {
+	l := newLab(t)
+	write := accountsOnDisk(t, l, accountsYAML(t, "ed", "bob"))
+	bob := l.login(t, "bob", "hunter2")
+
+	write(accountsYAML(t, "ed"))
+	l.server.accounts() // the edit is seen now, as a stat on any request would
+	l.letTheAccountFileSettle()
+	if res, body := l.get(t, PathToken, bob.Token); res.StatusCode != http.StatusUnauthorized ||
+		!strings.Contains(body, "no longer exists") {
+		t.Errorf("bob's token after the removal settled: %d %s", res.StatusCode, body)
+	}
+	l.laterMu.Lock()
+	queued := len(l.later)
+	l.laterMu.Unlock()
+	if queued != 0 {
+		t.Errorf("a settled removal left %d looks for later", queued)
+	}
+
+	write(accountsYAML(t, "ed", "bob"))
+	if res, body := l.get(t, PathToken, bob.Token); res.StatusCode != http.StatusUnauthorized ||
+		!strings.Contains(body, "revoked") {
+		t.Errorf("bob's token with the account back: %d %s", res.StatusCode, body)
+	}
+}
+
+// A file that never holds still is never taken as a decision: after
+// accountSettleLooks the server stops looking, and the token, refused all
+// along, is not revoked. 5.858.1.
+func TestARevocationStopsWaitingForAFileThatKeepsChanging(t *testing.T) {
+	l := newLab(t)
+	full := accountsYAML(t, "ed", "bob")
+	write := accountsOnDisk(t, l, full)
+	bob := l.login(t, "bob", "hunter2")
+	without := accountsYAML(t, "ed")
+
+	write(without)
+	if res, _ := l.get(t, PathToken, bob.Token); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("bob's token after the removal: %d", res.StatusCode)
+	}
+	looks := 1
+	for {
+		l.laterMu.Lock()
+		pending := len(l.later)
+		l.laterMu.Unlock()
+		if pending == 0 {
+			break
+		}
+		if looks > accountSettleLooks {
+			t.Fatalf("still looking after %d looks", looks)
+		}
+		write(without) // rewritten again, just before each look
+		l.letTheAccountFileSettle()
+		looks++
+	}
+	if looks != accountSettleLooks {
+		t.Errorf("the server looked %d times; it should look %d", looks, accountSettleLooks)
+	}
+
+	write(full)
+	if res, body := l.get(t, PathToken, bob.Token); res.StatusCode != http.StatusOK {
+		t.Errorf("bob's token with the account back, never settled out: %d %s", res.StatusCode, body)
 	}
 }

@@ -115,10 +115,11 @@ func (f *File) Names() []string {
 // typo does (Source). `accounts: {}` cannot be torn into: every prefix of
 // it that parses is one of the refused forms.
 //
-// What this does not close is a file torn after its first complete
+// What this cannot close is a file torn after its first complete
 // record: that parses as a smaller set of accounts, and nothing in the
-// bytes tells it from a removal. 5.858 says so; the remedy is writing the
-// file whole, by a rename.
+// bytes tells it from a removal. The API answers that by time instead,
+// revoking only a removal the file has held still (Source.Steady,
+// DIVERGENCE 5.858.1).
 func Load(src []byte, path string) (*File, error) {
 	f := &File{Path: path, Accounts: map[string]*Account{}}
 	doc, warnings, err := yaml.Parse(src, yaml.Options{File: path})

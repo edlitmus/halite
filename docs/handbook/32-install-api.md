@@ -296,19 +296,24 @@ You should see `ready` and a JSON token. Run the one command alice is allowed
 
 To **disable a person immediately**: set `disabled: true` on the account
 in `accounts.yaml`, or remove it. The API reads the file again when it
-changes, with no restart: her next request with a token is refused and the
-token revoked, she cannot log in, and an event stream she has open ends
-within five seconds. A file you saved with a mistake in it refuses every
+changes, with no restart: her next request with a token is refused, she
+cannot log in, and an event stream she has open ends within five seconds.
+Her tokens are revoked once the file has held the change for ten seconds,
+whether or not she uses them again, so putting her back afterwards does
+not bring them back. A file you saved with a mistake in it refuses every
 local account until it is fixed, and the log says why.
 
 **Save the file whole**: write a copy beside it and `mv` the copy into
 place. An editor that saves in place, or `cat >`, leaves the file
 part-written for a moment. If the API reads it while it is empty, or only
 its comments or `accounts:` are there, it refuses local accounts until the
-write finishes and decides nothing. But a file read just after one complete
-account looks like a file that removes everyone after it, and their
-tokens are revoked (DIVERGENCE 5.858). A file with no accounts says
-`accounts: {}`; an empty one is refused.
+write finishes and decides nothing (DIVERGENCE 5.858). A file read just
+after one complete account looks like a file that removes everyone after
+it, so they are refused until the write finishes; their tokens are revoked
+only if the file stays that way for ten seconds (5.858.1). A save that
+pauses longer than that part-way, such as `cat >` typed by hand, still
+revokes them. A file with no accounts says `accounts: {}`; an empty one
+is refused.
 
 For an LDAP or OIDC
 identity, or to end tokens at once without touching the file, use

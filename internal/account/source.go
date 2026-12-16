@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"time"
 )
 
 // Source is the account file as it is on disk now, for a service that
@@ -30,19 +31,34 @@ import (
 // principals are not affected. An absent file is an empty set, as it is
 // at start (Load): an estate that deletes the file has no local
 // accounts.
+//
+// Steady says whether an answer has held still, for a caller about to do
+// something permanent with it. A parse cannot tell a file that removes
+// somebody from one read part-way through being written, cut after the
+// account before theirs (DIVERGENCE 5.858.1); time can, because a write
+// finishes and an edit stays.
 type Source struct {
 	path string
+	now  func() time.Time
 
-	mu   sync.Mutex
-	info os.FileInfo // what the cached answer was read from; nil before the first read
-	cur  *File
-	err  error
+	mu     sync.Mutex
+	info   os.FileInfo // what the cached answer was read from; nil before the first read and while absent
+	absent bool        // the cached answer is the file's absence
+	cur    *File
+	err    error
+	seen   time.Time // when the file was first seen as it is now
 }
 
 // OpenSource reads the file at path once, so that a service with a bad
 // file refuses to start, as it did when it read the file only then.
 func OpenSource(path string) (*Source, error) {
-	s := &Source{path: filepath.Clean(path)}
+	return OpenSourceWithClock(path, time.Now)
+}
+
+// OpenSourceWithClock is OpenSource with the clock Steady measures by,
+// for a test that cannot wait for it.
+func OpenSourceWithClock(path string, now func() time.Time) (*Source, error) {
+	s := &Source{path: filepath.Clean(path), now: now}
 	if _, err := s.Current(); err != nil {
 		return nil, err
 	}
@@ -58,17 +74,17 @@ func (s *Source) Current() (*File, error) {
 	defer s.mu.Unlock()
 	info, err := os.Stat(s.path)
 	if errors.Is(err, os.ErrNotExist) {
-		s.info, s.err = nil, nil
-		if s.cur == nil || len(s.cur.Accounts) != 0 {
+		if !s.absent || s.cur == nil {
+			s.info, s.err, s.absent = nil, nil, true
 			s.cur = &File{Path: s.path, Accounts: map[string]*Account{}}
+			s.seen = s.now()
 		}
 		return s.cur, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if s.info != nil && os.SameFile(s.info, info) &&
-		info.Size() == s.info.Size() && info.ModTime().Equal(s.info.ModTime()) {
+	if !s.absent && s.unchanged(info) {
 		return s.cur, s.err
 	}
 	raw, err := os.ReadFile(s.path)
@@ -76,11 +92,56 @@ func (s *Source) Current() (*File, error) {
 		return nil, err
 	}
 	f, err := Load(raw, s.path)
-	s.info, s.cur, s.err = info, f, err
+	s.info, s.cur, s.err, s.absent, s.seen = info, f, err, false, s.now()
 	if err != nil {
 		s.cur = nil
 	}
 	return s.cur, s.err
+}
+
+// unchanged says whether info is the file the cached answer was read
+// from: the same file, the same size, the same modification time.
+func (s *Source) unchanged(info os.FileInfo) bool {
+	return s.info != nil && os.SameFile(s.info, info) &&
+		info.Size() == s.info.Size() && info.ModTime().Equal(s.info.ModTime())
+}
+
+// Steady says whether f, an answer Current gave, is still the file at the
+// path and has been for at least d; when it is not, wait is how long to
+// leave it before asking again.
+//
+// The time is this Source's own: how long since it first saw the file as
+// it is, not the file's modification time. That can be set to anything,
+// by `cp -p`, `touch -d` or a clock that was wrong, and is as coarse as
+// the filesystem's, and an answer that is too old says "steady" of a
+// file somebody is writing now. Seen later than written only makes a
+// caller wait longer.
+//
+// The file is looked at again here, not taken from the last Current, so
+// a write finished since f was read makes f unsteady even if nobody has
+// asked for the new one.
+func (s *Source) Steady(f *File, d time.Duration) (steady bool, wait time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if f == nil || f != s.cur {
+		return false, d
+	}
+	info, err := os.Stat(s.path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		if !s.absent {
+			return false, d
+		}
+	case err != nil:
+		return false, d
+	case s.absent || !s.unchanged(info):
+		return false, d
+	}
+	held := s.now().Sub(s.seen)
+	if held >= d {
+		return true, 0
+	}
+	return false, d - held
 }
 
 // Current makes a File its own Source: one loaded once and never read
