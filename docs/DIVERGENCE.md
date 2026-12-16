@@ -61068,6 +61068,42 @@ So the relay holds 9 GB less and its requests wait a sixteenth as long, and it d
 
 **Not verified.** The drain after the fill: this run stopped once the spool settled, so missing returns at the upstream were not counted, and the tests are what show no record is lost or reordered. A batch containing an `FsyncAlways` record, on a real disk (no test watches the sync). UFS, Linux, AWS, two tiers, a real `halite-node` fleet. Whether a hub's own nodes, not a relay's, see the same change. The `fsync: interval` timer running during a rotation, other than in the test that closes the segment by hand.
 
+#### 5.808.20 What limited the million-return burst on r720 was r720: the relay and the simulated fleet shared its 20 cores, and it was 0% idle; 5.808.19's "about 40 s, no faster" was not measured (2026-12-16)
+
+**The question.** After 5.808.19, 38.5 of the relay's 41.6 hours of lock waiting were on the job cache's per-job lock (`job.(*Cache).File`). Was that lock what bounded how fast the relay filed returns?
+
+**It was not.** The waiting is charged to two map operations, at the two unlocks of `Cache.File`. The mutex profile sums every waiter's time, and when 25,000 returns for one job arrive together that sum is hours however short each hold is. It measures a queue, not lost throughput. The relay's log of 5.808.19's run settles it: per job, from the first return filed to the last,
+
+| Job | First filed | Last filed |
+|---|---|---|
+| 1st | 0.0 s | 23.0 s |
+| 20th | 4.7 s | 23.6 s |
+| 40th | 10.5 s | 23.8 s |
+
+A per-job lock would make every job take about as long, and finish one after another. Instead the first job took 23 s, the last 13 s, and all forty finished within a second of each other. Something every job shares set the pace.
+
+**What it was.** The same build again (PR 1086's, before it was rebased), with no mutex sampling, a 5 s execution trace of the relay from 4 s into the burst, and `top` sampled every second or so from 5 s before it:
+
+| | |
+|---|---|
+| machine idle during the burst | under 2% in 19 of the 25 samples over about 25 s, and at most 40% |
+| relay, mean over the burst | 9.9 cores |
+| simulated fleet, mean over the burst | 6.7 cores |
+| the million filed in | 24.5 s |
+| the first job | all 25,000 in 1.0 s, before the burst filled the machine |
+
+The trace agrees: in those 5 s the relay's goroutines spent about 116,000 s, summed, runnable and waiting for a processor, which is about 23,000 of them ready to run at any moment. So the limit was the machine, which the relay shares with the fleet driving it. On an estate the nodes are other machines, and nothing here says what a relay with 20 cores to itself would do.
+
+**Corrections to 5.808.19.**
+
+- *"The million filed in about 40 s" in both columns, and "it filed the returns no faster."* Neither was measured. This build filed the million in about 24 s in 5.808.19's run and in 24.5 s here. `main`'s run kept only counts per 10 s, which put its filing somewhere between about 20 and 40 s, and its relay log is gone. Whether 5.808.19 filed faster is not known. The CHANGELOG line said the same, and is corrected with this entry.
+- *Relay RSS, peak, 6.5 GB.* One run. The same binary peaked at 9.2 GB in this entry's run, so a single run of this burst does not pin the peak within a few GB. Both are well under `main`'s 15.8 GB, which is also one run.
+- *The CPU profile.* The 10 s profile from 5.808.19's run holds 56 s of samples, 5.6 cores, while `top` showed the relay at 8 to 13 cores through the burst. The profile's proportions are what this entry uses; its totals undercount, for a reason not established.
+
+**Where the relay's CPU goes**, by that profile: allocation and collection about 20%, the spool's writer 13%, the reactor reading the bus 11.5%, completing finished jobs 8% (once per job, 5.634), TLS 6%. The reactor's share is 5.808.21.
+
+**Not verified.** The relay on a machine of its own, with the fleet elsewhere, which is the run that would say what a relay can file. Linux, AWS, two tiers. Why FreeBSD's profile undercounts.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
