@@ -299,7 +299,18 @@ in `accounts.yaml`, or remove it. The API reads the file again when it
 changes, with no restart: her next request with a token is refused and the
 token revoked, she cannot log in, and an event stream she has open ends
 within five seconds. A file you saved with a mistake in it refuses every
-local account until it is fixed, and the log says why. For an LDAP or OIDC
+local account until it is fixed, and the log says why.
+
+**Save the file whole**: write a copy beside it and `mv` the copy into
+place. An editor that saves in place, or `cat >`, leaves the file
+part-written for a moment. If the API reads it while it is empty, or only
+its comments or `accounts:` are there, it refuses local accounts until the
+write finishes and decides nothing. But a file read just after one complete
+account looks like a file that removes everyone after it, and their
+tokens are revoked (DIVERGENCE 5.858). A file with no accounts says
+`accounts: {}`; an empty one is refused.
+
+For an LDAP or OIDC
 identity, or to end tokens at once without touching the file, use
 `halite-api token revoke --principal alice`. To see who holds tokens:
 `halite-api token list`.
