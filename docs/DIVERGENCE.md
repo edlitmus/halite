@@ -63278,6 +63278,47 @@ Finding 9 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/eventbu
 
 **Not verified.** The two HTTP routes were not driven with the offset. Both take it through `Resolve` or `Read`, which the test covers, and the hub route's 400 for an `ErrBadOffset` from `Resolve` is the handler's existing behaviour. The change was not run on FreeBSD or Linux. It is parsing and arithmetic with no platform branch.
 
+### 5.861 The other file states still removed, linked, moved and read through a link planted above their path (2026-12-16)
+
+The rest of findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md`): the file states that 5.857 recorded as still acting on `name` by path (`internal/builtin/file_trusted.go`, `file.go`, `file_edit.go`, `parentdir.go`, `followlink_unix.go`, `followlink_other.go`).
+
+**The defect.** 5.854 and 5.857 made the chmod, the chown and the write open the file's directory with `openDirTrusted` and act inside it. The other file states did their remove, link, rename, read and `utimes` by path, so the kernel resolved every directory above the name at the moment of the call. An account that owns a directory above a root state's `name` (or `source`) could make a subdirectory a link to a root directory, and root acted there.
+- **`file.absent`** with `name=home-deploy/app/bin/conf` and `~/app -> /usr` removed `/usr/bin/conf`, and said `was removed`.
+- **`file.symlink`** with `force` replaced `/usr/bin/conf` with its link.
+- **`file.touch`, the execution function,** set the times of `/usr/bin/conf`. **The state** answered `already exists` for it: nothing was written, but the wrong file was reported converged.
+- **`file.copy`** with `source` reached through the link copied root's file out to a path the state named, and showed its contents in the diff. A `source` that was itself a link the account made, in its home, was followed as well. `os.ReadFile` applied no rule at either place.
+- **`file.rename`** moved `/usr/bin/conf` out to the state's `name`. With `name` through the link and `force`, it moved the state's `source` over `/usr/bin/conf`.
+- **`makedirs`** in `file.managed` and the other states that use `makedirsFileState` made directories where the link leads, before the write that 5.857 refuses.
+
+`file.hardlink`, which 5.857 listed with these, is an execution function, not a state. It is still open; see below.
+
+**Shown on a real FreeBSD.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards, as root, with `nobody` as the other account. Two test binaries were cross-compiled with the same new live test, `TestLivePlantedLinkAboveAFileStateIsNotFollowedAsRoot`: one from this branch, and one from `main` (ec9d9875), which is the code before this change.
+- **`main`:** all eight cases failed. `file.absent`: `conf was removed`, and `usr-0/bin/conf` was gone. `file.symlink`: `was replaced with a link to /nowhere`. The state `file.touch`: `already exists`. The execution function: `had its times set to now`, and the times had moved from 2001. `file.copy`: `out was copied from …/home-4/app/bin/conf`. `file.rename` out: `usr-5/bin/conf` was gone. `file.rename` in: `root's file now holds "the tree's\n"`. `file.managed` with `makedirs`: `something was added where the link leads: [- conf d sub/]`.
+- **This branch:** all eight passed, each refused naming `belongs to uid 65534`. So did the 5.558, 5.854 and 5.857 live tests and the operator-link test.
+
+**The change.**
+- **A new `openParentTrusted`** opens the directory holding a path with `openDirTrusted` and returns the last element. Each state then acts inside that `os.Root`: `file.absent` with `Lstat` and `RemoveAll`, `file.symlink` with `Lstat`, `Readlink`, `Remove`, `RemoveAll` and `Symlink`, and `file.touch` with `Lstat` and `Chtimes`. A link only root could have made, such as macOS's `/etc -> private/etc`, is still followed, as before.
+- **`file.touch`, the execution function,** first holds a link at the name to `followLink`'s rule (5.558), as `os.Chtimes` followed one. The state asks whether the file exists inside the directory it opened.
+- **`file.copy` reads its source with `readFileTrusted`:** `followLink` for a link at the name, then `openParentTrusted`. It reads the destination's current contents the same way, for the diff.
+- **`file.rename`** opens both directories. The aside name for `force`, the move, the restore on failure and the removal of the aside are done inside them. The copy fallback across file systems is a new `copyTreeIn` between the two roots, which recreates links rather than following them, as the old `copyTree` did.
+- **`makedirs`** runs `checkDirsAbove` before it makes anything: in `makedirsFileState`, and in `file.symlink` and `file.rename`.
+- **Windows** opens the directories the same way, which there is `os.OpenRoot` (5.854). It makes and reads links, and renames, by path, as before.
+
+**What an operator sees.** These states now fail, and name the link, where their path's directory is reached through a link another account made or lies in a directory another account can write. This is the rule 5.857 applied to every write. `file.absent` for a path under a missing directory is still `already absent`. `file.copy` no longer shows a diff of a destination it would not write.
+
+**Broken on purpose.**
+- With `openParentTrusted` opening with `os.OpenRoot` (no checks), 8 of the 12 unit cases failed in each stand-in: absent, both symlinks, both touches, copy from, and rename from and to. The other four were held by other checks. `file.copy`'s destination is written by 5.857's `writeAtomic`. In `file.symlink` and `file.rename` with `makedirs`, the parent open refuses the planted link before anything is made.
+- With the three `checkDirsAbove` calls removed, only `file.managed` with `makedirs` failed, with `[- conf d sub/]`. In `file.symlink` and `file.rename` the parent open is reached first, so their check guards only the race below. It was not shown failing.
+- With `readFileTrusted` reading with `os.ReadFile`, all four `file.copy` source cases failed: `out was copied from`, with the victim's contents in the diff.
+
+**Not verified, and what is still open.**
+- **The final-link `file.copy` source** ran on macOS with the stand-ins, not as root, and not on FreeBSD. The live test has no such case.
+- **macOS and Linux as root.** The unit tests ran on macOS, not as root. The live test's name puts it in the `linux` and `macos` fleet legs' planted-link filter, and the `freebsd` leg runs every `TestLive*`.
+- **Windows.** Vetted, not run.
+- **A rename between two directories is check-then-act.** There is no portable `renameat`: `golang.org/x/sys/unix` is not vendored, and `syscall.Renameat` exists on Linux only. So after both directories are opened and checked, `file.rename` across directories, and its aside and restore, rename by path. A directory swapped for a link between the check and the rename still redirects it. A rename within one directory is inside the root.
+- **`makedirs` is check-then-act,** as 5.854 and 5.857 record for `file.directory` and `file.recurse`. A swap in that moment can have an empty root-owned directory made where the link leads. The open that follows is refused.
+- **The execution functions still act by path:** `file.remove`, `file.move`, `file.hardlink`, `file.mkdir`, `file.makedirs`, `file.rmdir`, `file.truncate`, `file.seek_write`, and the read half of `file.copy`. The exec forms of `file.symlink` and `file.touch` go through the states' code and are fixed here. These are the same class, and they are not fixed here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

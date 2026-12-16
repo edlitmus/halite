@@ -153,5 +153,13 @@ func makedirsFileState(args *value.Map, path string) error {
 			mode, _ = dirModeFor(args, file)
 		}
 	}
+	// The directories that are there are checked before any is made: by
+	// path, MkdirAll made the missing ones wherever a link another account
+	// had planted above them led (DIVERGENCE 5.861). A swap between the
+	// check and the mkdir can still have an empty directory made; the
+	// write that follows opens the directory again and refuses it.
+	if err := checkDirsAbove(path); err != nil {
+		return err
+	}
 	return makeParents(dir, mode, states.Str(args, "user", ""), states.Str(args, "group", ""))
 }
