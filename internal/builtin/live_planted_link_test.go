@@ -271,3 +271,78 @@ func TestLivePlantedLinkAboveADirectoryIsNotFollowedAsRoot(t *testing.T) {
 		t.Errorf("a directory in the account's own home, no link: %v, %q, %v", res.Result, res.Comment, err)
 	}
 }
+
+// Audit findings 6 and 14, the write half, as root. `nobody` owns
+// home-deploy, with app in it a link to usr, a root directory. A root
+// `file.managed` for home-deploy/app/bin/tool wrote usr/bin/tool, and a
+// root `file.recurse` into home-deploy, whose bin `nobody` made a link to
+// usr/bin, wrote the tree there: the link was above the file written, not
+// at it, and 5.854 refused only the chown that followed. DIVERGENCE 5.857.
+func TestLivePlantedLinkAboveAWriteIsNotFollowedAsRoot(t *testing.T) {
+	w := liveLinkGate(t)
+	usr := w.dir(t, "usr", 0o755, 0, 0)
+	bin := filepath.Join(usr, "bin")
+	if err := os.Mkdir(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(bin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	home := w.dir(t, "home-deploy", 0o755, w.otherUID, w.otherGID)
+	w.link(t, usr, filepath.Join(home, "app"), w.otherUID)
+	why := "belongs to uid " + strconv.Itoa(w.otherUID)
+
+	res, err := New().States.Call(newCtx(false), "file.managed", value.MapOf(
+		"name", filepath.Join(home, "app", "bin", "tool"), "contents", "the tree's\n", "user", "nobody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Result == nil || *res.Result || !strings.Contains(res.Comment, why) {
+		t.Errorf("file.managed through the link: result %v, %q", res.Result, res.Comment)
+	}
+
+	source := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(source, "bin", "sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, rel := range []string{"tool", "sub/tool"} {
+		if err := os.WriteFile(filepath.Join(source, "bin", rel), []byte("the tree's\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	dest := w.dir(t, "home-other", 0o755, w.otherUID, w.otherGID)
+	w.link(t, bin, filepath.Join(dest, "bin"), w.otherUID)
+	c := newRunningCtx()
+	c.Files = staticFileServer{root: source}
+	res, err = New().States.Call(c, "file.recurse", value.MapOf("name", dest, "source", "salt://", "user", "nobody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Result == nil || *res.Result || !strings.Contains(res.Comment, why) {
+		t.Errorf("file.recurse through the link: result %v, %q", res.Result, res.Comment)
+	}
+
+	if entries, _ := os.ReadDir(bin); len(entries) != 0 {
+		t.Errorf("root wrote where the planted link leads: %v", entries)
+	}
+	fi, err := os.Stat(bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st := fi.Sys().(*syscall.Stat_t); st.Uid != 0 || fi.Mode().Perm() != 0o755 {
+		t.Errorf("the directory the link leads to is now uid %d mode %o", st.Uid, fi.Mode().Perm())
+	}
+
+	// The control: the same write into nobody's home with no link on the
+	// way still lands, and is nobody's.
+	own := filepath.Join(home, "f")
+	res, err = New().States.Call(newCtx(false), "file.managed", value.MapOf(
+		"name", own, "contents", "x\n", "user", "nobody"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(own); res.Result == nil || !*res.Result || err != nil ||
+		int(fi.Sys().(*syscall.Stat_t).Uid) != w.otherUID {
+		t.Errorf("a file in the account's own home, no link: %v, %q, %v", res.Result, res.Comment, err)
+	}
+}

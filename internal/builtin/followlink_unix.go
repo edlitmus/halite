@@ -3,12 +3,15 @@
 package builtin
 
 import (
+	"errors"
 	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"syscall"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
 // linkTrusted says whether path, owned by uid, is is one only this node
@@ -307,4 +310,82 @@ func openDirTrusted(dir string) (*os.Root, error) {
 		o.root.Close()
 	}
 	return last.root, nil
+}
+
+// writeAtomic writes a file the only way a configuration management system
+// should: to a temporary file in the *target directory*, fsynced, then
+// renamed into place.
+//
+// The temporary file goes in the target directory rather than in /tmp so
+// that the rename is within one filesystem and is therefore atomic; a
+// cross-device rename degrades to a copy, and a copy that is interrupted
+// leaves a half-written configuration file behind. SPEC section 13.5.
+//
+// internal/atomicfile holds the idiom, which six packages had a copy of.
+//
+// **A replaced file keeps its owner and group.** The rename puts a new
+// file in place, owned by whoever ran the write, and nothing here used to
+// put the old owner back: only file.managed did, after DIVERGENCE 5.253,
+// so every other writer -- file.replace, file.line, file.append,
+// file.blockreplace, file.comment, file.sed, file.serialize, and the
+// modules that rewrite /etc/hosts, sysctl.conf, fstab and the rest --
+// turned a `postgres:postgres 0640` file into `root:root 0640` (issue 321,
+// M-20). That is the 5.253 outage, waiting in forty other places.
+//
+// The temporary file is given the owner before the rename, so there is no
+// moment at which the file is in place with the wrong one. A caller that
+// was asked for a user or group still applies it afterwards and wins. An
+// unprivileged run cannot give a file to another account, and that is
+// tolerated rather than failed, which is what it got before; as root, which
+// is how a node runs, it does not happen. The ACL and the other extended
+// attributes (SELinux context included) are carried by atomicfile itself, for
+// every writer, not only this one (DIVERGENCE 5.492).
+//
+// **It writes inside the directory it means, not through a path.** The
+// temporary file was created with os.CreateTemp(filepath.Dir(path)) and
+// renamed by path, so the kernel resolved every directory above the file
+// at each of those calls. A directory another account had swapped for a
+// link -- `~/.config/app -> /etc/profile.d` -- put root's file where the
+// link led: the write half of audit findings 6 and 14, which 5.854 left
+// open when it refused the chown that followed. The directory is now opened
+// by openDirTrusted, which refuses such a link by name, and the file is
+// written inside that handle, so a swap after the check changes nothing.
+// The old owner is put back on the open temporary file rather than by name,
+// for the reason WritePreparedIn gives. Every writer comes through here, so
+// the system modules are held to the same rule; a link only root could
+// have made, such as macOS's /etc -> private/etc, is still followed.
+// DIVERGENCE 5.857.
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	root, err := openDirTrusted(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("writing %s: %w", path, err)
+	}
+	defer root.Close()
+	if err := writeAtomicIn(root, filepath.Base(path), data, mode); err != nil {
+		return fmt.Errorf("writing %s: %w", path, err)
+	}
+	return nil
+}
+
+// writeAtomicIn is writeAtomic for name inside root, which may hold
+// directories: file.recurse writes a tree this way, inside its destination.
+// A link inside root is followed only while it stays inside, which the
+// root decides at each call (DIVERGENCE 5.857).
+func writeAtomicIn(root *os.Root, name string, data []byte, mode os.FileMode) error {
+	was, err := root.Lstat(name)
+	if err != nil || !was.Mode().IsRegular() {
+		return atomicfile.WritePreparedIn(root, name, data, mode, nil)
+	}
+	st, ok := was.Sys().(*syscall.Stat_t)
+	if !ok {
+		return atomicfile.WritePreparedIn(root, name, data, mode, nil)
+	}
+	return atomicfile.WritePreparedIn(root, name, data, mode, func(tmp *os.File) error {
+		// Tolerated when unprivileged, as it always was: an account
+		// cannot give a file to another.
+		if err := tmp.Chown(int(st.Uid), int(st.Gid)); err != nil && !errors.Is(err, fs.ErrPermission) {
+			return err
+		}
+		return nil
+	})
 }

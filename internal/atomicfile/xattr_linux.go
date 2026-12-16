@@ -84,6 +84,39 @@ func keepExtendedAttributes(tmp *os.File, path string, mode os.FileMode) error {
 		return err
 	}
 	defer old.Close()
+	return copyExtendedAttributes(tmp, old, mode)
+}
+
+// keepExtendedAttributesIn is keepExtendedAttributes for a name inside an
+// os.Root. A root follows a symbolic link at the last component as long as
+// it stays inside the root, O_NOFOLLOW or not, so the name is looked at
+// with Lstat first, opened, and compared: a link, or a name swapped for
+// another file between the two, gives nothing to keep, as ELOOP does
+// above. DIVERGENCE 5.857.
+func keepExtendedAttributesIn(tmp *os.File, root *os.Root, name string, mode os.FileMode) error {
+	seen, err := root.Lstat(name)
+	if err != nil || !seen.Mode().IsRegular() {
+		if err == nil || errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+			return nil
+		}
+		return err
+	}
+	old, err := root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|syscall.O_NOCTTY, 0)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) || errors.Is(err, fs.ErrPermission) {
+			return nil
+		}
+		return err
+	}
+	defer old.Close()
+	if got, err := old.Stat(); err != nil || !os.SameFile(seen, got) {
+		return nil
+	}
+	return copyExtendedAttributes(tmp, old, mode)
+}
+
+// copyExtendedAttributes copies old's extended attributes onto tmp.
+func copyExtendedAttributes(tmp, old *os.File, mode os.FileMode) error {
 	if fi, err := old.Stat(); err != nil {
 		return err
 	} else if !fi.Mode().IsRegular() {
