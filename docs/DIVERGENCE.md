@@ -63435,6 +63435,44 @@ The rest of findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md
 - **`makedirs` is check-then-act,** as 5.854 and 5.857 record for `file.directory` and `file.recurse`. A swap in that moment can have an empty root-owned directory made where the link leads. The open that follows is refused.
 - **The execution functions still act by path:** `file.remove`, `file.move`, `file.hardlink`, `file.mkdir`, `file.makedirs`, `file.rmdir`, `file.truncate`, `file.seek_write`, and the read half of `file.copy`. The exec forms of `file.symlink` and `file.touch` go through the states' code and are fixed here. These are the same class, and they are not fixed here.
 
+### 5.862 No extension could run as `extension_user` (2026-12-16)
+
+Issue 926, first seen in 5.738.1 (`internal/extension/confine_unix.go`, `sync.go`, `runtime.go`; `cmd/halite-hub/extensions.go`, `cmd/halite-node/extensions.go`).
+
+**The defect.** With `extension_user` set, every extension that drops to it failed before it ran, with `fork/exec <executable>: permission denied`. The message names the executable, and the executable was only one of three things the account could not reach:
+- **The working directory**, `<state_dir>/ext-work/<name>`, which the runtime made 0700 as the parent. This is what 5.738.1 saw, and the issue named only this one.
+- **The bundle.** The sync writes a bundle 0700 for its directories and executables and 0600 for its other files, on purpose: its comment says nothing in a bundle should be readable by another account. So the account could not run its own executable, even with the working directory fixed.
+- **The state directory** above both, which is 0700 and the program's alone (5.853 for the node). Making the two directories the account's would not have helped while they sat inside it.
+
+A second defect beside it: a program not running as root cannot start a process as another account at all. A hub running as `halite` with `extension_user` set failed every start with `operation not permitted`, again naming the executable rather than the setting. Nothing checked for it.
+
+**The change.**
+- **The extensions move beside the state directory** when `extension_user` is set, to `<state_dir>-ext`: `bundles/` (the default `extension_dir` then) and `work/`. The state directory stays 0700 and its contents stay out of the account's reach. With the setting unset nothing moves, so an estate that never set it sees no change.
+- **The bundles are the account's group's to read and run.** Before installing a verified bundle, the sync makes its directories and the manifest's executables 0750 and its other files 0640, owned by the program and in the account's group. `bundles/` and `<name>/` above it are 0750 in that group too. The account cannot change any of it, and other accounts still cannot read it. A link in a staged bundle is refused.
+- **`work/` is 0711** and each extension's directory under it is 0700 and the account's. Only that one directory changes owner, with `Lchown` after an `Lstat` that it is a directory. Nothing inside it changes owner: an account that has run there can leave a hard link to any file, and a recursive chown as root would give that file away.
+- **Before an extension starts,** the runtime checks from the modes that the account can search every directory above its executable and its working directory, and can use both. A refusal names the directory, its mode and its owner. Supplementary groups are not consulted, so a directory reachable only through one is refused. That errs towards a refusal that names something to fix.
+- **A program that is not root** starts no extension when `extension_user` is set, and logs that the setting is why. It still starts: a node that will not boot cannot be sent the configuration that fixes it. `saltutil.sync_*` and `halite-hub extensions sync` return the same error.
+- `bridge.AccountIDs` (was `lookupIDs`) is exported, so the store and the drop resolve the account the same way.
+- **An account whose uid or gid is 2^31 or more is refused.** `chown` takes an `int`, and on a 32-bit platform a larger id would wrap to a negative one, which `chown` reads as "leave it unchanged". CodeQL found this in the first push (`go/incorrect-integer-conversion`, five sites); the ids are now bounded once, in `LookupAccount`, and kept as `int`.
+- `os.MkdirAll` gives the parents it makes the leaf's mode. Made in the other order, `<state_dir>-ext` came out 0750 and in root's group, and the account could reach neither directory. So `work/` is made first.
+
+**What an operator sees.** With `extension_user` set, extensions run. Bundles fetched before the setting are not moved, so run `saltutil.sync_all` (or `halite-hub extensions sync`) once. On a hub running as `halite`, as the shipped units and rc script run it, the setting now gives a warning at startup instead of a failure at every call. The systemd units need no change: the node's runs as root with `ProtectSystem=no`, and the hub's cannot drop.
+
+**Shown on a real FreeBSD.** `TestLiveAnExtensionRunsAsExtensionUser`, as root on beastie (FreeBSD 15.2-RELEASE), through the real drop to `nobody`. It runs `Confine`, publishes a signed bundle holding the real `echoext` binary, syncs it with the account set, loads it and calls a new `identity` function. The extension reported `nobody`'s uid, ran in `work/echo`, and wrote a file there. The state directory was still 0700 and empty. The unit tests also ran as `ed`.
+
+**Broken on purpose,** each in turn, with the live test as root against it:
+- the bundle not shared: refused, `cannot reach …/bundles/echo/1.0.0: it is 0700, owned by uid 0 and gid 0`;
+- the working directory not given to the account: refused, naming `work/echo`, 0700, uid 0;
+- `bundles/` made before `work/`: refused, naming `state-ext`, 0750, uid 0.
+
+Each break was refused at the check, naming the directory, rather than by the kernel at `fork/exec`.
+
+**Not verified.**
+- **macOS.** It has not run there; there is no fleet leg for it. On Linux it has: Fleet run 49875965480, for this change at 2160efec, ran `TestLiveAnExtensionRunsAsExtensionUser` as root on the `linux` leg (GitHub-hosted ubuntu-24.04) and on the `freebsd` leg (an emulated VM), and it passed on both. The breaks were not repeated there.
+- **A whole program.** No `halite-node` or `halite-hub` process was run with `extension_user` set. The live test drives the same `Confine`, sync and runtime those programs call, but not their configuration, their startup order or the warning they log.
+- **The check is from modes only.** ACLs, MAC policies and supplementary groups are not read. A host where one of these denies what the modes allow still fails at `fork/exec`, as before.
+- **The hub as root.** The hub refuses `extension_user` unless it runs as root, and it was not run as root with the setting.
+
 ### 5.863 A connection a retired CA had admitted was still served after `keys rotate-ca finish` (2026-12-16)
 
 Finding 49 of the 2026-12-10 security audit (`THREAT-MODEL.md`). The code is in `internal/hub/retiredca.go`, `server.go`, `listen.go` and `carotation.go`.
@@ -63478,6 +63516,7 @@ So each half holds its own test, and neither covers the other.
 - **No platform run.** This is Go's TLS and HTTP stack, the same on every platform, and it ran on macOS only. FreeBSD was not run.
 - **The suites.** `internal/hub`, `cmd/halite-hub`, `internal/keystore` and `internal/pki` passed. The new tests and the revocation and rotation tests passed under `-race`.
 - **The node's metrics listener** (`cmd/halite-node/metrics.go`) has the same shape. It reads its client CA file at each handshake and leaves open connections alone, so a scraper from a retired CA keeps a connection it holds open. It serves metrics only, read-only, and it is not fixed here.
+
 
 ## 6. Everything else not started
 
