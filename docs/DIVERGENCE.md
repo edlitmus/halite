@@ -63023,6 +63023,71 @@ The second case found by the scan in 5.854.1, fixed (`internal/builtin/ssh.go`).
 
 **Not shown.** No sshd was asked to accept a login with a key written this way. `ssh-keygen -lf` parses the line as sshd does, but that is a parse and not a login. Not run as root, on FreeBSD or on Linux. The blob is parsed by halite's own code, and the parse has no platform branch. Certificate and security-key (`sk-`) types were not tried. Their blobs name their type in the same way, so they should work, but nothing has shown it.
 
+### 5.856 Enough pillar decryptions at once ran gpg-agent out of secure memory, and nothing bounded them (2026-12-16)
+
+The gpg renderer runs one `gpg` per encrypted value, and every one asks the
+key ring's one `gpg-agent`. The agent keeps keys in a secure-memory pool of
+fixed size unless started with `auto-expand-secmem`, and refuses a
+decryption it has no room for with `Cannot allocate memory`. That fails
+the value, and so the node's whole pillar (SPEC 12.7: no partial pillar).
+Nothing in halite bounded how many ran: the hub compiles one pillar per
+node at once, and each compile decrypts its values in turn, so the number
+running was the number of nodes asking together.
+
+Found while chasing a different fault. On 2026-12-15 the estate hub's agent
+deadlocked, every thread waiting on a lock, and every decryption timed out
+until it was killed. That is not explained here, and did not reproduce.
+
+**Measured** on beastie (FreeBSD 15.2, gnupg 2.5.24, libgcrypt 1.12.5)
+with throwaway keys and no passphrase, `gpg --decrypt` in batches against
+one agent with no `gpg-agent.conf`:
+
+| Key | Failed |
+|---|---|
+| RSA-2048 (the estate's) | 0 of 800 at 8 at once; 1 of 1,800 at 9; 11 of 2,200 at 11; 18 of 1,200 at 12; 148 of 2,400 at 24 |
+| RSA-4096 | 0 of 400 at 4; 6 of 600 at 6; 19 of 800 at 8; 83 of 1,200 at 12 |
+
+With `auto-expand-secmem`: 0 of 2,400 at 24 and 0 of 2,400 at 48, and with
+the line taken out again 119 of 2,400 at 24.
+
+Throughput stops rising early: about 60 decryptions a second for RSA-2048
+from two at once, and about 11 for RSA-4096 from four. Past that, more at
+once only lengthens each one (RSA-2048: 27 ms alone, 397 ms at 24 at once,
+the same total).
+
+**The change.** `runGPG` takes one of four slots before starting gpg. Four
+is under both keys' failure points and at both keys' throughput ceilings,
+so it costs no throughput. The wait for a slot counts against
+`gpg_timeout`: a hung agent, as on 2026-12-15, holds the slots, and the
+decryptions behind them now fail at the timeout as they did before, rather
+than each waiting for all those ahead of it.
+
+- **Through `runGPG` against a real agent**, RSA-4096, no
+  `auto-expand-secmem`, 25 rounds of 24 at once (built `GOOS=freebsd`): 0
+  of 600 failed in 53.3 s. With the bound raised to 24: 103 of 600 failed
+  in 54.3 s.
+- **Broken on purpose**: with no bound,
+  `TestNoMoreThanFourDecryptionsRunAtOnce` saw 16 stand-ins running at
+  once; with the wait for a slot unbounded,
+  `TestADecryptionWaitingForASlotFailsAtItsTimeout` waited behind the
+  holders and failed as a gpg timeout, not a slot timeout.
+- **Per process.** `halite-hub serve`, `halite-hub ssh` (eight targets at
+  once by default) and a lint are separate programs on one agent, so
+  together they can run more than four. The handbook's pillar chapter now
+  says to set `auto-expand-secmem`, and the estate's hub has it.
+
+**A probe that lied.** FreeBSD's `timeout(1)` is a reaper: run with no
+agent started, the timed `gpg` started one as its descendant, and `timeout`
+waited for it and killed it at the limit. That looked like the deadlock:
+one `rc=124` per batch and an agent never older than the timeout. The
+probe now starts the agent first; with that, no decryption hung.
+
+**Not verified.** The probe agents ran as an account that could not lock
+memory ("using insecure memory"); the estate's agent locks its pool, and
+whether that changes where it runs out was not measured. One host, one
+gnupg; no ECC key. Halite's effect on a hub's latency under a real burst of
+nodes was not measured, only worked out from the rates above.
+
 ### 5.857 A file state's write still went through a link planted above its path (2026-12-16)
 
 Findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md`), the write half that 5.854 left open (`internal/builtin/followlink_unix.go`, `file_treecopy.go`; `internal/atomicfile/root.go`, `xattr_linux.go`).

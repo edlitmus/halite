@@ -302,6 +302,23 @@ gpg_timeout: 30s
 If `gpg` is not installed, a tree that names the renderer fails at load,
 not at first use.
 
+Every encrypted value is one `gpg` run, and every run asks the key ring's
+one `gpg-agent`. The agent holds keys in a secure-memory pool of fixed
+size, and with enough decryptions at once it refuses some with `Cannot
+allocate memory`; the node whose pillar it was gets none until the next
+compile. A halite program runs at most four decryptions at once, but the
+hub, `halite-hub ssh` and a lint are separate programs sharing one
+agent, so let the pool grow as well. Put this in `gpg-agent.conf` in the
+`gpg_home` directory, and restart the agent, which reads it only at start:
+
+```text
+auto-expand-secmem
+```
+
+Measured on gnupg 2.5.24 with no such line: an RSA-2048 key failed from
+nine decryptions at once, an RSA-4096 key from six. With it, none failed
+at forty-eight (DIVERGENCE 5.856).
+
 > **Not built:** the native `crypt` renderer of SPEC 12.5 and the
 > `halite-hub pillar encrypt|decrypt|rekey|recipients|migrate-gpg`
 > commands. `#!yaml|crypt` fails with `the crypt renderer runs as a bridged
