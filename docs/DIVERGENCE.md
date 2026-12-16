@@ -53271,6 +53271,34 @@ signing error recorded before. The check reads files and decides; nothing
 in it is platform-specific, but that is a judgement. Windows was not run.
 A destination that is a symbolic link is followed, as it was before.
 
+### 5.745.1 Run on FreeBSD 15.1 and 14.3, in jails on beastie (2026-12-16)
+
+5.745 said FreeBSD was not run, because `ssh beastie` failed on the
+ssh-agent. Run now over beastie's LAN address with a key file, which
+bypasses the agent.
+
+The test binary was cross-compiled on this Mac from `main` at `2e384695`
+(`CGO_ENABLED=0 GOOS=freebsd GOARCH=amd64 go test -c -trimpath`, sha256
+`2951401a7a220d2b…`). It was run in two fresh bastille jails on beastie,
+whose host kernel is FreeBSD 15.2-RELEASE: one with a 15.1-RELEASE
+userland and one with 14.3-RELEASE. In each,
+`TestOperatorCreateReplacesOnlyThatOperatorsPair` (all eight subtests) and
+`TestOperatorLifetimeIsChecked` passed, once as root and once as an
+unprivileged account.
+
+A second binary, built with the check made unreachable
+(`false && mayReplaceOperatorPair(...)`), failed in the 15.1 jail as it
+does on macOS. The CA case reported `pki/hub/ca was written over`, and
+every case after it failed on the CA that no longer loaded. So the test
+detects the defect on FreeBSD, and does not only pass there.
+
+Both jails were destroyed and the copied binaries removed.
+
+**Not covered.** Windows is still not run. A jail runs on the host's
+kernel, so the 14.3 jail ran a 14.3 userland on a 15.2 kernel, not FreeBSD
+14 itself. Nothing in the check is kernel-specific, but that is a
+judgement.
+
 ### 5.746 A grant on one service could not be used, because every write asked for the whole manager (2026-11-25)
 
 Issue 608 item 5, lead L23 (`internal/winsvc/winsvc_windows.go`). Found by
