@@ -1,6 +1,8 @@
 package builtin
 
 import (
+	"encoding/base64"
+	"encoding/binary"
 	"fmt"
 	"os/user"
 	"path/filepath"
@@ -65,7 +67,7 @@ func registerSSH(r *Registries) {
 				Params: []signature.Param{
 					nameParam("The key blob, or the whole key line. Defaults to the state ID."),
 					opt("user", signature.String, "", "Whose authorized_keys; defaults to the caller's."),
-					opt("enc", signature.String, "", "The key type, such as ssh-ed25519."),
+					opt("enc", signature.String, "", "The key type, such as ssh-ed25519; read from the key when not given."),
 					opt("comment", signature.String, "", "The trailing comment."),
 					opt("options", signature.List, nil, "Leading options, such as no-pty."),
 					opt("config", signature.Path, "", "An authorized_keys path other than the default."),
@@ -219,12 +221,57 @@ func keyBlobFrom(args *value.Map) authKey {
 		}
 		return k
 	}
+	// The type comes from `enc` or, without one, from the blob, which
+	// names its own type in its first field. It was
+	// states.Str(args, "enc", "ssh-rsa"), but the signature gives `enc` a
+	// default of "", which Bind always fills in, so the fallback never
+	// ran: a bare blob with no `enc` was written as " AAAA...", a line
+	// with no type, which sshd skips, so the key the state reported
+	// present granted nothing. Salt's default is ssh-rsa, and a guess
+	// would still be wrong for every other kind of key; the blob is
+	// never wrong about itself. DIVERGENCE 5.855.
+	typ := states.Str(args, "enc", "")
+	if typ == "" {
+		typ = blobKeyType(name)
+	}
 	return authKey{
-		Type:    states.Str(args, "enc", "ssh-rsa"),
+		Type:    typ,
 		Key:     name,
 		Comment: states.Str(args, "comment", ""),
 		Options: states.Strings(args, "options"),
 	}
+}
+
+// blobKeyType reads the key type out of a public key blob: base64 of an
+// SSH wire-format string, a four-byte big-endian length and then the type,
+// as RFC 4253 section 6.6 lays out every public key. It returns "" when the
+// blob does not decode to one, which is the caller's cue to ask for `enc`
+// rather than guess.
+func blobKeyType(blob string) string {
+	raw, err := base64.StdEncoding.DecodeString(blob)
+	if err != nil {
+		// Without its padding, as a hand-copied blob sometimes is.
+		raw, err = base64.RawStdEncoding.DecodeString(strings.TrimRight(blob, "="))
+		if err != nil {
+			return ""
+		}
+	}
+	if len(raw) < 4 {
+		return ""
+	}
+	n := binary.BigEndian.Uint32(raw)
+	if n == 0 || n > 64 || uint64(len(raw)-4) < uint64(n) {
+		return ""
+	}
+	typ := string(raw[4 : 4+n])
+	for _, r := range typ {
+		// Key type names are printable ASCII without spaces (RFC 4250
+		// section 4.6.1); anything else means this was not a key.
+		if r <= ' ' || r > '~' {
+			return ""
+		}
+	}
+	return typ
 }
 
 // checkAuthKey refuses a key whose fields would not stay on its one line.
@@ -266,6 +313,15 @@ func sshAuthPresent(c *exec.Context, args *value.Map) (states.Result, error) {
 	}
 	if err := checkAuthKey(want); err != nil {
 		return states.False(fmt.Sprintf("The key was not written: %v.", err)), nil
+	}
+	// A line with no type, or a type the blob contradicts, is a line sshd
+	// will not use for a login, so writing it and reporting the key present
+	// would be a claim the file does not back. DIVERGENCE 5.855.
+	if want.Type == "" {
+		return states.False("The key was not written: its type could not be read from the key, so give it as `enc`, such as ssh-ed25519."), nil
+	}
+	if own := blobKeyType(want.Key); own != "" && own != want.Type {
+		return states.False(fmt.Sprintf("The key was not written: `enc` is %s, but the key's own type is %s, and sshd would not accept the line.", want.Type, own)), nil
 	}
 	path, err := authorizedKeysPath(states.Str(args, "user", ""), states.Str(args, "config", ""))
 	if err != nil {

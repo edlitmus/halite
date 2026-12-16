@@ -63011,6 +63011,18 @@ The defect recorded under "Found on the way" above, fixed (`internal/builtin/fil
 
 **The same pair elsewhere.** A scan of `internal/builtin` for `states.Str(args, P, X)` with X not empty, in a file where some signature gives P an empty default, found nine calls. Seven are a different function from the empty default, and their own signature defaults to the same X. One is this. The other is `ssh_auth.present`: given a bare key and no `enc`, it writes the line with no key type (`" AAAA…"`, seen on macOS), because its `"ssh-rsa"` fallback is dead the same way. That is a separate change, not made here. Nothing holds this class mechanically. The scan was a script, not a test.
 
+### 5.855 `ssh_auth.present` wrote a key line with no type when `enc` was not given (2026-12-16)
+
+The second case found by the scan in 5.854.1, fixed (`internal/builtin/ssh.go`).
+
+**The defect.** `ssh_auth.present`'s signature gives `enc` a default of `""`, and a signature default is always filled in. So `states.Str(args, "enc", "ssh-rsa")` in `keyBlobFrom` returned `""`, and the `ssh-rsa` fallback never ran. A bare key blob with no `enc` was written as `" AAAA…"`: a line with no type. sshd skips such a line, so the state reported the key present and the key granted no login. A whole key line in `name` was not affected, because the line carries its own type.
+
+**The change.** With no `enc`, the type is read from the blob. Every SSH public key blob starts with its own type, as a length-prefixed string (RFC 4253 section 6.6). This is not Salt's default, which is `ssh-rsa`. For an RSA key the result is the same. For any other key, Salt's guess gives a line that sshd will not use, so there is no working Salt tree whose behaviour changes. `present` now refuses to write two lines it used to write: a line with no type (no `enc`, and a `name` that does not decode as a key) and a line whose `enc` contradicts the blob's own type. Both are lines that sshd will not use for a login, and reporting them present was a claim that the file did not back.
+
+**Shown.** On macOS (OpenSSH_10.5p1), with three keys made by `ssh-keygen` (ed25519, RSA 2048 and ECDSA P-256): `halite-node state apply` of an SLS with each bare blob and no `enc` wrote `ssh-ed25519 …`, `ssh-rsa …` and `ecdsa-sha2-nistp256 …`. `ssh-keygen -lf` read all three lines back as ED25519, RSA and ECDSA. The same SLS with `enc: ssh-rsa` on the ed25519 blob failed, naming both types. `TestSSHAuthPresentTakesTheTypeFromTheKey` holds the three keys. `TestSSHAuthPresentRefusesALineWithNoUsableType` holds the two refusals. Each test fails when its half of the change is removed: the first gives lines with no type, the second writes both lines.
+
+**Not shown.** No sshd was asked to accept a login with a key written this way. `ssh-keygen -lf` parses the line as sshd does, but that is a parse and not a login. Not run as root, on FreeBSD or on Linux. The blob is parsed by halite's own code, and the parse has no platform branch. Certificate and security-key (`sk-`) types were not tried. Their blobs name their type in the same way, so they should work, but nothing has shown it.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
