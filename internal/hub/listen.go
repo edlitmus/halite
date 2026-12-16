@@ -83,6 +83,7 @@ func FixedRoots(ca ...*x509.Certificate) func() transport.Roots {
 // Serve runs the control plane until the context ends.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	srv := newHTTPServer(ctx, s.Handler())
+	srv.ConnState = s.conns.track
 	go func() {
 		<-ctx.Done()
 		shutdown, cancel := context.WithTimeout(context.Background(), 5*time.Second)

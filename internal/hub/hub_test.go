@@ -82,6 +82,15 @@ func newLab(t *testing.T) *lab {
 // written without a race.
 func newLabWith(t *testing.T, configure func(*Server)) *lab {
 	t.Helper()
+	return newLabCAs(t, configure, false)
+}
+
+// newLabCAs is newLabWith, and with fromFiles the hub reads its CAs from
+// its PKI directory as a running hub does (keystore.Authority.CAFiles),
+// both for issuance and for the handshake, so that a test can rotate the
+// CA under it with pki.Files' rotation phases.
+func newLabCAs(t *testing.T, configure func(*Server), fromFiles bool) *lab {
+	t.Helper()
 	dir := t.TempDir()
 	files := pki.Files{Dir: dir}
 	ca, err := files.CreateCA(pki.ECDSAP384, "halite test CA", 365*24*time.Hour)
@@ -136,11 +145,21 @@ func newLabWith(t *testing.T, configure func(*Server)) *lab {
 		},
 		PingInterval: 20 * time.Millisecond,
 	}
+	roots := FixedRoots(ca.Cert)
+	if fromFiles {
+		srv.Authority.CAFiles = &files
+		roots = func() transport.Roots {
+			if set, err := srv.Authority.CAs(); err == nil {
+				return set.Trusted
+			}
+			return transport.Roots{ca.Cert}
+		}
+	}
 	if configure != nil {
 		configure(srv)
 	}
 
-	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), FixedRoots(ca.Cert), denied)
+	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), roots, denied)
 	if err != nil {
 		t.Fatal(err)
 	}
