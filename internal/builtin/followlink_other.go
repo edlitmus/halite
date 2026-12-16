@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
 // resolveTrusted, where there is no Unix ownership to judge a link by,
@@ -26,3 +28,18 @@ func resolveTrusted(path string) (string, error) {
 // openDirTrusted, without Unix ownership to judge a link by, opens dir as
 // it is; see resolveTrusted above for what that leaves unchecked.
 func openDirTrusted(dir string) (*os.Root, error) { return os.OpenRoot(dir) }
+
+// writeAtomic, where there is no Unix owner to judge a link by, writes by
+// path as it always has; followlink_unix.go's writes inside a directory
+// opened by openDirTrusted, which here would check nothing. It stays on
+// atomicfile.Write for the replace-and-retry handling Windows needs, which
+// the root-relative rename does not have. The owner is not put back:
+// keepOwnership does nothing on this platform. DIVERGENCE 5.857.
+func writeAtomic(path string, data []byte, mode os.FileMode) error {
+	return atomicfile.Write(path, data, mode)
+}
+
+// writeAtomicIn is writeAtomic for name inside root.
+func writeAtomicIn(root *os.Root, name string, data []byte, mode os.FileMode) error {
+	return atomicfile.WritePreparedIn(root, name, data, mode, nil)
+}

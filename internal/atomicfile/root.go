@@ -50,6 +50,42 @@ func WriteIn(root *os.Root, name string, data []byte, mode os.FileMode) error {
 // guarantee as a failed write, and the reason this reads into the
 // temporary file rather than into memory first.
 func WriteInFrom(root *os.Root, name string, r io.Reader, mode os.FileMode) error {
+	return writeInFrom(root, name, r, mode, nil)
+}
+
+// WritePreparedIn is WriteIn for a file that may be replacing one, with
+// what Write does for that file: the replaced file's extended attributes
+// are carried to the new one (DIVERGENCE 5.492), and `prepare`, which may
+// be nil, runs on the new file before the rename.
+//
+// It is how a file state writes (DIVERGENCE 5.857). Write takes a path and
+// lets the kernel resolve every directory on it at the moment of the
+// create and again at the rename, so a directory above the path that
+// another account swapped for a link put root's file wherever the link
+// led. A caller opens the directory it means, checking each component on
+// the way (internal/builtin's openDirTrusted), and writes inside that.
+//
+// `prepare` is given the open temporary file, not its name: the directory
+// may be an account's, and the account can rename the name away and link
+// another file there, so a chown by name could land on that other file.
+// The descriptor is the file this function created, whatever its name now
+// says -- the same reasoning as keepExtendedAttributes' (DIVERGENCE 5.566).
+func WritePreparedIn(root *os.Root, name string, data []byte, mode os.FileMode, prepare func(tmp *os.File) error) error {
+	return Bounded(func() error {
+		keep := func(tmp *os.File) error {
+			if err := keepExtendedAttributesIn(tmp, root, name, mode); err != nil {
+				return err
+			}
+			if prepare != nil {
+				return prepare(tmp)
+			}
+			return nil
+		}
+		return writeInFrom(root, name, bytes.NewReader(data), mode, keep)
+	})
+}
+
+func writeInFrom(root *os.Root, name string, r io.Reader, mode os.FileMode, prepare func(tmp *os.File) error) error {
 	dir, base := filepath.Dir(name), filepath.Base(name)
 	var (
 		tmp     *os.File
@@ -80,6 +116,12 @@ func WriteInFrom(root *os.Root, name string, r io.Reader, mode os.FileMode) erro
 	if _, err := io.Copy(tmp, r); err != nil {
 		tmp.Close()
 		return fmt.Errorf("writing %s: %w", name, err)
+	}
+	if prepare != nil {
+		if err := prepare(tmp); err != nil {
+			tmp.Close()
+			return fmt.Errorf("writing %s: %w", name, err)
+		}
 	}
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()

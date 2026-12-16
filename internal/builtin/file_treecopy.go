@@ -281,6 +281,16 @@ func (p *treeCopyPlan) apply(args *value.Map, dest string) error {
 	modeNamed := states.Str(args, "file_mode", "") != ""
 	for _, f := range p.write {
 		target := filepath.Join(dest, filepath.FromSlash(f.rel))
+		// The directories above the file are checked before any is made
+		// (finding 14): an account that can write dest can make one of its
+		// subdirectories a link to /etc, and MkdirAll by path made the
+		// tree's directories there, as root. writeAtomic refuses the link
+		// again at the write, inside the directory it opens, so a swap
+		// between this check and the write puts no file there; what it can
+		// still do is have an empty directory made. DIVERGENCE 5.857.
+		if err := checkDirsAbove(target); err != nil {
+			return err
+		}
 		if err := fileperm.MkdirAll(filepath.Dir(target), dirMode); err != nil {
 			return err
 		}
@@ -298,9 +308,20 @@ func (p *treeCopyPlan) apply(args *value.Map, dest string) error {
 			return err
 		}
 	}
-	for _, rel := range p.remove {
-		if err := os.RemoveAll(filepath.Join(dest, filepath.FromSlash(rel))); err != nil {
+	// `clean` removes inside dest, opened as the write was: by path, a
+	// directory under dest that the account swapped for a link after the
+	// listing had RemoveAll delete what the link led to. Inside the root a
+	// link can lead nowhere outside it. DIVERGENCE 5.857.
+	if len(p.remove) > 0 {
+		root, err := openDirTrusted(dest)
+		if err != nil {
 			return err
+		}
+		defer root.Close()
+		for _, rel := range p.remove {
+			if err := root.RemoveAll(filepath.FromSlash(rel)); err != nil {
+				return err
+			}
 		}
 	}
 	for _, rel := range p.fix {

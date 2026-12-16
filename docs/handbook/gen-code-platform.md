@@ -280,6 +280,7 @@ which are the two sides of one race. MoveFileEx has to open the destination for 
 - `WriteInFrom` (func): WriteInFrom is WriteIn for contents that are read as they are written, so that an archive entry of a gigabyte costs a buffer and not a gigabyte.
 - `WriteNew` (func): WriteNew creates path holding data, and refuses if path already exists: the error then satisfies errors.Is(err, fs.ErrExist).
 - `WritePrepared` (func): WritePrepared is Write with one step inserted between the finished temporary file and the rename.
+- `WritePreparedIn` (func): WritePreparedIn is WriteIn for a file that may be replacing one, with what Write does for that file: the replaced file's extended attributes are carried to the new one (DIVERGENCE 5.492), and `prepare`, which may be nil, runs on the new file before the rename.
 
 ## `internal/fileperm`
 

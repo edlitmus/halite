@@ -63143,6 +63143,46 @@ whether that changes where it runs out was not measured. One host, one
 gnupg; no ECC key. Halite's effect on a hub's latency under a real burst of
 nodes was not measured, only worked out from the rates above.
 
+### 5.857 A file state's write still went through a link planted above its path (2026-12-16)
+
+Findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md`), the write half that 5.854 left open (`internal/builtin/followlink_unix.go`, `file_treecopy.go`; `internal/atomicfile/root.go`, `xattr_linux.go`).
+
+**The defect.** 5.854 refused the chmod and chown that would give a file to an account through a link planted above its path. The write before them still went through the link. `writeAtomic` made its temporary file with `os.CreateTemp(filepath.Dir(path))` and renamed it by path, so the kernel resolved every directory above the file at each call. So an account that owns a directory above a root state's `name` could make a subdirectory a link to a root directory, and root wrote the tree's file there.
+- **`file.managed`** with `name=home-deploy/app/bin/tool` and `~/app -> /usr` created `/usr/bin/tool`. The state then failed, at the chown 5.854 refuses, but the file was already in place. A file that already existed there was not replaced, because the old owner was put back by name through `changeEntryPath`, which 5.854 made refuse the link before the rename. That protection was a side effect, and only for a file that existed.
+- **`file.recurse`** into a directory the account owns, with `dest/bin` made a link to `/usr/local/bin`, made the tree's directories there with `MkdirAll` and wrote the tree's files there (finding 14).
+- **Every other writer** that comes through `writeAtomic` did the same: `file.replace`, `file.line`, `file.serialize` and the rest, and the system modules.
+
+**Shown on a real FreeBSD.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards, as root. Two test binaries were cross-compiled with the same new tests: one from this branch, and one from `main` (084b86d4), which is the code before this change.
+- **`main`:** `TestLivePlantedLinkAboveAWriteIsNotFollowedAsRoot` failed with `root wrote where the planted link leads: [d sub/ - tool]`. `nobody` owned `home-deploy`, which held `app -> usr`. `file.managed` wrote `usr/bin/tool`. `file.recurse` into `home-other`, whose `bin` `nobody` had made a link to `usr/bin`, made `usr/bin/sub`. Both states reported failure, at the chown, after the write. The unit tests failed the same way, in both stand-ins.
+- **This branch:** all of them passed, as did the 5.558 and 5.854 live tests and the operator-link test. The control passed: a file in `nobody`'s home with no link on the way was written and given to `nobody`.
+
+**The change.**
+- **`writeAtomic` on Unix writes inside the directory it means.** It opens the parent with `openDirTrusted` (5.854), which refuses an untrusted link by name, and writes inside that handle with a new `atomicfile.WritePreparedIn`. A swap after the check cannot redirect the create or the rename. A link only root could have made, such as macOS's `/etc -> private/etc`, is still followed. This applies to every writer, not only the file states.
+- **The old owner is put back on the open temporary file**, by `fchown`, not by name. In a directory an account can write, the account could rename the temporary name away and link another file there, which a chown by name would then change.
+- **`atomicfile.WritePreparedIn`** is `WriteIn` with what `Write` does for a file it replaces. It carries the replaced file's extended attributes (5.492), and it runs a `prepare` step on the open temporary file. On Linux, the replaced file is read through the root with `Lstat`, then opened and compared with `os.SameFile`. This is needed because a root follows a link at the last component, `O_NOFOLLOW` or not, if the link stays inside the root.
+- **`file.recurse`** runs `checkDirsAbove` on each file before `MkdirAll` makes its directories. `clean` removes inside `dest`, opened by `openDirTrusted`, with `os.Root.RemoveAll`.
+- **Windows** writes by path as before. It has no Unix owner to judge a link by, and `atomicfile.Write` has the replace-and-retry handling that Windows needs and the root-relative rename does not.
+
+**What an operator sees.** A write whose directory is reached through a link that another account made, or that is in a directory another account can write, now fails and names the link, for every writer. A user's dotfiles manager that made `~/.config` a link is such a case. The answer is to name the real directory. Salt follows such links.
+
+**Broken on purpose.**
+- With `writeAtomic` opening the parent with `os.OpenRoot` (no checks), all four `file.managed` cases failed, including the existing file, whose protection now depends on this change. `file.recurse` still passed, held by its `checkDirsAbove`.
+- With that check removed from `file.recurse`, both of its cases failed with `[d sub/]`: a directory was made where the link leads, and the write was then refused.
+
+**Not verified, and what is still open.**
+- **Linux.** `TestWritePreparedInKeepsExtendedAttributes` and `TestKeepExtendedAttributesInReadsOnlyTheReplacedFileItself` were compiled for Linux but not run here. Their first run is CI's. Neither was seen failing. The live ACL and SELinux tests of 5.492 and 5.566 now go through the new writer on the fleet's `linux` leg.
+- **macOS and Linux as root.** The unit tests ran on macOS, not as root. The live test's name puts it in the `linux` and `macos` fleet legs' planted-link filter, and the `freebsd` leg runs every `TestLive*`.
+- **The races.** The swap checks, `os.SameFile` in `keepExtendedAttributesIn` and the descriptor chown, were not shown failing. A race on demand needs a second process timed between two system calls. A removal by `clean` was not shown either way: `WalkDir` does not follow a link, so it is reachable only by a swap after the listing.
+- **`file.recurse`'s makedirs** still create by path after the check. A swap in that moment can still have an empty root-owned directory made where the link leads, as 5.854 records for `file.directory`. The write that follows is refused.
+- **Other file states still act on `name` by path,** with no check of the directories above it:
+  - `file.absent` removes with `os.RemoveAll`.
+  - `file.symlink` with `force` removes, and then makes its link, with `os.Remove`, `os.RemoveAll` and `os.Symlink`.
+  - `file.rename` and `file.copy` move, copy and remove by path.
+  - `file.hardlink` links by path.
+  - `file.touch` sets times by path.
+
+  A link planted above any of these paths makes root delete, move or create where the link leads. These are the same class, and they are not fixed here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
