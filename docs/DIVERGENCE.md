@@ -62930,6 +62930,20 @@ So an account that owns a directory above a root state's `name` (its home, or an
 - **`file.directory`'s own `os.Mkdir` and `makeParents`** still create by path after the check. An account that swaps a directory for a link in the moment between the two gets an empty root-owned directory made where the link points. The chmod and chown that follow refuse it.
 - **Linux and macOS.** The unit tests ran on macOS, not as root. The live test is named so that the `linux` and `macos` fleet legs' filter for live planted-link tests picks it up, and the `freebsd` leg runs every `TestLive*`. It has run as root only in the jails above.
 
+#### 5.854.1 `file.directory` with `makedirs` and no `dir_mode` always failed (2026-12-15)
+
+The defect recorded under "Found on the way" above, fixed (`internal/builtin/file.go`).
+
+**The defect.** `file.directory`'s signature gives `dir_mode` a default of `""`. It has to, because for `recurse` an empty `dir_mode` leaves the directories alone. A default in the signature is always filled in, even an empty one (`signature.Bind` sets every non-nil default). So `states.Str(args, "dir_mode", "0755")` always found the argument present, returned `""`, and its `"0755"` was never used. `parseMode("")` then failed. Every `file.directory` with `makedirs: true` and no `dir_mode` stopped with `The dir_mode for … is invalid: empty mode`, though the parameter's own text says empty means 0755. It is the pair this repository warns about: a fallback in the code and a default in the signature, which must agree and did not.
+
+**Shown.** The FreeBSD jail run of 5.854, through main's code. Again on macOS, through the registry: `file.directory name=<tmp>/a/b makedirs=true` failed with that message.
+
+**The change.** The makedirs branch reads `dir_mode` with `modeOrDefault(…, 0o755)`, which `file.recurse` already uses for the same reason: an empty value is the default, and a value that does not parse is still an error.
+
+**Shown in the code.** `TestFileDirectoryMakedirsWithoutADirMode` makes two missing parents and a 0700 leaf. The parents come out 0755 and the leaf 0700, and an explicit `dir_mode: 0750` is still used. With the old line back, it failed with the "empty mode" message.
+
+**The same pair elsewhere.** A scan of `internal/builtin` for `states.Str(args, P, X)` with X not empty, in a file where some signature gives P an empty default, found nine calls. Seven are a different function from the empty default, and their own signature defaults to the same X. One is this. The other is `ssh_auth.present`: given a bare key and no `enc`, it writes the line with no key type (`" AAAA…"`, seen on macOS), because its `"ssh-rsa"` fallback is dead the same way. That is a separate change, not made here. Nothing holds this class mechanically. The scan was a script, not a test.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

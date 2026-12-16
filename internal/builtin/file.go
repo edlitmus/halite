@@ -795,7 +795,13 @@ func fileDirectory(c *exec.Context, args *value.Map) (states.Result, error) {
 		// whole chain with the leaf's mode is how a private directory
 		// ends up with a private parent nobody asked for, or the reverse.
 		if states.Bool(args, "makedirs", false) {
-			dirMode, err := parseMode(states.Str(args, "dir_mode", "0755"))
+			// modeOrDefault, not states.Str's fallback: the signature gives
+			// dir_mode a default of "" -- it must, because for `recurse` an
+			// empty dir_mode leaves directories alone -- so the argument is
+			// always present and "0755" was never used. Every `makedirs:
+			// true` without a dir_mode failed with "empty mode", though the
+			// parameter says empty means 0755. DIVERGENCE 5.854.1.
+			dirMode, err := modeOrDefault(states.Str(args, "dir_mode", ""), 0o755)
 			if err != nil {
 				return states.False(fmt.Sprintf("The dir_mode for %s is invalid: %v", path, err)), nil
 			}
