@@ -884,7 +884,10 @@ halite-hub keys rotate-ca finish
 ```
 
 `finish` is refused while anything in that count remains; `--force`
-finishes anyway, and cuts off what remains. The old CA goes to
+finishes anyway, and cuts off what remains. Within one reconcile
+interval (two seconds) the running hub closes every connection the old
+CA admitted and refuses any request on one, so a node or operator that
+was connected before `finish` is not still served afterwards. The old CA goes to
 `ca-retired.crt` and its key is deleted. The hub asks every node to
 renew once more. That renewal takes the old CA out of the node's
 `ca.crt` and into the node's own `ca-retired.crt`, where old evidence

@@ -63473,6 +63473,51 @@ Each break was refused at the check, naming the directory, rather than by the ke
 - **The check is from modes only.** ACLs, MAC policies and supplementary groups are not read. A host where one of these denies what the modes allow still fails at `fork/exec`, as before.
 - **The hub as root.** The hub refuses `extension_user` unless it runs as root, and it was not run as root with the setting.
 
+### 5.863 A connection a retired CA had admitted was still served after `keys rotate-ca finish` (2026-12-16)
+
+Finding 49 of the 2026-12-10 security audit (`THREAT-MODEL.md`). The code is in `internal/hub/retiredca.go`, `server.go`, `listen.go` and `carotation.go`.
+
+**The defect.** The listener asks which CAs to trust at every ClientHello (5.787). So after `finish`, a certificate from the old CA cannot open a new connection. A connection it had opened before then went on being served as its node or operator:
+- When the reconcile loop found the CA change, `OnCAChange` renewed the hub's own certificate and did nothing else. No connection was closed.
+- `authenticated` and `operator` checked only the revocation denylist, not who issued the certificate. Revocation is checked on every request because "a connection outlives the handshake", but retiring a CA had no such check.
+- The server has no write timeout, and `IdleTimeout` ends only idle connections. So an HTTP/2 connection kept busy was never closed.
+
+This kept access for anyone holding an old-CA certificate on an open connection:
+- a node that `finish --force` cut off;
+- an operator certificate written with `--out`, which `status` cannot count;
+- a certificate minted with the old CA's key, which is the usual reason to rotate.
+
+For a node, this included the node's subscribe stream, which is one request held open, and so the jobs it carries.
+
+**Shown in-process, over real TLS.** There are two new tests in `internal/hub`. Each runs a hub whose CAs are read from its PKI directory (`keystore.Authority.CAFiles`, and the listener's roots from `Authority.CAs`). Each runs `pki.Files`' `BeginRotation`, `SwitchRotation` and `FinishRotation` under the running hub. Both were run with this branch's tests over `main`'s code (dc05e4da).
+- **`TestARetiredCAsCertificateIsRefusedOnAnOpenConnection`.**
+  - The setup: a node and an operator, both from the old CA, each make a request. The rotation is then finished, and the hub reads its CAs again, without the reconcile loop.
+  - On `main`, the next request on each open connection reached its handler: `this hub keeps no node data` and `nothing is authorized`. The lab keeps no node data and has no policy, so these are the handlers' own answers, after authentication.
+  - On this branch, both are refused with `this certificate is from a CA the hub no longer trusts`. A new connection would fail in the handshake with a TLS error instead, so the text shows the connection was reused.
+- **`TestRetiringACAClosesTheConnectionsItAdmitted`.**
+  - The setup: a node from the old CA holds its subscribe stream open. After `switch`, a second node enrolls from the new CA and subscribes. After `finish`, the reconcile loop runs once.
+  - On `main`, the old CA's stream was still open 5 seconds later.
+  - On this branch, it ends. The new CA's stream stays open, and so does the old CA's stream until `finish`.
+
+**The change.**
+- **On every request,** `authenticated` and `operator` refuse a connection whose verified chain does not end at a CA in the trusted set the reconcile loop last read. The root the handshake found is compared by its bytes, so no signature is verified on each request. If `ca.crt` cannot be read, the CA the authority started with is used, as the listener does.
+- **When the reconcile loop finds the CAs have changed,** it closes every connection whose certificate chains to none of them. Connections are tracked by the server's `ConnState` from the first request. By then their handshake is complete, so asking for their state never waits on a slow client. A connection with no client certificate (health, enroll) is not touched.
+
+**What an operator sees.** Within one reconcile interval of `finish` (two seconds), every connection the old CA admitted is closed. The hub logs `closed connections whose certificate is from a CA the hub no longer trusts` with the count. A node that had not renewed reconnects and is refused in the handshake, as before. Nothing changes before `finish`: `begin` and `switch` keep the old CA trusted.
+
+**Broken on purpose.**
+- With `fromRetiredCA` returning false, the first test failed with the two handler answers above. The second test still passed.
+- With `closeRetiredConns` doing nothing, the second test failed: `the stream the retired CA admitted is still open after the hub saw finish`. The first test still passed.
+
+So each half holds its own test, and neither covers the other.
+
+**Not verified, and what is still open.**
+- **A running `halite-hub serve` with the `keys rotate-ca` command** was not run. The tests drive the hub's `Server` and its real TLS and HTTP/2 stack on loopback, with the rotation phases the command calls. They do not use the command's lock or a separate process.
+- **No platform run.** This is Go's TLS and HTTP stack, the same on every platform, and it ran on macOS only. FreeBSD was not run.
+- **The suites.** `internal/hub`, `cmd/halite-hub`, `internal/keystore` and `internal/pki` passed. The new tests and the revocation and rotation tests passed under `-race`.
+- **The node's metrics listener** (`cmd/halite-node/metrics.go`) has the same shape. It reads its client CA file at each handshake and leaves open connections alone, so a scraper from a retired CA keeps a connection it holds open. It serves metrics only, read-only, and it is not fixed here.
+
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
