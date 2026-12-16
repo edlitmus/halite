@@ -63517,6 +63517,26 @@ So each half holds its own test, and neither covers the other.
 - **The suites.** `internal/hub`, `cmd/halite-hub`, `internal/keystore` and `internal/pki` passed. The new tests and the revocation and rotation tests passed under `-race`.
 - **The node's metrics listener** (`cmd/halite-node/metrics.go`) has the same shape. It reads its client CA file at each handshake and leaves open connections alone, so a scraper from a retired CA keeps a connection it holds open. It serves metrics only, read-only, and it is not fixed here.
 
+### 5.864 A hub whose ca.crt held the ML-DSA-87 CA could not begin a rotation (2026-12-16)
+
+Issue 1037, the question 5.804.1 left open (`internal/pki/carotation.go`; `cmd/halite-hub/serve.go`, `rotateca.go`).
+
+**The defect.** 5.804.1 made `Bundle()` send the ML-DSA-87 CA once when `ca.crt` already holds it, and left undecided whether `LoadCASet` should accept such a `ca.crt`. It did, and the CA counted as trusted. That was not only a label in `keys rotate-ca status`. `BeginRotation` counts the trusted CAs, so a hub with one enrollment CA and the ML-DSA-87 CA in `ca.crt` refused `keys rotate-ca begin` with "holds 2 CAs … and no rotation is recorded, so there is no one CA to rotate from". Nothing in the hub writes the ML-DSA-87 CA there. A node's bundle written over the hub's `ca.crt` did, in issue 997, and the per-role layout (5.836) stops that one way in.
+
+**The change.** `LoadCASet` keeps in `Trusted` only the certificates whose key is ECDSA, RSA or Ed25519, the keys an enrollment CA can have. It puts the others in a new `CASet.Ignored`. The hub still starts. At startup it logs a warning naming `ca.crt` and each ignored CA, and `keys rotate-ca status` lists them on an `ignored in ca.crt` line, and in its JSON as `ignored`. The ML-DSA-87 CA is still sent, once, from `ca-mldsa87.crt`, where it belongs. Refusing to start was the other choice, and Ed chose this one: a hub that will not start cannot be put right by halite.
+
+The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-recorded with their versions kept, as in 5.804.1. Both import `internal/pki`, so the digest moves. Neither loads a `CASet` or calls `Bundle()` or `LoadCA` (a grep of `cmd/halite-ext-signer-*` and `internal/extsigner` found none), so they behave the same.
+
+**Shown with real binaries,** on beastie (FreeBSD 15.2-RELEASE). A fresh `halite-hub serve` made both CAs, `ca-mldsa87.crt` was appended to `ca.crt`, and the hub was started again.
+- **`main` at 5bb0bfd0, the base of this change:** `status` listed the ML-DSA-87 CA under `trusts`, and `rotate-ca begin` refused with "holds 2 CAs".
+- **This change:** the hub started and logged the warning, `status` listed the CA as ignored, and `begin` began the rotation.
+
+**Broken on purpose.** With every certificate treated as classical, `TestACACrtHoldingTheMLDSACAIgnoresItAndCanStillRotate` failed on all three of its checks: trusted, ignored and the rotation, which refused with "holds 2 CAs".
+
+**Not verified.**
+- **A rotation carried through** with such a `ca.crt`. `begin` was run, and not `switch` or `finish`. `begin` writes `ca.crt` as the issuer and the new CA, and that does take the ML-DSA-87 CA out of the file: `status` afterwards listed the two enrollment CAs and nothing ignored.
+- **Linux and macOS.** The code is not platform-specific, and CI runs the unit test on all three.
+- **The node.** A node reads its CA bundle through `AdoptCABundle` and `ReadCAs`, not `LoadCASet`, so a node's `ca.crt` holding the ML-DSA-87 CA is unchanged by this. That is where the CA belongs on a node.
 
 ## 6. Everything else not started
 
