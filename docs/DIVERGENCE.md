@@ -63183,6 +63183,83 @@ Findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md`), the writ
 
   A link planted above any of these paths makes root delete, move or create where the link leads. These are the same class, and they are not fixed here.
 
+### 5.858 An account file read part-way through being written revoked every local token used in the gap (2026-12-16)
+
+`account.Load` took an empty file as a valid file naming no accounts, and
+so a file of nothing but comments, one with no `accounts` key, and one
+whose `accounts` was null. Each of those is also what a reader sees of a
+file being written from the start: `os.WriteFile`, `cat >` and an editor
+that saves in place all truncate the file and then write it, and a file
+like the handbook's starts with a comment header and then `accounts:`.
+Since 5.842 the API reads the file again when it changes, so a request
+that landed in that gap found its account gone and the API **revoked its
+token**: a permanent answer to a file that existed for a moment. Putting
+the file back brought none of those tokens back. A login in the gap was
+refused, and an event stream ended saying the account no longer existed;
+neither of those outlasts the gap.
+
+It was the account package's own test that said so: under a comment
+that said "an absent file", it held an empty one to the same answer. It
+is now `TestAnAccountFileWithNoAccountsSaysSo`, and says the opposite. The two are not the
+same thing, and the absent file was already answered elsewhere: by
+`Source.Current` and by `loadAccounts`, which never pass it to `Load`.
+
+**Found** as a CI failure unrelated to the change being tested: on
+`test (macos-15)` in run 49847489128, `TestADisabledAccountsEventStreamEnds`
+expected its stream to end "is disabled" and it ended
+`: the local account ed no longer exists`. That test's writer was
+`os.WriteFile` on the file itself, and the stream's five-second token
+check read it between the truncation and the write.
+
+**The change.** `Load` refuses a file with no YAML document, one with no
+`accounts` key, and one whose `accounts` is null, saying that is also what
+a part-written file looks like and that a file with no accounts says
+`accounts: {}` or is removed. A refused file refuses every local principal
+while it lasts and revokes nothing, as a file with a typo already did
+(5.842). Every prefix of `accounts: {}` that parses is one of the refused
+forms, so the one spelling of "no accounts" cannot be torn into another;
+`TestAnAccountFileWithNoAccountsSaysSo` checks each prefix. An absent file
+is still an empty set.
+
+The test's writer now writes beside the file, stamps it, and renames it
+over the file. It had to change as well as `Load`: a stream ends on any
+refusal, so a torn write would still end that stream, saying the file
+could not be read rather than that the account was disabled.
+
+- **Reproduced deterministically**, before the change:
+  `TestAnAccountFileReadMidWriteRevokesNothing` writes each torn state
+  whole -- empty, the comment header, `accounts:\n`, `accounts:` -- and
+  in each, ed's token was refused "no longer exists", and after the full
+  file was put back it was refused "this token was revoked". After: refused
+  "could not be read", then accepted.
+- **Broken on purpose**, each half separately: with an empty document
+  accepted again, the empty and comment-header cases of that test and
+  `TestAStreamThatReadsAnAccountFileMidWriteRevokesNothing` failed, the
+  last with the stream's line from CI word for word; with a null
+  `accounts` accepted again, the two `accounts:` cases failed. The unit
+  test failed in both.
+- **Operator-visible.** A service whose `accounts.yaml` is empty, only
+  comments, or `accounts:` with nothing under it now refuses to start,
+  saying why. Write `accounts: {}`, or remove the file.
+
+**Not closed: a file torn after a complete account.** That parses as a
+smaller set of accounts, and nothing in the bytes tells it from a
+removal. Shown with a throwaway test, not kept: `ed` and `bob`, the file
+cut just before `bob:`, and bob's token was refused "no longer exists"
+and stayed revoked once the whole file was back. Reaching it takes a
+writer that leaves a record boundary visible -- `cat >` typed or pasted
+slowly, or a large file written in more than one piece; a small file
+saved by one write is unlikely to show one, though nothing guarantees
+it. The handbook now says to save the file whole, by writing a copy and
+renaming it into place. Closing it in the code means revoking only a
+removal seen in a file that has stopped changing, which delays a
+revocation and so is a decision about 5.842's promise, not a fix to it;
+it was not made here.
+
+**Not verified.** Only on macOS (this Mac), under `go test`; no real
+editor or `cat >` was run against a live `halite-api serve`, and the
+window's size on FreeBSD or Linux was not measured.
+
 ### 5.859 An event bus offset with a negative segment held a hub core for 9.2e18 steps (2026-12-16)
 
 Finding 9 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/eventbus/bus.go`).

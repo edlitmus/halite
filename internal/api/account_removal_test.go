@@ -17,17 +17,32 @@ import (
 // Each rewrite moves the modification time on by a second, so that the
 // change is seen however coarse the filesystem's clock is; what that
 // leaves unproven is said in DIVERGENCE 5.842.
+//
+// And each is whole: written beside the file, stamped, and renamed over
+// it. It was os.WriteFile on the file itself, which truncates and then
+// writes, and a stream's token check that read the file in between saw
+// it empty; TestADisabledAccountsEventStreamEnds failed so on macOS in
+// CI, its stream ending "no longer exists" rather than "is disabled".
+// The empty read is now refused rather than taken as no accounts (5.858),
+// but a stream ends on a refusal too, so a torn write would still fail
+// that test with a different reason. A test that means to show a torn
+// file writes the torn bytes, whole (TestAnAccountFileReadMidWriteRevokesNothing).
 func accountsOnDisk(t *testing.T, l *lab, body string) func(string) {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "accounts.yaml")
+	dir := t.TempDir()
+	path := filepath.Join(dir, "accounts.yaml")
 	stamp := time.Now()
 	write := func(body string) {
 		t.Helper()
-		if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		next := filepath.Join(dir, "accounts.yaml.next")
+		if err := os.WriteFile(next, []byte(body), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		stamp = stamp.Add(time.Second)
-		if err := os.Chtimes(path, stamp, stamp); err != nil {
+		if err := os.Chtimes(next, stamp, stamp); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(next, path); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -158,5 +173,74 @@ func TestADisabledAccountsEventStreamEnds(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(said, "\n"), "is disabled") {
 		t.Errorf("the stream ended without saying why: %q", said)
+	}
+}
+
+// **A file read in the middle of being rewritten is not a decision about
+// anybody.** os.WriteFile, `cat >`, and an editor that saves in place all
+// truncate the file and then write it, and a request that lands between
+// the two read an empty file. That parsed as a valid file naming no
+// accounts, so every local token used in the gap was refused as "no
+// longer exists" and revoked -- permanently, so the file arriving a
+// moment later brought none of them back. It was seen as a CI failure of
+// TestADisabledAccountsEventStreamEnds, whose stream ended saying the
+// account no longer existed rather than that it was disabled. 5.858.
+//
+// The states here are each what a reader can see of a file being
+// written from the start: nothing, the comment header, and the first
+// line. None of them is a file anybody meant; each must refuse while it
+// lasts and revoke nothing.
+func TestAnAccountFileReadMidWriteRevokesNothing(t *testing.T) {
+	full := accountsYAML(t, "ed")
+	for name, torn := range map[string]string{
+		"empty":               "",
+		"the comment header":  "# /etc/halite/accounts.yaml   mode 0600\n#\n",
+		"the first line":      "accounts:\n",
+		"the first line, cut": "accounts:",
+	} {
+		t.Run(name, func(t *testing.T) {
+			l := newLab(t)
+			write := accountsOnDisk(t, l, full)
+			ed := l.login(t, "ed", "hunter2")
+
+			write(torn)
+			res, body := l.get(t, PathToken, ed.Token)
+			if res.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "could not be read") {
+				t.Errorf("ed's token with the file at %s: %d %s", name, res.StatusCode, body)
+			}
+
+			write(full)
+			if res, body := l.get(t, PathToken, ed.Token); res.StatusCode != http.StatusOK {
+				t.Errorf("ed's token once the write finished: %d %s", res.StatusCode, body)
+			}
+		})
+	}
+}
+
+// The path that failed in CI: an event stream whose token check reads the
+// file mid-write. The stream ends -- a store that cannot be read ends a
+// stream, by design (whileTokenHolds) -- but it says why truly, and the
+// token it was opened with still works once the file is whole. 5.858.
+func TestAStreamThatReadsAnAccountFileMidWriteRevokesNothing(t *testing.T) {
+	l, _ := streamLab(t)
+	full := accountsYAML(t, "ed")
+	write := accountsOnDisk(t, l, full)
+	out := l.login(t, "ed", "hunter2")
+	lines, ended := openSSE(t, l, out.Token)
+	awaitLine(t, lines, "event: halite/job/")
+
+	write("")
+	awaitEnd(t, ended, 3*time.Second, "its account file was read mid-write")
+	var said []string
+	for line := range lines {
+		said = append(said, line)
+	}
+	if !strings.Contains(strings.Join(said, "\n"), "could not be read") {
+		t.Errorf("the stream ended without saying the file could not be read: %q", said)
+	}
+
+	write(full)
+	if res, body := l.get(t, PathToken, out.Token); res.StatusCode != http.StatusOK {
+		t.Errorf("the stream's token once the write finished: %d %s", res.StatusCode, body)
 	}
 }

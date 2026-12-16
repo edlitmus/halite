@@ -149,16 +149,49 @@ func TestABadAccountFileIsRefused(t *testing.T) {
 	}
 }
 
-// An absent file is an empty set rather than an error: an estate on
-// OIDC alone has none.
-func TestAnEmptyAccountFileIsNotAnError(t *testing.T) {
-	f := loadAccounts(t, "")
-	if len(f.Accounts) != 0 {
-		t.Errorf("an empty file produced %v", f.Names())
-	}
-	f = loadAccounts(t, "accounts: {}\n")
+// A file names no accounts only by saying so. Its comment said "an
+// absent file", and the test held an empty one to the same answer; an
+// empty file is also what a reader sees of a file being rewritten, and
+// taking it as "no accounts" revoked tokens in the gap (5.858). The
+// absent file is the Source's to answer, and still answers empty.
+func TestAnAccountFileWithNoAccountsSaysSo(t *testing.T) {
+	f := loadAccounts(t, "accounts: {}\n")
 	if len(f.Accounts) != 0 {
 		t.Errorf("an empty mapping produced %v", f.Names())
+	}
+	for name, src := range map[string]string{
+		"empty":           "",
+		"blank":           "\n  \n",
+		"only comments":   "# accounts.yaml\n#\n",
+		"no accounts key": "other: 1\n",
+		"accounts null":   "accounts:\n",
+		"accounts cut":    "accounts:",
+		"accounts ~":      "accounts: ~\n",
+	} {
+		if _, err := Load([]byte(src), "accounts.yaml"); err == nil {
+			t.Errorf("%s was accepted as a file naming no accounts", name)
+		}
+	}
+	// Every prefix of `accounts: {}` that parses is one of the above,
+	// which is the property the refusal rests on: the one spelling of
+	// "no accounts" cannot be torn into another.
+	const whole = "accounts: {}"
+	for i := 0; i < len(whole); i++ {
+		if f, err := Load([]byte(whole[:i]), "accounts.yaml"); err == nil {
+			t.Errorf("the prefix %q of %q parsed, as %v", whole[:i], whole, f.Names())
+		}
+	}
+}
+
+// The file absent is the one empty answer, read in place by a Source.
+func TestASourceWithNoFileHasNoAccounts(t *testing.T) {
+	src, err := OpenSource(t.TempDir() + "/accounts.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := src.Current()
+	if err != nil || len(f.Accounts) != 0 {
+		t.Errorf("an absent file: %v, %v", f, err)
 	}
 }
 
