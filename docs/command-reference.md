@@ -1865,6 +1865,15 @@ extension_timeout: 60s
 extension_pool_size: 4
 ```
 
+`extension_user` needs a program running as root; one that is not starts
+no extension and logs that the setting is why. The extensions then live in
+`<state dir>-ext` rather than inside the state directory, which that
+account cannot enter: bundles the account's group may read and run but
+not change, and a working directory per extension that the account owns.
+An extension whose executable or working directory that account cannot
+reach is refused before it starts, naming the directory. Sync once after
+setting it, because the bundles are fetched again into the new place.
+
 `sys.list_extensions` reports what is *actually* enforced on the machine
 in front of you, rather than what SPEC 24.3's table hopes for across
 five operating systems. On this build that is the process boundary, a

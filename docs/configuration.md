@@ -1193,7 +1193,7 @@ bundles and run out of process.
 
 *`halite-node`, `halite-hub` · no default · SPEC section 24.4*
 
-Extension cache; empty is <state_dir>/ext.
+Extension cache; empty is <state_dir>/ext, or <state_dir>-ext/bundles with extension_user set.
 
 Where verified extension bundles are cached. Nothing else should live in it; a writable directory inside it is a file the manifest does not list, and the store reports it as an unverified version.
 
@@ -1251,7 +1251,7 @@ The keys whose signed bundles this node accepts, as `<name> <base64 key>`: an EC
 
 Account an extension drops to unless it declares root.
 
-The account an extension drops to unless its manifest declares it needs root. Set it to something with no privileges of its own.
+The account an extension drops to unless its manifest declares it needs root. Set it to something with no privileges of its own. Only a program running as root can drop to it; one that is not starts no extension and logs why. With it set, extensions are kept in <state_dir>-ext rather than inside state_dir, which that account cannot enter: the bundles readable by its group, and a working directory per extension that it owns. Sync once after setting it.
 
 ## Returners
 

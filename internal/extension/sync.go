@@ -53,6 +53,10 @@ type Syncer struct {
 	// Kinds limits what is synchronized, for the per-kind variants of
 	// `saltutil.sync_modules` and friends. Empty takes everything.
 	Kinds []string
+	// Share, when set, is the account extensions run as (extension_user).
+	// Each bundle is then given to its group to read and run, where
+	// otherwise it is this process's alone (5.862).
+	Share *Account
 }
 
 // Change is what happened to one bundle.
@@ -203,9 +207,21 @@ func (s *Syncer) syncOne(name, version string, files []SourceFile) Change {
 		change.Status, change.Reason = "refused", err.Error()
 		return change
 	}
+	if s.Share != nil {
+		if err := shareBundle(staging, bundle.Manifest, s.Share.GID); err != nil {
+			change.Status, change.Reason = "refused", fmt.Sprintf("sharing it with %s: %v", s.Share.Name, err)
+			return change
+		}
+	}
 	if err := install(staging, target); err != nil {
 		change.Status, change.Reason = "refused", err.Error()
 		return change
+	}
+	if s.Share != nil {
+		if err := shareParent(filepath.Dir(target), s.Share.GID); err != nil {
+			change.Status, change.Reason = "refused", fmt.Sprintf("sharing it with %s: %v", s.Share.Name, err)
+			return change
+		}
 	}
 	change.Status = "fetched"
 	if root, err := bundle.Root(); err == nil {

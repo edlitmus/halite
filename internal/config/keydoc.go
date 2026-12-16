@@ -606,7 +606,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"extension_user": {
 		Group:  "Extensions",
-		Detail: "The account an extension drops to unless its manifest declares it needs root. Set it to something with no privileges of its own.",
+		Detail: "The account an extension drops to unless its manifest declares it needs root. Set it to something with no privileges of its own. Only a program running as root can drop to it; one that is not starts no extension and logs why. With it set, extensions are kept in <state_dir>-ext rather than inside state_dir, which that account cannot enter: the bundles readable by its group, and a working directory per extension that it owns. Sync once after setting it.",
 	},
 	"extension_group": {
 		Group:  "Extensions",
