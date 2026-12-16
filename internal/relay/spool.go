@@ -41,6 +41,9 @@ type Spool struct {
 	// listings counts directory listings, for a test that a drain does
 	// not list once per return (DIVERGENCE 5.808.5).
 	listings atomic.Int64
+	// write is fileperm.WriteFile, or a test's slower one (DIVERGENCE
+	// 5.808.18).
+	write func(path string, data []byte, mode os.FileMode) error
 }
 
 // Entry is one spooled return.
@@ -70,10 +73,22 @@ func OpenSpool(dir string, max int64) (*Spool, error) {
 }
 
 // Put writes one return.
+//
+// The lock covers the bookkeeping -- the room, the name -- and not the
+// write. It covered the write too, and every return a relay spooled had a
+// goroutine of its own waiting for it: on r720, a million returns arriving
+// with the upstream down spooled at about 10,000 a second while they
+// arrived several times faster, and 743,311 goroutines waited on this lock
+// with the relay at 22 GB (DIVERGENCE 5.808.18). The relay now queues what
+// it spools for one writer (Relay.spoolReturn), which asks Fits first, and
+// that question must not wait behind a file being written.
+//
+// The room is taken before the write and given back if the write fails, so
+// two writes at once cannot both fit into the same last bytes.
 func (s *Spool) Put(body []byte, now time.Time) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	if err := s.measure(); err != nil {
+		s.mu.Unlock()
 		return err
 	}
 	if s.bytes+int64(len(body)) > s.max {
@@ -82,7 +97,9 @@ func (s *Spool) Put(body []byte, now time.Time) error {
 		// is usually the one somebody wants; and a spool that silently
 		// discards is the failure it exists to prevent.
 		s.dropped++
-		return fmt.Errorf("the relay spool is full at %d bytes", s.bytes)
+		full := s.bytes
+		s.mu.Unlock()
+		return fmt.Errorf("the relay spool is full at %d bytes", full)
 	}
 	// The sequence is what makes this name unique, and that is a
 	// stronger requirement here than ordering.
@@ -100,11 +117,42 @@ func (s *Spool) Put(body []byte, now time.Time) error {
 	// backlog instead of eating it. No test reached this one.
 	s.seq++
 	name := fmt.Sprintf("%020d-%09d-%d.json", now.UTC().UnixNano(), s.seq, s.dropped)
-	if err := fileperm.WriteFile(filepath.Join(s.dir, name), body, 0o600); err != nil {
+	s.bytes += int64(len(body))
+	s.mu.Unlock()
+	write := s.write
+	if write == nil {
+		write = fileperm.WriteFile
+	}
+	if err := write(filepath.Join(s.dir, name), body, 0o600); err != nil {
+		s.mu.Lock()
+		s.bytes -= int64(len(body))
+		s.mu.Unlock()
 		return err
 	}
-	s.bytes += int64(len(body))
 	return nil
+}
+
+// Fits reports whether extra bytes more would fit beside what is spooled.
+//
+// A question asked before a return is queued for the spool, so that the
+// queue never holds what Put would refuse: what a relay keeps in memory
+// for its spool is bounded by the spool's own size. A spool that cannot be
+// measured answers yes, and Put, which says why, has the last word.
+func (s *Spool) Fits(extra int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if err := s.measure(); err != nil {
+		return true
+	}
+	return s.bytes+extra <= s.max
+}
+
+// Refuse counts a return turned away for want of room before it reached
+// Put, which is a return the spool refused, as Put's own refusals are.
+func (s *Spool) Refuse() {
+	s.mu.Lock()
+	s.dropped++
+	s.mu.Unlock()
 }
 
 // Next reads the oldest spooled return.

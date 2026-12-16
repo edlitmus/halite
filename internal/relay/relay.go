@@ -145,6 +145,14 @@ type Relay struct {
 	// meaning maxPendingReturns. See Return.
 	pending    atomic.Int64
 	pendingMax int64
+	// toSpool is the returns waiting to be written to the spool, and who
+	// is writing them. See spoolReturn.
+	toSpool struct {
+		sync.Mutex
+		items   []queuedReturn
+		bytes   int64
+		writing bool
+	}
 	// kick asks the session's drain to run now rather than at its next
 	// tick, after Return spooled a return with the upstream connected.
 	// Nil, as in the tests that build a Relay directly, never fires.
@@ -577,13 +585,99 @@ func (r *Relay) Return(ret *job.Return) {
 		}
 		defer r.kickDrain()
 	}
-	if err := r.spool.Put(encoded, r.opts.now()); err != nil {
+	r.spoolReturn(encoded, ret)
+}
+
+// queuedReturn is one return waiting for the spool's writer.
+type queuedReturn struct {
+	body []byte
+	at   time.Time
+	jid  job.ID
+	node string
+}
+
+// spoolReturn writes a return to the spool, or queues it for whoever is
+// writing already.
+//
+// Every return a relay files is forwarded from a goroutine of its own
+// (hub.Server.returned), and each one that had to be spooled waited in
+// Spool.Put for the spool's lock, with the file write inside it. On r720 a
+// million returns arrived with the upstream down; the spool took them at
+// about 10,000 a second, and they came several times faster. 743,311
+// goroutines waited there at once, the relay reached 22 GB, and they had
+// all been answered: the node had its acknowledgement, and these were only
+// the relay's copies on their way to disk (DIVERGENCE 5.808.18). 5.808.10
+// bounded the returns waiting for the upstream and sent the rest "to the
+// spool"; getting into the spool was the part with no bound.
+//
+// Now the return is queued as bytes, about 500 for a test.ping against a
+// goroutine's stack, and its goroutine ends. The first to find nobody
+// writing writes, until the queue is empty, as the return log's group
+// commit does (DIVERGENCE 5.769). That writer is still the hub's
+// background work, so a hub stopping waits for it as it waited for each of
+// the goroutines before, and a graceful stop spools everything queued.
+//
+// The queue holds no more than the spool would take: a return that would
+// not fit beside what is spooled and queued is refused here, as Put would
+// refuse it, rather than held in memory to be refused later. So what a
+// relay keeps for its spool is bounded by relay_spool_max_size, in memory
+// as on disk.
+//
+// One writer rather than several. Writes in parallel would run more files
+// at once into the one directory, each a blocking system call and so a
+// thread; the burst that needed this had hundreds of thousands. Whether a
+// few would be faster than one was not measured.
+func (r *Relay) spoolReturn(body []byte, ret *job.Return) {
+	q := &r.toSpool
+	q.Lock()
+	if !r.spool.Fits(q.bytes + int64(len(body))) {
+		q.Unlock()
+		r.spool.Refuse()
 		r.returnsUp.With("dropped").Inc()
 		r.logPerReturn("a return could not be spooled",
-			"jid", string(ret.JID), "node_id", ret.NodeID, "error", err.Error())
+			"jid", string(ret.JID), "node_id", ret.NodeID,
+			"error", "the relay spool is full")
 		return
 	}
-	r.returnsUp.With("spooled").Inc()
+	q.items = append(q.items, queuedReturn{body: body, at: r.opts.now(), jid: ret.JID, node: ret.NodeID})
+	q.bytes += int64(len(body))
+	if q.writing {
+		q.Unlock()
+		return
+	}
+	q.writing = true
+	q.Unlock()
+	r.writeSpoolQueue()
+}
+
+// writeSpoolQueue writes what is queued for the spool, oldest first, until
+// the queue is empty. See spoolReturn.
+func (r *Relay) writeSpoolQueue() {
+	q := &r.toSpool
+	for {
+		q.Lock()
+		batch := q.items
+		q.items = nil
+		if len(batch) == 0 {
+			q.writing = false
+			q.Unlock()
+			return
+		}
+		q.Unlock()
+		for _, it := range batch {
+			err := r.spool.Put(it.body, it.at)
+			q.Lock()
+			q.bytes -= int64(len(it.body))
+			q.Unlock()
+			if err != nil {
+				r.returnsUp.With("dropped").Inc()
+				r.logPerReturn("a return could not be spooled",
+					"jid", string(it.jid), "node_id", it.node, "error", err.Error())
+				continue
+			}
+			r.returnsUp.With("spooled").Inc()
+		}
+	}
 }
 
 // maxPendingReturns is how many returns a relay lets wait to be posted
