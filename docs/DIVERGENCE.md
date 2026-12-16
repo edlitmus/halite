@@ -61104,6 +61104,33 @@ The trace agrees: in those 5 s the relay's goroutines spent about 116,000 s, sum
 
 **Not verified.** The relay on a machine of its own, with the fleet elsewhere, which is the run that would say what a relay can file. Linux, AWS, two tiers. Why FreeBSD's profile undercounts.
 
+#### 5.808.21 A reactor decoded every record on the bus to find the few it watches; it now reads the tag first, and a read of 20,000 records it does not watch takes a seventh as long (2026-12-16)
+
+**The defect.** `Bus.Read` decoded every record and then matched its tag against the patterns asked for. A reactor reads the whole bus for the tags its rules name, so on a hub filing returns it decoded every `ret` event to throw it away. The lab relay of 5.808.20 has two rules, for `halite/node/*/simfleet/noop` and `…/ping`, which nothing in a run of pings publishes, and its reactor was still 11.5% of the relay's CPU.
+
+**The fix.** `lineTag` reads a record's tag off the front of its line, where `Event.encode` puts it: `{"_stamp":"…","_tag":"…",`. A record whose tag no pattern matches is skipped without being decoded, and its offset still advances. Anything not in that exact shape -- a tag JSON had to escape (a quote, a backslash, `<`, `>`, `&`), a line written some other way, a torn line -- is left to the decoder, as before. So the fast path can only skip a record the decoder would have read with the same tag and then skipped.
+
+**Tests.** `TestLineTagAgreesWithTheDecoder` encodes records with eight tags, plain, non-ASCII, 511 bytes, and five that JSON escapes or rewrites, each with a payload that carries a decoy `_tag` of its own, and holds `lineTag` to the decoder: the same tag where it answers, and no answer for the escaped ones. It also gives it five lines not in `encode`'s shape. `TestAFilteredReadMatchesDecodingEverything` writes 60 records and a torn one and checks that a filtered read returns the same records at the same offsets, and continues from the same place, as reading everything and filtering, all at once and seven at a time. The tag `halite/odd/\xff` was expected to be escaped; Go writes it as a raw U+FFFD, and `lineTag` and the decoder agree on it, so the test now expects the fast path there. Four breaks, each failing a test:
+
+| Break | Failure |
+|---|---|
+| No check for a backslash in the tag | a tag read as `halite/odd/\u003chtml…`, the decoder's `<html>&` |
+| No check of what follows the tag | a tag read from a line not in `encode`'s shape |
+| Skipping the records that match | 0 events read, in two of the bus's existing tests |
+| Skipping without advancing the offset | the paged read, and a subscriber resuming from an offset |
+
+**Measured.** A benchmark, not kept, read 20,000 `ret` records for two patterns that match none of them, 500 at a time, on this Mac (`GOMAXPROCS=2`):
+
+| | `main` at 5bb0bfd0 | this change |
+|---|---|---|
+| time per read of all 20,000 | 46.9 ms | 6.4 ms |
+| bytes allocated | 39.7 MB | 6.1 MB |
+| allocations | 580,814 | 40,074 |
+
+On `r720`, 5.808.20's run with this change: the burst again filled the machine (24 one-second samples under 50% idle, the relay at a mean of 10.5 cores, the fleet 6.5), and the million again took 24.6 s, which is the shared machine, not the relay. In the 15 s after the burst, while the relay caught up, it used a mean of 1.5 cores, from 2.7 in 5.808.20's run. That the difference is the reactor is inferred from the profile, not measured in this run. Its peak RSS was 5.5 GB, inside 5.808.20's spread.
+
+**Not verified.** A hub with reactor rules that do match most of what it publishes, where this saves nothing. Linux, AWS. A relay with the machine to itself.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
