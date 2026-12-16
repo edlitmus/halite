@@ -120,10 +120,42 @@ func pathOf(at []string) string {
 	return strings.Join(at, ":")
 }
 
+// maxConcurrentDecrypts bounds the gpg processes one program runs at once.
+//
+// Every one of them asks the same gpg-agent, whose secure memory is a pool
+// of fixed size unless it is started with `auto-expand-secmem`. Run enough
+// at once and the agent refuses some with "Cannot allocate memory", which
+// fails that node's whole pillar. The hub compiles one pillar per node at
+// once and nothing else bounded it, so the number running was the number
+// of nodes asking together: after a restart, the whole fleet.
+//
+// Four, from measurements on gnupg 2.5.24 and libgcrypt 1.12.5 (DIVERGENCE
+// 5.856): an RSA-2048 key failed from nine at once and an RSA-4096 key from
+// six; and the agent decrypts no faster beyond two at once with RSA-2048,
+// or four with RSA-4096, so a fifth would only wait in the agent instead
+// of here. The bound is per process: `halite-hub serve`, `halite-hub ssh`
+// and a lint share one agent, which is why the agent's own option is still
+// worth setting.
+const maxConcurrentDecrypts = 4
+
+var decryptSlots = make(chan struct{}, maxConcurrentDecrypts)
+
 // runGPG decrypts one message. The ciphertext goes on standard input.
 func runGPG(gpgPath string, opts GPGOptions, ciphertext string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), opts.timeout())
 	defer cancel()
+
+	// The wait for a slot counts against the same timeout. Unbounded, a
+	// hung agent -- as on 2026-12-15 (5.856) -- would hold every slot, and
+	// each decryption behind them would wait for all the ones before it
+	// instead of failing after the timeout as it did before the bound.
+	select {
+	case decryptSlots <- struct{}{}:
+		defer func() { <-decryptSlots }()
+	case <-ctx.Done():
+		return "", fmt.Errorf("gpg did not start within %s: %d decryptions were already running, the most this program runs at once",
+			opts.timeout(), maxConcurrentDecrypts)
+	}
 
 	cmd := exec.CommandContext(ctx, gpgPath,
 		"--decrypt",

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -319,4 +320,121 @@ func buildStandIn(t *testing.T, dir string) string {
 		t.Fatalf("building the stand-in gpg: %v", err)
 	}
 	return path
+}
+
+// standInCiphertext is a value the renderer hands to gpg: the stand-in
+// echoes it back rather than decrypting it.
+const standInCiphertext = pgpHeader + "\nc3RhbmQtaW4=\n-----END PGP MESSAGE-----"
+
+func decryptThroughStandIn(stand string, timeout time.Duration) error {
+	_, err := runGPG(stand, GPGOptions{Timeout: timeout}, standInCiphertext)
+	return err
+}
+
+// A program runs at most maxConcurrentDecrypts gpg processes at once
+// (5.856). Every one asks the same gpg-agent, whose secure memory runs out
+// under enough of them: an RSA-2048 key failed from nine at once, an
+// RSA-4096 key from six. The hub compiled one pillar per node at once and
+// bounded none of it.
+func TestNoMoreThanFourDecryptionsRunAtOnce(t *testing.T) {
+	dir := t.TempDir()
+	stand := buildStandIn(t, dir)
+	inflight := filepath.Join(dir, "inflight")
+	if err := os.Mkdir(inflight, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HALITE_STANDIN_INFLIGHT", inflight)
+	t.Setenv("HALITE_STANDIN_HOLD", "300")
+
+	const asked = 16
+	var wg sync.WaitGroup
+	errs := make(chan error, asked)
+	for i := 0; i < asked; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			errs <- decryptThroughStandIn(stand, 30*time.Second)
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("a decryption through the stand-in failed: %v", err)
+		}
+	}
+
+	seen, err := filepath.Glob(filepath.Join(inflight, "seen-*"))
+	if err != nil || len(seen) != asked {
+		t.Fatalf("%d of %d stand-ins recorded what they saw (%v)", len(seen), asked, err)
+	}
+	most := 0
+	for _, f := range seen {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		count, err := strconv.Atoi(strings.TrimSpace(string(raw)))
+		if err != nil {
+			t.Fatalf("%s: %v", f, err)
+		}
+		most = max(most, count)
+	}
+	if most > maxConcurrentDecrypts {
+		t.Errorf("%d gpg processes ran at once, want at most %d", most, maxConcurrentDecrypts)
+	}
+	// And the bound is a bound, not a queue of one: the agent decrypts
+	// faster with two at once than with one.
+	if most < 2 {
+		t.Errorf("at most %d gpg process ran at a time: the decryptions were serialised", most)
+	}
+}
+
+// A decryption waiting for a slot fails at its own timeout, as one waiting
+// on gpg does. On 2026-12-15 the hub's agent hung and every decryption
+// hung with it; unbounded, the wait for a slot would have queued each one
+// behind every one before it instead of failing after the timeout.
+func TestADecryptionWaitingForASlotFailsAtItsTimeout(t *testing.T) {
+	dir := t.TempDir()
+	stand := buildStandIn(t, dir)
+	inflight := filepath.Join(dir, "inflight")
+	if err := os.Mkdir(inflight, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("HALITE_STANDIN_INFLIGHT", inflight)
+	t.Setenv("HALITE_STANDIN_HOLD", "3000")
+
+	// Every slot held by a decryption that takes three seconds.
+	var wg sync.WaitGroup
+	for i := 0; i < maxConcurrentDecrypts; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_ = decryptThroughStandIn(stand, 30*time.Second)
+		}()
+	}
+	defer wg.Wait()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		running, _ := filepath.Glob(filepath.Join(inflight, "running-*"))
+		if len(running) == maxConcurrentDecrypts {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("only %d of %d slot holders started", len(running), maxConcurrentDecrypts)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	started := time.Now()
+	err := decryptThroughStandIn(stand, 500*time.Millisecond)
+	waited := time.Since(started)
+
+	if err == nil || !strings.Contains(err.Error(), "did not start within") {
+		t.Fatalf("a decryption with no free slot: %v, want one that did not start", err)
+	}
+	// Assert at the instant of return: the holders take three seconds.
+	if waited > 2*time.Second {
+		t.Errorf("the decryption waited %s for a slot, past its 500ms timeout", waited)
+	}
 }
