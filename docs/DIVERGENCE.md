@@ -60960,6 +60960,61 @@ The fix's run started with `r720`'s load average at about 2, against about 0.7 f
 
 **Not verified.** UFS, Linux, AWS, and two tiers. Returns larger than `test.ping`, and a spool that is actually full. Whether 32 is the right number: no other value was run. A drain while the relay's nodes are still sending returns at rate, which is what the half of the slots left free is for. Why the upstream's RSS was higher at the end of the fix's run.
 
+#### 5.808.18 Every return a relay spooled kept a goroutine waiting on the spool's lock; a million returns arriving with the upstream down held 743,311 of them and took the relay to 22 GB (2026-12-16)
+
+**The question.** Issue 1053's last item: nothing bounds the node side. A relay holds each return it accepts as an open request until the return is durable, and 5.808.11 measured a bound on that and left it out. 5.808.17's million-return drain then found the relay at 22.6 GB, from 2.7 GB, in the 80 s in which its 25,000 nodes handed it a million returns with the upstream down.
+
+**Profiled.** `r720` (FreeBSD 15.1, ZFS, every core), `main` at 8dea4d51, 5.808.17's run: 40 pings, the upstream stopped, every return held 300 s and then spooled. Goroutine and heap profiles from the relay's `debug_socket`, every 15 to 30 s from the first spooled return:
+
+| Spooled so far | Goroutines | In `Spool.Put`, waiting for its lock | Node requests waiting on the logger / the event bus |
+|---|---|---|---|
+| 57,796 | 867,047 | 450,773 | 220,092 / 95,217 |
+| 231,660 | 1,095,892 | 743,311 | 0 / 255,981 |
+| 545,812 | 518,279 | 443,223 | 0 / 0 |
+| 800,217 | 259,773 | 184,718 | 0 / 0 |
+
+The relay reached 21.9 GB. There were two holders, and the larger one was not the node side.
+
+**The defect.** Every return a relay files is forwarded from a goroutine of its own (`hub.Server.returned`). With the upstream down, each one went to `Spool.Put`, which wrote its file while holding the spool's one lock. The spool took about 10,000 returns a second, and they arrived several times faster. So the goroutines queued on the lock, each with its own stack, and every one belonged to a return the node had already been answered for. 5.808.10 bounded the returns waiting for the upstream at 25,000 and sent the rest "to the spool". Getting into the spool was the part with no bound.
+
+**The fix.**
+
+- `Relay.spoolReturn` queues a return for the spool as its bytes, about 500 for a `test.ping`, and its goroutine ends.
+- The first return to find nobody writing becomes the writer and writes until the queue is empty, as the return log's group commit does (5.769). That writer is still the hub's background work, which `Serve` waits for, so a graceful stop still spools everything queued.
+- A return that would not fit beside what is spooled and what is queued is refused when it arrives, and counted as the spool's own refusals are (`Spool.Fits`, `Spool.Refuse`). So what a relay holds in memory for its spool is bounded by `relay_spool_max_size`.
+- `Spool.Put` holds its lock for the room and the name, and writes the file outside it, so that `Fits` does not wait behind a write. It takes the room before the write and gives it back if the write fails.
+- One writer, not several. A write is a blocking system call and so a thread, and the burst that needed this had hundreds of thousands of returns. Whether a few writers would be faster than one was not measured.
+
+**Tests.** `TestASpooledReturnDoesNotWaitForTheSpoolsWrite` gives 2,000 returns to a spool whose writes take a millisecond each. It checks three things: every caller but the writer is gone within 500 ms; one write runs at a time; and all 2,000 are spooled once the callers have gone. `TestTheSpoolsQueueHoldsNoMoreThanTheSpoolWouldTake` holds the writer and gives 49 returns to a spool with room for a few. It checks that the queue stays within the spool's size and that the rest are counted as refused. Four breaks, each failing a test:
+
+| Break | Failure |
+|---|---|
+| Straight to `Put`, with the write outside the lock | 1,297 writes ran at once |
+| `main`'s code | 1,736 of 2,000 callers were still waiting after 500 ms |
+| No room check | 8,000 bytes queued for a spool of 990 |
+| The writer stops after one batch | 780 of 2,000 returns spooled |
+
+Both waits in the second test have deadlines, because two of those breaks first left it waiting for ever.
+
+**On `r720`**, the same run with the fix:
+
+| | `main` at 8dea4d51 | this change |
+|---|---|---|
+| relay RSS, peak | 21.9 GB | 16.0 GB |
+| goroutines, peak | 1,095,892 | 434,212 |
+| waiting on the spool's lock, peak | 743,311 | 0 |
+| node requests waiting on the logger, peak | 220,092 | 264,085 |
+| node requests waiting on the event bus, peak | 255,981 | 130,706 |
+| HTTP/2 write buffers in the heap profile | 2.58 GB | 1.26 to 1.55 GB |
+| the million drained after the upstream started | (5.808.17: 235 s) | 234 s |
+| returns missing at the upstream, 40 jobs | 0 | 0 |
+
+Plex, which shares `r720`, ran during `main`'s profiled run, with a load average of about 1.5. Its jail was stopped for this change's run, which started at a load of about 4.5, falling from 12. The spool reached a million in about 95 s in both runs, so the fix did not make the relay take returns faster; it made the waiting cheaper.
+
+**What is left.** The 16 GB is now the node side: up to 264,085 requests waiting on the logger's lock to write "return recorded", and up to 255,981 on the event bus's lock, each an open HTTP/2 stream. They clear within about 60 s. 5.808.11's bound on incoming returns, or taking those two locks off a return's path, is the next step, and issue 1053 keeps the item open.
+
+**Not verified.** UFS, Linux, AWS, two tiers. A real `halite-node` fleet. A spool that is actually full, and so the refusal at the queue in a lab rather than in a test. More than one writer. Whether the burst's shape -- 40 jobs' returns arriving within about 15 s -- is one a real estate produces.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
