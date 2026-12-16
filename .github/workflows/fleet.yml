@@ -76,6 +76,14 @@ on:
       # it needs root and `nobody`.
       - "internal/rendersandbox/*.go"
       - "cmd/halite-node/rendersandbox.go"
+      # An extension dropped to extension_user, fetched, started and
+      # writing in its own directory as that account
+      # (TestLiveAnExtensionRunsAsExtensionUser, DIVERGENCE 5.862); it
+      # needs root and `nobody`.
+      - "internal/extension/confine*.go"
+      - "internal/extension/sync.go"
+      - "internal/extension/runtime.go"
+      - "internal/bridge/sandbox_unix.go"
       # ssh_auth and ssh_known_hosts writing another account's files as
       # root, through a ~/.ssh or a `config` directory the account linked
       # (TestLiveSSHRefuses, TestLiveSSHConfig; DIVERGENCE 5.349, 5.569).
@@ -610,7 +618,7 @@ jobs:
           { sudo -E env "PATH=$PATH" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
               HALITE_REBOOT_LIVE=1 \
               HALITE_KERNELPKG_LIVE=1 \
-              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox' ./internal/builtin/ ./cmd/halite-api/ ./internal/atomicfile/ ./internal/rendersandbox/ 2>&1 && status=0 || status=$?
+              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox|TestLiveAnExtensionRunsAsExtensionUser' ./internal/builtin/ ./cmd/halite-api/ ./internal/atomicfile/ ./internal/rendersandbox/ ./internal/extension/ 2>&1 && status=0 || status=$?
             echo "$status" > /tmp/live.status; } | tee /tmp/live.txt
           test -s /tmp/live.status || { echo "the suite recorded no status"; exit 1; }
           exit "$(cat /tmp/live.status)"
@@ -886,7 +894,7 @@ jobs:
           # under `set -e` a failing suite stopped the group before the
           # status was written.
           { sudo -E env "PATH=$PATH" "HOME=$HOME" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
-              go test -count=1 -v -timeout 20m -run TestLive ./internal/builtin/ 2>&1 && status=0 || status=$?
+              go test -count=1 -v -timeout 20m -run TestLive ./internal/builtin/ ./internal/extension/ 2>&1 && status=0 || status=$?
             echo "$status" > /tmp/live.status; } | tee /tmp/live.txt
           test -s /tmp/live.status || { echo "the suite recorded no status"; exit 1; }
           exit "$(cat /tmp/live.status)"

@@ -102,6 +102,13 @@ func handle(call ext.Call) (any, error) {
 	case "limits":
 		return map[string]any{"nofile": readLimit()}, nil
 
+	case "identity":
+		// Who it runs as and where, and whether it may write there: what
+		// an extension confined to extension_user needs (DIVERGENCE 5.862).
+		wd, _ := os.Getwd()
+		werr := os.WriteFile("identity-probe", []byte("written\n"), 0o600)
+		return map[string]any{"uid": os.Getuid(), "cwd": wd, "wrote": werr == nil}, nil
+
 	case "spawn":
 		// Starts children until one is refused, so a test can see
 		// whether a process limit the host set is actually enforced.

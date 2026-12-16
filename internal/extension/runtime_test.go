@@ -37,7 +37,10 @@ func echoBinary(t *testing.T) string {
 			return
 		}
 		extPath = filepath.Join(dir, exeName("echoext"))
-		build := exec.Command("go", "build", "-o", extPath, "../bridge/testdata/echoext")
+		// -buildvcs=false: the live test runs this as root, whose git
+		// refuses a checkout another account owns, and the build then
+		// fails on a stamp nothing reads.
+		build := exec.Command("go", "build", "-buildvcs=false", "-o", extPath, "../bridge/testdata/echoext")
 		build.Stderr = os.Stderr
 		extErr = build.Run()
 	})

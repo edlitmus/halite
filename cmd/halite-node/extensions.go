@@ -26,6 +26,10 @@ import (
 // extension's signature is wrong is a node that cannot be sent the
 // highstate that would fix it.
 func (n *node) openExtensions() {
+	if _, err := n.confineExtensions(); err != nil {
+		n.log.Warn("no extension is started", "error", err.Error())
+		return
+	}
 	store := &extension.Store{
 		Dir:     n.extensionDir(),
 		Options: n.extensionLoadOptions(),
@@ -159,13 +163,36 @@ func (n *node) extensionDir() string {
 	if dir := n.cfg.String("extension_dir", ""); dir != "" {
 		return dir
 	}
+	if root := n.confinedRoot(); root != "" {
+		return filepath.Join(root, "bundles")
+	}
 	return filepath.Join(nodeStateDir(n.cfg), "ext")
 }
 
 // extensionWorkDir is where extensions may write, which is never inside
 // the cache they are verified from.
 func (n *node) extensionWorkDir() string {
+	if root := n.confinedRoot(); root != "" {
+		return filepath.Join(root, "work")
+	}
 	return filepath.Join(nodeStateDir(n.cfg), "ext-work")
+}
+
+// confinedRoot is where extensions live when they run as extension_user,
+// or "" when they run as the node: state_dir is root's alone, 0700, and
+// that account could not reach anything in it (DIVERGENCE 5.862).
+func (n *node) confinedRoot() string {
+	if n.cfg.String("extension_user", "") == "" {
+		return ""
+	}
+	return extension.ConfinedRoot(nodeStateDir(n.cfg))
+}
+
+// confineExtensions readies the account extensions run as, or answers why
+// none can: nil, nil when extension_user is unset.
+func (n *node) confineExtensions() (*extension.Account, error) {
+	return extension.Confine(n.cfg.String("extension_user", ""), n.cfg.String("extension_group", ""),
+		n.extensionDir(), n.extensionWorkDir())
 }
 
 func (n *node) extensionLoadOptions() extension.LoadOptions {
@@ -238,12 +265,17 @@ func (n *node) syncExtensions(kinds []string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	acct, err := n.confineExtensions()
+	if err != nil {
+		return nil, err
+	}
 	syncer := &extension.Syncer{
 		Source:  source,
 		Dir:     n.extensionDir(),
 		Options: n.extensionLoadOptions(),
 		Pins:    n.extensionPins(),
 		Kinds:   kinds,
+		Share:   acct,
 	}
 	report, err := syncer.Sync()
 	if err != nil {

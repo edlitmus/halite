@@ -1424,6 +1424,16 @@ which the hub used too, are copied rather than moved. A rename that fails
 stops the node with a message, rather than starting it without its replay
 record. A `state_dir` set in `node.yaml` is left as it is.
 
+With `extension_user` set, extensions are kept beside the state directory
+rather than in it, in `<state dir>-ext` (`/var/db/halite-node-ext` for a
+node on a BSD): `bundles/`, 0750 and in that account's group, which it may
+read and run but not change, and `work/`, 0711, holding a 0700 directory
+per extension that the account owns. `<state dir>` stays 0700, and the
+account can reach nothing in it. Only root can start a process as another
+account, so a program not running as root (the hub, as `halite`) starts no
+extension at all with `extension_user` set, and logs why. Bundles fetched
+before the setting was turned on are not moved: run the sync once more.
+
 **`halite-api`**, as `halite`:
 
 | Setting | Path | Needs |
