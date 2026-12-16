@@ -52,7 +52,7 @@ One object per line to stderr, to a file, or to both, with the fields that secti
 
 The value-based redactor of 26.1 is applied here, at the sink, so a value cannot escape through a path that forgot about it. What is not here is per-component levels and the journal sink.
 
-**Files:** `config.go`, `log.go`; with tests.
+**Files:** `batch.go`, `config.go`, `log.go`; with tests.
 
 **Exports.**
 

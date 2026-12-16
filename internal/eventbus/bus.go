@@ -30,6 +30,17 @@ type Bus struct {
 	// refused rather than silently reopening the segment.
 	closed bool
 
+	// leading, queue: the appends waiting to be written, and whether one
+	// of their callers is writing them. Guarded by queueMu, never by mu,
+	// so that queueing does not wait behind a write. See Append.
+	queueMu sync.Mutex
+	leading bool
+	queue   []*pendingAppend
+	// onBatch, when set, is called by the leader with each batch's size
+	// before it is written, so a test can hold a batch and watch the next
+	// one form. Nil outside tests.
+	onBatch func(n int)
+
 	// waiters are woken when a record is appended, so a follower does
 	// not poll a file that is not changing.
 	waitMu  sync.Mutex
@@ -123,7 +134,8 @@ func (b *Bus) segments() ([]int, error) {
 	return out, nil
 }
 
-// Append writes one event and returns its offset.
+// Append writes one event and returns its offset. Appends that arrive
+// while another is being written are written together; see commit.
 func (b *Bus) Append(e *Event) (string, error) {
 	if err := ValidTag(e.Tag); err != nil {
 		return "", err
@@ -135,30 +147,165 @@ func (b *Bus) Append(e *Event) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	p := &pendingAppend{line: line, sync: MatchAny(b.FsyncAlways, e.Tag), done: make(chan appendResult, 1)}
+	b.queueMu.Lock()
+	b.queue = append(b.queue, p)
+	if b.leading {
+		b.queueMu.Unlock()
+		r := <-p.done
+		if !r.lead {
+			return r.offset, r.err
+		}
+	} else {
+		b.leading = true
+		b.queueMu.Unlock()
+	}
+	b.commit()
+	r := <-p.done
+	return r.offset, r.err
+}
 
+// pendingAppend is one record waiting to be written, and where its answer
+// goes.
+type pendingAppend struct {
+	line []byte
+	// sync is whether its tag is one FsyncAlways names, so that its batch
+	// is synced before anybody in it is answered.
+	sync bool
+	// done carries the outcome, or the lead to the record first in the
+	// queue when the batch before it is answered. Buffered for one, so the
+	// leader never waits on it, as job.returnLog's are.
+	done chan appendResult
+}
+
+type appendResult struct {
+	offset string
+	err    error
+	lead   bool
+}
+
+// maxBatchBytes is how much of a batch Append writes at once. The batch
+// itself is not cut: a larger one is written in several writes, under one
+// hold of the lock.
+const maxBatchBytes = 1 << 20
+
+// commit writes everything queued, answers it, and passes the lead on, as
+// job.returnLog's group commit does (DIVERGENCE 5.769). Called by the
+// leader only, whose own record is in the queue.
+//
+// Append wrote each record under the bus's lock, one write each, and a
+// return is one record: on r720, a relay filing a million returns from
+// 25,000 nodes had up to 255,981 of their requests waiting on this lock
+// (DIVERGENCE 5.808.18), and 61% of all the time its goroutines spent
+// waiting on any lock was here (5.808.19). Now the first caller with nothing in flight
+// writes; every caller that arrives meanwhile queues; and the next caller
+// writes the whole queue at once. An idle bus writes a record at a time,
+// as before, and a busy one writes a batch at a time.
+//
+// The order is the queue's, so a record's offset is still after every
+// record appended before it. A record whose tag FsyncAlways names is still
+// durable before its caller hears so: its batch is synced before anybody
+// in it is answered, which syncs its neighbours too and delays nobody who
+// would not have waited for the lock.
+func (b *Bus) commit() {
+	b.queueMu.Lock()
+	batch := b.queue
+	b.queue = nil
+	b.queueMu.Unlock()
+
+	if b.onBatch != nil {
+		b.onBatch(len(batch))
+	}
+	results := b.writeBatch(batch)
+
+	b.queueMu.Lock()
+	var next *pendingAppend
+	if len(b.queue) > 0 {
+		next = b.queue[0]
+	} else {
+		b.leading = false
+	}
+	b.queueMu.Unlock()
+
+	for i, p := range batch {
+		p.done <- results[i]
+	}
+	if next != nil {
+		next.done <- appendResult{lead: true}
+	}
+}
+
+// writeBatch writes a batch in order under the bus's lock, rotating where
+// a record would carry its segment past SegmentBytes, and answers with
+// each record's offset or the error that stopped it. A record after a
+// failure is not written and has that failure for its answer.
+func (b *Bus) writeBatch(batch []*pendingAppend) []appendResult {
+	results := make([]appendResult, len(batch))
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	// A follower is woken whatever happened: a batch that failed part of
+	// the way has still appended what came before the failure.
+	defer b.wake()
+	fail := func(from int, err error) []appendResult {
+		for i := from; i < len(batch); i++ {
+			results[i] = appendResult{err: err}
+		}
+		return results
+	}
 	if err := b.openCurrent(); err != nil {
-		return "", err
+		return fail(0, err)
 	}
-	if b.SegmentBytes > 0 && b.written+int64(len(line)) > b.SegmentBytes && b.written > 0 {
-		if err := b.rotate(); err != nil {
-			return "", err
+	buf := make([]byte, 0, min(maxBatchBytes, batchBytes(batch)))
+	first, needSync := 0, false // the records buf holds: batch[first:i]
+	flush := func(i int) error {
+		if len(buf) > 0 {
+			if _, err := b.current.Write(buf); err != nil {
+				// As before, a failed write is not counted; a failed
+				// sync is, because the bytes are in the file.
+				b.written -= int64(len(buf))
+				return fmt.Errorf("appending to the event bus: %w", err)
+			}
 		}
+		if needSync {
+			if err := b.current.Sync(); err != nil {
+				return fmt.Errorf("syncing the event bus: %w", err)
+			}
+		}
+		for j := first; j < i; j++ {
+			results[j].err = nil
+		}
+		buf, first, needSync = buf[:0], i, false
+		return nil
 	}
-	if _, err := b.current.Write(line); err != nil {
-		return "", fmt.Errorf("appending to the event bus: %w", err)
+	for i, p := range batch {
+		rotate := b.SegmentBytes > 0 && b.written+int64(len(p.line)) > b.SegmentBytes && b.written > 0
+		if rotate || (len(buf) > 0 && len(buf)+len(p.line) > maxBatchBytes) {
+			if err := flush(i); err != nil {
+				return fail(first, err)
+			}
+		}
+		if rotate {
+			if err := b.rotate(); err != nil {
+				return fail(i, err)
+			}
+		}
+		buf = append(buf, p.line...)
+		b.written += int64(len(p.line))
+		results[i] = appendResult{offset: fmt.Sprintf("%08d:%d", b.segment, b.written)}
+		needSync = needSync || p.sync
 	}
-	b.written += int64(len(line))
-	offset := fmt.Sprintf("%08d:%d", b.segment, b.written)
+	if err := flush(len(batch)); err != nil {
+		return fail(first, err)
+	}
+	return results
+}
 
-	if MatchAny(b.FsyncAlways, e.Tag) {
-		if err := b.current.Sync(); err != nil {
-			return "", fmt.Errorf("syncing the event bus: %w", err)
-		}
+func batchBytes(batch []*pendingAppend) int {
+	n := 0
+	for _, p := range batch {
+		n += len(p.line)
 	}
-	b.wake()
-	return offset, nil
+	return n
 }
 
 // openCurrent opens the segment being written, unless the bus is shut.
@@ -206,13 +353,23 @@ func (b *Bus) rotate() error {
 
 // Sync flushes what has not been written durably yet, for the
 // `fsync: interval` class of SPEC 17.2.
+//
+// The sync runs outside the bus's lock. It ran under it, so every append
+// waited for it, and an fsync on ZFS can take a second, as a return log's
+// did (DIVERGENCE 5.808.15; 5.808.19 for this change). A rotation that
+// closes the file meanwhile has synced it itself, so a sync that finds it
+// closed has nothing left to do.
 func (b *Bus) Sync() error {
 	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.current == nil {
+	f := b.current
+	b.mu.Unlock()
+	if f == nil {
 		return nil
 	}
-	return b.current.Sync()
+	if err := f.Sync(); err != nil && !errors.Is(err, os.ErrClosed) {
+		return err
+	}
+	return nil
 }
 
 // Close releases the current segment.

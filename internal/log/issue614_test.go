@@ -57,8 +57,10 @@ func TestWithChildrenDoNotWriteAtTheSameTimeAsTheirParent(t *testing.T) {
 	if n := w.overlaps.Load(); n != 0 {
 		t.Errorf("%d writes overlapped another from a logger sharing the writer", n)
 	}
-	if len(w.lines) != 150 {
-		t.Errorf("wrote %d records, want 150", len(w.lines))
+	// Records, not writes: lines that queue while another is written go
+	// out together in one write (5.808.19).
+	if n := strings.Count(strings.Join(w.lines, ""), "\n"); n != 150 {
+		t.Errorf("wrote %d records, want 150", n)
 	}
 }
 

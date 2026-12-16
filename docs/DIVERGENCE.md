@@ -61015,6 +61015,59 @@ Plex, which shares `r720`, ran during `main`'s profiled run, with a load average
 
 **Not verified.** UFS, Linux, AWS, two tiers. A real `halite-node` fleet. A spool that is actually full, and so the refusal at the queue in a lab rather than in a test. More than one writer. Whether the burst's shape -- 40 jobs' returns arriving within about 15 s -- is one a real estate produces.
 
+#### 5.808.19 The event bus and the logger wrote a line at a time under a lock, and a relay filing a million returns waited 660 hours on them; writing what queues in one call cut that to 42 (2026-12-16)
+
+**The question.** 5.808.18 left the node side at 16 GB: up to 264,085 node requests waiting on the logger's lock and 255,981 on the event bus's, each an open HTTP/2 stream. Were those two locks the bound that issue 1053's last item asks for, or a cost that a cheaper write would remove?
+
+**Profiled.** `r720` (FreeBSD 15.1, ZFS, 20 cores), `main` at 081004ab, 5.808.18's run with the relay's mutex profile on (`debug_mutex_fraction: 20`): 25,000 simulated nodes, 40 pings, the upstream stopped, every return held 300 s and then spooled. The relay filed the million in about 40 s. Over the run its goroutines waited 659.7 hours, summed, on locks: 60.9% in `eventbus.(*Bus).Append`, 35.6% in the logger's write of "return recorded", and 2.6% in `Bus.Sync`. The first goroutine profile had 252,640 goroutines in `Logger.Log` and 113,988 in `Bus.Append`, of 441,688.
+
+**The defect.** Both wrote one record per caller with one write, and held their lock across it. A return is one event and one log line, so every return paid two system calls in turn behind every other return. `Bus.Sync`, the `fsync: interval` flush, held the bus's lock across an fsync of the segment, so every append waited for it too.
+
+**The fix.**
+
+- `Bus.Append` queues its encoded record. The first caller with nothing in flight writes the whole queue, as the return log's group commit does (5.769), answers each caller with its offset, and passes the lead to the first caller that queued meanwhile. An idle bus writes a record at a time, as before.
+- Rotation is unchanged in effect: a record that would carry its segment past `SegmentBytes` starts a new one, inside a batch as it did between appends, and its offset names the segment it is in. A batch is written in pieces of 1 MiB at most.
+- A record whose tag `FsyncAlways` names (`halite/auth**`, `halite/key/**`) is still durable before its caller is answered: its batch is synced first.
+- A failed write answers every caller from the failed record on with the error. A failed write is not counted in the segment's size, as before; a failed sync is, because the bytes are in the file.
+- `Bus.Sync` takes the segment under the lock and syncs it outside. A rotation that closes the file meanwhile synced it as it closed, so `os.ErrClosed` is not an error.
+- The logger's writer is a `lineWriter` that a logger and every child `With` makes share, with the same leader and queue. Lines still reach the writer one write at a time and in the order their callers queued (issue 614), and a caller still returns only once its own line has been written. What changed is that a write can carry many lines.
+
+**Tests.** `TestAppendsThatQueueAreWrittenAsOneBatch` holds the first append's batch, queues 50 more, and checks that none returned before it was written, that they were written as one batch of 50, that every record reads back once at the offset `Append` returned, and that the batch rotated at `SegmentBytes` of 2,048. `TestAFailedBatchAnswersEveryCaller` shuts the segment underneath 20 appends and checks all 20 hear the error and the bus is not left marked as writing. `TestSyncOfASegmentClosedUnderneathIsNotAnError` is the rotation race. `TestLinesThatQueueAreWrittenTogether` holds the logger's first write, queues 40 lines from a logger and its child, and checks that none returned early and all 40 went out in the one write after. `TestWithChildrenDoNotWriteAtTheSameTimeAsTheirParent` (issue 614) now counts lines rather than writes. Ten breaks, each failing a test:
+
+| Break | Failure |
+|---|---|
+| The bus writes one record per batch | 51 batches of 1, want 1 and 50 |
+| An offset taken before its record is added | every offset one record early |
+| A rotation before what is buffered is written | records in segment 3 with offsets in segment 1 |
+| No rotation inside a batch | 1 segment |
+| No hand-off to the next leader | queued appends never answered (both bus tests) |
+| A failure answers from the record after the failed one | 7 of 20 appends failed |
+| The logger writes one line per batch | 41 writes, want 2 |
+| A queued caller returns before its line is written | 40 callers returned early; 1 record of 150 written |
+| No hand-off in the logger | queued lines never answered |
+| A second leader allowed while one writes | 148 overlapping writes (issue 614's test) |
+
+The no-hand-off break in the logger first hung the whole package, because issue 614's test has no deadline; the breaks were then run with `-timeout 30s`.
+
+**On `r720`**, the same run with this change, Plex's jail stopped for both runs:
+
+| | `main` at 081004ab | this change |
+|---|---|---|
+| lock waiting, summed over the run | 659.7 h | 41.6 h |
+| of which `Bus.Append` / the logger / `Bus.Sync` | 401.7 h / 234.7 h / 17.3 h | 0.2 h / 0.2 h / none above 0.2 h |
+| of which `job.(*Cache).File` | 4.2 h | 38.5 h |
+| goroutines, first profile | 441,688 | 160,323 |
+| relay RSS, peak | 15.8 GB | 6.5 GB |
+| the million filed in | about 40 s | about 40 s |
+| busiest 10 s | 506,760 | 413,056 |
+| event bus segments | 9 | 9 |
+
+So the relay holds 9 GB less and its requests wait a sixteenth as long, and it does not file returns any faster. Most of the waiting left is the job cache's per-job lock: a return's turn to be added to its job's return log, which 5.769 already groups into one write and one sync per batch. 33,483 goroutines in the first profile were callers waiting for their line to be written, on a channel rather than the lock.
+
+**What is left.** Issue 1053's node-side item. 5.808.11's limit on incoming returns would bound the 6.5 GB, and the job cache's lock is now the largest wait. Whether the remainder matters on a real estate is the open question.
+
+**Not verified.** The drain after the fill: this run stopped once the spool settled, so missing returns at the upstream were not counted, and the tests are what show no record is lost or reordered. A batch containing an `FsyncAlways` record, on a real disk (no test watches the sync). UFS, Linux, AWS, two tiers, a real `halite-node` fleet. Whether a hub's own nodes, not a relay's, see the same change. The `fsync: interval` timer running during a rotation, other than in the test that closes the segment by hand.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs

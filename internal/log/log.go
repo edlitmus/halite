@@ -17,7 +17,6 @@ import (
 	"os"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/edlitmus/halite/internal/fileperm"
@@ -96,19 +95,19 @@ func ParseFormat(s string) (Format, bool) {
 
 // Logger writes records at or below its level.
 type Logger struct {
-	// mu serialises writes to out, and is shared by every logger With
-	// derives from this one, because they share out.
+	// out is the writer, and is shared by every logger With derives
+	// from this one, together with what serialises it.
 	//
-	// It was a mutex per Logger, so a child from With locked its own
-	// while writing to its parent's writer, and the two wrote at once
-	// (issue 614, DIVERGENCE 5.616). Over a MultiWriter of stderr and a
-	// file, two records could reach the two sinks in different orders;
-	// over a writer that is not safe for concurrent use, a buffer or a
-	// pipe wrapper, they could interleave inside a line or race. What
-	// has to be held is the writer, and there is one writer, so there
-	// is one lock.
-	mu    *sync.Mutex
-	out   io.Writer
+	// It was a writer and a mutex per Logger, so a child from With
+	// locked its own while writing to its parent's writer, and the two
+	// wrote at once (issue 614, DIVERGENCE 5.616). Over a MultiWriter of
+	// stderr and a file, two records could reach the two sinks in
+	// different orders; over a writer that is not safe for concurrent
+	// use, a buffer or a pipe wrapper, they could interleave inside a
+	// line or race. What has to be held is the writer, and there is one
+	// writer, so there is one lineWriter, which also batches the lines
+	// that queue for it (5.808.19).
+	out   *lineWriter
 	level Level
 	form  Format
 	// fields are attached to every record: the node identity and the
@@ -148,7 +147,7 @@ func New(opts Options) (*Logger, error) {
 	if stderr == nil {
 		stderr = os.Stderr
 	}
-	l := &Logger{mu: new(sync.Mutex), out: stderr, level: opts.Level, form: opts.Format, fields: opts.Fields,
+	l := &Logger{out: &lineWriter{out: stderr}, level: opts.Level, form: opts.Format, fields: opts.Fields,
 		now: time.Now, secrets: opts.Secrets}
 	if l.fields == nil {
 		l.fields = map[string]any{}
@@ -159,7 +158,7 @@ func New(opts Options) (*Logger, error) {
 			return nil, fmt.Errorf("opening the log file: %w", err)
 		}
 		l.closers = append(l.closers, f)
-		l.out = io.MultiWriter(stderr, f)
+		l.out = &lineWriter{out: io.MultiWriter(stderr, f)}
 	}
 	return l, nil
 }
@@ -186,7 +185,7 @@ func (l *Logger) With(key string, value any) *Logger {
 		fields[k] = v
 	}
 	fields[key] = value
-	return &Logger{mu: l.mu, out: l.out, level: l.level, form: l.form, fields: fields, now: l.now, secrets: l.secrets}
+	return &Logger{out: l.out, level: l.level, form: l.form, fields: fields, now: l.now, secrets: l.secrets}
 }
 
 // Log writes one record.
@@ -252,7 +251,9 @@ func (l *Logger) Log(level Level, msg string, kv ...any) {
 	// inside json.Marshal, allocating in a heap that size: the relay wrote
 	// nothing for three minutes (DIVERGENCE 5.808.10). The lock is still
 	// needed, for the write: the parent and its With children share the
-	// writer, and two writes at once interleave (issue 614).
+	// writer, and two writes at once interleave (issue 614). It is taken
+	// in out.writeLine, which writes the lines that queue for it together
+	// (5.808.19).
 	var line string
 	if l.form == Console {
 		line = consoleLine(rec, l.fields)
@@ -264,9 +265,7 @@ func (l *Logger) Log(level Level, msg string, kv ...any) {
 		// package is here to avoid.
 		line = consoleLine(rec, l.fields)
 	}
-	l.mu.Lock()
-	defer l.mu.Unlock()
-	fmt.Fprintln(l.out, line)
+	l.out.writeLine(line)
 }
 
 func (l *Logger) Error(msg string, kv ...any) { l.Log(Error, msg, kv...) }
