@@ -12430,7 +12430,7 @@ ssh_auth.present(name: string, user: string = , enc: string = , comment: string 
 |---|---|---|---|
 | `name` | string | — | The key blob, or the whole key line. Defaults to the state ID. |
 | `user` | string | `` | Whose authorized_keys; defaults to the caller's. |
-| `enc` | string | `` | The key type, such as ssh-ed25519. |
+| `enc` | string | `` | The key type, such as ssh-ed25519; read from the key when not given. |
 | `comment` | string | `` | The trailing comment. |
 | `options` | list | — | Leading options, such as no-pty. |
 | `config` | path | `` | An authorized_keys path other than the default. |

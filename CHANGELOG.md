@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`ssh_auth.present` with a bare key and no `enc` now writes a usable line.** It wrote the key with no type (`" AAAA…"`), which sshd skips, and reported the key present. The type is now read from the key itself. A state now fails if `enc` contradicts the key, or if there is no `enc` and the type cannot be read from `name`. Before, both of these wrote a line that sshd would not use. DIVERGENCE 5.855.
 - **`file.directory` with `makedirs: true` and no `dir_mode` works.** It failed every time with "The dir_mode for … is invalid: empty mode". The parents it makes are now 0755, as the parameter has always said. DIVERGENCE 5.854.1.
 - **`keys rotate-ca begin` now names the new CA by the UTC time to the second, not only the date**, for example `halite enrollment CA 2026-12-15 20:31:07 UTC`. Before, a rotation begun on the same day as an earlier one made a CA with the same name as the one it replaced, and `begin`, `status` and the trust lists showed that name twice. CAs already made keep their names. DIVERGENCE 5.834.2.
 - **`halite-node doctor` and `halite-api doctor` now check every CA in `ca.crt`, even two with the same name.** Two CAs made by `keys rotate-ca begin` on the same day have the same name. The check kept only one of them, so a CA about to expire could be reported as passing, depending on the order of the file. Each CA is now listed by name and fingerprint, as `halite-hub doctor` already did. DIVERGENCE 5.835.1.
