@@ -4,14 +4,11 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
-	"io"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/regexcompat"
 	"github.com/edlitmus/halite/internal/signature"
@@ -405,14 +402,40 @@ func fileRenameState(c *exec.Context, args *value.Map) (states.Result, error) {
 		return states.False(fmt.Sprintf("%s is not an absolute path.", dest)), nil
 	}
 
-	srcInfo, err := os.Lstat(source)
+	// Each side is worked on inside the directory that holds it, opened by
+	// openDirTrusted (DIVERGENCE 5.861). By path, a link another account
+	// had planted above the source moved whatever it led to -- a root file
+	// out of /etc -- and one above the destination put the source, or
+	// with `force` removed what was there, wherever it led.
+	srcRoot, sbase, err := openParentTrusted(source)
+	if err != nil {
+		if isNotExist(err) {
+			return states.True(fmt.Sprintf("%s has already been moved out of place.", source)), nil
+		}
+		return states.False(fmt.Sprintf("%s was not moved: %v", source, err)), nil
+	}
+	defer srcRoot.Close()
+	srcInfo, err := srcRoot.Lstat(sbase)
 	if err != nil {
 		// Lstat, not Stat: a dangling symlink is still something to move.
 		return states.True(fmt.Sprintf("%s has already been moved out of place.", source)), nil
 	}
 
-	destInfo, destErr := os.Lstat(dest)
-	destExists := destErr == nil
+	dstRoot, dbase, err := openParentTrusted(dest)
+	if err != nil && !isNotExist(err) {
+		return states.False(fmt.Sprintf("%s was not moved to %s: %v", source, dest, err)), nil
+	}
+	defer func() {
+		if dstRoot != nil {
+			dstRoot.Close()
+		}
+	}()
+	var destInfo os.FileInfo
+	destExists := false
+	if dstRoot != nil {
+		destInfo, err = dstRoot.Lstat(dbase)
+		destExists = err == nil
+	}
 	// The source is the destination -- the same path, or the same file
 	// reached another way. There is nothing to move, and with force the
 	// removal below would have deleted the only copy before the move
@@ -436,8 +459,9 @@ func fileRenameState(c *exec.Context, args *value.Map) (states.Result, error) {
 	// disk on the copy across filesystems -- had already lost it.
 	aside := ""
 	if destExists {
-		aside = filepath.Join(filepath.Dir(dest), "."+filepath.Base(dest)+".halite-old-"+randomSuffix())
-		if err := atomicfile.Rename(dest, aside); err != nil {
+		aside = "." + dbase + ".halite-old-" + randomSuffix()
+		asidePath := filepath.Join(filepath.Dir(dest), aside)
+		if err := renameBetween(dstRoot, dbase, dstRoot, aside, dest, asidePath); err != nil {
 			return states.False(fmt.Sprintf("%s could not be moved aside to make way for the move: %v", dest, err)), nil
 		}
 	}
@@ -445,118 +469,43 @@ func fileRenameState(c *exec.Context, args *value.Map) (states.Result, error) {
 		if aside == "" {
 			return
 		}
-		_ = os.RemoveAll(dest)
-		_ = atomicfile.Rename(aside, dest)
+		_ = dstRoot.RemoveAll(dbase)
+		_ = renameBetween(dstRoot, aside, dstRoot, dbase, filepath.Join(filepath.Dir(dest), aside), dest)
 	}
 
 	parent := filepath.Dir(dest)
-	if _, err := os.Stat(parent); err != nil {
+	if dstRoot == nil {
 		if !states.Bool(args, "makedirs", false) {
 			return states.False(fmt.Sprintf("The destination directory %s is not there. "+
 				"Set makedirs to create it.", parent)), nil
 		}
+		// Checked before it is made, as file.directory checks (5.854).
+		if err := checkDirsAbove(dest); err != nil {
+			return states.False(fmt.Sprintf("%s was not moved to %s: %v", source, dest, err)), nil
+		}
 		if err := os.MkdirAll(parent, 0o755); err != nil {
 			return states.False(fmt.Sprintf("%s could not be created: %v", parent, err)), nil
 		}
+		if dstRoot, dbase, err = openParentTrusted(dest); err != nil {
+			return states.False(fmt.Sprintf("%s was not moved to %s: %v", source, dest, err)), nil
+		}
 	}
 
-	if err := movePath(source, dest); err != nil {
+	if err := movePathIn(srcRoot, sbase, dstRoot, dbase, source, dest); err != nil {
 		// What the move left at dest is not the source: remove it and put
 		// the old destination back. If the source is gone too, the copy
 		// at dest is the only one, and it stays.
-		if _, srcErr := os.Lstat(source); srcErr == nil {
+		if _, srcErr := srcRoot.Lstat(sbase); srcErr == nil {
 			restore()
 		} else if aside != "" {
-			_ = os.RemoveAll(aside)
+			_ = dstRoot.RemoveAll(aside)
 		}
 		return states.False(fmt.Sprintf("%s could not be moved to %s: %v", source, dest, err)), nil
 	}
 	if aside != "" {
-		_ = os.RemoveAll(aside)
+		_ = dstRoot.RemoveAll(aside)
 	}
 	return states.Changed(fmt.Sprintf("%s was moved to %s.", source, dest), changes), nil
-}
-
-// movePath moves a path, recreating a symlink rather than following it,
-// as Salt's file.rename does.
-//
-// A rename across a mount boundary fails, and /etc and /var are separate
-// filesystems often enough that a state moving a file between them is
-// ordinary. The failure is not distinguished by errno here: the EXDEV
-// constant is spelled differently on each platform, and falling back to a
-// copy on any rename failure costs one failed syscall and works
-// everywhere. If the copy fails too, the rename's error is the one
-// reported, because it is the one that describes the real problem.
-func movePath(source, dest string) error {
-	if info, err := os.Lstat(source); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		target, err := os.Readlink(source)
-		if err != nil {
-			return err
-		}
-		if err := os.Symlink(target, dest); err != nil {
-			return err
-		}
-		return os.Remove(source)
-	}
-	renameErr := atomicfile.Rename(source, dest)
-	if renameErr == nil {
-		return nil
-	}
-	if err := copyTree(source, dest); err != nil {
-		return renameErr
-	}
-	return os.RemoveAll(source)
-}
-
-// copyTree copies a file or a directory recursively, preserving modes and
-// recreating symlinks. It exists for movePath's cross-filesystem case.
-func copyTree(source, dest string) error {
-	return filepath.WalkDir(source, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(source, path)
-		if err != nil {
-			return err
-		}
-		target := dest
-		if rel != "." {
-			target = filepath.Join(dest, rel)
-		}
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		switch {
-		case d.IsDir():
-			return os.MkdirAll(target, info.Mode().Perm())
-		case info.Mode()&os.ModeSymlink != 0:
-			link, err := os.Readlink(path)
-			if err != nil {
-				return err
-			}
-			return os.Symlink(link, target)
-		default:
-			return copyOneFile(path, target, info.Mode().Perm())
-		}
-	})
-}
-
-func copyOneFile(source, dest string, mode fs.FileMode) error {
-	in, err := os.Open(source)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }
 
 // withPathFromName lets one implementation back both the exec form, which
@@ -938,11 +887,16 @@ func fileCopyState(c *exec.Context, args *value.Map) (states.Result, error) {
 		return states.False("This state needs both a destination and a source."), nil
 	}
 
-	want, err := os.ReadFile(src)
+	// Both read through readFileTrusted (DIVERGENCE 5.861). os.ReadFile
+	// followed any link, at the name or above it, so a source another
+	// account could redirect copied whatever root can read -- /etc/shadow
+	// -- to the state's name; and the destination's current contents,
+	// read the same way, were shown in the state's diff.
+	want, srcInfo, err := readFileTrusted(src)
 	if err != nil {
 		return states.False(fmt.Sprintf("The source %s could not be read: %v", src, err)), nil
 	}
-	current, _ := os.ReadFile(dst)
+	current, _, _ := readFileTrusted(dst)
 
 	if string(current) == string(want) {
 		return states.True(fmt.Sprintf("%s is already a copy of %s.", dst, src)), nil
@@ -965,8 +919,8 @@ func fileCopyState(c *exec.Context, args *value.Map) (states.Result, error) {
 		if err != nil {
 			return states.False(fmt.Sprintf("The mode for %s is invalid: %v", dst, err)), nil
 		}
-	} else if info, err := os.Stat(src); err == nil {
-		mode = info.Mode().Perm()
+	} else {
+		mode = srcInfo.Mode().Perm()
 	}
 	if err := writeAtomic(dst, want, mode); err != nil {
 		return states.False(fmt.Sprintf("%s could not be written: %v", dst, err)), nil

@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -849,8 +850,19 @@ func fileDirectory(c *exec.Context, args *value.Map) (states.Result, error) {
 
 func fileAbsent(c *exec.Context, args *value.Map) (states.Result, error) {
 	path := filepath.Clean(states.Str(args, "name", ""))
-	if _, err := os.Lstat(path); err != nil {
-		if os.IsNotExist(err) {
+	// Inside the directory that holds it (DIVERGENCE 5.861). os.RemoveAll
+	// by path resolved every directory above the name, so with ~/app a link
+	// to /etc, `name: /home/deploy/app/conf` removed /etc/conf, as root.
+	root, base, err := openParentTrusted(path)
+	if err != nil {
+		if isNotExist(err) {
+			return states.True(fmt.Sprintf("%s is already absent.", path)), nil
+		}
+		return states.False(fmt.Sprintf("%s was not removed: %v", path, err)), nil
+	}
+	defer root.Close()
+	if _, err := root.Lstat(base); err != nil {
+		if isNotExist(err) {
 			return states.True(fmt.Sprintf("%s is already absent.", path)), nil
 		}
 		return states.False(fmt.Sprintf("%s could not be inspected: %v", path, err)), nil
@@ -859,7 +871,7 @@ func fileAbsent(c *exec.Context, args *value.Map) (states.Result, error) {
 	if c.Test {
 		return states.WouldChange(fmt.Sprintf("%s would be removed.", path), changes), nil
 	}
-	if err := os.RemoveAll(path); err != nil {
+	if err := root.RemoveAll(base); err != nil {
 		return states.False(fmt.Sprintf("%s could not be removed: %v", path, err)), nil
 	}
 	return states.Changed(fmt.Sprintf("%s was removed.", path), changes), nil
@@ -872,10 +884,28 @@ func fileSymlink(c *exec.Context, args *value.Map) (states.Result, error) {
 		return states.False("This state needs a target for the link."), nil
 	}
 
-	info, statErr := os.Lstat(path)
+	// Inside the directory that holds the link (DIVERGENCE 5.861). By
+	// path, `force` removed whatever a link another account had planted
+	// above the name led to, and the new link was made there.
+	root, base, err := openParentTrusted(path)
+	if err != nil && !isNotExist(err) {
+		return states.False(fmt.Sprintf("The link %s was not made: %v", path, err)), nil
+	}
+	// Closed through the variable: when the parent is made below, root is
+	// opened then.
+	defer func() {
+		if root != nil {
+			root.Close()
+		}
+	}()
+	var info os.FileInfo
+	statErr := fs.ErrNotExist
+	if root != nil {
+		info, statErr = root.Lstat(base)
+	}
 	switch {
 	case statErr == nil && info.Mode()&os.ModeSymlink != 0:
-		current, err := os.Readlink(path)
+		current, err := readlinkIn(root, base)
 		if err != nil {
 			return states.False(fmt.Sprintf("The link %s could not be read: %v", path, err)), nil
 		}
@@ -892,10 +922,10 @@ func fileSymlink(c *exec.Context, args *value.Map) (states.Result, error) {
 		if c.Test {
 			return states.WouldChange(fmt.Sprintf("The link %s would be repointed at %s.", path, target), changes), nil
 		}
-		if err := os.Remove(path); err != nil {
+		if err := root.Remove(base); err != nil {
 			return states.False(fmt.Sprintf("The old link %s could not be removed: %v", path, err)), nil
 		}
-		if err := os.Symlink(target, path); err != nil {
+		if err := symlinkIn(root, target, base); err != nil {
 			return states.False(fmt.Sprintf("The link %s could not be created: %v", path, err)), nil
 		}
 		return states.Changed(fmt.Sprintf("The link %s was repointed at %s.", path, target), changes), nil
@@ -908,10 +938,10 @@ func fileSymlink(c *exec.Context, args *value.Map) (states.Result, error) {
 		if c.Test {
 			return states.WouldChange(fmt.Sprintf("%s would be replaced with a link to %s.", path, target), changes), nil
 		}
-		if err := os.RemoveAll(path); err != nil {
+		if err := root.RemoveAll(base); err != nil {
 			return states.False(fmt.Sprintf("%s could not be removed: %v", path, err)), nil
 		}
-		if err := os.Symlink(target, path); err != nil {
+		if err := symlinkIn(root, target, base); err != nil {
 			return states.False(fmt.Sprintf("The link %s could not be created: %v", path, err)), nil
 		}
 		return states.Changed(fmt.Sprintf("%s was replaced with a link to %s.", path, target), changes), nil
@@ -921,12 +951,25 @@ func fileSymlink(c *exec.Context, args *value.Map) (states.Result, error) {
 		if c.Test {
 			return states.WouldChange(fmt.Sprintf("The link %s would be created pointing at %s.", path, target), changes), nil
 		}
-		if states.Bool(args, "makedirs", false) {
-			if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-				return states.False(fmt.Sprintf("The parent directories of %s could not be created: %v", path, err)), nil
+		if root == nil {
+			// The parent is not there. It is made only with makedirs, and
+			// the directories above it are checked first, as file.directory
+			// checks them (5.854): a swap between the check and the mkdir
+			// can still have an empty directory made, which the open below
+			// then refuses.
+			if states.Bool(args, "makedirs", false) {
+				if err := checkDirsAbove(path); err != nil {
+					return states.False(fmt.Sprintf("The link %s was not made: %v", path, err)), nil
+				}
+				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+					return states.False(fmt.Sprintf("The parent directories of %s could not be created: %v", path, err)), nil
+				}
+			}
+			if root, base, err = openParentTrusted(path); err != nil {
+				return states.False(fmt.Sprintf("The link %s could not be created: %v", path, err)), nil
 			}
 		}
-		if err := os.Symlink(target, path); err != nil {
+		if err := symlinkIn(root, target, base); err != nil {
 			return states.False(fmt.Sprintf("The link %s could not be created: %v", path, err)), nil
 		}
 		return states.Changed(fmt.Sprintf("The link %s was created pointing at %s.", path, target), changes), nil
@@ -935,8 +978,23 @@ func fileSymlink(c *exec.Context, args *value.Map) (states.Result, error) {
 
 func fileTouch(c *exec.Context, args *value.Map) (states.Result, error) {
 	path := filepath.Clean(states.Str(args, "name", ""))
-	if _, err := os.Lstat(path); err == nil {
-		return states.True(fmt.Sprintf("%s already exists.", path)), nil
+	// Whether the file is there is asked inside its directory, opened by
+	// the trust rule (DIVERGENCE 5.861). os.Lstat by path walked any link
+	// above the name, so a directory another account had swapped for a
+	// link answered "already exists" for a file in the directory it led
+	// to: nothing was written, and the state reported the wrong file as
+	// converged. A directory that is missing is left to writeAtomic, which
+	// opens it by the same rule and says so.
+	root, base, err := openParentTrusted(path)
+	switch {
+	case err == nil:
+		_, statErr := root.Lstat(base)
+		root.Close()
+		if statErr == nil {
+			return states.True(fmt.Sprintf("%s already exists.", path)), nil
+		}
+	case !isNotExist(err):
+		return states.False(fmt.Sprintf("%s was not created: %v", path, err)), nil
 	}
 	changes := value.MapOf("file", states.Change(nil, "created"))
 	if c.Test {
@@ -970,7 +1028,23 @@ func fileTouch(c *exec.Context, args *value.Map) (states.Result, error) {
 // os.Chtimes follows a symlink, as touch(1) does without -h.
 func fileTouchExec(c *exec.Context, args *value.Map) (states.Result, error) {
 	path := filepath.Clean(states.Str(args, "name", ""))
-	if _, err := os.Lstat(path); err != nil {
+	// A link at the name is held to followLink's rule, and the times are
+	// set inside the directory that holds what it leads to (DIVERGENCE
+	// 5.861): os.Chtimes by path followed any link, at the name or above
+	// it.
+	real, err := followLink(path)
+	if err != nil {
+		return states.False(fmt.Sprintf("%s was not touched: %v", path, err)), nil
+	}
+	root, base, err := openParentTrusted(real)
+	if err != nil {
+		if isNotExist(err) {
+			return fileTouch(c, args)
+		}
+		return states.False(fmt.Sprintf("%s was not touched: %v", path, err)), nil
+	}
+	defer root.Close()
+	if _, err := root.Lstat(base); err != nil {
 		return fileTouch(c, args)
 	}
 	changes := value.MapOf("file", states.Change(nil, "touched"))
@@ -978,7 +1052,7 @@ func fileTouchExec(c *exec.Context, args *value.Map) (states.Result, error) {
 		return states.WouldChange(fmt.Sprintf("%s would have its times set to now.", path), changes), nil
 	}
 	now := time.Now()
-	if err := os.Chtimes(path, now, now); err != nil {
+	if err := root.Chtimes(base, now, now); err != nil {
 		return states.False(fmt.Sprintf("%s could not be touched: %v", path, err)), nil
 	}
 	return states.Changed(fmt.Sprintf("%s had its times set to now.", path), changes), nil

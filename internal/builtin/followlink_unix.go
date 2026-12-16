@@ -389,3 +389,25 @@ func writeAtomicIn(root *os.Root, name string, data []byte, mode os.FileMode) er
 		return nil
 	})
 }
+
+// symlinkIn makes name in root a link to target, and readlinkIn reads one;
+// renameBetween renames between two directories that openDirTrusted
+// opened. On Unix the first two are the root's own, which do not resolve
+// name outside root. DIVERGENCE 5.861.
+func symlinkIn(root *os.Root, target, name string) error { return root.Symlink(target, name) }
+
+func readlinkIn(root *os.Root, name string) (string, error) { return root.Readlink(name) }
+
+// renameBetween renames inside one root when the two names are in the
+// same directory. Across two directories there is no portable renameat --
+// golang.org/x/sys/unix is not vendored, and syscall has it on Linux only
+// -- so the rename is by path, after both directories have been opened and
+// checked: a directory swapped for a link in the moment between the check
+// and the rename still redirects it. That window is recorded, not closed.
+// DIVERGENCE 5.861.
+func renameBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
+	if sameDir(source, dest) {
+		return src.Rename(sbase, dbase)
+	}
+	return atomicfile.Rename(source, dest)
+}

@@ -43,3 +43,20 @@ func writeAtomic(path string, data []byte, mode os.FileMode) error {
 func writeAtomicIn(root *os.Root, name string, data []byte, mode os.FileMode) error {
 	return atomicfile.WritePreparedIn(root, name, data, mode, nil)
 }
+
+// symlinkIn, readlinkIn and renameBetween work by path here, as these
+// states always did on this platform: openDirTrusted checks nothing that
+// a root would add to, and a link's target as Windows stores it, and the
+// retries atomicfile.Rename makes for a file another process holds open,
+// are what the states were tested with. DIVERGENCE 5.861.
+func symlinkIn(root *os.Root, target, name string) error {
+	return os.Symlink(target, filepath.Join(root.Name(), name))
+}
+
+func readlinkIn(root *os.Root, name string) (string, error) {
+	return os.Readlink(filepath.Join(root.Name(), name))
+}
+
+func renameBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
+	return atomicfile.Rename(source, dest)
+}

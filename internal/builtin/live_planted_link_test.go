@@ -10,7 +10,10 @@ import (
 	"strings"
 	"syscall"
 	"testing"
+	"time"
 
+	"github.com/edlitmus/halite/internal/exec"
+	"github.com/edlitmus/halite/internal/states"
 	"github.com/edlitmus/halite/internal/value"
 )
 
@@ -344,5 +347,103 @@ func TestLivePlantedLinkAboveAWriteIsNotFollowedAsRoot(t *testing.T) {
 	if fi, err := os.Stat(own); res.Result == nil || !*res.Result || err != nil ||
 		int(fi.Sys().(*syscall.Stat_t).Uid) != w.otherUID {
 		t.Errorf("a file in the account's own home, no link: %v, %q, %v", res.Result, res.Comment, err)
+	}
+}
+
+// The rest of the file states, as root (DIVERGENCE 5.861). For each,
+// `nobody` owns a home with app in it a link to a root directory whose
+// bin holds conf, root's file. Before, a root file.absent removed conf,
+// file.symlink with force replaced it, file.touch (the execution
+// function) set its times, file.copy read it out to a path root chose,
+// and file.rename moved it out or a file over it -- each because the link
+// was above the name and nothing looked there. The state touch answered
+// "already exists" for it, which is the wrong file converged.
+func TestLivePlantedLinkAboveAFileStateIsNotFollowedAsRoot(t *testing.T) {
+	w := liveLinkGate(t)
+	why := "belongs to uid " + strconv.Itoa(w.otherUID)
+	old := time.Date(2001, 6, 1, 0, 0, 0, 0, time.UTC)
+	for i, c := range []struct {
+		name  string
+		state string
+		args  func(home, own string) *value.Map
+	}{
+		{"absent", "file.absent", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"symlink force", "file.symlink", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"), "target", "/nowhere", "force", true)
+		}},
+		{"touch", "file.touch", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"touch exec", "exec:file.touch", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"copy from", "file.copy", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(own, "out"), "source", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"rename from", "file.rename", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(own, "moved"), "source", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"rename to", "file.rename", func(home, own string) *value.Map {
+			src := filepath.Join(own, "src")
+			if err := os.WriteFile(src, []byte("the tree's\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"), "source", src, "force", true)
+		}},
+		{"managed makedirs", "file.managed", func(home, own string) *value.Map {
+			return value.MapOf("name", filepath.Join(home, "app", "bin", "sub", "f"), "contents", "x\n", "makedirs", true)
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			usr := w.dir(t, "usr-"+strconv.Itoa(i), 0o755, 0, 0)
+			bin := filepath.Join(usr, "bin")
+			if err := os.Mkdir(bin, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			conf := filepath.Join(bin, "conf")
+			if err := os.WriteFile(conf, []byte("root's\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(conf, old, old); err != nil {
+				t.Fatal(err)
+			}
+			home := w.dir(t, "home-"+strconv.Itoa(i), 0o755, w.otherUID, w.otherGID)
+			w.link(t, usr, filepath.Join(home, "app"), w.otherUID)
+			own := t.TempDir()
+
+			call := New().States.Call
+			if c.state == "exec:file.touch" {
+				call = func(ctx *exec.Context, _ string, a *value.Map) (states.Result, error) {
+					return fileTouchExec(ctx, a)
+				}
+			}
+			res, err := call(newCtx(false), c.state, c.args(home, own))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.Result == nil || *res.Result || !strings.Contains(res.Comment, why) {
+				t.Errorf("%s through the link: result %v, %q", c.state, res.Result, res.Comment)
+			}
+			fi, err := os.Lstat(conf)
+			if err != nil || !fi.Mode().IsRegular() {
+				t.Fatalf("root's file is gone or replaced: %v, %v", fi, err)
+			}
+			if !fi.ModTime().Equal(old) {
+				t.Errorf("root's file had its times set to %s", fi.ModTime())
+			}
+			if b, _ := os.ReadFile(conf); string(b) != "root's\n" {
+				t.Errorf("root's file now holds %q", b)
+			}
+			if entries, _ := os.ReadDir(bin); len(entries) != 1 {
+				t.Errorf("something was added where the link leads: %v", entries)
+			}
+			for _, p := range []string{"out", "moved"} {
+				if _, err := os.Lstat(filepath.Join(own, p)); err == nil {
+					t.Errorf("%s was made from root's file", p)
+				}
+			}
+		})
 	}
 }
