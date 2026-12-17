@@ -275,6 +275,34 @@ func TestTimeoutKillsAForkedChildToo(t *testing.T) {
 	}
 }
 
+// A command that exits 0 while a process it started keeps its output
+// pipe open succeeded: that is what `service X restart` does when the
+// daemon keeps the caller's stderr. os/exec reports it as ErrWaitDelay
+// once waitDelay has passed, and Run took that for a failure, so every
+// such restart failed its state and the highstate (issue 1094,
+// DIVERGENCE 5.867). A non-zero exit in the same shape is still the
+// command's own failure.
+func TestACommandWhoseChildHoldsThePipeIsJudgedByItsOwnExit(t *testing.T) {
+	r := &OSRunner{}
+
+	start := time.Now()
+	res, err := r.Run(context.Background(), helperCommand("spawn-then-exit", "0"))
+	if err != nil {
+		t.Fatalf("a command that exited 0 failed: %v", err)
+	}
+	if res.Code != 0 || !strings.Contains(res.Stdout, "started") {
+		t.Errorf("code %d, stdout %q: want 0 and the output written before the exit", res.Code, res.Stdout)
+	}
+	if elapsed := time.Since(start); elapsed > 3*waitDelay {
+		t.Errorf("Run waited %v for a pipe the grandchild held; waitDelay is %v", elapsed, waitDelay)
+	}
+
+	res, err = r.Run(context.Background(), helperCommand("spawn-then-exit", "3"))
+	if err == nil || res.Code != 3 {
+		t.Errorf("a command that exited 3 gave code %d and error %v", res.Code, err)
+	}
+}
+
 func TestStdinAndDir(t *testing.T) {
 	dir := t.TempDir()
 	r := &OSRunner{}

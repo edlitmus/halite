@@ -63718,6 +63718,43 @@ sampled torn-read count is the only check of the writer. A reader that is
 not `loadPair` -- a script or another tool reading the two files -- still
 sees the moment between the renames.
 
+### 5.867 A command that exited 0 failed when a process it started held the output pipe (2026-12-17)
+
+`service zerotier restart` failed in the nightly highstate on two FreeBSD
+hosts, on 2026-12-16 and again on 2026-12-17. Each time, the state failed
+with `exec: WaitDelay expired before I/O complete`, and the highstate
+returned retcode 1. The daemon was running afterwards. The restart had
+worked; the daemon it started kept the caller's stderr open.
+
+`Run` sets `WaitDelay`, beside the process-group kill, so that `Wait` stops
+waiting for a pipe that a descendant holds (`waitDelay`, 2 s). os/exec
+uses it in two cases: after the context kills the child, and after the
+child exits while the pipes stay open. In the second case, when the child
+exited 0, `Wait` returns `exec.ErrWaitDelay`. `Run` checked only for the
+context and for an `ExitError`, so this error went to the generic failure
+return. The comment on `waitDelay` named only the first case, and nothing
+tested the second.
+
+**Reproduced.** On beastie, at 9fd6a007,
+`halite-hub run <node> cmd.run 'sleep 6 &'` failed with that error.
+`'sleep 6 > /dev/null 2>&1 &'` returned with no error.
+`TestACommandWhoseChildHoldsThePipeIsJudgedByItsOwnExit` starts a helper
+that prints a line, starts a grandchild that holds the pipe for four times
+`waitDelay`, and exits. Before the fix the test failed with the same
+error.
+
+**Fix.** `Run` returns success for `exec.ErrWaitDelay`. os/exec returns it
+only for a child that exited 0; a non-zero exit still comes back as an
+`ExitError`, and the test checks exit 3 for that. The check comes after
+the context test, so a timeout or cancel is still reported as itself.
+Output written before the pipes were closed is kept; only what the
+descendant would have written later is lost.
+
+**Not verified.** Whether `systemctl restart` on a Linux host ever hits
+this; it does not normally hand the unit the caller's pipes. The other
+half of the zerotier failure, `pkg.latest` reporting an upgrade that did
+not happen and so firing the `watch` every night, is #1095 and is not
+fixed here.
 
 ## 6. Everything else not started
 
