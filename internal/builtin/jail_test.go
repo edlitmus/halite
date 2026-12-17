@@ -495,3 +495,31 @@ func TestAJailNamedWithADotIsSaidToBeAHierarchyNotMissing(t *testing.T) {
 		t.Errorf("a name with no dot got the hierarchy hint: %v", err)
 	}
 }
+
+// A jail name reaches jail(8)'s argv beside -c or -r, where a leading `-`
+// is read as an option and `name=value` as a jail parameter:
+// `jail -c path=/ command=/bin/sh` creates a jail and runs a host command,
+// and `-J <file>` writes a jid file as root where the caller chose
+// (finding 69 of the 2026-12-10 audit). Both are refused before jail runs.
+// A dotted name is a hierarchy and is still handed over.
+func TestAJailNameThatJailWouldReadAsAnOptionOrAParameterIsRefused(t *testing.T) {
+	for _, name := range []string{"-J/etc/x", "-", "path=/", "web exec.start=/bin/sh", "a\nb"} {
+		c, runner := jailFixture(t, nil)
+		if err := jailRun(c, "", "-c", name); err == nil {
+			t.Errorf("%q was handed to jail", name)
+		}
+		if len(runner.Ran) != 0 {
+			t.Errorf("%q: ran %q", name, runner.RanCommands())
+		}
+	}
+	c, runner := jailFixture(t, map[string]hexec.Result{"jail -c mail": {}, "jail -r web.example": {}})
+	if err := jailRun(c, "", "-c", "mail"); err != nil {
+		t.Errorf("a plain name was refused: %v", err)
+	}
+	if err := jailRun(c, "", "-r", "web.example"); err != nil {
+		t.Errorf("a dotted name was refused: %v", err)
+	}
+	if len(runner.Ran) != 2 {
+		t.Errorf("ran %q, want both", runner.RanCommands())
+	}
+}
