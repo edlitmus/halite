@@ -3,7 +3,6 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -210,6 +209,30 @@ func TestFilesVerdict(t *testing.T) {
 	}
 }
 
+// tickRate is what a timeline line must say for b bytes in a tick: the
+// rate written to the three places writeTimeline writes it to. The check
+// compared the parsed figure with the exact rate within 0.0005, which is
+// the rounding itself, so a tick whose rate fell exactly half-way failed:
+// 25,581,250 bytes is 2.0465 Gbit/s, written 2.046, and the difference in
+// floating point is a hair over 0.0005. It did, in CI.
+func tickRate(b int64) string { return fmt.Sprintf("%.3f", gbps(b, tick)) }
+
+func TestATimelineRateThatFallsHalfWayStillAgreesWithItsBytes(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "timeline")
+	start := time.UnixMilli(1_000_000)
+	r := &fetching{start: start}
+	r.tickBytes = make([]atomic.Int64, 1)
+	r.tickFetches = make([]atomic.Int64, 1)
+	r.tickBytes[0].Store(25_581_250)
+	r.tickFetches[0].Store(1)
+
+	if err := r.writeTimeline(path); err != nil {
+		t.Fatal(err)
+	}
+
+	checkTimeline(t, path, filesResult{Seconds: tick.Seconds(), Fetches: 1, Bytes: 25_581_250}, start, start.Add(tick))
+}
+
 // checkTimeline holds -timeline to the run it was written for: one line a
 // tick of the run and none past it, stamped with the wall-clock times the
 // run had, and adding up to exactly the fetches and payload the result
@@ -228,8 +251,8 @@ func checkTimeline(t *testing.T, path string, r filesResult, began, ended time.T
 	var fetches, bytes, prev int64
 	for i, l := range lines {
 		var ms, n, b int64
-		var rate float64
-		if _, err := fmt.Sscanf(l, "%d %f %d %d", &ms, &rate, &n, &b); err != nil {
+		var rate string
+		if _, err := fmt.Sscanf(l, "%d %s %d %d", &ms, &rate, &n, &b); err != nil {
 			t.Fatalf("line %d %q: %v", i+1, l, err)
 		}
 		at := time.UnixMilli(ms)
@@ -239,8 +262,8 @@ func checkTimeline(t *testing.T, path string, r filesResult, began, ended time.T
 		if i > 0 && ms-prev != tick.Milliseconds() {
 			t.Fatalf("line %d is %d ms after the one before; want %d", i+1, ms-prev, tick.Milliseconds())
 		}
-		if want := gbps(b, tick); math.Abs(rate-want) > 0.0005 {
-			t.Fatalf("line %d says %.3f Gbit/s for %d bytes in a tick; want %.3f", i+1, rate, b, want)
+		if want := tickRate(b); rate != want {
+			t.Fatalf("line %d says %s Gbit/s for %d bytes in a tick; want %s", i+1, rate, b, want)
 		}
 		prev = ms
 		fetches += n
