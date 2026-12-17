@@ -9643,7 +9643,7 @@ win_registry.set_value(hive: string, key: string, vname: string = , vdata: any, 
 | `vtype` | string | `sz` | The registry type. It is stated rather than guessed: a program reading a setting as a number does not find one written as a string. |
 | `view` | string | `native` | Which registry a 64-bit Windows keeps: native, 32 or 64. A 32-bit application's settings live under the 32 view. |
 
-*changes the system · honours `--test` · SPEC section 15.3*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.3*
 
 #### `win_registry.value_exists`
 

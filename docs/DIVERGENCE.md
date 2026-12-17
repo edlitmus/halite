@@ -64546,6 +64546,33 @@ the chapter listed the function.
 **Not verified.** That `compresscmd` runs its program on a real
 logrotate. That was traced in logrotate's manual, not run.
 
+### 5.879 win_registry.set_value wrote any value as SYSTEM without being arbitrary_code (2026-12-17)
+
+Finding 40 of the 2026-12-10 audit.
+
+**The defect.** `win_registry.set_value` writes a chosen value at a
+chosen key, as SYSTEM. Several such values are programs Windows runs:
+a service's `ImagePath`, a `Run` key, an Image File Execution Options
+debugger. The function was not `arbitrary_code`, so a wildcard grant
+of `*` or `win_registry.*` gave a principal meant to be denied arbitrary
+code execution as SYSTEM. A node that requires signatures only for that
+class also accepted it unsigned. `file.write` and `win_task.create` are
+marked for exactly this reason.
+
+**Fixed.** `set_value` is `arbitrary_code`. `create_key` and
+`delete_key` are not, because a key without a value names nothing to
+run.
+
+**Breaking** for a role that relied on a wildcard to grant
+`win_registry.set_value`. It must name the function.
+
+**Tests.** `TestWritingARegistryValueIsArbitraryCodeAndMakingAKeyIsNot`
+runs on every platform, since the signature is the same everywhere.
+Removing the mark fails it.
+
+**Not verified.** On Windows. Only the signature changed, and the
+function's behaviour did not.
+
 ### 5.881 environ.setval set the root agent's PATH without being arbitrary_code (2026-12-17)
 
 Finding 33 of the 2026-12-10 audit.
