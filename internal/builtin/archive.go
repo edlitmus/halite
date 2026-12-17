@@ -260,7 +260,7 @@ func extractArchive(src, dest string, overwrite, dryRun bool) ([]string, error) 
 // test can use small ones. The limits are a parameter and not a package
 // variable because a package variable set by one test is read by another
 // that is running beside it.
-func extractArchiveWith(src, dest string, overwrite, dryRun bool, limits archiveLimits) ([]string, error) {
+func extractArchiveWith(src, dest string, overwrite, dryRun bool, limits archiveLimits) (written []string, err error) {
 	budget := &archiveBudget{limits: limits}
 	absDest, err := filepath.Abs(dest)
 	if err != nil {
@@ -283,7 +283,19 @@ func extractArchiveWith(src, dest string, overwrite, dryRun bool, limits archive
 	}
 	defer closeAll(f, closers)
 
-	var written, links []string
+	var links []string
+	// Every link this run made is checked again against what the run left,
+	// on every return and not only the one after the last entry. A link that
+	// dangled when it was made can resolve outside once a later entry has
+	// supplied the rest of its path; and an entry refused part way -- past
+	// the budget, or escaping -- returned before the check, leaving such a
+	// link in place for whatever reads the destination next (finding 67 of
+	// the 2026-12-10 audit, DIVERGENCE 5.891).
+	defer func() {
+		if lerr := removeEscapingLinks(root, links); lerr != nil && err == nil {
+			err = lerr
+		}
+	}()
 	for {
 		h, err := tr.Next()
 		if err == io.EOF {
@@ -396,16 +408,23 @@ func extractArchiveWith(src, dest string, overwrite, dryRun bool, limits archive
 			continue
 		}
 	}
-	// A link that dangled when it was made can resolve outside once a
-	// later entry has supplied the rest of its path, so every link this
-	// run made is checked again against the finished tree.
+	return written, nil
+}
+
+// removeEscapingLinks checks every link in links against the tree as it is
+// now, removes each one that leads outside it, and reports the first. All
+// of them: it used to stop at the first, and leave any after it.
+func removeEscapingLinks(root *os.Root, links []string) error {
+	var first error
 	for _, rel := range links {
 		if err := linkStaysInside(root, rel); err != nil {
 			_ = root.Remove(rel)
-			return written, fmt.Errorf("archive entry %q links outside the destination: %w", filepath.ToSlash(rel), err)
+			if first == nil {
+				first = fmt.Errorf("archive entry %q links outside the destination: %w", filepath.ToSlash(rel), err)
+			}
 		}
 	}
-	return written, nil
+	return first
 }
 
 // openExtractRoot opens the destination as an os.Root.

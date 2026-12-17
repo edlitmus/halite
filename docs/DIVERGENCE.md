@@ -64580,6 +64580,35 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.891 A refused tar entry left the escaping links made before it (2026-12-17)
+
+Finding 67 of the 2026-12-10 audit.
+
+**The defect.** Tar extraction makes a link whose target is lexically
+inside the destination. It then checks every link again against the
+finished tree, because `x -> p/..` is the destination until a later
+`p -> .` makes it the parent (5.300). That second
+check ran only after the last entry. An entry refused part way returned
+before it, whether past the budget, outside the destination or
+unreadable. So an archive could put the escaping links first and end on
+a refused entry. Root then left a link inside the destination that leads
+to any ancestor of it, up to `/`, for the next thing that reads or
+writes there. The check also stopped at the first bad link and left any
+after it.
+
+**Fixed.** The check runs in a deferred function, on every return of
+`extractArchiveWith`, and `removeEscapingLinks` removes every link that
+escapes. It reports the first one, and does not replace the error that
+stopped the extraction.
+
+**Tests.** `TestArchiveLinksAreCheckedWhenALaterEntryIsRefused`
+extracts `x` and `y` (both `-> p/..`), then `p -> .`, then
+`../outside.txt`, which is refused. On the old code both links stay.
+Stopping the check at the first link leaves `y`.
+
+**Zip** is not affected: `extractZip` makes no links at all; a zip
+symlink entry is written as a file.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
