@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"unicode"
 
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/signature"
@@ -707,6 +708,16 @@ func jailNameOf(line string) (string, bool) {
 // wants is a real question; starting the jail the state names is the
 // answer that does what the state says.
 func jailRun(c *exec.Context, conf, verb, name string) error {
+	// The name lands in jail(8)'s argv beside -c or -r, where a leading
+	// `-` is an option (`-J <file>` writes a jid file as root) and
+	// `name=value` is a jail parameter (`command=` runs a host command
+	// in the new jail). Neither is a jail's name, and every route here
+	// -- the three execution functions and the state -- passes one a
+	// caller chose (finding 69 of the 2026-12-10 audit).
+	if strings.HasPrefix(name, "-") || strings.ContainsRune(name, '=') ||
+		strings.ContainsFunc(name, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
+		return fmt.Errorf("%q is not a jail name: jail(8) would read it as an option or a parameter; refused", name)
+	}
 	if err := haveJail(c, "jail"); err != nil {
 		return err
 	}

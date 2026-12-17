@@ -64580,6 +64580,36 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.883 jail.start, stop and restart handed jail(8) a name it would read as an option or a parameter (2026-12-17)
+
+Finding 69 of the 2026-12-10 audit.
+
+**The defect.** `jailRun` put the caller's jail name into
+`jail -c <name>` or `jail -r <name>` unchecked. jail(8) reads a leading
+`-` as an option: `-J <file>` writes a jid file, as root, where the
+caller chose. It reads `name=value` as a jail parameter: `jail -c path=/
+command=/bin/sh` creates a jail rooted at the host's `/` and runs the
+command. `jail.start`, `jail.stop`, `jail.restart` and the
+`jail.running` state all pass a name the caller chose, and none is
+`arbitrary_code`. So a principal granted only jail control could run
+commands as root.
+
+**Fixed.** `jailRun` refuses a name that begins with `-` or contains `=`,
+whitespace or a control character, before jail runs. It is the one
+function every route shares. A dotted name, which is a hierarchy, is
+still handed over. The finding also offered requiring the name to be in
+`jail.conf`. That would refuse `jail -r` of a running jail created
+outside it, which is a real use.
+
+**Tests.** `TestAJailNameThatJailWouldReadAsAnOptionOrAParameterIsRefused`
+gives jailRun five option-shaped or parameter-shaped names. Nothing is
+run for any of them. A plain name and a dotted one still are. With the
+refusal removed, six checks fail.
+
+**Not verified.** jail(8)'s reading of such names on a real host. That
+was taken from the manual. jail cannot be entered from this development
+host.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
