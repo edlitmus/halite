@@ -61131,6 +61131,52 @@ On `r720`, 5.808.20's run with this change: the burst again filled the machine (
 
 **Not verified.** A hub with reactor rules that do match most of what it publishes, where this saves nothing. Linux, AWS. A relay with the machine to itself.
 
+#### 5.808.22 On a hub, the event bus's lock slowed warm jobs before 5.808.19, and it does not limit them now (2026-12-17)
+
+**The question.** Issue 1055: 5.769's ext4 trace of a warm 20,000-node job
+named `eventbus.(*Bus).Append` as the longest remaining wait, and nobody
+showed whether it limits throughput. 5.808.19 then gave `Append` group
+commit, measured on a relay, and left "whether a hub's own nodes, not a
+relay's, see the same change" unverified.
+
+**Run.** On beastie (FreeBSD 15.2, ZFS, 12 cores), a lab hub on loopback
+and 8,000 simfleet nodes, both on the one machine, so the figures are
+indicative. 8,000 rather than more because `kern.maxfiles` is 25,000 and
+the host's live services were running. Each leg: connect, one first
+`test.ping`, five warm ones 15 s apart, and the hub's mutex profile
+(`debug_mutex_fraction: 20`) diffed across the warm five. Two builds,
+alternated, two runs each:
+
+- `main` at 423d5a9b, with group commit;
+- the same with one lock around the whole of `Append`, so each record is
+  written alone, one write per caller under a lock, as before 5.808.19.
+  This build was made for the measurement and was not committed.
+
+Every ping returned from all 8,000 nodes in every run.
+
+| warm ping, p95 of returns | run 1 | run 2 |
+|---|---|---|
+| `main` | 513 to 660 ms, mean 553 | 535 to 669 ms, mean 612 |
+| serial append | 620 to 947 ms, mean 776 | 591 to 797 ms, mean 692 |
+
+In the profiles, `Bus.Append` was not among `main`'s 40 largest lock
+waits in either run. Nearly all of `main`'s waiting was
+`job.(*Cache).File`, the job cache's per-job lock, which 5.808.19 named
+as the next one. In the serial build, `Append` was most of the waiting:
+1.45 h of 2.54 h, and 4,553 s of 4,704 s. Summed waits varied a great deal
+between runs of the same build (`main`: 90 s and 2,751 s), so only the
+ranking is read from them, not the size.
+
+**Answer.** Yes, before 5.808.19 the lock limited a hub's warm jobs as well
+as a relay's: the serial build's mean warm p95 was 223 ms (40%) and 80 ms
+(13%) slower than `main`'s. The ranges overlap and there are two runs of
+each, so that size is loose; the profiles' ranking is the firmer result.
+No, it does not now. Issue 1055's item is closed on that. The next lock on a
+return's path is the job cache's, for a hub and for a relay alike.
+
+**Not verified.** ext4 and UFS, where 5.769 saw it; 20,000 nodes; a hub on
+a machine of its own. Two runs of each build.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
