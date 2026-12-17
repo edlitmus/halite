@@ -158,3 +158,56 @@ func sameDir(a, b string) bool {
 
 // isNotExist is errors.Is(err, fs.ErrNotExist), for the states below.
 func isNotExist(err error) bool { return errors.Is(err, fs.ErrNotExist) }
+
+// The file execution functions below act the same way, and for the same
+// reason: file.remove, file.rmdir, file.mkdir, file.makedirs, file.move,
+// file.hardlink, file.truncate, file.seek_write and file.copy's read of its
+// source each went by path, so `file.remove path=/home/deploy/app/conf`
+// with `~/app -> /etc` removed /etc/conf as root, as the states did before
+// 5.861. DIVERGENCE 5.861.1.
+
+// mkdirAllTrusted is os.MkdirAll made from the deepest directory of p that
+// exists, opened by openDirTrusted, and inside it. The directories it makes
+// are root's and new, so nothing can be planted in them, and nothing above
+// the first is resolved again by path; this is not the check-then-act
+// checkDirsAbove leaves the states' `makedirs` with (5.861). The mode is
+// masked to its permission bits, which is all os.Root.MkdirAll accepts and
+// all os.MkdirAll applied; the leaf gets the rest from applyMode.
+func mkdirAllTrusted(p string, mode os.FileMode) error {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return err
+	}
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		root, err := openDirTrusted(dir)
+		if err == nil {
+			defer root.Close()
+			rel, err := filepath.Rel(dir, abs)
+			if err != nil || rel == "." {
+				return err
+			}
+			return root.MkdirAll(rel, mode.Perm())
+		}
+		if !isNotExist(err) || filepath.Dir(dir) == dir {
+			return err
+		}
+	}
+}
+
+// openFileTrusted opens an existing file for file.truncate and
+// file.seek_write, which opened it by path and so followed a link at the
+// name as well as every link above it. The link at the name is held to
+// followLink's rule (5.558), and the directory of the file it leads to is
+// opened by openDirTrusted.
+func openFileTrusted(p string, flag int) (*os.File, error) {
+	real, err := followLink(p)
+	if err != nil {
+		return nil, err
+	}
+	root, base, err := openParentTrusted(real)
+	if err != nil {
+		return nil, err
+	}
+	defer root.Close()
+	return root.OpenFile(base, flag, 0)
+}

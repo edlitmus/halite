@@ -60,3 +60,7 @@ func readlinkIn(root *os.Root, name string) (string, error) {
 func renameBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
 	return atomicfile.Rename(source, dest)
 }
+
+func linkBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
+	return os.Link(source, dest)
+}

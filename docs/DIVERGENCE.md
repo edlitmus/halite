@@ -63498,6 +63498,54 @@ The rest of findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md
 - **`makedirs` is check-then-act,** as 5.854 and 5.857 record for `file.directory` and `file.recurse`. A swap in that moment can have an empty root-owned directory made where the link leads. The open that follows is refused.
 - **The execution functions still act by path:** `file.remove`, `file.move`, `file.hardlink`, `file.mkdir`, `file.makedirs`, `file.rmdir`, `file.truncate`, `file.seek_write`, and the read half of `file.copy`. The exec forms of `file.symlink` and `file.touch` go through the states' code and are fixed here. These are the same class, and they are not fixed here.
 
+#### 5.861.1 The file execution functions acted through a link planted above their path (2026-12-17)
+
+The item 5.861 left open: the `file.*` execution functions still acted by path (`internal/builtin/file.go`, `file_more.go`, `file_edit.go`, `file_patch.go`, `file_trusted.go`, `followlink_unix.go`, `followlink_other.go`).
+
+**The defect.** Each did its remove, mkdir, rename, link, truncate, write or read by path, so the kernel resolved every directory above the path at the moment of the call. An account that owns a directory above a path a root job names could make a subdirectory a link to a root directory, and root acted there. With `~/app -> /usr`:
+- **`file.remove`** with `path=home-deploy/app/bin/conf` removed `/usr/bin/conf`. **`file.rmdir`** removed an empty root directory.
+- **`file.mkdir`** and **`file.makedirs`** made `/usr/bin/sub`. `file.mkdir` then failed, because `applyMode` (5.854) refused, but only after the directories were made.
+- **`file.move`** moved `/usr/bin/conf` out to the job's `dst`, or the job's `src` over it.
+- **`file.hardlink`** linked root's file out to the job's `path`, or made a link in `/usr/bin`. A `src` that was itself a link the account made, in its home, was followed too, on FreeBSD and macOS.
+- **`file.truncate`** emptied root's file. **`file.seek_write`** wrote into it.
+- **`file.copy`** copied root's file out to the job's `dst`, from a `src` reached through the link or a `src` that was itself one. Its write was already held by 5.857.
+
+**Shown on a real FreeBSD.** In a fresh bastille jail on beastie (FreeBSD 15.1-RELEASE), destroyed afterwards, as root, with `nobody` as the other account. Two test binaries were cross-compiled with the same new live test, `TestLivePlantedLinkAboveAFileExecIsNotFollowedAsRoot`: one from this branch, and one from `main` (66c6f5fd), which is the code before this change.
+- **`main`:** all 13 cases failed. `file.remove`: `xusr-0/bin/conf` was gone. `file.rmdir`: `xusr-1/empty` was gone. `file.mkdir` and `file.makedirs`: `something was added where the link leads: [- conf d sub/]`. `file.move` from: conf was gone; to: `root's file now holds "the tree's\n"`. `file.hardlink` from, and from a final link: `out was made from root's file`; to: `[- conf - link]`. `file.truncate`: `root's file now holds ""`. `file.seek_write`: `root's file now holds "planted"`. `file.copy` from, and from a final link: `out was made from root's file`.
+- **This branch:** all 13 passed, each refused naming `belongs to uid 65534`. So did the other planted-link live tests (5.558, 5.854, 5.857, 5.861), the operator-link test, and the unit tests below, as root.
+
+**And on Linux and macOS, as root,** with the same two binaries cross-compiled for each, run under `sudo` from a temporary directory that was removed afterwards. `nobody` was the other account.
+- **Linux:** `system76-pc`, Ubuntu 24.04.5 LTS, kernel 6.18.7, x86_64. On `main`, all 13 cases failed with the same messages as on FreeBSD. On this branch, all 13 were refused naming `belongs to uid 65534`, and every `TestLivePlantedLink*` test, the operator-link test and the unit tests passed.
+- **macOS:** `mini-me`, macOS 27.3, arm64. The same: 13 failed on `main` and 13 were refused on this branch, naming `belongs to uid 4294967294`. Every other test named above passed.
+- **What `os.Link` did with a link as `src`,** by a probe that linked to a link and then ran `Lstat` on the result: on Linux the new name was a link (`L---------`), so the hard link was to the link itself; on macOS it was a regular file, the link's target. With the FreeBSD run above, that is the difference this change removes.
+
+**The change.**
+- **`file.remove`** and **`file.rmdir`** open the directory holding the path with `openParentTrusted` (5.861) and remove inside it. `file.remove` of a path under a missing directory is still `true`.
+- **`file.mkdir`** and **`file.makedirs`** use a new `mkdirAllTrusted`. It opens the deepest directory of the path that exists with `openDirTrusted`, and runs `MkdirAll` inside that root. So this is not the check-then-act that `checkDirsAbove` leaves the states' `makedirs` with. The mode passed to `MkdirAll` is masked to its permission bits, which is all `os.Root.MkdirAll` accepts. `applyMode` still sets the full mode on the leaf.
+- **`file.move`** opens both directories and moves between them with a new `moveExecIn`. It renames first, which replaces `dst` as `rename(2)` does. When the rename fails, as it does across file systems, a regular file is copied with `writeAtomicIn` and removed, as before. A link or a directory is now copied too, but only to a `dst` that does not exist. The old fallback read a link's target, and failed on a directory. It is not 5.861's `movePathIn`: that recreates a link before it tries the rename, so it failed where `dst` existed. Its copy would also merge a directory into one already there, and then remove the source. `TestFileMoveReplacesAsRenameDoes` holds both; it passes on `main`, and with `movePathIn` it failed with `symlinkat /nowhere taken: file exists`.
+- **`file.hardlink`** holds a link at `src` to `followLink`'s rule (5.558) and links the file it leads to. It opens both directories. A new `linkBetween` links inside one root when the two names share a directory, and by path otherwise.
+- **`file.truncate`** and **`file.seek_write`** open the file with a new `openFileTrusted`: `followLink` for a link at the name, then `openParentTrusted`. They truncate or write through that file.
+- **`file.copy`** reads `src` with `readFileTrusted`, as the state does.
+- **Test mode** opens the same directories, so a dry run shows the refusal. `file.seek_write` in test mode is unchanged and checks nothing.
+- **`TestEveryMutatingFunctionReachesTheTestFlag`** finds a function's code by the line the runtime gives for its entry, and assumed that is the line of `func`. After this change, `file.hardlink`'s and `file.truncate`'s literals reported a line inside their bodies (`file_more.go:324` and `:455`), so the audit said it could not find them. With `-gcflags=all=-l` the same test passed, so inlining moves that line. The audit now takes the innermost function whose lines hold the reported line when no function starts on it. With `file.hardlink`'s test branch removed, it still fails, naming `file.hardlink`.
+
+**What an operator sees.** These functions now fail, and name the link, where their path's directory is reached through a link another account made, or lies in a directory another account can write. **`file.hardlink` with a `src` that is a link** now links the file the link leads to on every platform. Before this change, FreeBSD and macOS followed such a link, and Linux linked the link itself, as the runs above show.
+
+**Broken on purpose.** The new unit test, `TestFileExecFunctionsDoNotActThroughALinkPlantedAboveTheirPath`, has 16 cases in each of the two stand-ins (a directory anyone can write, and one the account owns).
+- With `openParentTrusted` opening with `os.OpenRoot` (no checks), 10 failed in each: remove, remove a tree, rmdir, move from and to, hardlink from and to, truncate, seek_write, and copy from.
+- With `mkdirAllTrusted` as `os.MkdirAll`, the two mkdir cases and makedirs failed.
+- With `openFileTrusted` as `os.OpenFile`, truncate and seek_write failed.
+- With `file.hardlink` not calling `followLink`, hardlink from a final link failed: `out was made from what the link leads to`. `TestFileExecFunctionsStillWorkWhereNoLinkWasPlanted` failed too, because the link it made was a link to the link.
+- With `readFileTrusted` not calling `followLink`, copy from a final link was still refused, by `os.Root` (`path escapes from parent`), but not with the reason. That case is held by two checks.
+- `copy to` passed before this change, because 5.857's `writeAtomic` holds the write.
+
+**Not verified, and what is still open.**
+- **Linux distributions other than Ubuntu 24.04, and macOS releases other than 27.3.** The live test's name puts it in the `linux` and `macos` fleet legs' planted-link filter, and the `freebsd` leg runs every `TestLive*`.
+- **`file.move`'s copy across file systems** was not run: the tests run on one file system, where the rename succeeds.
+- **Windows.** Vetted, not run. `linkBetween` links by path there, as `renameBetween` renames.
+- **A link or a move between two directories is check-then-act,** for the reason 5.861 gives: there is no portable `linkat` or `renameat`. A directory swapped for a link between the check and the call still redirects it.
+- **The read-only functions** (`file.read`, `file.grep`, `file.diff`, `file.check_hash` and others) still read by path. They change nothing. But a root job's output can show the contents of a file reached through a planted link. They are not fixed here.
+
 ### 5.862 No extension could run as `extension_user` (2026-12-16)
 
 Issue 926, first seen in 5.738.1 (`internal/extension/confine_unix.go`, `sync.go`, `runtime.go`; `cmd/halite-hub/extensions.go`, `cmd/halite-node/extensions.go`).

@@ -142,12 +142,23 @@ func registerFileExec(r *Registries) {
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				path := states.Str(args, "path", "")
+				path := filepath.Clean(states.Str(args, "path", ""))
+				// Inside the directory that holds it, as file.absent
+				// (DIVERGENCE 5.861.1). A path under a directory that is not
+				// there is already removed, as os.RemoveAll said.
+				root, base, err := openParentTrusted(path)
+				if isNotExist(err) {
+					return !c.Test, nil
+				}
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
 				if c.Test {
-					_, err := os.Lstat(path)
+					_, err := root.Lstat(base)
 					return err == nil, nil
 				}
-				if err := os.RemoveAll(path); err != nil {
+				if err := root.RemoveAll(base); err != nil {
 					return nil, err
 				}
 				return true, nil

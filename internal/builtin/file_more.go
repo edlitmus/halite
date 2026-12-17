@@ -2,11 +2,11 @@ package builtin
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/regexcompat"
 	"github.com/edlitmus/halite/internal/signature"
@@ -160,7 +160,7 @@ func registerFileMore(r *Registries) {
 				if c.Test {
 					return parent, nil
 				}
-				if err := os.MkdirAll(parent, mode); err != nil {
+				if err := mkdirAllTrusted(parent, mode); err != nil {
 					return nil, err
 				}
 				return parent, nil
@@ -179,7 +179,13 @@ func registerFileMore(r *Registries) {
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				path := filepath.Clean(states.Str(args, "path", ""))
-				info, err := os.Lstat(path)
+				// Inside the directory that holds it (DIVERGENCE 5.861.1).
+				root, base, err := openParentTrusted(path)
+				if err != nil {
+					return nil, err
+				}
+				defer root.Close()
+				info, err := root.Lstat(base)
 				if err != nil {
 					return nil, err
 				}
@@ -190,7 +196,7 @@ func registerFileMore(r *Registries) {
 					// Whether it is empty is the one thing the real
 					// call could still refuse on, and reading the
 					// directory answers it without touching it.
-					entries, err := os.ReadDir(path)
+					entries, err := fs.ReadDir(root.FS(), base)
 					if err != nil {
 						return nil, err
 					}
@@ -202,7 +208,7 @@ func registerFileMore(r *Registries) {
 				// os.Remove on a directory removes it only when empty,
 				// which is what rmdir means. A tree wanting the recursive
 				// form asks for file.remove.
-				if err := os.Remove(path); err != nil {
+				if err := root.Remove(base); err != nil {
 					return nil, err
 				}
 				return true, nil
@@ -223,32 +229,29 @@ func registerFileMore(r *Registries) {
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				src, dst := states.Str(args, "src", ""), states.Str(args, "dst", "")
+				src := filepath.Clean(states.Str(args, "src", ""))
+				dst := filepath.Clean(states.Str(args, "dst", ""))
+				// Both directories are opened by openDirTrusted, and the
+				// move is made between them (DIVERGENCE 5.861.1). It went by
+				// path, so a link planted above src moved root's file out,
+				// and one above dst moved the tree's file over root's.
+				sroot, sbase, err := openParentTrusted(src)
+				if err != nil {
+					return nil, err
+				}
+				defer sroot.Close()
+				droot, dbase, err := openParentTrusted(dst)
+				if err != nil {
+					return nil, err
+				}
+				defer droot.Close()
+				if _, err := sroot.Lstat(sbase); err != nil {
+					return nil, err
+				}
 				if c.Test {
-					if _, err := os.Lstat(src); err != nil {
-						return nil, err
-					}
 					return dst, nil
 				}
-				if err := atomicfile.Rename(src, dst); err == nil {
-					return dst, nil
-				}
-				// A rename across filesystems fails with EXDEV, and the
-				// answer is a copy and a remove. Doing it silently is
-				// right here: `mv` does the same, and a tree asking to
-				// move a file does not care which filesystem it is on.
-				data, err := os.ReadFile(src)
-				if err != nil {
-					return nil, err
-				}
-				info, err := os.Stat(src)
-				if err != nil {
-					return nil, err
-				}
-				if err := writeAtomic(dst, data, info.Mode().Perm()); err != nil {
-					return nil, err
-				}
-				if err := os.Remove(src); err != nil {
+				if err := moveExecIn(sroot, sbase, droot, dbase, src, dst); err != nil {
 					return nil, err
 				}
 				return dst, nil
@@ -311,19 +314,39 @@ func registerFileMore(r *Registries) {
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				src, path := states.Str(args, "src", ""), states.Str(args, "path", "")
+				src := filepath.Clean(states.Str(args, "src", ""))
+				path := filepath.Clean(states.Str(args, "path", ""))
+				// A link at src is followed, by followLink's rule, and the
+				// file it leads to is what is linked (DIVERGENCE 5.861.1).
+				// os.Link's answer to a link differed by platform:
+				// linkat(2) with no flags on Linux linked the link itself.
+				// Both directories are opened by openDirTrusted.
+				real, err := followLink(src)
+				if err != nil {
+					return nil, err
+				}
+				sroot, sbase, err := openParentTrusted(real)
+				if err != nil {
+					return nil, err
+				}
+				defer sroot.Close()
+				droot, dbase, err := openParentTrusted(path)
+				if err != nil {
+					return nil, err
+				}
+				defer droot.Close()
 				if c.Test {
-					// The two refusals os.Link would make, asked without
-					// making the link: no source, or a path already taken.
-					if _, err := os.Lstat(src); err != nil {
+					// The two refusals a link would meet, asked without
+					// making it: no source, or a path already taken.
+					if _, err := sroot.Lstat(sbase); err != nil {
 						return nil, err
 					}
-					if _, err := os.Lstat(path); err == nil {
+					if _, err := droot.Lstat(dbase); err == nil {
 						return nil, fmt.Errorf("%s already exists", path)
 					}
 					return path, nil
 				}
-				if err := os.Link(src, path); err != nil {
+				if err := linkBetween(sroot, sbase, droot, dbase, real, path); err != nil {
 					return nil, err
 				}
 				return path, nil
@@ -423,16 +446,25 @@ func registerFileMore(r *Registries) {
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				path := states.Str(args, "path", "")
+				// Opened by openFileTrusted rather than truncated by
+				// path, which followed a link planted above the file
+				// (DIVERGENCE 5.861.1).
+				flag := os.O_WRONLY
 				if c.Test {
-					if _, err := os.Stat(path); err != nil {
-						return nil, err
-					}
-					return path, nil
+					flag = os.O_RDONLY
 				}
-				if err := os.Truncate(path, states.Int(args, "length", 0)); err != nil {
+				f, err := openFileTrusted(path, flag)
+				if err != nil {
 					return nil, err
 				}
-				return path, nil
+				defer f.Close()
+				if c.Test {
+					return path, nil
+				}
+				if err := f.Truncate(states.Int(args, "length", 0)); err != nil {
+					return nil, err
+				}
+				return path, f.Close()
 			},
 		},
 
@@ -498,7 +530,10 @@ func makeDirs(c *exec.Context, args *value.Map) (any, error) {
 	if c.Test {
 		return path, nil
 	}
-	if err := os.MkdirAll(path, mode); err != nil {
+	// From the deepest directory that exists, opened by openDirTrusted
+	// (DIVERGENCE 5.861.1). os.MkdirAll by path made the directories where a
+	// link planted above them led, and applyMode refused only afterwards.
+	if err := mkdirAllTrusted(path, mode); err != nil {
 		return nil, err
 	}
 	// MkdirAll applies the mode only to directories it creates, and the
@@ -508,6 +543,48 @@ func makeDirs(c *exec.Context, args *value.Map) (any, error) {
 		return nil, err
 	}
 	return path, nil
+}
+
+// moveExecIn is file.move between two roots: a rename first, which
+// replaces dst as rename(2) does, and a copy and a remove when the rename
+// fails, as it does across filesystems with EXDEV. Doing that silently is
+// right here: `mv` does the same, and a tree asking to move a file does
+// not care which filesystem it is on.
+//
+// Not movePathIn, which file.rename uses: it recreates a link at dbase
+// before trying the rename, which fails where dst exists and the rename
+// would have replaced it, and its copy merges a directory into one that
+// is already there and then removes the source, which rename(2) and `mv`
+// refuse. The copy here is of a regular file, written atomically as it
+// was before (DIVERGENCE 5.861.1), or of a link or a directory tree to a
+// dst that does not exist yet. The rename's error is the one reported
+// when the copy cannot be made, because it describes the real problem.
+func moveExecIn(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
+	renameErr := renameBetween(src, sbase, dst, dbase, source, dest)
+	if renameErr == nil {
+		return nil
+	}
+	info, err := src.Lstat(sbase)
+	if err != nil {
+		return renameErr
+	}
+	if info.Mode().IsRegular() {
+		data, err := src.ReadFile(sbase)
+		if err != nil {
+			return err
+		}
+		if err := writeAtomicIn(dst, dbase, data, info.Mode().Perm()); err != nil {
+			return err
+		}
+		return src.Remove(sbase)
+	}
+	if _, err := dst.Lstat(dbase); !isNotExist(err) {
+		return renameErr
+	}
+	if err := copyTreeIn(src, sbase, dst, dbase); err != nil {
+		return renameErr
+	}
+	return src.RemoveAll(sbase)
 }
 
 // pathAccess answers test(1)'s questions.

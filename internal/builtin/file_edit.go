@@ -158,18 +158,19 @@ func registerFileEditExec(r *Registries) {
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				src, dst := states.Str(args, "src", ""), states.Str(args, "dst", "")
-				b, err := os.ReadFile(src)
+				// Read as the state reads its source (DIVERGENCE 5.861,
+				// 5.861.1): os.ReadFile followed a link planted above src or
+				// at it, and copied root's file wherever dst said.
+				b, info, err := readFileTrusted(src)
 				if err != nil {
 					return nil, err
 				}
-				mode := os.FileMode(0o644)
+				mode := info.Mode().Perm()
 				if m := states.Str(args, "mode", ""); m != "" {
 					mode, err = parseMode(m)
 					if err != nil {
 						return nil, err
 					}
-				} else if info, err := os.Stat(src); err == nil {
-					mode = info.Mode().Perm()
 				}
 				if c.Test {
 					return true, nil
