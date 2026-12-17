@@ -64060,6 +64060,51 @@ an in-process hub. The Salt shim still maps `master_alive_interval` to <!-- lexi
 A node that sets it is warned that the key is ignored, which is true;
 the shim was not changed.
 
+### 5.871 Whoever saw an OIDC login's redirect could finish it, because the callback was not tied to the client that started it (2026-12-17)
+
+Finding 63 of the 2026-12-10 audit.
+
+**The defect.** `POST /v1/login/oidc/callback` finished a login given the
+authorization code and the state. Both travel through the operator's
+browser and the provider's redirect, where a proxy, a browser log, an
+extension or another local process holding a loopback redirect port can
+see them. PKCE did not help: the service generates and keeps the
+verifier, so it binds the code to the service, not to the client that
+started the login. Whoever posted the code and state first was issued a
+token with the operator's mapped roles.
+
+**Fixed.**
+- `POST /v1/login/oidc` also returns `login_secret`, 128 random bits
+  from `crypto/rand.Text`, to its caller only. The service keeps its
+  SHA-256 with the pending login.
+- The callback must carry it. It is compared in constant time before the
+  pending login is taken.
+- A callback with no secret or the wrong one is refused with the same
+  401 as any other failure and leaves the pending login in place.
+  Taking it on a wrong secret would let anyone who saw the state spend
+  the operator's login.
+- Neither the secret nor its digest is logged.
+
+The audit's other option was for the client to hold the PKCE verifier.
+That would change what `oidc.AuthRequest` and the provider exchange take
+for a result that is the same against this attack, so the secret was
+used.
+
+**This is a change to the API.** A client that drove the flow without
+`login_secret` is refused at the callback. Nothing in this tree drives it;
+the command reference's curl example now carries it.
+
+**Tests.** `TestACallbackWithoutTheStartersSecretIsRefusedAndLeavesTheLogin`
+starts a login, posts the code and state with no secret and then with a
+wrong one, expects 401 for each, and then finishes with the right
+secret. Removing the comparison made the first callback answer 200 with
+the operator's token. Making a wrong secret delete the pending login made
+the starter's own callback fail. The log test now checks that the secret
+is not in the log.
+
+**Not verified.** A real provider. The flow ran against the package's
+fake provider, as the other OIDC tests do.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

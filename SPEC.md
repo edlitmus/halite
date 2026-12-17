@@ -2343,6 +2343,11 @@ Accepted algorithms: `RS256`, `RS384`, `RS512`, `ES256`, `ES384`, `ES512`, `PS25
 confusion class of attack. Issuer, audience, expiry, not-before, and nonce are all verified, and a
 token without an `exp` is refused.
 
+The PKCE verifier is held by the service, not the client, so it binds the code to the service and
+not to the operator's client. Starting a login therefore also returns a login secret, which the
+callback must present beside the code and state: a party that sees the provider's redirect has the
+code and state, not the secret, and cannot finish the login.
+
 Group and role claims map to Halite roles through a configured claim path and a mapping table.
 
 ### 23.5 Authorization

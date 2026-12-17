@@ -1,7 +1,9 @@
 package api
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -34,7 +36,7 @@ const AuthStateTTL = 10 * time.Minute
 // which takes them one click.
 type pendingAuth struct {
 	mu    sync.Mutex
-	byKey map[string]*oidc.AuthRequest
+	byKey map[string]pendingLogin
 	// order is the states in the order they were put, so that sweep can
 	// stop at the first one still live instead of reading every entry.
 	order []string
@@ -59,34 +61,50 @@ const maxPendingLogins = 1024
 var errTooManyLogins = errors.New("too many OIDC logins are in progress")
 
 func newPendingAuth(now func() time.Time) *pendingAuth {
-	return &pendingAuth{byKey: map[string]*oidc.AuthRequest{}, now: now}
+	return &pendingAuth{byKey: map[string]pendingLogin{}, now: now}
 }
 
-func (p *pendingAuth) put(req *oidc.AuthRequest) error {
+// pendingLogin is one login in progress: what the provider exchange needs,
+// and the digest of the secret that only the caller who started it holds.
+type pendingLogin struct {
+	req    *oidc.AuthRequest
+	secret [sha256.Size]byte
+}
+
+// put holds a login until its callback, with the secret its starter was
+// given.
+func (p *pendingAuth) put(req *oidc.AuthRequest, secret string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.sweep()
 	if len(p.byKey) >= maxPendingLogins {
 		return errTooManyLogins
 	}
-	p.byKey[req.State] = req
+	p.byKey[req.State] = pendingLogin{req: req, secret: sha256.Sum256([]byte(secret))}
 	p.order = append(p.order, req.State)
 	return nil
 }
 
-// take returns a pending login and removes it, so a state is good once.
-// Its place in order stays until sweep reaches it, which costs one
-// lookup then.
-func (p *pendingAuth) take(state string) *oidc.AuthRequest {
+// take returns a pending login and removes it, so a state is good once,
+// if secret is the one its starter was given. With the wrong secret it
+// returns nil and leaves the login where it is: a state seen in transit
+// must not let its holder spend the login out from under the operator
+// who started it. Its place in order stays until sweep reaches it, which
+// costs one lookup then.
+func (p *pendingAuth) take(state, secret string) *oidc.AuthRequest {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.sweep()
-	req, ok := p.byKey[state]
+	login, ok := p.byKey[state]
 	if !ok {
 		return nil
 	}
+	presented := sha256.Sum256([]byte(secret))
+	if subtle.ConstantTimeCompare(presented[:], login.secret[:]) != 1 {
+		return nil
+	}
 	delete(p.byKey, state)
-	return req
+	return login.req
 }
 
 // sweep drops what has expired, oldest first, and stops at the first
@@ -96,8 +114,8 @@ func (p *pendingAuth) sweep() {
 	cutoff := p.now().Add(-AuthStateTTL)
 	i := 0
 	for ; i < len(p.order); i++ {
-		req, ok := p.byKey[p.order[i]]
-		if ok && !req.Created.Before(cutoff) {
+		login, ok := p.byKey[p.order[i]]
+		if ok && !login.req.Created.Before(cutoff) {
 			break
 		}
 		if ok {
@@ -113,6 +131,12 @@ type AuthStartResponse struct {
 	URL string `json:"url"`
 	// State is what the callback must carry back.
 	State string `json:"state"`
+	// LoginSecret is what the callback must carry back too, and is told
+	// to this caller alone. The state travels through the browser and the
+	// provider's redirect, where a proxy, a log, an extension or another
+	// local process on a loopback redirect can see it with the code; the
+	// secret does not, so whoever saw them cannot finish the login.
+	LoginSecret string `json:"login_secret"`
 	// Expires is when this login stops being answerable.
 	Expires string `json:"expires"`
 }
@@ -173,7 +197,8 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadGateway, "the identity provider could not be reached")
 		return
 	}
-	if err := s.pending().put(req); err != nil {
+	secret := rand.Text()
+	if err := s.pending().put(req, secret); err != nil {
 		s.warn("an OIDC login was refused: too many are in progress",
 			"limit", maxPendingLogins, "remote", remoteHost(r))
 		writeError(w, http.StatusServiceUnavailable,
@@ -182,9 +207,10 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 	}
 	s.info("oidc login started", "login", stateRef(req.State), "remote", remoteHost(r))
 	writeJSON(w, http.StatusOK, AuthStartResponse{
-		URL:     req.URL,
-		State:   req.State,
-		Expires: s.now().Add(AuthStateTTL).UTC().Format(time.RFC3339),
+		URL:         req.URL,
+		State:       req.State,
+		LoginSecret: secret,
+		Expires:     s.now().Add(AuthStateTTL).UTC().Format(time.RFC3339),
 	})
 }
 
@@ -193,6 +219,9 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 type OIDCCallbackRequest struct {
 	Code  string `json:"code"`
 	State string `json:"state"`
+	// LoginSecret is AuthStartResponse's, from the caller that started
+	// this login.
+	LoginSecret string `json:"login_secret"`
 	// Error is what the provider said when it refused, passed through
 	// so the operator sees it rather than a generic failure.
 	Error       string `json:"error,omitempty"`
@@ -221,7 +250,13 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	}
 	// Taken, not read: a state is good once, so an authorization
 	// response replayed a second time finds nothing waiting.
-	pending := s.pending().take(req.State)
+	//
+	// And only with the login secret. The code and state alone used to
+	// finish any login, and the PKCE verifier, held here, did not help:
+	// whoever saw the provider's redirect posted them and was issued a
+	// token with the operator's roles (finding 63 of the 2026-12-10
+	// audit).
+	pending := s.pending().take(req.State, req.LoginSecret)
 	if pending == nil || req.Code == "" {
 		s.m().authAttempts.With("oidc", "refused").Inc()
 		s.warn("an OIDC callback matched no login in progress", "remote", remoteHost(r))

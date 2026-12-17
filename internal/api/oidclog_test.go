@@ -33,6 +33,9 @@ func TestTheOIDCLogHoldsNeitherTheStateNorAnUnboundedError(t *testing.T) {
 	if strings.Contains(logged.String(), start.State) {
 		t.Errorf("the log holds the state that completes the login:\n%s", logged.String())
 	}
+	if start.LoginSecret == "" || strings.Contains(logged.String(), start.LoginSecret) {
+		t.Errorf("the log holds the login secret (%q):\n%s", start.LoginSecret, logged.String())
+	}
 	if !strings.Contains(logged.String(), stateRef(start.State)) {
 		t.Errorf("the log does not name the login at all:\n%s", logged.String())
 	}
