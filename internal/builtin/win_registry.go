@@ -67,6 +67,13 @@ func registerWinRegistry(r *Registries) {
 				Privileges: []string{"root"},
 				Platforms:  winOnly,
 				Section:    "15.3",
+				// A chosen value at a chosen key is a program Windows
+				// runs as SYSTEM: a service's ImagePath, a Run key, an
+				// Image File Execution Options debugger. The same reason
+				// file.write and win_task.create are marked (finding 40
+				// of the 2026-12-10 audit). create_key and delete_key
+				// are not: an empty key names nothing to run.
+				ArbitraryCode: true,
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				if c.Test {
