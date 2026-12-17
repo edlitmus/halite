@@ -41,6 +41,7 @@ bindings:
 		UserBaseDN:        "ou=people,dc=example,dc=com",
 		UserFilter:        "(uid=%s)",
 		MemberOfAttribute: "memberOf",
+		GroupBaseDN:       "ou=groups,dc=example,dc=com",
 		RoleMap:           map[string][]string{"platform": {"operator"}},
 		Timeout:           5 * time.Second,
 	}
