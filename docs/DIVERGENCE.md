@@ -64580,6 +64580,38 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.885 deny_sls and state_denylist compared case while the tree could fold it (2026-12-17)
+
+Findings 85 and 88 of the 2026-12-10 audit: the hub's half and the
+node's half of one flaw.
+
+**The defect.** The hub's `deny_sls` and the node's `state_denylist`
+matched SLS names as written, case included. A tree served from a file
+system that folds case, as APFS and NTFS do by default, loads
+`secret/x.sls` for `Secret.x`. So a role under `deny_sls: [secret.*]`
+could apply the denied SLS as root by changing its case, and the hub
+logged the job as authorized. A node's `state_denylist: [secret.x]` let
+`Secret.x` through the same way. 5.294 had closed the other spellings
+(`secret/x`, `secret..x`) and missed this one.
+
+**Fixed.** Both deny lists compare without regard to case. On a file
+system that does not fold, that also denies a name differing only in
+case, which nobody wrote: the side to err on. Both allow lists still
+compare case. Folding cannot take an allowed name to a file outside
+what it allows, and matching it loosely would widen it. The finding
+offered refusing a name whose case differs from the file it opens. That
+needs the loader to read every directory on the path, and it fixes
+neither list.
+
+**Tests.**
+- `TestDenySLSIgnoresCaseAndAllowSLSDoesNot` covers the hub.
+- `TestStateDenylistIgnoresCaseBecauseTheTreeMayFoldIt` covers the
+  node, through a loader that folds case.
+- Restoring the case-sensitive match fails two checks on the hub and
+  three on the node.
+
+**Not verified.** A tree on a real case-folding file system.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
