@@ -624,3 +624,64 @@ func TestDnfListUpgradesKeepsCacheOnlyWhenNotRefreshing(t *testing.T) {
 			rec.Ran[0].Argv)
 	}
 }
+
+// rquery's answer on a stale catalogue, captured from pkg 2.9.4 on
+// FreeBSD 15.2 (DIVERGENCE 5.868): the refresh writes a sentence per
+// repository to stdout before the answer, and only the answer for a
+// package the repository has.
+func rqueryStale(t *testing.T, pkg string) exec.Result {
+	t.Helper()
+	out, err := os.ReadFile(filepath.Join("testdata", "pkgng", "rquery-stale-"+pkg+".txt"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return exec.Result{Stdout: string(out)}
+}
+
+// The nightly highstate found zerotier "upgraded" from 1.16.2_1 to "The
+// provides database is up-to-date." on two nights running, with the
+// package untouched since the week before, and the false change restarted
+// the service through `watch` each time (issue 1095). Through pkg.latest
+// with the real provider, because a test of the parse alone would pass
+// with the state reading the version some other way.
+func TestPkgLatestOnAStaleCatalogueChangesNothingThatIsCurrent(t *testing.T) {
+	c := pkgCtx(t, map[string]exec.Result{
+		`pkg query "%n\\t%v"`:                       {Stdout: "zerotier\t1.16.2_1\n"},
+		`pkg rquery "%n %v" zerotier`:               rqueryStale(t, "zerotier"),
+		`pkg rquery "%n %v" no-such-package-halite`: rqueryStale(t, "no-such-package-halite"),
+	})
+	c.Lookup = func(name string) string {
+		if name == "pkg" {
+			return "/usr/sbin/pkg"
+		}
+		return ""
+	}
+	before := pkgProviders
+	pkgProviders = []pkgProvider{pkgngProvider{}}
+	t.Cleanup(func() { pkgProviders = before })
+
+	res, err := New().States.Call(c, "pkg.latest", value.MapOf("name", "zerotier"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Result == nil || !*res.Result || res.Changes.Len() != 0 {
+		t.Errorf("a current package on a stale catalogue gave result %v, changes %v: %s",
+			res.Result != nil && *res.Result, res.Changes, res.Comment)
+	}
+	// An unscripted command gets an empty answer, and an empty latest
+	// version also changes nothing: without this the test passed against
+	// the provider it was written to catch.
+	rec := c.Runner.(*exec.RecordingRunner)
+	for _, ran := range rec.RanCommands() {
+		if _, scripted := rec.Responses[ran]; !scripted {
+			t.Errorf("pkg.latest ran %q, which this test has no captured answer for", ran)
+		}
+	}
+
+	// The repository does not have it: the sentences are all there is,
+	// and none of them is a version.
+	got, err := pkgngProvider{}.LatestVersion(c, "no-such-package-halite")
+	if err != nil || got != "" {
+		t.Errorf("an absent package's version = %q, %v; want empty", got, err)
+	}
+}

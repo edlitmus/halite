@@ -63756,6 +63756,56 @@ half of the zerotier failure, `pkg.latest` reporting an upgrade that did
 not happen and so firing the `watch` every night, is #1095 and is not
 fixed here.
 
+### 5.868 `pkg.latest` on FreeBSD took pkg's catalogue message for a new version (2026-12-17)
+
+The nightly highstate on beastie reported zerotier upgraded on two nights
+running:
+
+```
+"changes": {"zerotier": {"old": "1.16.2_1", "new": "The provides database is up-to-date."}}
+```
+
+The package had been installed on 2026-12-14 and had not changed. The false
+change fired `watch: pkg: zerotier`, and the restart that followed failed
+for its own reason (5.867).
+
+`pkgngProvider.LatestVersion` ran `pkg rquery %v NAME` and took the first
+line of stdout. When the local catalogue is stale, `rquery` refreshes it
+first. pkg 2.9.4 then writes `The provides database is up-to-date.` to
+**stdout**, once per repository, before the answer. `pkg update -q` prints
+the same line, so `-q` is no help. In the daytime the catalogue is usually
+current and the output is only the version, so the bug showed only in the
+night run.
+
+**Captured.** Both fixtures in `internal/builtin/testdata/pkgng` come from
+pkg 2.9.4 on FreeBSD 15.2. They used a scratch `PKG_DBDIR`, filled by
+`pkg update` and then aged with `touch -t`, so the live database was not
+touched. For zerotier the output is three of the sentences, then
+`zerotier 1.16.2_1`, with exit 0. For a package that the repository does
+not have, the output is the three sentences alone, with exit 1. So taking
+the *last* line is wrong too.
+
+**Fix.** The query asks for `%n %v`. The answer is the one line of exactly
+two fields whose first field is the package's name, and no such line
+means no version. `-U` was not used: it would stop the refresh, and
+`pkg.latest` relies on that refresh to see a new version at all. Salt
+passes `-U` only when `refresh` is false.
+
+**Tested through the state.** `TestPkgLatestOnAStaleCatalogueChangesNothingThatIsCurrent`
+runs `pkg.latest` with the real provider on the captured output. With the
+old first-line parse put back, it fails with "The following packages were
+upgraded: zerotier.", as on the host. The test also checks that every
+command the state ran had a captured answer. Without that check, the first
+version of the test passed against the old code: the fake gave an empty
+answer to the unscripted command, and an empty version also changes
+nothing.
+
+**Not verified.** pkg's other repository readers here were checked by
+reading them, not by running them on a stale catalogue: `ListUpgrades`
+matches only `name: a -> b` lines, and `pkg query` reads the local
+database. A name given as an origin (`www/nginx`) never matched in
+`rquery` without `-o`, before or after this fix.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

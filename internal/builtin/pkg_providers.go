@@ -320,15 +320,33 @@ func (pkgngProvider) Remove(c *exec.Context, names []string, purge bool) error {
 	return err
 }
 
+// LatestVersion asks the repository for name's version.
+//
+// rquery refreshes a stale catalogue first, and pkg 2.9 writes "The
+// provides database is up-to-date." to stdout for each repository before
+// the answer, so the first line was that sentence. pkg.latest then took
+// it for a new version, reported an upgrade that never happened and fired
+// every `watch` on the package each night (issue 1095, DIVERGENCE 5.868).
+// So the query asks for the name beside the version, and only the line
+// that names the package is an answer. Taking the last line instead is
+// wrong too: for a package the repository does not have, the sentences
+// are all there is. Both cases are captured in testdata/pkgng. `-U` would
+// silence the refresh, and with it the refresh that pkg.latest relies on
+// to see a new version at all.
 func (pkgngProvider) LatestVersion(c *exec.Context, name string) (string, error) {
 	res, err := c.Run(exec.Command{
-		Argv:           []string{"pkg", "rquery", "%v", name},
+		Argv:           []string{"pkg", "rquery", "%n %v", name},
 		IgnoreExitCode: true,
 	})
 	if err != nil {
 		return "", err
 	}
-	return strings.TrimSpace(firstLine(res.Stdout)), nil
+	for _, line := range strings.Split(res.Stdout, "\n") {
+		if fields := strings.Fields(line); len(fields) == 2 && fields[0] == name {
+			return fields[1], nil
+		}
+	}
+	return "", nil
 }
 
 func (pkgngProvider) RefreshDB(c *exec.Context) error {
