@@ -64272,6 +64272,38 @@ pinned is unchanged. `hub_ca_file`'s description says so.
 
 **Not verified.** An enrolment against a running hub with such a file.
 
+### 5.877 The cache roster reached a node at a host its own grains named (2026-12-17)
+
+Finding 87 of the 2026-12-10 audit.
+
+**The defect.** `halite-hub ssh --roster cache` built its targets from
+the hub's node cache. It took each target's ssh host from the node's
+`fqdn`, `host` or `nodename` grain, because a node ID is not always
+resolvable from the hub. But grains are what a node says about itself.
+A compromised `web1` that reported `fqdn: db1.example` had an
+agentless run aimed at `web1` connect to `db1`, using the operator's
+ssh credentials, and ssh's host key check passed, because `db1`'s key
+is the one known for that name. `web1`'s states and pillar then ran on
+`db1`, possibly as root, and `db1`'s results were filed as `web1`'s.
+One node caused execution on another.
+
+**Fixed.** The host is the node ID, the name on the node's certificate.
+The grains are still attached, for targeting. A node whose ID does not
+resolve belongs in a `flat` roster, where the operator writes its
+address. Handbook chapter 17 says so, and no longer describes the host
+as coming from the node.
+
+**Breaking** for a fleet that relied on the grain to reach a node whose
+ID does not resolve. Such a node now fails to connect, with ssh's own
+error.
+
+**Tests.** `TestACacheRosterNodeIsReachedAtItsIDNotAtAHostItReports`
+covers each of the three grains. It failed before the fix, once for
+each, and passes with it.
+
+**Not verified.** An agentless run against a real host through the cache
+roster.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

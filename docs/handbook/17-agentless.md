@@ -188,11 +188,10 @@ that is group-writable is refused like any other.
 
 ### When a host is refused
 
-A target's host, user and `proxy_jump` go on ssh's command line, and with
-the `cache` roster the host is whatever the node reported in its `fqdn`,
-`host` or `nodename` grain. So each must look like a name: letters,
-digits and `._-`, plus `:` in a host (an IPv6 address), `@` in a user,
-and `@:/` in a jump host. None may begin with `-`. Anything else is
+A target's host, user and `proxy_jump` go on ssh's command line, so each
+must look like a name: letters, digits and `._-`, plus `:` in a host (an
+IPv6 address), `@` in a user, and `@:/` in a jump host. None may begin
+with `-`. Anything else is
 refused for that target only, before ssh runs, and the other targets
 still run:
 
@@ -202,9 +201,15 @@ would read it as an option, and `-oProxyCommand=...` runs a command on
 this machine
 ```
 
-With the `cache` roster that value came from the node. A real host name
-never looks like that, so find out how it got into the node's grains
-before you do anything else.
+A real host name never looks like that, so find out how it got into the
+roster before you do anything else.
+
+With the `cache` roster the host is the **node ID**, the name on the
+node's certificate. It is never the `fqdn`, `host` or `nodename` grain:
+grains are what a node says about itself, and a compromised node that
+named another managed host would have had your ssh credentials run its
+states and pillar there. A node whose ID does not resolve from the hub
+belongs in a `flat` roster, where you write its address yourself.
 
 ## What agentless mode cannot do
 
