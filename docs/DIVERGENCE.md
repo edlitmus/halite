@@ -64105,6 +64105,46 @@ is not in the log.
 **Not verified.** A real provider. The flow ran against the package's
 fake provider, as the other OIDC tests do.
 
+### 5.873 A gitfs branch named `base` was served as the base environment beside the protected base branch (2026-12-17)
+
+Finding 77 of the 2026-12-10 audit.
+
+**The defect.** gitfs maps the `gitfs_base` branch to `base` and every other
+ref to its own name with the unsafe characters replaced. Nothing stopped
+another ref coming out as `base`: a branch called `base` or `base/`, or a
+tag named like the base branch, which `envFor` mapped to `base` because it
+compared names only. `refs` appended both, so the `base` environment was
+served from two trees. A tree author who could push a branch but not the
+protected base could put their own files into what root nodes apply. With
+`gitfs_verify_signatures` on, they could point the branch at an older
+signed commit and roll `base` back to a tree since fixed.
+
+The same held for any two refs of one remote that come out as one name,
+`feature/x` and `feature-x` say, or a branch and a tag of one name.
+
+**Fixed.**
+- `base` is the base branch alone. Another ref whose name comes out as
+  `base`, in any case, maps to no environment and is logged as such. The
+  case is ignored because an environment name becomes a directory name,
+  and some filesystems fold case.
+- A tag named like the base branch is an ordinary environment of its own
+  name.
+- When two refs of one remote come out as the same environment, neither
+  is served, and the log names both. Keeping either would let whoever
+  pushed the other choose which tree was served.
+
+**Tests.** `TestOnlyTheBaseBranchIsTheBaseEnvironment` builds a repository
+with the protected `main`, an attacker's `base` branch, `feature/x` and
+`feature-x`, and a tag `main` pointing at the attacker's commit, with
+branches and tags served. It expects `base`, from `main`'s tree alone,
+and the tag as `main`. `TestABranchNameIsMadeSafeAsAnEnvironment` gains
+`base`, `base/`, `BASE`, `-base` and the tag. Three breaks, each failing a
+test: `base` not reserved, a tag allowed to be the base, and colliding
+refs kept.
+
+**Not verified.** A remote on a forge with protected branches. The tests
+use a local repository, as the other gitfs tests do.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

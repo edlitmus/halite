@@ -160,7 +160,7 @@ func (o *Options) refs(ctx context.Context, dir string, remote Remote) ([]Ref, e
 		if name == "" {
 			continue
 		}
-		env := envFor(name, base)
+		env := envFor(name, base, isTag)
 		if env == "" {
 			o.log("warn", "a git ref maps to no usable environment name",
 				"remote", remote.label(), "ref", name)
@@ -171,7 +171,31 @@ func (o *Options) refs(ctx context.Context, dir string, remote Remote) ([]Ref, e
 		}
 		refs = append(refs, Ref{Name: name, Env: env, Commit: commit, Tag: isTag})
 	}
-	return refs, nil
+	return o.withoutSharedEnvs(remote, refs), nil
+}
+
+// withoutSharedEnvs drops every ref whose environment another ref of the
+// same remote also maps to: `feature/x` and `feature-x`, or a branch and
+// a tag of one name. Both used to be served under the one name, and which
+// tree a node got was down to ordering. Keeping either would let whoever
+// pushed the other choose it, so neither is served, and the log says why.
+func (o *Options) withoutSharedEnvs(remote Remote, refs []Ref) []Ref {
+	byEnv := map[string][]string{}
+	for _, r := range refs {
+		byEnv[r.Env] = append(byEnv[r.Env], r.Name)
+	}
+	kept := refs[:0]
+	for _, r := range refs {
+		if names := byEnv[r.Env]; len(names) > 1 {
+			if names[0] == r.Name {
+				o.log("warn", "git refs map to the same environment, so none of them is served",
+					"remote", remote.label(), "environment", r.Env, "refs", names)
+			}
+			continue
+		}
+		kept = append(kept, r)
+	}
+	return kept
 }
 
 // isObjectID reports whether s is a full object id: forty hex digits
