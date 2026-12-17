@@ -447,3 +447,118 @@ func TestLivePlantedLinkAboveAFileStateIsNotFollowedAsRoot(t *testing.T) {
 		})
 	}
 }
+
+// TestLivePlantedLinkAboveAFileExecIsNotFollowedAsRoot is the last test's
+// shape for the file execution functions, which did their remove, mkdir,
+// rename, link, truncate, write and read by path after 5.861 fixed the
+// states. As root, with another account owning home and its link app ->
+// usr, nothing below usr is removed, made, linked, moved, truncated,
+// written or read. DIVERGENCE 5.861.1.
+func TestLivePlantedLinkAboveAFileExecIsNotFollowedAsRoot(t *testing.T) {
+	w := liveLinkGate(t)
+	why := "belongs to uid " + strconv.Itoa(w.otherUID)
+	old := time.Date(2001, 6, 1, 0, 0, 0, 0, time.UTC)
+	for i, c := range []struct {
+		name string
+		fn   string
+		args func(home, own, conf string) *value.Map
+	}{
+		{"remove", "file.remove", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"rmdir", "file.rmdir", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "empty"))
+		}},
+		{"mkdir", "file.mkdir", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "bin", "sub"))
+		}},
+		{"makedirs", "file.makedirs", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "bin", "sub", "f"))
+		}},
+		{"move from", "file.move", func(home, own, _ string) *value.Map {
+			return value.MapOf("src", filepath.Join(home, "app", "bin", "conf"), "dst", filepath.Join(own, "moved"))
+		}},
+		{"move to", "file.move", func(home, own, _ string) *value.Map {
+			return value.MapOf("src", filepath.Join(own, "src"), "dst", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"hardlink from", "file.hardlink", func(home, own, _ string) *value.Map {
+			return value.MapOf("src", filepath.Join(home, "app", "bin", "conf"), "path", filepath.Join(own, "out"))
+		}},
+		{"hardlink from a final link", "file.hardlink", func(home, own, conf string) *value.Map {
+			w.link(t, conf, filepath.Join(home, "notes"), w.otherUID)
+			return value.MapOf("src", filepath.Join(home, "notes"), "path", filepath.Join(own, "out"))
+		}},
+		{"hardlink to", "file.hardlink", func(home, own, _ string) *value.Map {
+			return value.MapOf("src", filepath.Join(own, "src"), "path", filepath.Join(home, "app", "bin", "link"))
+		}},
+		{"truncate", "file.truncate", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "bin", "conf"))
+		}},
+		{"seek_write", "file.seek_write", func(home, _, _ string) *value.Map {
+			return value.MapOf("path", filepath.Join(home, "app", "bin", "conf"), "data", "planted", "offset", int64(0))
+		}},
+		{"copy from", "file.copy", func(home, own, _ string) *value.Map {
+			return value.MapOf("src", filepath.Join(home, "app", "bin", "conf"), "dst", filepath.Join(own, "out"))
+		}},
+		{"copy from a final link", "file.copy", func(home, own, conf string) *value.Map {
+			w.link(t, conf, filepath.Join(home, "notes"), w.otherUID)
+			return value.MapOf("src", filepath.Join(home, "notes"), "dst", filepath.Join(own, "out"))
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			usr := w.dir(t, "xusr-"+strconv.Itoa(i), 0o755, 0, 0)
+			bin := filepath.Join(usr, "bin")
+			empty := filepath.Join(usr, "empty")
+			for _, d := range []string{bin, empty} {
+				if err := os.Mkdir(d, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			conf := filepath.Join(bin, "conf")
+			if err := os.WriteFile(conf, []byte("root's\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chtimes(conf, old, old); err != nil {
+				t.Fatal(err)
+			}
+			home := w.dir(t, "xhome-"+strconv.Itoa(i), 0o755, w.otherUID, w.otherGID)
+			w.link(t, usr, filepath.Join(home, "app"), w.otherUID)
+			// root's, under the gate's base rather than t.TempDir, for
+			// the reason liveLinkGate gives: the move and link cases
+			// open it, and must be refused at home, not here.
+			own := w.dir(t, "xown-"+strconv.Itoa(i), 0o755, 0, 0)
+			if err := os.WriteFile(filepath.Join(own, "src"), []byte("the tree's\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+
+			got, err := New().Exec.Call(newCtx(false), c.fn, c.args(home, own, conf))
+			if err == nil || !strings.Contains(err.Error(), why) {
+				t.Errorf("%s through the link: %v, %v", c.fn, got, err)
+			}
+			fi, err := os.Lstat(conf)
+			if err != nil || !fi.Mode().IsRegular() {
+				t.Fatalf("root's file is gone or replaced: %v, %v", fi, err)
+			}
+			if !fi.ModTime().Equal(old) {
+				t.Errorf("root's file had its times set to %s", fi.ModTime())
+			}
+			if b, _ := os.ReadFile(conf); string(b) != "root's\n" {
+				t.Errorf("root's file now holds %q", b)
+			}
+			if entries, _ := os.ReadDir(bin); len(entries) != 1 {
+				t.Errorf("something was added where the link leads: %v", entries)
+			}
+			if _, err := os.Lstat(empty); err != nil {
+				t.Errorf("root's empty directory is gone: %v", err)
+			}
+			for _, p := range []string{"out", "moved"} {
+				if _, err := os.Lstat(filepath.Join(own, p)); err == nil {
+					t.Errorf("%s was made from root's file", p)
+				}
+			}
+			if b, _ := os.ReadFile(filepath.Join(own, "src")); string(b) != "the tree's\n" {
+				t.Errorf("the tree's own file now holds %q", b)
+			}
+		})
+	}
+}

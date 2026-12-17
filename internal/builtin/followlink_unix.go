@@ -411,3 +411,14 @@ func renameBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest
 	}
 	return atomicfile.Rename(source, dest)
 }
+
+// linkBetween is renameBetween for file.hardlink: inside one root when the
+// two names share a directory, and by path, after both directories were
+// opened and checked, when they do not, for the same want of a portable
+// linkat. DIVERGENCE 5.861.1.
+func linkBetween(src *os.Root, sbase string, dst *os.Root, dbase, source, dest string) error {
+	if sameDir(source, dest) {
+		return src.Link(sbase, dbase)
+	}
+	return os.Link(source, dest)
+}

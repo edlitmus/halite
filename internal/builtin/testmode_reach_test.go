@@ -156,6 +156,7 @@ const cmdRunsUnderTest = "runs its command under a dry run, as Salt does: `onlyi
 // funcSourceIndex maps where a function's code starts to its AST.
 type funcSourceIndex struct {
 	at    map[string]map[int][]ast.Node // file base name -> line -> FuncDecl/FuncLit
+	all   map[string][]ast.Node         // file base name -> every FuncDecl/FuncLit in it
 	named map[string]*ast.FuncDecl
 	fset  *token.FileSet
 	// delegates holds, per `module.function`, the functions a wrapper
@@ -189,6 +190,7 @@ func indexFunctionSource(t *testing.T) funcSourceIndex {
 	}
 	idx := funcSourceIndex{
 		at:        map[string]map[int][]ast.Node{},
+		all:       map[string][]ast.Node{},
 		named:     map[string]*ast.FuncDecl{},
 		fset:      fset,
 		delegates: map[string][]ast.Expr{},
@@ -200,6 +202,7 @@ func indexFunctionSource(t *testing.T) funcSourceIndex {
 			idx.at[base] = map[int][]ast.Node{}
 		}
 		idx.at[base][p.Line] = append(idx.at[base][p.Line], n)
+		idx.all[base] = append(idx.all[base], n)
 	}
 	for _, pkg := range pkgs {
 		for _, f := range pkg.Files {
@@ -526,7 +529,15 @@ func paramNames(ft *ast.FuncType) []string {
 
 // locate finds the code a function value runs. The runtime reports the
 // file and line of the function's entry, which for a declaration and a
-// literal alike is the line its `func` keyword is on.
+// literal alike is usually the line its `func` keyword is on.
+//
+// Usually, not always. With inlining on, file.hardlink's and
+// file.truncate's literals reported a line inside their bodies -- 324 and
+// 455 in file_more.go, each a statement a few lines down -- and with
+// -gcflags=all=-l the same build reported the `func` lines. Where nothing
+// starts on the reported line, the innermost function whose span holds it
+// is taken instead: the entry is in the function's own code, and a literal
+// nested inside would start on, or contain, that line. DIVERGENCE 5.861.1.
 //
 // File names are compared by base name: under -trimpath the runtime
 // reports a module path rather than this directory, and every file in
@@ -539,6 +550,11 @@ func (idx funcSourceIndex) locate(pc uintptr) (ast.Expr, string) {
 	file, line := f.FileLine(f.Entry())
 	where := filepath.Base(file) + ":" + strconv.Itoa(line) + " " + f.Name()
 	nodes := idx.at[filepath.Base(file)][line]
+	if len(nodes) == 0 {
+		if n := idx.innermost(filepath.Base(file), line); n != nil {
+			nodes = []ast.Node{n}
+		}
+	}
 	if len(nodes) == 0 {
 		return nil, where
 	}
@@ -556,6 +572,22 @@ func (idx funcSourceIndex) locate(pc uintptr) (ast.Expr, string) {
 		}
 	}
 	return &ast.FuncLit{Type: &ast.FuncType{}, Body: &ast.BlockStmt{List: bodies}}, where
+}
+
+// innermost is the smallest function in file whose lines hold line.
+func (idx funcSourceIndex) innermost(file string, line int) ast.Node {
+	var best ast.Node
+	span := 0
+	for _, n := range idx.all[file] {
+		from, to := idx.fset.Position(n.Pos()).Line, idx.fset.Position(n.End()).Line
+		if line < from || line > to {
+			continue
+		}
+		if best == nil || to-from < span {
+			best, span = n, to-from
+		}
+	}
+	return best
 }
 
 func funcBody(n ast.Node) ast.Expr {

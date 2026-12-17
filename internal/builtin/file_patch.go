@@ -454,7 +454,9 @@ func fileSeekWriteFn(c *exec.Context, args *value.Map) (any, error) {
 		c.Logf("info", "would write %d bytes to %s at offset %d", len(data), path, offset)
 		return int64(len(data)), nil
 	}
-	f, err := os.OpenFile(path, os.O_WRONLY, 0)
+	// Opened by openFileTrusted rather than by path, which wrote through a
+	// link planted above the file (DIVERGENCE 5.861.1).
+	f, err := openFileTrusted(path, os.O_WRONLY)
 	if err != nil {
 		return nil, err
 	}
