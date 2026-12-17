@@ -19,22 +19,18 @@ type KnownNode struct {
 // run the agent and a few cannot: the same names, targeted the same
 // way, reached over ssh instead. The grains the node reported are
 // attached, so targeting on a grain works before anything has been run.
+//
+// The host is the node ID, the name on its certificate, and not a host
+// from its grains. It used to be the `fqdn`, `host` or `nodename` grain,
+// because an ID is not always resolvable from the hub -- but grains are
+// what a node says about itself, so a compromised node could name
+// another managed host and have the operator's ssh credentials run its
+// states and pillar there (finding 87 of the 2026-12-10 audit). A node
+// whose ID does not resolve belongs in a roster the operator writes.
 func FromCache(nodes []KnownNode) *Roster {
 	out := &Roster{}
 	for _, node := range nodes {
 		target := Target{ID: node.ID, Grains: node.Grains}
-		// The host comes from the grains when the node reported one,
-		// because a node's id is not always resolvable from the hub.
-		if node.Grains != nil {
-			for _, key := range []string{"fqdn", "host", "nodename"} {
-				if v, ok := node.Grains.Get(key); ok {
-					if host := value.KeyString(v); host != "" {
-						target.Host = host
-						break
-					}
-				}
-			}
-		}
 		target.applyDefaults()
 		out.Targets = append(out.Targets, target)
 	}
