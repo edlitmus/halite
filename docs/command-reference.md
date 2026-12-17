@@ -1051,6 +1051,13 @@ environment cannot hold replaced — `feature/thing` becomes
 `feature-thing`, because an environment name reaches a directory and a
 URL path.
 
+Only the `gitfs_base` branch is `base`. Any other branch or tag whose
+name comes out as `base` is not served, so somebody who can push a
+branch but not the protected base cannot stand in for it. Two refs of
+one remote that come out as the same environment (`feature/x` and
+`feature-x`, or a branch and a tag of one name) are neither of them
+served, and the hub's log names them.
+
 Tags are not environments unless you ask (`gitfs_ref_types: [branches,
 tags]`). Every tag becoming one turns a release history into a file
 server.

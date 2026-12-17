@@ -151,11 +151,67 @@ func TestABranchNameIsMadeSafeAsAnEnvironment(t *testing.T) {
 		"../../etc":     "etc",
 		"..":            "",
 		"///":           "",
+		// Only the base branch is base (finding 77).
+		"base":  "",
+		"base/": "",
+		"BASE":  "",
+		"-base": "",
 	}
 	for ref, want := range cases {
-		if got := envFor(ref, "main"); got != want {
+		if got := envFor(ref, "main", false); got != want {
 			t.Errorf("envFor(%q) = %q, want %q", ref, got, want)
 		}
+	}
+	if got := envFor("main", "main", true); got == "base" {
+		t.Error("a tag named like the base branch is the base environment")
+	}
+}
+
+// A branch a tree author may push cannot stand in for the protected base
+// branch by being named `base`, and two refs whose names come out as one
+// environment are neither of them served.
+//
+// A branch called `base` used to be served as the `base` environment
+// beside the real base branch, so somebody who could push any branch, and
+// not `main`, chose what root nodes apply; with signature checks on, they
+// pointed it at an older signed commit and rolled base back (finding 77 of
+// the 2026-12-10 audit).
+func TestOnlyTheBaseBranchIsTheBaseEnvironment(t *testing.T) {
+	r := newRepo(t)
+	r.write("top.sls", "base:\n  '*':\n    - web\n")
+	r.write("web.sls", "real: true\n")
+	r.commit("protected base")
+	r.git("checkout", "--quiet", "-b", "base")
+	r.write("web.sls", "real: false\n")
+	r.commit("the attacker's tree")
+	r.git("branch", "feature/x")
+	r.git("branch", "feature-x")
+	r.git("checkout", "--quiet", "main")
+	r.git("tag", "main", "base")
+
+	b := backendFor(t, r, func(o *Options) { o.RefTypes = []string{"branches", "tags"} })
+	if err := b.Update(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+
+	// The tag named `main` is an environment called `main`, as any other
+	// tag is; not `base`. The branch `base` and the colliding pair are
+	// not served at all.
+	envs := b.Envs()
+	sort.Strings(envs)
+	if got := strings.Join(envs, ","); got != "base,main" {
+		t.Errorf("served environments are %q; want base, from the base branch, and the tag main", got)
+	}
+	roots := b.Roots()["base"]
+	if len(roots) != 1 {
+		t.Fatalf("base is served from %d trees, want 1: %v", len(roots), roots)
+	}
+	body, err := os.ReadFile(filepath.Join(roots[0], "web.sls"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(body), "real: true") {
+		t.Errorf("base serves %q, not the base branch's tree", body)
 	}
 }
 

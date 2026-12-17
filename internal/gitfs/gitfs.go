@@ -157,8 +157,17 @@ func (o *Options) refTypes() []string {
 // called `feature/thing` becomes `feature-thing`, because an
 // environment name reaches a directory name and a URL path, and a
 // slash in either is a different thing entirely.
-func envFor(ref, base string) string {
-	if ref == base {
+//
+// Only the base branch is `base`. Another ref whose name comes out as
+// `base`, a branch called `base` or `base/`, or a tag named like the base
+// branch, is no environment at all: it was served as `base` alongside the
+// real one, and a tree author who could push a branch but not the
+// protected base replaced what root nodes apply, or rolled it back to an
+// older signed commit (finding 77 of the 2026-12-10 audit). The case is
+// ignored for this one name, because an environment becomes a directory
+// name and some filesystems fold case.
+func envFor(ref, base string, isTag bool) string {
+	if ref == base && !isTag {
 		return "base"
 	}
 	var b strings.Builder
@@ -174,7 +183,7 @@ func envFor(ref, base string) string {
 	// A name that is only separators, or that reads as a path segment
 	// with meaning, is not an environment.
 	name := strings.Trim(b.String(), "-.")
-	if name == "" || name == "." || name == ".." {
+	if name == "" || name == "." || name == ".." || strings.EqualFold(name, "base") {
 		return ""
 	}
 	return name

@@ -244,7 +244,8 @@ gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
 ```
 
 - Each **branch and tag becomes an environment**; `gitfs_base` names the
-  branch that becomes `base`.
+  branch that becomes `base`, and no other ref can be `base`. Two refs
+  that come out as one environment are neither served.
 - `root` serves a subdirectory of the repository.
 - The hub runs the system `git` against bare mirrors in its cache, every
   `gitfs_update_interval`, and on demand with
