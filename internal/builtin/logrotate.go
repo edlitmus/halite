@@ -1069,11 +1069,11 @@ func fileOwner(p string) (os.FileMode, int, int, error) {
 }
 
 func writeKeepingOwner(p string, data []byte, mode os.FileMode, uid, gid int) error {
-	return atomicfile.WritePrepared(p, data, mode, func(tmp string) error {
+	return atomicfile.WritePrepared(p, data, mode, func(tmp *os.File) error {
 		if uid < 0 && gid < 0 {
 			return nil
 		}
-		return os.Chown(tmp, uid, gid)
+		return tmp.Chown(uid, gid)
 	})
 }
 

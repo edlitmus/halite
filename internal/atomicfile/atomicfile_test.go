@@ -180,7 +180,7 @@ func TestAWriteThatFailsBeforeTheRenameRemovesItsTemporaryFile(t *testing.T) {
 	dir := t.TempDir()
 	refused := errors.New("refused")
 	err := WritePrepared(filepath.Join(dir, "x.json"), []byte("y"), 0o600,
-		func(string) error { return refused })
+		func(*os.File) error { return refused })
 	if !errors.Is(err, refused) {
 		t.Fatalf("the write gave %v, want the prepare step's error", err)
 	}

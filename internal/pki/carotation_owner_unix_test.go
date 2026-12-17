@@ -19,17 +19,26 @@ import (
 func recordChowns(t *testing.T) map[string]bool {
 	t.Helper()
 	handed := map[string]bool{}
-	oldE, oldC := fileperm.Geteuid, fileperm.Chown
+	oldE, oldC, oldF := fileperm.Geteuid, fileperm.Chown, fileperm.FChown
 	fileperm.Geteuid = func() int { return 0 }
-	fileperm.Chown = func(path string, uid, gid int) error {
+	record := func(path string) {
 		name := filepath.Base(path)
 		if strings.HasPrefix(name, ".") {
 			name = name[1:strings.LastIndex(name, ".")]
 		}
 		handed[name] = true
+	}
+	fileperm.Chown = func(path string, uid, gid int) error {
+		record(path)
 		return nil
 	}
-	t.Cleanup(func() { fileperm.Geteuid, fileperm.Chown = oldE, oldC })
+	// The temporary file atomicfile writes is handed on through its
+	// descriptor (DIVERGENCE 5.887), and named here as Chown names it.
+	fileperm.FChown = func(f *os.File, uid, gid int) error {
+		record(f.Name())
+		return nil
+	}
+	t.Cleanup(func() { fileperm.Geteuid, fileperm.Chown, fileperm.FChown = oldE, oldC, oldF })
 	return handed
 }
 
