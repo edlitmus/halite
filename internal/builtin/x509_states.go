@@ -33,7 +33,13 @@ func registerX509States(r *Registries) {
 		states.Module{
 			Sig: signature.Signature{
 				Module: "x509", Function: "private_key_managed",
-				Doc: "Ensure a private key exists with the requested algorithm and size.",
+				// arbitrary_code: this writes a PEM as root to a path the caller
+				// chooses, and a certificate in a trust directory is a trust anchor,
+				// so whoever can call it can have the node trust their CA and its TLS
+				// to a package mirror or the hub is theirs; any other path is
+				// overwritten (finding 74 of the 2026-12-10 audit). Like file.write.
+				ArbitraryCode: true,
+				Doc:           "Ensure a private key exists with the requested algorithm and size.",
 				Params: append([]signature.Param{
 					req("name", signature.Path, "Where the key lives."),
 					opt("mode", signature.Mode, "0600", "The file mode. A key should not be readable by anyone else."),
@@ -52,7 +58,9 @@ func registerX509States(r *Registries) {
 		states.Module{
 			Sig: signature.Signature{
 				Module: "x509", Function: "certificate_managed",
-				Doc: "Ensure a certificate exists, is signed by the expected CA, carries the subject, names and usages asked for, and is not close to expiry.",
+				// arbitrary_code, as private_key_managed above.
+				ArbitraryCode: true,
+				Doc:           "Ensure a certificate exists, is signed by the expected CA, carries the subject, names and usages asked for, and is not close to expiry.",
 				Params: append([]signature.Param{
 					req("name", signature.Path, "Where the certificate lives."),
 					opt("private_key", signature.String, "", "The subject's key, as a path or PEM."),
