@@ -4231,7 +4231,7 @@ logrotate.set(key: string, value: any, setting: any, conf_file: path = )
 | `setting` | any | — | The value of the directive inside the stanza. |
 | `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 #### `logrotate.show_conf`
 
@@ -11457,7 +11457,7 @@ logrotate.set(name: string, key: string, value: any, setting: any, conf_file: pa
 | `setting` | any | — | The value of the directive inside the stanza. |
 | `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD. |
 
-*changes the system · honours `--test` · SPEC section 15.5*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.5*
 
 ### `lvm`
 

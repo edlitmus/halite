@@ -64511,6 +64511,41 @@ each, and passes with it.
 **Not verified.** An agentless run against a real host through the cache
 roster.
 
+### 5.878 logrotate.set refused script directives by name and let `compresscmd` run a program as root (2026-12-17)
+
+Finding 36 of the 2026-12-10 audit.
+
+**The defect.** `logrotate.set` refused the directives that open a
+script (`postrotate` and the rest), `include`, and, at global scope,
+`tabooext` and `taboopat`. It accepted the rest, and the function was
+not `arbitrary_code`. So a wildcard grant covered it, and so did a node
+that requires signatures only for that class. But logrotate runs as
+root, and several directives it accepted decide what it runs:
+`compresscmd` and `uncompresscmd` name a program. `su` names the
+account it rotates as. `olddir` names a directory rotated logs are
+moved into, which can be `/etc/cron.d`. A principal granted only
+`logrotate.set` had root on every node it could target.
+
+**Fixed.** `logrotate.set` is `arbitrary_code`, as an execution function
+and as a state. The finding offered refusing `compresscmd` and
+`uncompresscmd` instead. That would have left `su` and `olddir`: a list
+of refused directives is a list of the ones somebody thought of. The
+refusals stay, as a guard against a malformed file. A wildcard no
+longer grants the function, and handbook chapter 26 lists it among the
+names a role must give.
+
+**Breaking** for a role that relied on a wildcard to grant
+`logrotate.set`. It must now name it. A node with `[arbitrary_code]`
+refuses it unsigned.
+
+**Tests.** `TestLogrotateSetIsArbitraryCodeAsAFunctionAndAsAState`
+holds both registries. Each of two breaks, one mark removed at a time,
+fails it. `TestChapterTwentySixListsWhatPolicyShowPrints` failed until
+the chapter listed the function.
+
+**Not verified.** That `compresscmd` runs its program on a real
+logrotate. That was traced in logrotate's manual, not run.
+
 ### 5.881 environ.setval set the root agent's PATH without being arbitrary_code (2026-12-17)
 
 Finding 33 of the 2026-12-10 audit.
