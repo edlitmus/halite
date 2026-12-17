@@ -63731,6 +63731,21 @@ The item 5.861 left open: the `file.*` execution functions still acted by path (
 - **A link or a move between two directories is check-then-act,** for the reason 5.861 gives: there is no portable `linkat` or `renameat`. A directory swapped for a link between the check and the call still redirects it.
 - **The read-only functions** (`file.read`, `file.grep`, `file.diff`, `file.check_hash` and others) still read by path. They change nothing. But a root job's output can show the contents of a file reached through a planted link. They are not fixed here.
 
+#### 5.861.2 Audit finding 34 is the tree case of 5.861, and is held now (2026-12-17)
+
+Finding 34 of the 2026-12-10 audit names `file.absent` with a directory
+link planted above `name`, for example `~/app` made a link to `/var`.
+Root's `os.RemoveAll` then removed `/var/cache` and everything under
+it. 5.861 fixed it: the removal runs inside the parent opened by
+`openParentTrusted`. But the state test had only a single file under the
+link, and the tracker said "probably fixed".
+
+**Shown.** The state test gains `absent a tree`: `name` is the directory
+`bin` under the planted link. On `dc05e4da~1`, the commit before 5.861,
+a copy of the case removed the tree in both ways the account can stand
+in: a directory anyone can write, and one the account owns. On `main`,
+both are refused, and the tree is untouched. No code changes.
+
 ### 5.862 No extension could run as `extension_user` (2026-12-16)
 
 Issue 926, first seen in 5.738.1 (`internal/extension/confine_unix.go`, `sync.go`, `runtime.go`; `cmd/halite-hub/extensions.go`, `cmd/halite-node/extensions.go`).

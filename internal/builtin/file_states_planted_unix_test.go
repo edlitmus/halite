@@ -77,6 +77,11 @@ func TestFileStatesDoNotActThroughALinkPlantedAboveTheirPath(t *testing.T) {
 			{"absent", "file.absent", func(home, _ string) *value.Map {
 				return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"))
 			}, ""},
+			// A whole tree, as finding 34 of the 2026-12-10 audit put it:
+			// ~/app a link to /usr, and root removing bin under it.
+			{"absent a tree", "file.absent", func(home, _ string) *value.Map {
+				return value.MapOf("name", filepath.Join(home, "app", "bin"))
+			}, ""},
 			{"symlink force", "file.symlink", func(home, _ string) *value.Map {
 				return value.MapOf("name", filepath.Join(home, "app", "bin", "conf"), "target", "/nowhere", "force", true)
 			}, ""},
