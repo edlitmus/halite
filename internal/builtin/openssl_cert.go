@@ -119,7 +119,13 @@ func registerOpenSSLCert(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "openssl_cert", Function: "pkcs12_create",
-				Doc: "Pack a certificate, its key and any chain into a PKCS#12 bundle.",
+				// arbitrary_code: this writes a PEM as root to a path the caller
+				// chooses, and a certificate in a trust directory is a trust anchor,
+				// so whoever can call it can have the node trust their CA and its TLS
+				// to a package mirror or the hub is theirs; any other path is
+				// overwritten (finding 74 of the 2026-12-10 audit). Like file.write.
+				ArbitraryCode: true,
+				Doc:           "Pack a certificate, its key and any chain into a PKCS#12 bundle.",
 				Params: []signature.Param{
 					req("path", signature.Path, "The bundle to write."),
 					req("certificate", signature.Path, "The certificate to pack."),
