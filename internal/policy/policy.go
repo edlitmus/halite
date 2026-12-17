@@ -909,6 +909,16 @@ func literalCovered(granted, id string) bool {
 	return granted == id || target.MatchGlob(granted, id)
 }
 
+// matchAnyFold is matchAny with case ignored on both sides.
+func matchAnyFold(patterns []string, s string) bool {
+	for _, p := range patterns {
+		if matchAny([]string{strings.ToLower(p)}, strings.ToLower(s)) {
+			return true
+		}
+	}
+	return false
+}
+
 func matchAny(patterns []string, s string) bool {
 	for _, p := range patterns {
 		if p == s || matchGlob(p, s) {
@@ -1104,9 +1114,16 @@ func checkArgRule(constraint ArgRule, req Request) string {
 			}
 		}
 	}
+	// Without regard to case: a tree served from a file system that
+	// folds it -- APFS, NTFS -- loads secret/x.sls for `Secret.x`, so a
+	// deny list that compared case let the denied file through and
+	// logged the job as authorized (finding 85 of the 2026-12-10 audit).
+	// allow_sls below still compares case, since folding cannot take an
+	// allowed name to a file outside what it allows. The node's
+	// state_denylist makes the same choice (state.Compiler.allowedSLS).
 	if len(constraint.DenySLS) > 0 {
 		for _, arg := range names {
-			if matchAny(constraint.DenySLS, arg) {
+			if matchAnyFold(constraint.DenySLS, arg) {
 				return fmt.Sprintf("%s is not permitted for %s by this role", arg, req.Fun)
 			}
 		}

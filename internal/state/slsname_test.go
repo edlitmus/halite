@@ -67,3 +67,29 @@ func TestTheCompilerRefusesANonCanonicalNameWhateverTheLoader(t *testing.T) {
 		}
 	}
 }
+
+// caseFoldingLoader is a loader on a file system that folds case, as
+// APFS, NTFS and FreeBSD's msdosfs do by default: `Secret.X` opens
+// secret/x.sls.
+type caseFoldingLoader struct{ foldingLoader }
+
+func (f caseFoldingLoader) Source(env, sls string) ([]byte, string, error) {
+	return f.foldingLoader.Source(env, strings.ToLower(sls))
+}
+
+// state_denylist is matched without regard to case, because the tree it
+// protects may be served from a file system that folds it: `Secret.x`
+// opened secret/x.sls past `state_denylist: [secret.x]` (finding 88 of
+// the 2026-12-10 audit). On a file system that does not fold, denying a
+// name that differs only in case denies a file nobody wrote, which is the
+// side to err on.
+func TestStateDenylistIgnoresCaseBecauseTheTreeMayFoldIt(t *testing.T) {
+	l := caseFoldingLoader{foldingLoader{files: map[string]string{"secret/x": "secret_x:\n  test.nop: []\n"}}}
+	for _, name := range []string{"Secret.x", "SECRET.X", "secret.X"} {
+		c := &Compiler{Loader: l, Registry: testRegistry(), Config: Config{NodeID: "n", StateDenylist: []string{"secret.x"}}}
+		out := c.CompileSLS([]string{name})
+		if _, ok := out.High.Lookup("secret_x"); ok {
+			t.Errorf("state.sls %q reached secret/x through a case-folding loader under state_denylist [secret.x]", name)
+		}
+	}
+}
