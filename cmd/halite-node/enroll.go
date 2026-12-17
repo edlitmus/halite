@@ -140,14 +140,38 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 	// node that kept `hub_fingerprint` in its configuration -- which is
 	// what a configuration-managed node does -- would have refused to
 	// start the moment its hub finished a rotation. DIVERGENCE 5.787.
+	//
+	// That holds only for a node that has pinned. One that has not is
+	// deciding what to trust, and trusts the pinned CA alone: a file that
+	// carries the real CA with another beside it passed when one match
+	// was enough, and the other was trusted and then kept in ca.crt by
+	// the continuity rule. Nor is a retired CA a match for it -- it has
+	// trusted nothing yet, and a stale ca-retired.crt in its pki_dir is
+	// not its history (finding 24 of the 2026-12-10 audit).
 	if want != "" {
-		retired, err := files.ReadRetiredCAs()
-		if err != nil {
-			cli.Fatalf("%v", err)
-		}
-		ok, err := pki.PinMatches(want, client.CAs, retired)
-		if err != nil {
-			cli.Fatalf("%v", err)
+		var ok bool
+		if pinned {
+			retired, err := files.ReadRetiredCAs()
+			if err != nil {
+				cli.Fatalf("%v", err)
+			}
+			if ok, err = pki.PinMatches(want, client.CAs, retired); err != nil {
+				cli.Fatalf("%v", err)
+			}
+		} else {
+			offered := client.CAs
+			trusted, err := pinnedOnly(want, offered)
+			if err != nil {
+				cli.Fatalf("%v", err)
+			}
+			ok = len(trusted) > 0
+			if ok && len(trusted) < len(offered) {
+				n.log.Warn("the CA file holds certificates other than the pinned CA; trusting the pinned CA alone",
+					"offered", pki.Names(offered), "trusted", pki.Names(trusted))
+			}
+			if ok {
+				client.CAs = trusted
+			}
 		}
 		if !ok {
 			cli.Fatalf("no CA this node trusts (%s) has the fingerprint this node expects, %s; refusing to connect",
@@ -1476,4 +1500,23 @@ func (n *node) handle(msg transport.Message) error {
 func isRateLimited(err error) bool {
 	_, ok := transport.RateLimited(err)
 	return ok
+}
+
+// pinnedOnly is the certificates of certs whose fingerprint is want: what a
+// node that has not pinned a CA yet may start trusting from a file it was
+// handed. Everything else in the file is dropped, because the pin vouches
+// for one CA and not for its neighbours (finding 24 of the 2026-12-10
+// audit). Empty when none matches.
+func pinnedOnly(want string, certs []*x509.Certificate) ([]*x509.Certificate, error) {
+	var out []*x509.Certificate
+	for _, c := range certs {
+		got, err := pki.FingerprintCert(c)
+		if err != nil {
+			return nil, err
+		}
+		if pki.FingerprintEqual(want, got) {
+			out = append(out, c)
+		}
+	}
+	return out, nil
 }

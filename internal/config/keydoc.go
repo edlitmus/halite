@@ -134,7 +134,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"hub_ca_file": {
 		Group:  "Identity and connection",
-		Detail: "A CA delivered by your own route rather than fetched from the hub. Optional: a node with only `hub_fingerprint` fetches the certificate and checks it against that. Supplying one here does not remove the need for the fingerprint, because a CA this node has not already pinned is one it is being asked to start trusting. Once enrollment succeeds the CA is written into this node's own `pki_dir` and this setting is no longer read. `--ca-file` overrides it.",
+		Detail: "A CA delivered by your own route rather than fetched from the hub. Optional: a node with only `hub_fingerprint` fetches the certificate and checks it against that. Supplying one here does not remove the need for the fingerprint, because a CA this node has not already pinned is one it is being asked to start trusting. Only the certificate in the file whose fingerprint is `hub_fingerprint` is trusted: any other certificate beside it is dropped with a warning, not trusted or kept. Once enrollment succeeds the CA is written into this node's own `pki_dir` and this setting is no longer read. `--ca-file` overrides it.",
 	},
 	"hub_fingerprint": {
 		Group:  "Identity and connection",
