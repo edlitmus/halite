@@ -256,6 +256,11 @@ func aclStateApply(c *exec.Context, args *value.Map, names []string, remove bool
 	}
 	changes := value.NewMap(0)
 	for _, target := range targets {
+		if err := aclTargetUnchanged(path, target); err != nil {
+			res := states.False(fmt.Sprintf("Not managing the ACL on %s: %v", target, err))
+			res.Changes = changes
+			return res
+		}
 		for _, name := range names {
 			callArgs := value.MapOf("name", target, "tag", tag, "qualifier", name, "default", isDefault)
 			if !remove {

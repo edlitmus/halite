@@ -64545,6 +64545,52 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.888 A recursive acl state set the ACL on whatever a path had been turned into since the walk (2026-12-17)
+
+Finding 66 of the 2026-12-10 audit.
+
+**The defect.** `acl.present` and `acl.absent` with `recurse: true`
+(and `list_present` and `list_absent`) walk the tree once. They then run
+getfacl and setfacl as root on each path collected, two runs per path,
+which on a large tree takes minutes. An account that can write a
+directory in the tree can, after the walk, turn a file into a symbolic
+link to `/etc/shadow`, or a directory on the way into a link to `/etc`.
+Both tools follow it, so root put the operator's entry (for example
+`group:devs:rwx`) on a root file: root on the node.
+
+**Narrowed, not closed.** `aclTargetUnchanged` runs just before each
+path's calls. It looks at every component below the state's root with
+`Lstat` and refuses when either of these is true:
+- a component is now a symbolic link, or a component on the way is no
+  longer a directory;
+- the path is a regular file with more than one name. FreeBSD lets an
+  account hard-link a file it does not own by default, so the second
+  name may be the one in the tree.
+
+The state fails, naming the path. The changes made so far are still
+reported. The window is now one tool run, not the whole run, but it
+remains. Closing it needs the ACL set through a descriptor. On Linux
+that could be `setfacl` on `/proc/self/fd/N`. FreeBSD has no such path
+without fdescfs, which is not mounted by default, so the descriptor
+cannot be handed to setfacl. A tree that anybody but root can write
+should not be managed with `recurse` until it is closed. The finding
+stays open in the audit's tracker for that reason.
+
+**Tests.**
+`TestARecursiveACLStateRefusesAPathSwappedForALinkAfterTheWalk` swaps
+the tree from inside the runner when root's own getfacl runs, which is
+after the walk. It covers a file turned into a symbolic link, a
+directory turned into a symbolic link, and a file turned into a hard
+link to a file outside the tree. In each case nothing runs on the
+swapped path. Removing the call fails all three cases. Removing the
+symbolic-link test fails the file case; the directory case is still
+caught as no longer a directory. Removing the link-count test fails the
+hard-link case.
+
+**Not verified.**
+- A race run against the remaining window.
+- On a real host.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
