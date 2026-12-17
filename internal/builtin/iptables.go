@@ -257,7 +257,9 @@ func registerIPTables(r *Registries) {
 				Module: "iptables", Function: "save",
 				Doc: "Write the running ruleset to the file the boot-time restore reads.",
 				Params: []signature.Param{
-					opt("path", signature.Path, "", "Where to write. Empty picks the distribution's own path."),
+					opt("path", signature.Path, "", "Where to write: one of the distributions' own ruleset files "+
+						"(/etc/iptables/rules.v4 or .v6, /etc/sysconfig/iptables or ip6tables), and no other. "+
+						"Empty picks this distribution's."),
 					iptablesFamilyParam(),
 				},
 				Mutates:    true,
@@ -1108,6 +1110,8 @@ func iptablesSaveFn(c *exec.Context, args *value.Map) (any, error) {
 		if err != nil {
 			return nil, err
 		}
+	} else if err := iptablesSavePathAllowed(path); err != nil {
+		return nil, err
 	}
 	saveBin, _ := iptablesSaveBin(family)
 	res, err := c.Run(exec.Command{Argv: []string{saveBin}, IgnoreExitCode: true})
@@ -1158,6 +1162,29 @@ func iptablesSaveBody(text string) string {
 	return b.String()
 }
 
+// iptablesRHELSavePaths is where RHEL's iptables-services keeps them.
+var iptablesRHELSavePaths = map[string]string{"ipv4": "/etc/sysconfig/iptables", "ipv6": "/etc/sysconfig/ip6tables"}
+
+// iptablesSavePathAllowed refuses a path that is not one of the ruleset
+// files a boot-time restore reads. `path` was anywhere, written as root, so
+// a grant meant for the firewall replaced /etc/shadow or the node's own
+// key (finding 35 of the 2026-12-10 audit, DIVERGENCE 5.889). A test adds
+// its own file to IPTablesSavePaths.
+func iptablesSavePathAllowed(path string) error {
+	var known []string
+	for _, paths := range []map[string]string{IPTablesSavePaths, iptablesRHELSavePaths} {
+		for _, p := range paths {
+			if path == p {
+				return nil
+			}
+			known = append(known, p)
+		}
+	}
+	sort.Strings(known)
+	return fmt.Errorf("iptables.save writes only a ruleset file a boot-time restore reads (%s), and %s is not one",
+		strings.Join(known, ", "), path)
+}
+
 // iptablesDefaultSavePath picks the distribution's own restore file, or
 // says which package owns it.
 func iptablesDefaultSavePath(family string) (string, error) {
@@ -1167,7 +1194,7 @@ func iptablesDefaultSavePath(family string) (string, error) {
 		}
 	}
 	// RHEL's iptables-services keeps them here instead.
-	rhel := map[string]string{"ipv4": "/etc/sysconfig/iptables", "ipv6": "/etc/sysconfig/ip6tables"}[family]
+	rhel := iptablesRHELSavePaths[family]
 	if rhel != "" {
 		if _, err := os.Stat(filepath.Dir(rhel)); err == nil {
 			return rhel, nil

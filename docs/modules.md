@@ -3657,7 +3657,7 @@ iptables.save(path: path = , family: string = ipv4)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | path | `` | Where to write. Empty picks the distribution's own path. |
+| `path` | path | `` | Where to write: one of the distributions' own ruleset files (/etc/iptables/rules.v4 or .v6, /etc/sysconfig/iptables or ip6tables), and no other. Empty picks this distribution's. |
 | `family` | string | `ipv4` | Which stack: ipv4 drives iptables, ipv6 drives ip6tables. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
@@ -5396,7 +5396,7 @@ mdadm.destroy(device: path, path: path = )
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `device` | path | *required* | The array to destroy. |
-| `path` | path | `` | The mdadm.conf to drop the array's ARRAY line from. Empty finds this distribution's. |
+| `path` | path | `` | The mdadm.conf to drop the array's ARRAY line from: /etc/mdadm/mdadm.conf or /etc/mdadm.conf, and no other. Empty finds this distribution's. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 
@@ -5504,7 +5504,7 @@ mdadm.save_config(path: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | path | `` | Where to write. Empty picks the distribution's own path. |
+| `path` | path | `` | Where to write: /etc/mdadm/mdadm.conf or /etc/mdadm.conf, and no other. Empty picks this distribution's. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 

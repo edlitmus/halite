@@ -64580,6 +64580,54 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.889 iptables.save and mdadm's config writers wrote any path as root (2026-12-17)
+
+Findings 35 and 72 of the 2026-12-10 audit.
+
+**The defect.** Each of these takes a `path` argument, and none is
+`arbitrary_code`:
+- `iptables.save` wrote the running ruleset there, as root, mode 0600.
+- `mdadm.save_config` rewrote it with mode 0644 and the running arrays'
+  ARRAY lines.
+- `mdadm.destroy` rewrote it, dropping an ARRAY line.
+
+So a grant meant for the firewall or for RAID could:
+- replace `/etc/shadow`, or the node's own key, and break or unenrol
+  the node;
+- make `/etc/shadow` readable by everyone;
+- put ARRAY lines in a sudoers drop-in, which breaks sudo.
+
+**Fixed.** `path` is confined to the files the tools read at boot:
+- `iptables.save`: `IPTablesSavePaths` (Debian's `rules.v4` and
+  `rules.v6`) and RHEL's `/etc/sysconfig/iptables` and `ip6tables`.
+- `mdadm.save_config` and `mdadm.destroy`: `MdadmConfPaths`.
+
+Any other path is refused before a command runs. An empty path still
+picks the distribution's own file. The parameters' documentation says
+so. The audit also offered marking the functions `arbitrary_code`. That
+would take them out of every firewall and RAID grant for a reason that
+confining removes.
+
+A base-name check (`mdadm.conf` anywhere) was not enough:
+`/etc/sudoers.d/mdadm.conf` has that name.
+
+**Breaking** for a caller that saved a ruleset or an mdadm.conf
+somewhere else. The live tests did. They now add their temporary file to
+the list (`allowIPTablesSavePath` and `allowMdadmConfPath`).
+
+**Tests.** `TestTheBootFileWritersRefuseEveryOtherPath` checks that each
+function refuses a path outside its list, runs nothing and leaves the
+file as it was. `TestTheBootFileWritersStillWriteTheirOwnFile` checks
+that a listed path is still written. Removing any one of the three
+checks fails that function's case.
+
+**Not verified.**
+- The live iptables and mdadm tests with the change. They run on the
+  fleet workflow's Linux leg, not here.
+- A rewrite of an existing mdadm.conf keeping its mode and owner, the
+  finding's other suggestion. Not done: confined to mdadm.conf, 0644 is
+  the file's usual mode.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
