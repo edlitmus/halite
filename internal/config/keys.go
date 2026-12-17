@@ -74,7 +74,7 @@ var Keys = []Key{
 	{"hub_port", nodeOnly, "4510", "The hub's TCP port.", "6.1"},
 	{"hub_fingerprint", nodeOnly, "", "The hub CA's fingerprint. Required to enrol; the node fetches the CA and checks it against this.", "7.3"},
 	{"hub_ca_file", nodeOnly, "", "A hub CA you deliver yourself, instead of the one the node would fetch. --ca-file overrides it.", "7.3"},
-	{"hub_alive_interval", nodeOnly, "30s", "Ping interval on the subscribe stream.", "6.2"},
+	{"hub_alive_interval", hubOnly, "30s", "Ping interval on the subscribe stream.", "6.2"},
 	{"hub_timeout", nodeOnly, "30s", "How long fetching the hub's CA by fingerprint may take, at enrolment.", "7.3"},
 	{"hub_tries", nodeOnly, "0", "Reconnect attempts before giving up; 0 means retry forever.", "6.2"},
 	{"hub_type", nodeOnly, "static", "static or failover, selecting how a list of hubs is used.", "6.2"},

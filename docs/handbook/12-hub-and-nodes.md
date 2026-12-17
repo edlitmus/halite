@@ -64,9 +64,12 @@ per node.
    [chapter 23](23-scheduler-and-returners.md)).
 6. Waits. Each job the hub writes to the stream is checked, then run.
 
-It keeps the connection alive with a ping every `hub_alive_interval`
-(30 seconds by default); a missed budget makes the node reconnect from
-its side. If the hub is unreachable, the node **retries with backoff
+The hub pings the stream every `hub_alive_interval` (a hub setting, 30
+seconds by default) and tells the node that figure when it accepts the
+stream. A node that hears nothing at all for three intervals, and at
+least five seconds, ends the stream and reconnects from its side, so a
+connection that stopped carrying traffic without closing does not hold
+the node off its jobs. If the hub is unreachable, the node **retries with backoff
 forever** (`hub_tries: 0`, the default). Set `hub_tries` to a number if you
 want an agent that gives up and exits. The only two reasons a node exits
 by itself are a revoked enrollment (told on its stream, or refused at the

@@ -9,6 +9,11 @@
 # The one TCP port of SPEC section 6.1. There is no plaintext mode.
 listen: :4510
 
+# How often the hub pings each node's stream. The hub tells each node this
+# figure, and a node that hears nothing for three of them (at least 5 s)
+# reconnects, which is what notices a connection that died silently.
+hub_alive_interval: 30s
+
 # The enrollment CA and the hub's own serving certificate. `serve`
 # creates the CA on first run and says so.
 #

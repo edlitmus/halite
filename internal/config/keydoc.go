@@ -142,7 +142,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"hub_alive_interval": {
 		Group:  "Identity and connection",
-		Detail: "How often the hub pings down the open stream. It is what detects a connection that has stopped carrying traffic without closing, which is the common failure behind a firewall with an idle timeout.",
+		Detail: "How often the hub pings down each node's open stream. The hub tells each node this figure when it accepts the stream, and a node that hears nothing at all for three of them ends the stream and reconnects. That is what detects a connection that has stopped carrying traffic without closing: a wedged hub, or a firewall or NAT that dropped it silently. Set on the hub. Before DIVERGENCE 5.869 it was listed as a node setting, which the node never read, and a hub that set it was warned that it was ignored, though it was used.",
 	},
 	"hub_timeout": {
 		Group:  "Identity and connection",

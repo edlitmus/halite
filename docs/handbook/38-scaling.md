@@ -180,7 +180,7 @@ Watch, in the order that matters ([chapter 34](34-monitoring.md)):
 | `job_cache_retention`, `job_cache_max_size` | 720 h, 10 GiB | Smaller for a busy fleet, larger for audit |
 | `event_retention`, `event_max_size` | 720 h, 4 GiB | Same; also how long a consumer may be down |
 | `evidence_anchor_rate`, `evidence_anchor_burst` | | A node running many short jobs reaches the limit in passing |
-| `hub_alive_interval` (node) | 30 s | Longer cuts keepalive traffic; shorter detects loss faster |
+| `hub_alive_interval` (hub) | 30 s | Longer cuts keepalive traffic; shorter detects a dead stream faster (nodes allow three intervals, at least 5 s) |
 | `max_body` (API) | 64 MiB | The largest request body that the API reads |
 | `relay_max_depth` | 2 | Relay nesting |
 

@@ -36,10 +36,6 @@ hub_type: static
 # 0 retries forever, which is what an unattended node should do.
 hub_tries: 0
 
-# The node dials the hub and the hub never dials the node, so this is the
-# interval at which the node proves it is still there.
-hub_alive_interval: 30s
-
 node_id: web1.prod.example.com
 
 # Refuse a job that arrives without a valid detached operator signature.

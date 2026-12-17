@@ -42,8 +42,8 @@ func TestEffectiveFillsInTheDefaults(t *testing.T) {
 	if got := get("tracing_sample_rate"); got != 0.1 {
 		t.Errorf("tracing_sample_rate = %#v, want 0.1", got)
 	}
-	if got := get("hub_alive_interval"); got != "30s" {
-		t.Errorf("hub_alive_interval = %#v, want \"30s\"", got)
+	if got := get("hub_timeout"); got != "30s" {
+		t.Errorf("hub_timeout = %#v, want \"30s\"", got)
 	}
 	// What the file sets wins over the default.
 	if got := get("log_level"); got != "debug" {

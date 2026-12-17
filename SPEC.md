@@ -402,9 +402,12 @@ a truncated stream is unambiguous.
 ```
 
 Message types on the subscribe stream: `job`, `ping`, `event`, `revoke`, `reload`, and `renew`,
-which asks a node to renew its certificate now during a CA rotation (7.5). Nodes reply
-to `ping` on `/v1/return` with a `pong`; a missed ping budget triggers a reconnect from the node
-side.
+which asks a node to renew its certificate now during a CA rotation (7.5). The hub sends its
+ping interval (`hub_alive_interval`) in the `X-Halite-Ping-Interval` header when it accepts the
+stream; a node that receives nothing at all for three intervals, and at least five seconds,
+ends the stream and reconnects from its side. A hub that sends no interval gets no such
+limit. Nodes do not answer a `ping`: the hub learns that a node is gone when a write to its
+stream fails. It still accepts a `pong` on `/v1/return` (DIVERGENCE 5.869).
 
 There is no `quiesce` or `drain` message. A node is quiesced by its own `quiesce` setting or by its
 pillar, and the hub quiesces a node through that node's pillar (9.6, DIVERGENCE 5.703), not through

@@ -110,6 +110,7 @@ Defaults here are the build's, verified; the reference has the rest.
 | Setting | Default | Change it to… |
 |---|---|---|
 | `listen` | `:4510` | Another port or interface |
+| `hub_alive_interval` | `30s` | Rarely; each node ends a stream after three intervals of silence (at least 5 s) |
 | `file_roots`, `pillar_roots` | none on a hub (a node with no configuration at all reads `<config root>/state`, `/srv/halite/states` and `/srv/salt`) | Where your tree is. **Set these on a hub.** |
 | `fileserver_backend`, `gitfs_*` | `roots` | `[roots, git]` to serve from git ([chapter 10](10-top-and-files.md)) |
 | `pillar_trusted_grains` | the eight safe grains | Add a grain only deliberately |
@@ -130,7 +131,6 @@ Defaults here are the build's, verified; the reference has the rest.
 |---|---|---|
 | `hub`, `hub_fingerprint` | none | The hub and its pinned CA |
 | `node_id` | FQDN | An explicit, stable name |
-| `hub_alive_interval` | `30s` | Rarely |
 | `hub_tries` | `0` (forever) | A number only for an agent that should give up |
 | `job_queue_depth` | `16` | Rarely |
 | `schedule`, `beacons` | none | Your timetable and watchers |

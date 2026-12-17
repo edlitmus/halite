@@ -63854,6 +63854,72 @@ matches only `name: a -> b` lines, and `pkg query` reads the local
 database. A name given as an origin (`www/nginx`) never matched in
 `rquery` without `-o`, before or after this fix.
 
+### 5.869 A node never noticed a stream that stopped carrying traffic without closing (2026-12-17)
+
+Found by issue 1055's item on 5.768: the stream-first fallback had been
+shown only by unit tests. `TestAReturnOnASilentlyDeadStreamGoesOnASeparateConnection`
+now shows it against a real hub, through a relay (`freezingRelay`) that
+keeps the stream's TCP connection open at both ends and delivers nothing.
+The first return came back on a second connection 2.02 s after the
+freeze, one shortened request timeout, and the stream's connection was
+given up on. With the fallback disabled, the test fails: 25 s and one
+connection.
+
+The second test found a defect. A node did not notice a silent stream.
+The hub pings an idle stream "so that a node can tell a quiet hub from a
+dead one", and the `hub_alive_interval` documentation, the handbook
+(chapter 12) and SPEC 6.2 all said a missed ping makes the node
+reconnect. Nothing on the node did that. `SubscribeOpened` read lines
+with no deadline, and the node only logged a ping. So a stream behind a
+wedged hub, or a middlebox that stopped forwarding, held the node off
+every job until TCP gave up. If the peer's kernel still answers, TCP
+never gives up. In the test, the node was still reading the frozen stream
+20 s and twenty pings later.
+
+**Fix.** The hub sends its ping interval in `X-Halite-Ping-Interval` when
+it accepts a stream. `SubscribeOpened` ends the stream with
+`ErrStreamSilent` once nothing has arrived for `SilentPings` (3)
+intervals, and never sooner than `MinStreamSilence` (5 s). The node's
+connect loop then reconnects, as for any ended stream. The clock is
+stopped while a message is handled, because that is the node's time, not
+the hub's. The interval comes from the hub because the hub's setting
+decides it. A node that assumed its own figure would drop every healthy
+stream of a hub set to ping less often. A hub that sends no interval, one
+older than this change, gets no limit, as before. The 5 s floor is there
+because the hub's own tests ping every 20 ms, and three of those is a gap
+that a loaded machine misses with nothing wrong. A run of the hub tests
+alongside two other packages failed once before the floor existed. The
+failing test was not identified (the output was cut), and the same tests
+passed alone.
+
+**Shown.** In `TestANodeNoticesASilentlyDeadStream`, an idle stream that
+still carries 1 s pings stays open for 7 s. After the freeze, the node
+ends the stream 4.0 s later with `ErrStreamSilent`. With the hub's header
+removed, the node was still reading after 20 s, and the test fails.
+`TestAStreamFromAHubThatSendsNoIntervalHasNoDeadline` and
+`TestAFastPingingHubStillGetsTheMinimumSilence` hold the parsing.
+
+**The setting was scoped to the wrong program.** `hub_alive_interval` was
+listed as a node setting, which the node never read. The hub read it
+(`serve.go`), and a hub that set it was warned that the key "is not
+recognised and was ignored", though the hub used it (probed: 5 s set,
+5 s read, and the warning). It is a hub setting now. Chapters 33 and 38
+listed it under the node, and now list it under the hub.
+
+**SPEC 6.2 also said nodes answer each ping with a `pong`.** They do not:
+the node logs a ping at debug and nothing more, and the hub learns that a
+node is gone when a write to its stream fails (the hub's pong timestamp
+was deleted as unread by 5.227's unreferenced-function sweep). SPEC now says so.
+
+**Not verified.** Only the relay produced the silence, on loopback, on
+FreeBSD. A real NAT or firewall drop was not tried, nor a hub process
+stopped with SIGSTOP. Nothing was run with real `halite-node` and
+`halite-hub` binaries; the tests drive the node's own functions against
+an in-process hub. The Salt shim still maps `master_alive_interval` to <!-- lexicon:allow -->
+`hub_alive_interval`, a node setting in Salt, onto what is now a hub one.
+A node that sets it is warned that the key is ignored, which is true;
+the shim was not changed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
