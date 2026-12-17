@@ -326,6 +326,22 @@ func (n *node) matchesSignedTarget(j *job.Job) error {
 				"sign jobs with a target a node can evaluate about itself",
 			j.Target, j.TargetKind, err)
 	}
+	// Pillar a hub compiled is the hub's word, and this check exists not
+	// to take the hub's word. A hub that has been taken over sets the
+	// pillar key in each node it wants, and a job signed for `I@role:db`
+	// runs on all of them (finding 25 of the 2026-12-10 audit). So a
+	// target that reads pillar is refused, as a nodegroup is, whenever the
+	// hub supplies this node's pillar -- decided from the expression, not
+	// from whether evaluation reached the term, so that `G@os:FreeBSD or
+	// I@role:db` is refused on every node alike rather than on some. A node
+	// that compiles its own pillar can still evaluate one.
+	if matcher.ReadsPillar() && n.hubPillar != nil {
+		return fmt.Errorf(
+			"this node cannot check that a signed job targeted at %q (%s) was meant for it: "+
+				"the target reads pillar, and this node's pillar is compiled by the hub, which a "+
+				"signature exists to not have to trust; sign jobs with a target of names, globs "+
+				"or grains", j.Target, j.TargetKind)
+	}
 	// Pillar is loaded only if a pillar term is actually evaluated, and
 	// a failure to load it is remembered rather than handed to the
 	// matcher. See signedTargetPillar.

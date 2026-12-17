@@ -91,9 +91,11 @@ run into a real one), the environment, and the expiry. A node refuses a
 signed job with no expiry, or one further off than `job_signature_max_ttl`
 (an hour by default) when it arrives.
 A node also checks that **it matches the signed target**: sign by node ID,
-glob, grain, pillar, list, regex or CIDR (anything a node can evaluate about
+glob, grain, list, regex or CIDR (anything a node can evaluate about
 itself). A nodegroup is resolved from the hub's configuration, which a node
-cannot check, so a node refuses a signed job targeted that way.
+cannot check, so a node refuses a signed job targeted that way. A pillar
+target is refused too on a node whose pillar the hub compiles, because
+that pillar is the hub's to write.
 
 The signature is ECDSA P-384 over a SHA-384 digest of a defined byte string,
 and ML-DSA-87 over the same string. Any signer can produce one: a CI job, a
