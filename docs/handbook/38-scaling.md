@@ -302,6 +302,13 @@ Things to know before deploying one:
   relay had no session upstream, or behind a relay that never returns, stays
   absent until the upstream hub restarts. Upgrade relays with their hub for
   this: a relay from before 5.808.3 still says a disconnected node has left.
+- **An upstream that restarts remembers its relays' nodes.** A graceful stop
+  writes which relay holds which node to `relay-routes.json` in `state_dir`,
+  and the next start reads it once and removes it. Until a relay reports, or
+  for two minutes at most, a job counts that relay's nodes absent rather
+  than leaving them out. A route that `relay_subordinates` no longer allows
+  is dropped. After a crash there is no file, and a job sent in the seconds
+  before the relays report does not match their nodes (ledger 5.808.23).
 - A relay is not high availability for the upstream. It is a closer, more
   patient ear for one segment.
 

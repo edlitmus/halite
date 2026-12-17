@@ -53,6 +53,17 @@ type Fleet struct {
 	// with its key still accepted, and it is the loud failure rather than
 	// the quiet one.
 	lost map[string]string
+	// restored is what the hub knew of its relays' nodes when it last
+	// stopped, read back at start (Server.restoreRelayRoutes). Each entry
+	// is targetable and absent, as a lost one is, until its relay names
+	// it, names it absent or says it left, or its time runs out. A route
+	// or a lost entry for the same node is newer, and wins.
+	//
+	// It is not put in lost because a lost entry outlives a relay's reset
+	// (5.808.2), and nothing here is current: a node that left its relay
+	// while the hub was down would be absent from every job for good. The
+	// deadline is what ends that one.
+	restored map[string]restoredRoute
 	// pending holds the subordinates a relay announced while it had no
 	// stream here, until it has one or they are too old to believe. See
 	// Relay.
@@ -67,6 +78,12 @@ type pendingRelay struct {
 	// absent is the nodes it named as absent (see Fleet.lost).
 	absent []string
 	at     time.Time
+}
+
+// restoredRoute is one relayed node remembered from before the hub started.
+type restoredRoute struct {
+	relay string
+	until time.Time
 }
 
 // relayAnnounceGrace is how long an announcement from a relay with no stream
@@ -113,12 +130,49 @@ const queueDepth = 64
 
 func newFleet() *Fleet {
 	return &Fleet{
-		streams: map[string]*stream{},
-		via:     map[string]string{},
-		lost:    map[string]string{},
-		pending: map[string]pendingRelay{},
-		now:     time.Now,
+		streams:  map[string]*stream{},
+		via:      map[string]string{},
+		lost:     map[string]string{},
+		restored: map[string]restoredRoute{},
+		pending:  map[string]pendingRelay{},
+		now:      time.Now,
 	}
+}
+
+// Restore holds each node as absent for its relay until the relay speaks
+// for it or until passes (see Fleet.restored).
+func (f *Fleet) Restore(routes map[string]string, until time.Time) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.restored == nil {
+		f.restored = map[string]restoredRoute{}
+	}
+	for node, relay := range routes {
+		f.restored[node] = restoredRoute{relay: relay, until: until}
+	}
+}
+
+// restoredRelay answers with the relay a node is held for from before the
+// start, if nothing newer speaks for it. The caller holds the lock.
+func (f *Fleet) restoredRelay(node string) (string, bool) {
+	r, ok := f.restored[node]
+	if !ok {
+		return "", false
+	}
+	if !f.now().Before(r.until) {
+		delete(f.restored, node)
+		return "", false
+	}
+	if _, direct := f.streams[node]; direct {
+		return "", false
+	}
+	if _, routed := f.via[node]; routed {
+		return "", false
+	}
+	if _, lost := f.lost[node]; lost {
+		return "", false
+	}
+	return r.relay, true
 }
 
 // LiveFleet is this hub's fleet, created if nothing has needed it yet.
@@ -267,6 +321,9 @@ func (f *Fleet) RelayChange(relayID string, reset bool, add, absent, left []stri
 		if f.lost[node] == relayID {
 			delete(f.lost, node)
 		}
+		if f.restored[node].relay == relayID {
+			delete(f.restored, node)
+		}
 	}
 	for _, node := range add {
 		// The rule route applies: a node connected directly is not
@@ -355,8 +412,10 @@ func (f *Fleet) HeldBy(nodeID string) (string, bool) {
 	if via, ok := f.via[nodeID]; ok {
 		return via, true
 	}
-	via, ok := f.lost[nodeID]
-	return via, ok
+	if via, ok := f.lost[nodeID]; ok {
+		return via, true
+	}
+	return f.restoredRelay(nodeID)
 }
 
 // RelayFor answers with the relay a node is reached through, if any.
@@ -621,9 +680,14 @@ func (f *Fleet) Relayed() map[string]string {
 func (f *Fleet) Lost() map[string]string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	out := make(map[string]string, len(f.lost))
+	out := make(map[string]string, len(f.lost)+len(f.restored))
 	for node, via := range f.lost {
 		out[node] = via
+	}
+	for node := range f.restored {
+		if via, ok := f.restoredRelay(node); ok {
+			out[node] = via
+		}
 	}
 	return out
 }
@@ -636,7 +700,10 @@ func (f *Fleet) Targetable(nodeID string) bool {
 	if _, ok := f.via[nodeID]; ok {
 		return true
 	}
-	_, ok := f.lost[nodeID]
+	if _, ok := f.lost[nodeID]; ok {
+		return true
+	}
+	_, ok := f.restoredRelay(nodeID)
 	return ok
 }
 
