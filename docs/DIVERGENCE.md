@@ -64580,6 +64580,42 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.882 The status beacon called any function it was given, so adding a beacon ran system.reboot as root (2026-12-17)
+
+Findings 65 and 68 of the 2026-12-10 audit, which describe one flaw.
+
+**The defect.** The `status` beacon's `functions` list was meant to name
+status module functions. Its description said so. A bare name was
+prefixed with `status.`, but a dotted name was called as written. So
+whoever could add or modify a beacon could have root on every node
+call any function that takes no arguments, such as `system.reboot` or
+`system.halt`, at every interval. `beacons.add` and `beacons.modify` are
+not `arbitrary_code`, and a wildcard grants them. The calls were not
+jobs, so neither the role's function grants nor a signature
+requirement saw them. With `beacons.save`, it survived a restart.
+
+**Fixed.** The beacon calls `status.<name>` and nothing else, as Salt's
+does. `status.uptime` is still accepted. A name of another module is
+not called, and its entry in the event says why. Every other beacon
+calls a fixed function. `TestEveryStatusFunctionIsReadOnly` keeps every
+status function read-only, which is what makes confining the beacon to
+the module enough.
+
+`beacons.add` and `beacons.modify` stay unmarked. The finding offered
+marking them `arbitrary_code`. With the beacon confined, nothing a
+beacon can be configured to do runs code or changes the machine. That
+holds while the guard test passes.
+
+**Tests.**
+- `TestTheStatusBeaconCallsOnlyStatusFunctions` gives the beacon
+  `loadavg`, `status.uptime`, `system.reboot` and `status.x.y`. It
+  expects only the first two called, and the reason recorded for the
+  refused one. Restoring the old behaviour fails it: `system.reboot` is
+  called.
+- `TestEveryStatusFunctionIsReadOnly` holds the module.
+
+**Not verified.** A running node with such a beacon.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
