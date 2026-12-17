@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/edlitmus/halite/internal/builtin"
 	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/jobsign"
@@ -561,5 +562,51 @@ func TestEveryCodeRunningFunctionNeedsASignatureUnderArbitraryCode(t *testing.T)
 		if refusal := lastRefusal(t, n); !strings.Contains(refusal, "arbitrary_code") {
 			t.Errorf("%s was refused, but not for its class: %s", fun, refusal)
 		}
+	}
+}
+
+// A node that requires any signature requires one to write grains, since
+// a signed grain target is checked against them (finding 61 of the
+// 2026-12-10 audit). Under the recommended requirement a hub taken over
+// sent `grains.set role db` unsigned to every node it chose, then a job
+// signed for `G@role:db`, and each node ran it.
+func TestWritingGrainsNeedsASignatureWheneverAnyClassDoes(t *testing.T) {
+	for _, require := range []string{"[arbitrary_code, state]", "[arbitrary_code]", "[state]", "[mutating]"} {
+		n, _ := signedNode(t, require)
+		unsigned := jobMessage(t, "20260923T080000000031")
+		unsigned.Fun = "grains.set"
+		n.acceptJob(unsigned)
+		if n.executor.Depth() != 0 {
+			t.Errorf("%s: an unsigned grains.set was accepted", require)
+			continue
+		}
+		if refusal := lastRefusal(t, n); !strings.Contains(refusal, "grains") {
+			t.Errorf("%s: the refusal does not say why: %s", require, refusal)
+		}
+	}
+
+	// With nothing required, nothing changes.
+	n, _ := signedNode(t, "false")
+	unsigned := jobMessage(t, "20260923T080000000032")
+	unsigned.Fun = "grains.set"
+	n.acceptJob(unsigned)
+	if n.executor.Depth() != 1 {
+		t.Errorf("an unsigned grains.set was refused on a node that requires nothing: %s", lastRefusal(t, n))
+	}
+}
+
+// Every execution function in the grains module that changes the machine
+// is one writesGrains names, so a grains writer added later cannot slip
+// past the rule above unnoticed.
+func TestEveryMutatingGrainsFunctionNeedsASignature(t *testing.T) {
+	sigs := builtin.New().Exec.Signatures()
+	for _, name := range sigs.Names() {
+		sig, _ := sigs.Lookup(name)
+		if strings.HasPrefix(name, "grains.") && sig.Mutates && !writesGrains(name) {
+			t.Errorf("%s changes the machine and writesGrains does not name it", name)
+		}
+	}
+	if !writesGrains("grains.set") {
+		t.Error("grains.set is not a grains writer")
 	}
 }

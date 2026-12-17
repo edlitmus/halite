@@ -111,7 +111,9 @@ function classes: `arbitrary_code`, `state`, `mutating`. The recommended
 setting is `[arbitrary_code, state]`: require a signature for anything that
 can run code and for state application, and leave read-only inspection
 (`test.ping`, `grains.items`) unsigned so that ordinary operation does not
-need a signing step. A setting the node cannot parse **stops the node at
+need a signing step. Once any class is required, `grains.set` needs a
+signature too, since a signed grain target is checked against the grains
+it writes. A setting the node cannot parse **stops the node at
 start**: one that quietly required nothing would be worse than one that
 required nothing loudly.
 
