@@ -489,21 +489,52 @@ func decodeReturn(r *job.Return) any {
 }
 
 // loadPair reads an operator's certificate and key.
+//
+// A pair that does not load is read again, for up to pairSettle, before it
+// is an error. `keys operator create` renews a certificate by writing the
+// key and then the certificate, each by rename, so for a moment the new key
+// is beside the old certificate. An operator command started in that moment
+// failed with "do not go together" on a pair that was sound a few
+// milliseconds later: 195 of 5,187 loads through 200 re-issues (DIVERGENCE
+// 5.745, 5.866). Two files cannot be replaced together, so the reader is
+// where the moment has to be absorbed.
+//
+// Only a pair that reads and does not load is retried. A file that is not
+// there is not a renewal in progress -- both are replaced by rename, so
+// neither name is ever missing -- and saying so at once is better than a
+// second's wait for the same answer. A pair that is wrong for good costs
+// pairSettle before it is reported, which is the price of not reporting a
+// renewal as a broken credential.
 func loadPair(certPath, keyPath string) (tls.Certificate, error) {
-	certPEM, err := atomicfile.Read(certPath)
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("reading %s: %w", certPath, err)
+	deadline := time.Now().Add(pairSettle)
+	for {
+		certPEM, err := atomicfile.Read(certPath)
+		if err != nil {
+			return tls.Certificate{}, fmt.Errorf("reading %s: %w", certPath, err)
+		}
+		keyPEM, err := atomicfile.Read(keyPath)
+		if err != nil {
+			return tls.Certificate{}, fmt.Errorf("reading %s: %w", keyPath, err)
+		}
+		pair, err := tls.X509KeyPair(certPEM, keyPEM)
+		if err == nil {
+			return pair, nil
+		}
+		if time.Now().After(deadline) {
+			return tls.Certificate{}, fmt.Errorf("%s and %s do not go together: %w", certPath, keyPath, err)
+		}
+		time.Sleep(pairRetry)
 	}
-	keyPEM, err := atomicfile.Read(keyPath)
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("reading %s: %w", keyPath, err)
-	}
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
-	if err != nil {
-		return tls.Certificate{}, fmt.Errorf("%s and %s do not go together: %w", certPath, keyPath, err)
-	}
-	return pair, nil
 }
+
+// pairSettle is how long loadPair waits for a renewal to finish, and
+// pairRetry how often it looks. A renewal's two renames are milliseconds
+// apart; a second is generous on a loaded machine and short for a person.
+// Variables so that a test can shorten them.
+var (
+	pairSettle = time.Second
+	pairRetry  = 20 * time.Millisecond
+)
 
 // resolveTarget reads the target, its kind, and the function from a
 // `run` command line.

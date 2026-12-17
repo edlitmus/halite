@@ -63601,6 +63601,86 @@ The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-reco
 - **Linux and macOS.** The code is not platform-specific, and CI runs the unit test on all three.
 - **The node.** A node reads its CA bundle through `AdoptCABundle` and `ReadCAs`, not `LoadCASet`, so a node's `ca.crt` holding the ML-DSA-87 CA is unchanged by this. That is where the CA belongs on a node.
 
+### 5.866 An operator certificate re-issue could be read half done (2026-12-16)
+
+5.745 found this beside the fix it records, and left it. `keys operator
+create <name>` renews an operator certificate by writing over the pair, and
+it wrote the key and then the certificate as two plain writes. A reader
+loading the pair in a loop through 200 re-issues failed 227 of 5,187 loads:
+195 found a new key beside the old certificate, and 32 found a file empty
+or half written. The reader that matters is every operator command
+(`run`, `jobs`, `orch`, `runner`, `event`, `metrics`): each loads the pair once
+through `loadPair`, and one started in that moment exited with "do not go
+together" on a credential that was sound a few milliseconds later.
+`halite-api` was not affected: `certreload` keeps the previous pair when a
+load fails.
+
+**Reproduced.** `TestOperatorReissueIsNeverSeenHalfDone` re-issues the
+pair in subprocesses while the test loads it. On `main` at `dc05e4da`, 30
+re-issues on this Mac gave 3 reads of a file that was not one whole PEM
+block, and 16 of 470 loads failed with `private key does not match public
+key`.
+
+**Fix, in two places, because two files cannot be replaced together.**
+
+- The writer replaces each file by rename (`atomicfile.Write`), so a reader
+  sees the old file or the new one and never part of one. A destination
+  that is a symbolic link is now replaced by a file rather than written
+  through, which 5.745 recorded as followed.
+- The reader, `loadPair`, reads a pair that does not load again, every
+  20 ms for up to a second, before it is an error. Between the two renames
+  the new key is beside the old certificate, and only a reader can wait
+  that out. A file that is not there is reported at once: both files are
+  replaced by rename, so a renewal never removes one. A pair that is wrong
+  for good is reported a second later than before.
+- The check 5.745 added, `mayReplaceOperatorPair`, now reads the
+  certificate with `atomicfile.Read`. `TestNothingReadsAReplacedFileWithoutSharingDelete`
+  refused the change without it: once the file is replaced by rename, a
+  plain `os.ReadFile` of it on Windows does not share delete (issue 838).
+
+**Broken on purpose.**
+
+- With the writer put back to writing in place, the test failed in every
+  run on the check that each file is a new one after the re-issues
+  (`operator-ed.crt is the same file after 60 re-issues`). That check is
+  there because the torn-read count, which is sampled, caught the in-place
+  writer in only four runs of five.
+- With `pairSettle` set to 0, the test failed in each of three runs:
+  859, 860 and 882 of about 3,050 loads.
+- With the deadline check made always true,
+  `TestLoadPairStillRefusesAPairThatNeverMatches` failed: a mismatched
+  pair was refused after 3.5 ms, without waiting.
+
+**Run.** macOS (this Mac), five runs of 30 re-issues and more of 60, no
+failure. FreeBSD 15.1-RELEASE in a fresh bastille jail on beastie (host
+kernel 15.2-RELEASE), from a binary cross-compiled at this change (sha256
+`382391ab…`): three runs as root and one as an unprivileged account, 1,799
+to 2,320 loads during 60 re-issues each, no failure; with
+`TestOperatorCreateReplacesOnlyThatOperatorsPair` and the refusal test
+passing beside it. A binary with the in-place writer failed there as on
+macOS. The jail was destroyed and the binaries removed.
+
+**The new-file check was wrong at first, and CI said so.** It stored a
+stat of each file before the re-issues and compared it with the file after.
+On the PR's first run, `test (ubuntu-24.04)` failed it with the fix in
+place: `operator-ed.crt is the same file after 60 re-issues`, while the key
+passed. A file replaced by rename can be given the inode number of one that
+was freed earlier, and after 60 renames the certificate had the original's.
+That is the explanation that fits a rename-only writer and a match on one
+file of two; it was not reproduced on a Linux machine here. The test now
+holds both originals open until the end, so their inodes cannot be freed and
+handed out again, and compares the open file with the path. With the writer
+put back to writing in place it still failed in each of three runs on
+macOS.
+
+**Not covered.** Linux was not run here: Docker was not running on this
+Mac, so CI's `test (ubuntu-24.04)` is the Linux run.
+Windows was not run; there the new-file check is skipped, because
+`os.SameFile` on a stored stat cannot tell (`certreload`'s comment), so the
+sampled torn-read count is the only check of the writer. A reader that is
+not `loadPair` -- a script or another tool reading the two files -- still
+sees the moment between the renames.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
