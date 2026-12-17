@@ -110,3 +110,78 @@ func TestNodeDoctorReportsEachCAInABundle(t *testing.T) {
 		t.Errorf("a CA with an hour left passed: %q", res.Detail)
 	}
 }
+
+// A CA file handed to a node that has not pinned one yet is trusted only
+// as far as the pin: the certificate whose fingerprint is
+// `hub_fingerprint`, and nothing else in the file (finding 24 of the
+// 2026-12-10 audit). The pin is what catches a file substituted in
+// transit, and a substitute that kept the real CA and added the
+// attacker's beside it passed it: one match was enough, and every CA in
+// the file was trusted, and kept in ca.crt by the continuity rule.
+//
+// A retired CA on disk is no match for a node that has not pinned, so
+// the stale file below must not let the stranger through either.
+func TestAnUnpinnedNodeTrustsOnlyThePinnedCAInItsCAFile(t *testing.T) {
+	real, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger, err := pki.NewCA(pki.ECDSAP384, "somebody else's CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := pki.FingerprintCert(real.Cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := pki.Files{Dir: t.TempDir()}
+	if err := os.WriteFile(files.Path(pki.CARetiredFile), pki.EncodeCert(stranger.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	bundle := filepath.Join(t.TempDir(), "hub-ca.crt")
+	both := append(pki.EncodeCert(stranger.Cert.Raw), pki.EncodeCert(real.Cert.Raw)...)
+	if err := os.WriteFile(bundle, both, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	n := nodeForEvidence(t, "")
+	client, _ := n.hubClient(mustParse(t, "--hub", "hub.example:4510", "--pki-dir", files.Dir,
+		"--hub-fingerprint", pin, "--ca-file", bundle))
+	if !pki.SameCAs(client.CAs, []*x509.Certificate{real.Cert}) {
+		t.Fatalf("an unpinned node given a two-CA file trusts %s, want only the pinned CA", pki.Names(client.CAs))
+	}
+}
+
+// The other half of the same check: a node that has not pinned refuses a
+// CA file without the pinned CA, even when a stale ca-retired.crt in its
+// pki_dir holds that CA. A retired CA is a node's history, and this node
+// has none yet; counted as a match, it let a file holding only the
+// stranger through.
+func TestAnUnpinnedNodeIsNotVouchedForByAStaleRetiredCA(t *testing.T) {
+	real, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stranger, err := pki.NewCA(pki.ECDSAP384, "somebody else's CA", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin, err := pki.FingerprintCert(real.Cert)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := pki.Files{Dir: t.TempDir()}
+	if err := os.WriteFile(files.Path(pki.CARetiredFile), pki.EncodeCert(real.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	strangerOnly := filepath.Join(t.TempDir(), "hub-ca.crt")
+	if err := os.WriteFile(strangerOnly, pki.EncodeCert(stranger.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	r := run(t, "enroll", "--root", t.TempDir(), "--hub", "127.0.0.1:1", "--pki-dir", files.Dir,
+		"--hub-fingerprint", pin, "--ca-file", strangerOnly, "--token", "x")
+	if r.code == 0 || !strings.Contains(r.stderr, "has the fingerprint this node expects") {
+		t.Fatalf("an unpinned node took a CA file without the pinned CA (exit %d): %s", r.code, r.stderr)
+	}
+}

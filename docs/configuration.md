@@ -131,7 +131,7 @@ How often the hub pings down each node's open stream. The hub tells each node th
 
 A hub CA you deliver yourself, instead of the one the node would fetch. --ca-file overrides it.
 
-A CA delivered by your own route rather than fetched from the hub. Optional: a node with only `hub_fingerprint` fetches the certificate and checks it against that. Supplying one here does not remove the need for the fingerprint, because a CA this node has not already pinned is one it is being asked to start trusting. Once enrollment succeeds the CA is written into this node's own `pki_dir` and this setting is no longer read. `--ca-file` overrides it.
+A CA delivered by your own route rather than fetched from the hub. Optional: a node with only `hub_fingerprint` fetches the certificate and checks it against that. Supplying one here does not remove the need for the fingerprint, because a CA this node has not already pinned is one it is being asked to start trusting. Only the certificate in the file whose fingerprint is `hub_fingerprint` is trusted: any other certificate beside it is dropped with a warning, not trusted or kept. Once enrollment succeeds the CA is written into this node's own `pki_dir` and this setting is no longer read. `--ca-file` overrides it.
 
 ### `hub_fingerprint`
 

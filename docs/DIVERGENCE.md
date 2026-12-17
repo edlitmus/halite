@@ -64171,6 +64171,40 @@ refs kept.
 **Not verified.** A remote on a forge with protected branches. The tests
 use a local repository, as the other gitfs tests do.
 
+### 5.876 A CA file holding the pinned CA and another passed the pin, and both were trusted (2026-12-17)
+
+Finding 24 of the 2026-12-10 audit.
+
+**The defect.** SPEC 7.3's out-of-band fingerprint is what catches a CA
+file substituted on its way to a node. The check passed when any
+certificate in the file matched it. So a substitute that kept the real
+CA and added the attacker's beside it passed. The node then trusted
+both. The continuity rule kept both in `ca.crt`. An attacker on the
+network path could then impersonate the hub to that node, and on a node
+without signed jobs that means jobs run as root.
+
+There was a second way in. A node that had not pinned anything still
+counted the CAs in `ca-retired.crt` as matches. So a stale file there
+holding the real CA let a CA file holding only the attacker's through.
+
+**Fixed.** A node that has not pinned a CA trusts only the certificates
+in the file whose fingerprint is the pin. Anything else in the file is
+dropped and logged, never trusted or saved. Retired CAs count only for a
+node that has pinned, which is what 5.787 made them for. A node that has
+pinned is unchanged. `hub_ca_file`'s description says so.
+
+**Tests.**
+- `TestAnUnpinnedNodeTrustsOnlyThePinnedCAInItsCAFile`: a file with the
+  stranger and the real CA leaves the node trusting the real one alone.
+- `TestAnUnpinnedNodeIsNotVouchedForByAStaleRetiredCA`: a file with only
+  the stranger is refused even when a stale retired file holds the real
+  CA. It runs as a subprocess, because the refusal is fatal.
+- Two breaks, keeping the whole file and counting retired CAs on an
+  unpinned node, each fail a test.
+- 5.787's `TestAPinnedNodeFollowsARotation` still passes.
+
+**Not verified.** An enrolment against a running hub with such a file.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
