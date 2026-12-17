@@ -380,8 +380,8 @@ func sudoReadDropIn(path string) (data []byte, mode string, existed bool, err er
 // directory -- one with a leading dot, which sudo does not read -- owned
 // by root and mode 0440 before it is renamed into place.
 func sudoWriteDropIn(path string, data []byte) error {
-	return atomicfile.WritePrepared(path, data, sudoDropInMode, func(tmp string) error {
-		return os.Chown(tmp, 0, 0)
+	return atomicfile.WritePrepared(path, data, sudoDropInMode, func(tmp *os.File) error {
+		return tmp.Chown(0, 0)
 	})
 }
 

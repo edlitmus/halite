@@ -97,13 +97,17 @@ func fakeRoot(t *testing.T) *chownLog {
 		t.Skip("running as root, where the store's real owner is root; the real-root test covers this")
 	}
 	l := &chownLog{calls: map[string][2]int{}}
-	oldE, oldC := fileperm.Geteuid, fileperm.Chown
+	oldE, oldC, oldF := fileperm.Geteuid, fileperm.Chown, fileperm.FChown
 	fileperm.Geteuid = func() int { return 0 }
+	fileperm.FChown = func(f *os.File, uid, gid int) error {
+		l.calls[f.Name()] = [2]int{uid, gid}
+		return nil
+	}
 	fileperm.Chown = func(path string, uid, gid int) error {
 		l.calls[path] = [2]int{uid, gid}
 		return nil
 	}
-	t.Cleanup(func() { fileperm.Geteuid, fileperm.Chown = oldE, oldC })
+	t.Cleanup(func() { fileperm.Geteuid, fileperm.Chown, fileperm.FChown = oldE, oldC, oldF })
 	return l
 }
 
