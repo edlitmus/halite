@@ -64197,6 +64197,52 @@ is not in the log.
 
 **Not verified.** A real provider. The flow ran against the package's
 fake provider, as the other OIDC tests do.
+### 5.870 A `memberOf` group anywhere in the directory granted the roles of a mapped group with the same name (2026-12-17)
+
+Finding 83 of the 2026-12-10 audit.
+
+**The defect.** The LDAP client took every DN in a user's `memberOf` and
+mapped it to roles by the value of its first RDN. The group search was
+already confined to `ldap_group_base_dn` by its own scope, but `memberOf`
+lists every group the directory puts the user in, wherever it sits. A
+user allowed to create a group anywhere in the tree (a delegated OU in
+Active Directory, say) could name one `platform`, join it, and have the
+roles mapped to `platform`, which can include job dispatch as root.
+5.449 made the name match exact; it is still a bare name.
+
+**Fixed.**
+- A `memberOf` DN counts only if it is below `ldap_group_base_dn`. The
+  comparison is per RDN, without case and without the spaces some
+  directories put around `,` and `=`. An escaped `,` stays inside its
+  value, so `cn=platform\,ou=groups\,...` under another OU is not under
+  the base. The base itself is not a group under it.
+- A group outside the base is not followed for nested groups either.
+- `ldap_group_base_dn` is now required whenever `memberOf` is read,
+  which is the default, and a configuration without it is refused at
+  startup, naming the setting. This breaks a `memberOf`-only
+  configuration until the base is added. A base that admits everything
+  is still possible, by setting it to the directory's root; that is a
+  choice somebody makes in writing rather than the default.
+
+The audit's other option, keying the role map on whole DNs, would have
+changed every existing role map; the base keeps them as they are.
+
+**Tests.** `TestAGroupOutsideTheGroupBaseGrantsNothing` logs in a user
+whose `memberOf` lists `platform` in another OU, `platform` under a
+longer DN that ends in the base's RDNs, and `oncall` under the base, and
+expects only `oncall`'s role. `TestADNIsUnderTheGroupBaseOnlyAsADirectoryWouldSay`
+holds `dnUnder` to case, spacing, the escaped comma, the base itself, a
+sibling OU whose name ends like the base's, and an empty base.
+`TestAMisconfigurationIsRefusedAtStartup` gains the missing base. With
+the filter removed the login test granted both roles; with the startup
+check removed the configuration was accepted.
+
+**Not verified.** A real Active Directory or OpenLDAP; the tests use the
+package's in-process directory. DN attribute types whose matching rule is
+case-sensitive are compared without case here, as the common ones are.
+Hex-escaped values (`\2C`) are not decoded, so a directory that writes the
+same DN in two escape styles would compare unequal and the group would
+not count: a false refusal, not a grant.
 
 ### 5.873 A gitfs branch named `base` was served as the base environment beside the protected base branch (2026-12-17)
 

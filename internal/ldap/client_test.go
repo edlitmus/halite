@@ -37,6 +37,7 @@ func clientFor(t *testing.T, d *fakeDirectory, adjust func(*Config)) *Client {
 		UserBaseDN:        "ou=people,dc=example,dc=com",
 		UserFilter:        "(uid=%s)",
 		MemberOfAttribute: "memberOf",
+		GroupBaseDN:       "ou=groups,dc=example,dc=com",
 		RoleMap:           map[string][]string{"platform": {"operator"}, "oncall": {"responder"}},
 		Timeout:           5 * time.Second,
 	}
@@ -309,6 +310,7 @@ func TestAMisconfigurationIsRefusedAtStartup(t *testing.T) {
 			BindDN: "cn=x", BindPassword: "y",
 			UserBaseDN: "dc=example,dc=com", UserFilter: "(uid=%s)",
 			MemberOfAttribute: "memberOf",
+			GroupBaseDN:       "ou=groups,dc=example,dc=com",
 			RoleMap:           map[string][]string{"a": {"b"}},
 		}
 	}
@@ -326,6 +328,7 @@ func TestAMisconfigurationIsRefusedAtStartup(t *testing.T) {
 			c.GroupFilter = "(member=%s)"
 			c.GroupBaseDN = ""
 		}, "group base DN"},
+		{"memberOf with no group base", func(c *Config) { c.GroupBaseDN = "" }, "ldap_group_base_dn"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -339,6 +342,64 @@ func TestAMisconfigurationIsRefusedAtStartup(t *testing.T) {
 				t.Errorf("the refusal is %v, want it to mention %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// A group outside the group base grants nothing, though its name is a
+// mapped group's and memberOf lists it.
+//
+// The role map keys on a group's bare name, and memberOf names every group
+// the user is in, so a user allowed to create a group in some other part of
+// the directory named one `platform`, joined it, and had the operator role
+// (finding 83 of the 2026-12-10 audit).
+func TestAGroupOutsideTheGroupBaseGrantsNothing(t *testing.T) {
+	d := newFakeDirectory(t)
+	d.user("cn=halite,ou=services,dc=example,dc=com", "service-pw")
+	d.user("uid=mallory,ou=people,dc=example,dc=com", "hunter2")
+	d.entry(Entry{
+		DN: "uid=mallory,ou=people,dc=example,dc=com",
+		Attributes: map[string][]string{
+			"uid": {"mallory"},
+			"memberOf": {
+				"cn=platform,ou=delegated,dc=example,dc=com",
+				"cn=platform,ou=groups,dc=example,dc=com,dc=evil",
+				"cn=oncall,ou=groups,dc=example,dc=com",
+			},
+		},
+	})
+	c := clientFor(t, d, nil)
+
+	identity, err := c.Authenticate("mallory", "hunter2")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(identity.Roles) != 1 || identity.Roles[0] != "responder" {
+		t.Errorf("roles = %v from groups %v; want only responder, from the group under the base", identity.Roles, identity.Groups)
+	}
+}
+
+// What dnUnder holds a memberOf DN to.
+func TestADNIsUnderTheGroupBaseOnlyAsADirectoryWouldSay(t *testing.T) {
+	base := "OU=Groups, DC=Example,DC=com"
+	cases := map[string]bool{
+		"cn=platform,ou=groups,dc=example,dc=com":                                      true,
+		"CN=Platform , OU=Groups , DC=EXAMPLE, DC=Com":                                 true,
+		"cn=a,ou=nested,ou=groups,dc=example,dc=com":                                   true,
+		"ou=groups,dc=example,dc=com":                                                  false, // the base itself
+		"cn=platform,ou=delegated,dc=example,dc=com":                                   false,
+		"cn=platform,ou=groups,dc=example,dc=com,dc=x":                                 false,
+		"cn=platform\\,ou=groups\\,dc=example\\,dc=com,ou=delegated,dc=example,dc=com": false,
+		"cn=platform,ou=evilgroups,dc=example,dc=com":                                  false,
+		"": false,
+	}
+	for dn, want := range cases {
+		if got := dnUnder(dn, base); got != want {
+			t.Errorf("dnUnder(%q) = %v, want %v", dn, got, want)
+		}
+	}
+	if dnUnder("cn=platform,ou=groups,dc=example,dc=com", "") {
+		t.Error("every DN is under an empty base")
 	}
 }
 

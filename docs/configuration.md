@@ -1687,9 +1687,9 @@ The attribute on a group entry holding the name that `ldap_role_map` matches.
 
 *`halite-api` · no default · SPEC section 23.3*
 
-Where groups are searched for.
+The subtree holding the groups the role map names; required.
 
-Where groups are searched for, when the directory has no `memberOf`.
+The subtree that holds the groups the role map names. Required: a `memberOf` group outside it grants nothing, and the group search looks only under it. The role map names a group by its bare name, so without it a user who may create a group anywhere in the directory could name one after a mapped group.
 
 ### `ldap_group_filter`
 

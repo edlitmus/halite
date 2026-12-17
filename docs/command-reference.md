@@ -1527,6 +1527,7 @@ ldap_bind_password_file: /usr/local/etc/halite/ldap.secret
 ldap_user_base_dn: ou=people,dc=example,dc=com
 ldap_user_filter: '(uid=%s)'
 ldap_member_of_attribute: memberOf
+ldap_group_base_dn: ou=groups,dc=example,dc=com
 ldap_role_map:
   platform: [operator]
   sre-oncall: [operator, responder]
@@ -1535,6 +1536,12 @@ ldap_role_map:
 `%s` is replaced with the username, escaped per RFC 4515. It is never
 put into a DN: the directory's DN syntax is not something a login form
 should be able to write.
+
+Only groups under `ldap_group_base_dn` are mapped to roles, and it is
+required. The role map names a group by its bare name, and `memberOf`
+lists every group a user is in, so without the base a user who may
+create a group anywhere in the directory could name one `platform` and
+join it.
 
 For a directory that does not publish `memberOf`, search for the groups
 instead — or configure both, and the results are merged:
