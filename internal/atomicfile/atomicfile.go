@@ -52,17 +52,19 @@ func Write(path string, data []byte, mode os.FileMode) error {
 // the file was not. And it never synced the directory after the rename,
 // so a power loss could leave a record with no name.
 //
-// `prepare` receives the temporary file's path and may be nil.
+// `prepare` receives the temporary file, still open, and may be nil. Not
+// its name: the directory may be an account's, which can put a link at
+// that name (DIVERGENCE 5.887).
 // DIVERGENCE 5.144.
 //
 // At most MaxConcurrentWrites of these run at once in a process, and
 // the rest wait; see gate.go for why. `prepare` runs inside that bound,
 // so it must not write through this package itself.
-func WritePrepared(path string, data []byte, mode os.FileMode, prepare func(tmpPath string) error) error {
+func WritePrepared(path string, data []byte, mode os.FileMode, prepare func(tmp *os.File) error) error {
 	return Bounded(func() error { return writePrepared(path, data, mode, prepare) })
 }
 
-func writePrepared(path string, data []byte, mode os.FileMode, prepare func(tmpPath string) error) error {
+func writePrepared(path string, data []byte, mode os.FileMode, prepare func(tmp *os.File) error) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".*")
 	if err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
@@ -111,20 +113,26 @@ func writePrepared(path string, data []byte, mode os.FileMode, prepare func(tmpP
 		tmp.Close()
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
+	// `prepare` gets the open file, not its name, for the reason the
+	// attributes above do: the directory may be an account's, which can
+	// rename the temporary name away and put a link to /etc/shadow there,
+	// and a chown by name after the close gave that file to the account
+	// (finding 64 of the 2026-12-10 audit, DIVERGENCE 5.887).
+	if prepare != nil {
+		if err := prepare(tmp); err != nil {
+			tmp.Close()
+			return fmt.Errorf("writing %s: %w", path, err)
+		}
+	}
 	// Sync before the rename, so that a crash between the two leaves the
-	// old file rather than a new one full of zeroes. After the attributes,
-	// so that it covers them too.
+	// old file rather than a new one full of zeroes. After the attributes
+	// and prepare, so that it covers them too.
 	if err := tmp.Sync(); err != nil {
 		tmp.Close()
 		return fmt.Errorf("writing %s: %w", path, err)
 	}
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)
-	}
-	if prepare != nil {
-		if err := prepare(name); err != nil {
-			return fmt.Errorf("writing %s: %w", path, err)
-		}
 	}
 	if err := Rename(name, path); err != nil {
 		return fmt.Errorf("writing %s: %w", path, err)

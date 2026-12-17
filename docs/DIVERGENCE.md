@@ -64580,6 +64580,50 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.887 Root gave the key store's lock to its owner by name, through any link the owner planted (2026-12-17)
+
+Finding 82 of the 2026-12-10 audit.
+
+**The defect.** A key-store command run as root, such as `keys accept`,
+opens the store's lock and hands it to the account that owns the
+directory (5.285), so that the hub can still open it. It did that with
+`chown` on the path. The hub's account owns that directory and can put
+anything at the lock's name. A symbolic link or a hard link to
+`/etc/shadow` there was followed, and root gave `/etc/shadow` to the hub
+account: from a compromised hub process to root on the hub host.
+
+**Fixed.** `fileperm.InheritOwnerOpen` takes the open file. Only when it
+would change an owner, it refuses unless all of these are true:
+- the open file is a regular file;
+- it has one link;
+- the name still refers to that file (`os.SameFile` against an
+  `Lstat`). A symbolic link at open time fails this, and so does a swap
+  afterwards.
+
+Then it changes the owner of the descriptor, not the name. Both checks
+are needed. `Lstat` alone misses a hard link, which is the same file as
+its name. The link count alone misses a symbolic link to a file with one
+link. The lock uses it. The other path callers of `InheritOwner` are not
+changed here. The temporary file of `atomicfile.WritePrepared` is
+finding 64, a separate fix.
+
+**Tests.** `TestRootRefusesALockThatIsALinkTheStoresOwnerPlanted` runs
+as a pretended root through the existing seams, with `FChown` beside
+`Chown`. A symbolic link and a hard link are both refused, with nothing
+handed on, and a plain lock is still handed on. Removing the link-count
+check lets the hard link through. Removing the same-file check lets the
+symbolic link through.
+
+**Left open.** The open uses `O_CREATE`, so a dangling symbolic link at
+the lock's name still makes root create an empty 0600 file at its
+target. The refusal follows at once and nothing is handed on, but the
+file stays.
+
+**Not verified.**
+- As real root.
+- A swap between the open and the `Lstat`. That case is covered by
+  reading the code, not by the test.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are

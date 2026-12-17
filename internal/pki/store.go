@@ -328,8 +328,8 @@ func (f Files) CreateCA(alg KeyAlgorithm, commonName string, lifetime time.Durat
 // store. And it never synced the directory after the rename, so a power
 // loss could leave a certificate with no name. DIVERGENCE 5.144.
 func writeFile(path string, data []byte, mode os.FileMode) error {
-	return atomicfile.WritePrepared(path, data, mode, func(tmp string) error {
-		return fileperm.InheritOwner(tmp, filepath.Dir(path))
+	return atomicfile.WritePrepared(path, data, mode, func(tmp *os.File) error {
+		return fileperm.InheritOwnerFile(tmp, filepath.Dir(path))
 	})
 }
 

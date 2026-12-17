@@ -327,7 +327,7 @@ func copyKeepingOwner(from, to string) error {
 	if err != nil {
 		return err
 	}
-	return atomicfile.WritePrepared(to, data, info.Mode().Perm(), func(tmp string) error {
-		return fileperm.InheritOwner(tmp, from)
+	return atomicfile.WritePrepared(to, data, info.Mode().Perm(), func(tmp *os.File) error {
+		return fileperm.InheritOwnerFile(tmp, from)
 	})
 }

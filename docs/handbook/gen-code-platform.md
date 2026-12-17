@@ -302,6 +302,8 @@ Apply carries out what a mode asks for. Others answers the question the mode was
 - `Apply` (func): Apply sets the mode.
 - `ApplyFile` (func): ApplyFile is Apply on an open file, so that a caller can set the permissions before anything else can see the path.
 - `InheritOwner` (func): InheritOwner gives a file the ownership of the directory holding it, when this process is root and the directory belongs to someone else.
+- `InheritOwnerFile` (func): InheritOwnerFile is InheritOwner for a file this process created and still has open, such as atomicfile's temporary file: the descriptor is that file whatever its name has been made to say since.
+- `InheritOwnerOpen` (func): InheritOwnerOpen is InheritOwner for a file this process has open at path, and it refuses what InheritOwner would follow.
 - `MkdirAll` (func): MkdirAll makes a directory and everything above it, then restricts the directory itself if anything beyond its owner can reach it.
 - `OpenFile` (func): OpenFile opens a file and restricts it to the accounts the mode allows.
 - `Others` (func): Others names what can read the file beyond its owner.
