@@ -342,6 +342,15 @@ func certInfo(c *exec.Context, in *Instance) ([]Event, error) {
 }
 
 // statusFields emits the status functions asked for, every interval.
+//
+// Only the `status` module's, as Salt's beacon calls `status.<name>` and
+// nothing else. A dotted name used to be called as written, so whoever
+// could add a beacon -- `beacons.add`, which a wildcard grants -- had root
+// on every node call `system.reboot` or any other function taking no
+// arguments at every interval, as no job, past the role's grants and any
+// signature requirement (findings 65 and 68 of the 2026-12-10 audit).
+// Every status function is read-only, and
+// TestEveryStatusFunctionIsReadOnly keeps it so.
 func statusFields(c *exec.Context, in *Instance) ([]Event, error) {
 	names, err := stringList(in, "functions")
 	if err != nil {
@@ -349,9 +358,11 @@ func statusFields(c *exec.Context, in *Instance) ([]Event, error) {
 	}
 	data := map[string]any{}
 	for _, name := range names {
-		fun := name
-		if !strings.Contains(fun, ".") {
-			fun = "status." + fun
+		fun := "status." + strings.TrimPrefix(name, "status.")
+		if strings.Contains(strings.TrimPrefix(fun, "status."), ".") {
+			data[name] = map[string]any{"error": fmt.Sprintf(
+				"the status beacon calls functions of the status module only, and %s is not one", name)}
+			continue
 		}
 		got, err := c.Call(fun, value.NewMap(0))
 		if err != nil {
