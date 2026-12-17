@@ -63642,6 +63642,22 @@ Finding 9 of the 2026-12-10 security audit (`THREAT-MODEL.md`; `internal/eventbu
 
 **Not verified.** The two HTTP routes were not driven with the offset. Both take it through `Resolve` or `Read`, which the test covers, and the hub route's 400 for an `ErrBadOffset` from `Resolve` is the handler's existing behaviour. The change was not run on FreeBSD or Linux. It is parsing and arithmetic with no platform branch.
 
+#### 5.859.1 event.replay, the runner audit finding 48 named, is driven now (2026-12-17)
+
+Finding 48 of the 2026-12-10 audit names the `event.replay` runner. It
+passes a caller's `from` to the bus, and `-9223372036854775808:0` held a
+hub core in `Bus.Lag`. 5.859 fixed it in the bus, where the finding
+said it belongs: `parseOffset` refuses a segment below 1, and `Lag`
+subtracts. But no test drove the runner, and the tracker said "probably
+fixed".
+
+**Shown.** `TestEventReplayRefusesANegativeOffsetAtOnce` calls
+`event.replay` through the operator API with that offset, with `-1:0`
+and with `0:0`. Each is refused as an offset in well under a second.
+The same test on `ec9d9875~1`, the commit before 5.859, did not return,
+and `go test -timeout 60s` killed it in the runner call. No code
+changes.
+
 ### 5.861 The other file states still removed, linked, moved and read through a link planted above their path (2026-12-16)
 
 The rest of findings 6 and 14 of the 2026-12-10 security audit (`THREAT-MODEL.md`): the file states that 5.857 recorded as still acting on `name` by path (`internal/builtin/file_trusted.go`, `file.go`, `file_edit.go`, `parentdir.go`, `followlink_unix.go`, `followlink_other.go`).
