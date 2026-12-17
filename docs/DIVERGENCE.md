@@ -63674,6 +63674,28 @@ So each half holds its own test, and neither covers the other.
 - **The suites.** `internal/hub`, `cmd/halite-hub`, `internal/keystore` and `internal/pki` passed. The new tests and the revocation and rotation tests passed under `-race`.
 - **The node's metrics listener** (`cmd/halite-node/metrics.go`) has the same shape. It reads its client CA file at each handshake and leaves open connections alone, so a scraper from a retired CA keeps a connection it holds open. It serves metrics only, read-only, and it is not fixed here.
 
+#### 5.863.1 A scraper from a retired CA was still served on its open connection to a node's metrics listener (2026-12-17)
+
+The item 5.863 left open (`cmd/halite-node/metrics.go`).
+
+**The defect.** The node's metrics listener reads `metrics_client_ca` again when it changes (5.787), and consults it at each TLS handshake, and nowhere else. After `keys rotate-ca finish`, the node's renewal takes the old CA out of its `ca.crt`. A scraper from the old CA could then open no new connection, but one it already held was served for as long as it kept it alive. Prometheus 2.55.1 keeps its connection alive between scrapes, as the lab run below shows. It stops being served only when something makes it reconnect, such as a scrape that times out. The listener serves only `GET /v1/metrics`, read-only. What it gave away is the exposition: which functions ran, which extensions, and when a deployment went out.
+
+**The change.** When `metrics_client_ca` is set, every request first verifies the certificate its connection presented against the file as it is now: the chain the scraper sent, a client-authentication use, and the current time. A certificate that fails is answered 403, `this certificate is not trusted by metrics_client_ca`. The node logs `refused a metrics scrape on an open connection` at warn, with the address and the reason. The answer carries `Connection: close`, and the connection ends. In the lab, the next request opened a new connection, over HTTP/1.1 and HTTP/2 alike, and the handshake refused it. The hub closes such connections (5.863). Here a check per request is enough, because this listener answers one read-only path and holds no stream open between requests. A certificate that has expired since the handshake is refused now too, because the check uses the current time.
+
+**Shown.** `TestAScraperFromARetiredCAIsRefusedOnItsOpenConnection` starts the real listener with `metrics_client_ca` holding an old CA and a new one. It scrapes once with a client from each, then rewrites the file to hold the new CA only, as the renewal after `finish` does. It checks that the next scrape reuses the open connection, by `httptrace`, and runs once over HTTP/1.1 and once over HTTP/2, checking the protocol each answer came on.
+- **On `main`** (0f32908a): `a scraper from the retired CA was served on the connection it held open`.
+- **On this branch:** the old CA's scraper got 403 on its open connection and was refused at the handshake on a new one. The new CA's scraper was still served on its open connection.
+- **Broken on purpose:** with the per-request check skipped, both protocols failed with the message `main` gave.
+
+**Shown with a real rotation and a real Prometheus.** Three fresh bastille jails on beastie (FreeBSD 15.1-RELEASE) were used, each destroyed afterwards. Each ran a real `halite-hub` and an enrolled `halite-node`, with `metrics_client_ca` set to the node's `ca.crt`. Prometheus 2.55.1 scraped the node every 2 s with a client certificate issued by the hub's CA. Two small keep-alive scrapers did the same over HTTP/1.1 and HTTP/2. They report whether each request reused its connection. The hub then ran `keys rotate-ca begin`, `switch` and `finish`, and the run waited until the node's `ca.crt` no longer held the old CA.
+- **`main`** (0f32908a): for 25 s after the node's `ca.crt` lost the old CA, Prometheus stayed `up` with no error. Each keep-alive scraper was served 15 times in 28 s, every one on a reused connection. The node logged nothing.
+- **This branch:** within 4 s, about the 5 s `certreload` interval, each keep-alive scraper got `403 Forbidden` on its reused connection. The node logged `refused a metrics scrape on an open connection`, `x509: certificate signed by unknown authority`, three times, from three remote ports. Three connections were open on `main` at that point, so these are likely the two scrapers' and Prometheus's, but which port was whose was not recorded. Every request after that opened a new connection and was refused at the handshake, and Prometheus showed the target `down`. With a scraper certificate reissued from the new CA, and Prometheus reloaded on it, the target was `up` again.
+- **An earlier run on `main`** showed Prometheus refused at the handshake from the first scrape after `finish`. Something had made it reconnect during the rotation; the likeliest cause is a scrape exceeding its 1 s timeout while the hub rotated, on a CPU that `powerd` holds at 1200 MHz. That was not confirmed. So how long a retired CA's scraper was served on `main` depended on the scraper keeping its connection, not on anything the node did.
+
+**Not verified.**
+- **Linux and macOS.** The unit test ran on macOS; the lab ran on FreeBSD. It is Go's TLS and HTTP stack, the same on each.
+- **Prometheus releases other than 2.55.1.**
+
 ### 5.864 A hub whose ca.crt held the ML-DSA-87 CA could not begin a rotation (2026-12-16)
 
 Issue 1037, the question 5.804.1 left open (`internal/pki/carotation.go`; `cmd/halite-hub/serve.go`, `rotateca.go`).

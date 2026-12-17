@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"crypto/tls"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
@@ -45,6 +46,10 @@ type nodeMetrics struct {
 	// operator typed, and reading it at construction would report it
 	// through whatever logger existed then.
 	certFile, keyFile, clientCAFile string
+	// clientCAs is metrics_client_ca as serverTLS loaded it, for the
+	// check each request makes; nil when no client certificate is asked
+	// for.
+	clientCAs *certreload.Pool
 	// info and warn are the agent's logger, for what the listener has to
 	// say after it has started: a certificate replaced on disk and picked
 	// up, or replaced with one it cannot load. Nil outside the agent.
@@ -529,6 +534,7 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the metrics client CA: %w", err)
 	}
+	m.clientCAs = pool
 	out.ClientCAs = pool.Load()
 	out.ClientAuth = tls.RequireAndVerifyClientCert
 	out.GetConfigForClient = func(*tls.ClientHelloInfo) (*tls.Config, error) {
@@ -561,7 +567,55 @@ func (m *nodeMetrics) handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "this node serves /v1/metrics and nothing else", http.StatusNotFound)
 	})
-	return mux
+	if m.clientCAs == nil {
+		return mux
+	}
+	// The scraper's certificate is checked against metrics_client_ca as
+	// it is now, on every request, and not only at the handshake. The
+	// pool was consulted when a connection was made and never again, so
+	// after `keys rotate-ca finish` took the old CA out of the node's
+	// ca.crt, a scraper from it was served for as long as it kept its
+	// connection alive. Prometheus 2.55 keeps its connection alive between
+	// scrapes and was served for as long as nothing made it reconnect. The hub closes such connections (5.863); here a
+	// check per request is enough, because this listener answers one
+	// read-only path and holds no stream open between requests.
+	// DIVERGENCE 5.863.1.
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if err := m.stillTrusted(r); err != nil {
+			if m.warn != nil {
+				m.warn("refused a metrics scrape on an open connection", "remote", r.RemoteAddr, "error", err)
+			}
+			// The answer ends the connection: in the lab, the next
+			// request opened a new one, over HTTP/1.1 and HTTP/2 alike,
+			// and the handshake refused it.
+			w.Header().Set("Connection", "close")
+			http.Error(w, "this certificate is not trusted by metrics_client_ca", http.StatusForbidden)
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+// stillTrusted verifies the certificate a request's connection presented
+// against metrics_client_ca as it is now, as the handshake did against it
+// as it was then: the chain the scraper sent, a client-authentication
+// use, and the current time, so a certificate that has expired since the
+// handshake is refused too.
+func (m *nodeMetrics) stillTrusted(r *http.Request) error {
+	if r.TLS == nil || len(r.TLS.PeerCertificates) == 0 {
+		return errors.New("the connection presented no certificate")
+	}
+	chain := r.TLS.PeerCertificates
+	intermediates := x509.NewCertPool()
+	for _, c := range chain[1:] {
+		intermediates.AddCert(c)
+	}
+	_, err := chain[0].Verify(x509.VerifyOptions{
+		Roots:         m.clientCAs.Load(),
+		Intermediates: intermediates,
+		KeyUsages:     []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
+	})
+	return err
 }
 
 // serve runs the endpoint until the context ends.

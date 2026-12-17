@@ -887,7 +887,11 @@ halite-hub keys rotate-ca finish
 finishes anyway, and cuts off what remains. Within one reconcile
 interval (two seconds) the running hub closes every connection the old
 CA admitted and refuses any request on one, so a node or operator that
-was connected before `finish` is not still served afterwards. The old CA goes to
+was connected before `finish` is not still served afterwards. A node's
+metrics listener whose `metrics_client_ca` is the node's `ca.crt` does
+the same for a scraper: once the renewal below has rewritten `ca.crt`,
+within five seconds, a scraper from the old CA is refused on its next
+request with 403, on a connection it already holds as on a new one. The old CA goes to
 `ca-retired.crt` and its key is deleted. The hub asks every node to
 renew once more. That renewal takes the old CA out of the node's
 `ca.crt` and into the node's own `ca-retired.crt`, where old evidence

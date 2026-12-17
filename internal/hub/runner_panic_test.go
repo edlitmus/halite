@@ -1,7 +1,10 @@
 package hub
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/edlitmus/halite/internal/job"
@@ -32,6 +35,13 @@ func TestAPanickingRunnerIsAFailedRunAndItsJobIsClosed(t *testing.T) {
 	if res.Success || res.Error == "" {
 		t.Errorf("a panic was reported as success=%v error=%q", res.Success, res.Error)
 	}
+	// The stack goes to the hub's log and nowhere else: the caller is told
+	// the log has it. Code scanning reads the logger's io.Writer as one
+	// that could be an HTTP response (go/stack-trace-exposure, alerts 64
+	// and 65); this is what holds that it is not.
+	if strings.Contains(res.Error, "goroutine ") || strings.Contains(res.Error, "runtime/debug") {
+		t.Errorf("the caller was given the panic's stack: %q", res.Error)
+	}
 
 	jobs, err := l.server.Jobs.List(0)
 	if err != nil {
@@ -46,5 +56,8 @@ func TestAPanickingRunnerIsAFailedRunAndItsJobIsClosed(t *testing.T) {
 	events := readEvents(t, op, []string{"halite/run/*/ret"})
 	if len(events) != 1 || events[0].Data["success"] != false {
 		t.Errorf("the `ret` event of the panicked run: %v", events)
+	}
+	if b, _ := json.Marshal(events); bytes.Contains(b, []byte("goroutine ")) {
+		t.Errorf("the `ret` event carries the panic's stack: %s", b)
 	}
 }
