@@ -111,6 +111,25 @@ func (s *Server) now() time.Time {
 	return time.Now()
 }
 
+// MaxLoginBody bounds the body of a route anybody can call without a
+// token: the logins. The body limit for everything else is the server's
+// (MaxBody, 64 MiB by default), sized for a job's arguments, and an
+// anonymous client sending a few dozen of those at once to /v1/login drove
+// the service to many gigabytes and an OOM kill, which took login away
+// from every operator (finding 32 of the 2026-12-10 audit, DIVERGENCE
+// 5.892). The largest real body here is an OIDC token exchange, a few
+// kilobytes; 64 KiB is the hub's own bound for an enrolment.
+const MaxLoginBody = 64 << 10
+
+// anonymousBody applies MaxLoginBody. It sits inside hardened's limit,
+// and the smaller of the two is the one that holds.
+func anonymousBody(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(w, r.Body, MaxLoginBody)
+		next(w, r)
+	}
+}
+
 func (s *Server) maxBody() int64 {
 	if s.MaxBody > 0 {
 		return s.MaxBody
@@ -168,12 +187,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET "+PathHealthz, s.healthz)
 	mux.HandleFunc("GET "+PathReadyz, s.readyz)
 
-	mux.HandleFunc("POST "+PathLogin, s.login)
+	mux.HandleFunc("POST "+PathLogin, anonymousBody(s.login))
 	// The OIDC path of SPEC 23.4, unauthenticated for the same reason
 	// `/v1/login` is: it is how somebody with no token gets one.
-	mux.HandleFunc("POST "+PathLoginOIDC, s.oidcStart)
-	mux.HandleFunc("POST "+PathLoginOIDCBack, s.oidcCallback)
-	mux.HandleFunc("POST "+PathLoginOIDCToken, s.oidcToken)
+	mux.HandleFunc("POST "+PathLoginOIDC, anonymousBody(s.oidcStart))
+	mux.HandleFunc("POST "+PathLoginOIDCBack, anonymousBody(s.oidcCallback))
+	mux.HandleFunc("POST "+PathLoginOIDCToken, anonymousBody(s.oidcToken))
 	mux.HandleFunc("POST "+PathLogout, s.authenticated(s.logout))
 	mux.HandleFunc("GET "+PathToken, s.authenticated(s.introspect))
 	mux.HandleFunc("GET "+PathSchema, s.authenticated(s.schema))
