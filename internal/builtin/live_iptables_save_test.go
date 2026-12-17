@@ -22,6 +22,7 @@ func TestLiveIPTablesSaveConverges(t *testing.T) {
 	r := New()
 	c := &exec.Context{}
 	path := filepath.Join(t.TempDir(), "rules.v4")
+	allowIPTablesSavePath(t, path)
 	save := func() bool {
 		t.Helper()
 		out, err := r.Exec.Call(c, "iptables.save", value.MapOf("path", path))

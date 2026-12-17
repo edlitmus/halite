@@ -251,6 +251,7 @@ func TestLiveMdadmBuildsAnArrayARealMdadmReportsBack(t *testing.T) {
 
 	// save_config keeps non-ARRAY lines and lists the array.
 	conf := filepath.Join(t.TempDir(), "mdadm.conf")
+	allowMdadmConfPath(t, conf)
 	if err := os.WriteFile(conf, []byte("MAILADDR root\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -329,6 +330,7 @@ func TestLiveMdadmDestroyRemovesTheArrayAndItsSuperblocks(t *testing.T) {
 	// which is the case that matters, because that spelling is usually
 	// not the device path destroy is given.
 	conf := filepath.Join(t.TempDir(), "mdadm.conf")
+	allowMdadmConfPath(t, conf)
 	if err := os.WriteFile(conf, []byte("MAILADDR root\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
