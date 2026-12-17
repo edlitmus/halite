@@ -154,6 +154,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 
 	w.Header().Set("Content-Type", "application/x-ndjson")
 	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set(transport.HeaderPingInterval, s.pingInterval().String())
 	w.WriteHeader(http.StatusOK)
 	flusher.Flush()
 

@@ -15,6 +15,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/edlitmus/halite/internal/certreload"
@@ -626,7 +627,9 @@ func (c *Client) SubscribeOpened(ctx context.Context, req SubscribeRequest, open
 	if err != nil {
 		return err
 	}
-	httpReq, err := http.NewRequestWithContext(longLived(ctx), http.MethodPost, c.url(PathSubscribe), bytes.NewReader(raw))
+	streamCtx, cancelStream := context.WithCancel(ctx)
+	defer cancelStream()
+	httpReq, err := http.NewRequestWithContext(longLived(streamCtx), http.MethodPost, c.url(PathSubscribe), bytes.NewReader(raw))
 	if err != nil {
 		return err
 	}
@@ -644,11 +647,44 @@ func (c *Client) SubscribeOpened(ctx context.Context, req SubscribeRequest, open
 		opened()
 	}
 
+	// A stream that stops carrying traffic without closing -- a wedged
+	// hub, a middlebox that stopped forwarding -- held this read for ever:
+	// it had no deadline, so the node received no job until TCP gave up,
+	// and with a peer whose kernel still answers, TCP never does. The hub
+	// pings an idle stream and says how often, so SilentPings intervals
+	// with no line at all end the stream and the caller reconnects
+	// (DIVERGENCE 5.869). A hub that does not say has no deadline, as
+	// before. The clock is stopped while onMessage runs, which is the
+	// node's time and not the hub's.
+	silence := silenceLimit(res.Header.Get(HeaderPingInterval))
+	var silent atomic.Bool
+	watchdog := time.AfterFunc(time.Hour, func() { silent.Store(true); cancelStream() })
+	defer watchdog.Stop()
+	if silence > 0 {
+		watchdog.Reset(silence)
+	} else {
+		watchdog.Stop()
+	}
+	quiet := func(err error) error {
+		if silent.Load() && ctx.Err() == nil {
+			return fmt.Errorf("%w: nothing from the hub for %v, which pings every %v", ErrStreamSilent, silence, res.Header.Get(HeaderPingInterval))
+		}
+		return err
+	}
+
 	scanner := bufio.NewScanner(res.Body)
 	scanner.Buffer(make([]byte, 0, 64<<10), MaxSubscribeLine)
 	for scanner.Scan() {
+		if silence > 0 && !watchdog.Stop() {
+			// It fired while this line arrived: the line wins, and the
+			// stream's context is already cancelled, so the next read ends.
+			return quiet(context.Canceled)
+		}
 		line := bytes.TrimSpace(scanner.Bytes())
 		if len(line) == 0 {
+			if silence > 0 {
+				watchdog.Reset(silence)
+			}
 			continue
 		}
 		var msg Message
@@ -669,8 +705,26 @@ func (c *Client) SubscribeOpened(ctx context.Context, req SubscribeRequest, open
 		if msg.Final {
 			return nil
 		}
+		if silence > 0 {
+			watchdog.Reset(silence)
+		}
 	}
-	return scanner.Err()
+	return quiet(scanner.Err())
+}
+
+// ErrStreamSilent is a subscribe stream ended because the hub sent nothing
+// for SilentPings of its ping intervals.
+var ErrStreamSilent = errors.New("the stream went silent")
+
+// silenceLimit is how long a stream may say nothing, from the hub's
+// HeaderPingInterval, or zero -- no limit -- when the hub did not send
+// one or sent one that is not a positive duration.
+func silenceLimit(header string) time.Duration {
+	interval, err := time.ParseDuration(header)
+	if err != nil || interval <= 0 {
+		return 0
+	}
+	return max(SilentPings*interval, MinStreamSilence)
 }
 
 // Return posts one job return to the hub. SPEC 6.2: one request per

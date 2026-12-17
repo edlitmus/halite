@@ -52,6 +52,23 @@ const (
 	MaxConcurrentStreams = 64
 	HandshakeTimeout     = 10 * time.Second
 	IdleStreamTimeout    = 90 * time.Second
+
+	// HeaderPingInterval is how often the hub pings a subscribe stream,
+	// as a Go duration, sent when it accepts the stream. The node takes
+	// SilentPings of them with no line at all to mean the stream is dead
+	// (DIVERGENCE 5.869). From the hub, because the hub's setting is the
+	// one that decides it: a node that assumed its own figure would drop
+	// every healthy stream of a hub set to ping less often.
+	HeaderPingInterval = "X-Halite-Ping-Interval"
+	// SilentPings is how many ping intervals of silence end a stream.
+	// Three, so that one ping held up behind a large message, or one
+	// slow scheduling round on a loaded hub, does not.
+	SilentPings = 3
+	// MinStreamSilence is the least silence that ends a stream, whatever
+	// the interval. A hub pinging every 20 ms -- the hub's own tests do --
+	// would otherwise give 60 ms, which a loaded machine misses without
+	// anything being wrong.
+	MinStreamSilence = 5 * time.Second
 )
 
 // The endpoints of SPEC 6.2. Named so that the hub's routes and the

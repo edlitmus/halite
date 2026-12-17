@@ -119,11 +119,11 @@ Written as a host, `host:port`, or a URL. Because the connection is always outbo
 
 ### `hub_alive_interval`
 
-*`halite-node` · `30s` · SPEC section 6.2*
+*`halite-hub` · `30s` · SPEC section 6.2*
 
 Ping interval on the subscribe stream.
 
-How often the hub pings down the open stream. It is what detects a connection that has stopped carrying traffic without closing, which is the common failure behind a firewall with an idle timeout.
+How often the hub pings down each node's open stream. The hub tells each node this figure when it accepts the stream, and a node that hears nothing at all for three of them ends the stream and reconnects. That is what detects a connection that has stopped carrying traffic without closing: a wedged hub, or a firewall or NAT that dropped it silently. Set on the hub. Before DIVERGENCE 5.869 it was listed as a node setting, which the node never read, and a hub that set it was warned that it was ignored, though it was used.
 
 ### `hub_ca_file`
 
@@ -2249,7 +2249,7 @@ Every setting, and which programs read it.
 | `hook_client_ca` | `halite-api` | — | The API service |
 | `hooks` | `halite-api` | — | The API service |
 | `hub` | `halite-node`, `halite-api` | — | Identity and connection |
-| `hub_alive_interval` | `halite-node` | `30s` | Identity and connection |
+| `hub_alive_interval` | `halite-hub` | `30s` | Identity and connection |
 | `hub_ca_file` | `halite-node` | — | Identity and connection |
 | `hub_fingerprint` | `halite-node` | — | Identity and connection |
 | `hub_port` | `halite-node` | `4510` | Identity and connection |
