@@ -322,3 +322,31 @@ func TestArchiveExtractedStateRefusesTheChainedArchive(t *testing.T) {
 		t.Fatal("escaped.txt was written outside the destination")
 	}
 }
+
+// The same escape, with a later entry refused: extraction stops there, and
+// the links it made before stopping are still checked against what it
+// left. They were not -- the check ran only after the last entry -- so an
+// archive that ended on a refused entry kept `x`, a link to the
+// destination's parent (finding 67 of the 2026-12-10 audit). Every
+// escaping link is removed, not only the first.
+func TestArchiveLinksAreCheckedWhenALaterEntryIsRefused(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows resolves `p\\..` lexically, so `x -> p/..` does not leave the destination there")
+	}
+	base, dest := nestedDest(t)
+	archive := filepath.Join(base, "refused.tar")
+	makeOrderedTar(t, archive,
+		linkEntry("x", "p/.."),
+		linkEntry("y", "p/.."),
+		linkEntry("p", "."),
+		fileEntry("../outside.txt", "no\n"),
+	)
+	if _, err := extractArchive(archive, dest, false, false); err == nil {
+		t.Fatal("an archive with an entry outside the destination extracted cleanly")
+	}
+	for _, name := range []string{"x", "y"} {
+		if _, err := os.Lstat(filepath.Join(dest, name)); err == nil {
+			t.Errorf("the escaping link %s was left in place after a later entry was refused", name)
+		}
+	}
+}
