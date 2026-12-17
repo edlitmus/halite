@@ -511,6 +511,7 @@ func runServe(args *cli.Args) int {
 		Metrics:            registry,
 		AcceptRelays:       h.cfg.Bool("accept_relays", false),
 		RelaySubordinates:  relaySubordinates,
+		RelayRoutesFile:    filepath.Join(h.cfg.String("state_dir", config.DefaultStateDir), "relay-routes.json"),
 		MaxRelayDepth:      int(h.cfg.Int("relay_max_depth", transport.MaxRelayDepth)),
 	}
 	if fetching.any() {

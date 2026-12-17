@@ -82,6 +82,7 @@ func FixedRoots(ca ...*x509.Certificate) func() transport.Roots {
 
 // Serve runs the control plane until the context ends.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	s.restoreRelayRoutes()
 	srv := newHTTPServer(ctx, s.Handler())
 	srv.ConnState = s.conns.track
 	go func() {
@@ -105,6 +106,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if ctx.Err() != nil {
 		s.requests.wait()
 		s.background.Wait()
+		// After the streams have closed: a relay's that ended in the
+		// shutdown moved its routes to lost, which is saved too.
+		s.saveRelayRoutes()
 	}
 
 	if errors.Is(err, http.ErrServerClosed) {

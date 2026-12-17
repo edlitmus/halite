@@ -72,6 +72,11 @@ type Server struct {
 	// claims none. See relayMayNotClaim.
 	RelaySubordinates map[string][]string
 
+	// RelayRoutesFile is where a graceful stop writes which relay holds
+	// which node, for the next start to read (restoreRelayRoutes). Empty
+	// keeps nothing.
+	RelayRoutesFile string
+
 	// pillarCompiles counts compilePillar calls, for the tests that hold
 	// a targeting path to compiling a node's pillar once rather than
 	// once per question asked about it.

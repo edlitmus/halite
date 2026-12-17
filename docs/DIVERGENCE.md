@@ -61249,6 +61249,73 @@ return's path is the job cache's, for a hub and for a relay alike.
 **Not verified.** ext4 and UFS, where 5.769 saw it; 20,000 nodes; a hub on
 a machine of its own. Two runs of each build.
 
+#### 5.808.23 An upstream that had just started did not know its relays' nodes, so a job sent then left them out without counting them absent (2026-12-17)
+
+**Found.** Issue 1055 asked for a grain job through a relay as an
+upstream's first job after a start. On beastie (FreeBSD 15.2, ZFS), with
+an upstream and two relays of 4,000 simfleet nodes, `main` at 423d5a9b, a
+grain ping sent 2 s after the upstream restarted said "0 nodes matched,
+0 absent". The upstream counted the 8,000 again 2 to 6 s after each
+start, once both relays had reconnected and reported.
+
+**The defect.** An upstream knows a relay's nodes only from what the relay
+has told it in this run. 5.808 made a down relay's nodes match and count
+absent, and noted that its map "is in memory only: a hub restarted during
+a relay's outage does not know that relay's nodes until it returns". That
+holds after every restart, not only one during an outage, because every
+relay is reconnecting. A target of nothing but relayed nodes fails with
+"no node matched", which is wrong but loud. `*`, or any target that also
+matches nodes connected directly, went to those and said nothing of the
+relayed ones, and `offline: queue` queued nothing for them: the quiet
+failure 5.808 fixed for a relay that is down.
+
+The node cache could not stand in for the map. It holds a file for every
+relayed node the upstream was ever told about, and nothing removes one
+when its relay says it left, so a node gone for months would have been
+absent from every job.
+
+**Fixed.**
+- At a graceful stop the hub writes every node a relay holds, reachable or
+  held absent, with its relay, to `relay-routes.json` in `state_dir`.
+  Only at the stop: a relay reports joins and leaves at any time, and
+  writing the whole map per report, for a file read once, was not worth it.
+- At start it reads the file and removes it before using it, so that a
+  later start after a crash cannot bring back routes from before both. A
+  file it cannot remove is not used.
+- Each route is kept if `relay_subordinates`, as configured now, lets its
+  relay claim the node and the node is not enrolled directly.
+- A restored node is targetable and absent until its relay names it, names
+  it absent, or says it left, or for two minutes. A live route or a lost
+  entry for the node wins over it. It is kept apart from the lost map
+  because a lost entry outlives a relay's reset (5.808.2), so a node that
+  left its relay while the hub was down would have stayed absent for good.
+  Two minutes is chosen, not measured: a relay waits at most a minute
+  between attempts, 72 s with jitter.
+- A crash leaves no file, and the upstream behaves as before.
+
+**Tests.** `TestAJobSentBeforeTheRelaysReportAfterARestartCountsTheirNodesAbsent`
+runs a hub through `Serve`, stops it, and starts a second on the same
+file. It checks that the relayed nodes are targetable and absent, that a
+route its configuration no longer allows is dropped, and that the file
+is gone. `TestARestoredNodeEndsWhenItsRelaySpeaksOrItsTimeRunsOut` checks
+the four ways an entry ends, and that a reachable node is not in `Lost`,
+which a middle relay reports upstream as absent. Nine breaks, each
+failing a test: no restore, no save, the file not removed, no
+`relay_subordinates` check, no deadline, `left` not ending an entry,
+`Targetable` or `Lost` ignoring restored entries, and a live route not
+winning. The last passed until the `Lost` check was added.
+
+**Lab.** The same topology with this change, two upstream restarts. The
+grain ping and an `r*` ping sent at once after each start each said
+"8000 nodes matched, 8000 absent". The ping 20 s later matched 8,000 with
+none absent, and all 8,000 returned. The file was 344,058 bytes for 8,000
+nodes.
+
+**Not verified.** Two relay tiers. A real crash, beyond there being no
+file. `offline: queue` delivering to restored nodes once their relay
+reports, which the tests of 5.808 cover for lost nodes but not for these.
+UFS, Linux, a real `halite-node` fleet.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
