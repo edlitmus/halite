@@ -1051,6 +1051,19 @@ func (r *OSRunner) Run(ctx context.Context, cmd Command) (Result, error) {
 		if cerr := ctx.Err(); cerr != nil {
 			return res, ctxRunError(cmd, cerr)
 		}
+		// The command exited 0, and something it started still held the
+		// output pipe when waitDelay ran out: a daemon that a `service X
+		// restart` started keeps the caller's stderr. os/exec says so
+		// with ErrWaitDelay only for a successful exit -- a failed one
+		// still comes back as an ExitError -- so this is the command's
+		// success, and only what the descendant would have written after
+		// the pipes were closed is lost. It fell through to the error
+		// below, and every such restart failed its state (issue 1094,
+		// DIVERGENCE 5.867). After the context test, so a timeout or
+		// cancel is still reported as itself.
+		if errors.Is(err, exec.ErrWaitDelay) {
+			return res, nil
+		}
 		var ee *exec.ExitError
 		if ok := asExitError(err, &ee); ok {
 			res.Code = ee.ExitCode()
@@ -1231,6 +1244,6 @@ func (c *Context) PillarOrErr() (*value.Map, error) {
 // file passes those through by name.
 func CleanEnv() []string { return cleanEnv() }
 
-// waitDelay bounds how long Wait may block after the child has been
-// killed, for a pipe a descendant left open.
+// waitDelay bounds how long Wait may block, after the child has been
+// killed or has exited, for a pipe a descendant left open.
 const waitDelay = 2 * time.Second

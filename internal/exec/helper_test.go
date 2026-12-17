@@ -106,6 +106,19 @@ func runHelper(args []string) int {
 			return 1
 		}
 		time.Sleep(30 * time.Second)
+	case "spawn-then-exit":
+		// Starts a grandchild that holds the output pipe for longer than
+		// waitDelay, and exits with args[1] at once: a service restart
+		// whose daemon keeps the caller's stderr (issue 1094).
+		fmt.Println("started")
+		if err := startDetached(helperArgv("hold-pipe")); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		code, _ := strconv.Atoi(args[1])
+		return code
+	case "hold-pipe":
+		time.Sleep(4 * waitDelay)
 	case "delayed-touch":
 		time.Sleep(2 * time.Second)
 		f, err := os.Create(filepath.Clean(args[1]))
