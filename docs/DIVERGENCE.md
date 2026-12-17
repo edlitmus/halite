@@ -64237,6 +64237,7 @@ refs kept.
 
 **Not verified.** A remote on a forge with protected branches. The tests
 use a local repository, as the other gitfs tests do.
+
 ### 5.874 A signed job's pillar target was checked against pillar the hub wrote (2026-12-17)
 
 Finding 25 of the 2026-12-10 audit.

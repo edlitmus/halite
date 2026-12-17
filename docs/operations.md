@@ -1768,13 +1768,16 @@ that way, rather than leaving it to be assumed.
 
 **Targets.** A node checks that it matches the signed target, so the
 signature says where as well as what. Sign by node ID, glob, grain,
-pillar, list, regex or CIDR — anything a node can evaluate about itself.
+list, regex or CIDR — anything a node can evaluate about itself.
 A nodegroup is resolved from the hub's configuration, so a node cannot
 check it and refuses a signed job targeted that way.
-A pillar target (`-I`, `-J`, or `I@`/`J@` in a compound) is checked
-against the node's own pillar, and if that pillar does not compile the
-job is refused with the compiler's error, whichever way the target would
-have gone: an empty pillar is what `not I@role:db` matches.
+A pillar target (`-I`, `-J`, or `I@`/`J@` in a compound) is refused the
+same way on a node whose pillar the hub compiles: that pillar is the
+hub's to write, so it cannot be what decides where a signature applies.
+On a node that renders its own pillar the target is checked against it,
+and if that pillar does not compile the job is refused with the
+compiler's error, whichever way the target would have gone: an empty
+pillar is what `not I@role:db` matches.
 
 **A signed job runs once.** A node keeps the identifier of every signed
 job it accepts in `<state_dir>/signed-jobs`, written and synced before
