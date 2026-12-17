@@ -57130,6 +57130,28 @@ large runs sent no fetches, because the driver's command was given
 results removed before the runs above. The run kit and its raw results are
 outside the repository.
 
+#### 5.785.5 The timeline's check failed on any tick whose rate fell exactly half-way (2026-12-17)
+
+**The defect.** 5.785.1's `checkTimeline` parsed each line's rate and
+allowed it 0.0005 Gbit/s from the exact rate of the line's bytes. The
+timeline writes the rate to three places, so 0.0005 is the rounding
+itself, with no margin. A tick of 25,581,250 bytes is exactly 2.0465
+Gbit/s. It is written 2.046, and in floating point the difference is a
+hair over 0.0005. `TestFilesFetchesTheTreeAndTheHubAgrees` failed on such
+a tick in CI ("line 6 says 2.046 Gbit/s for 25581250 bytes in a tick;
+want 2.046") on a pull request that changed only the ledger. How many
+bytes a tick carries depends on the run, so the failure was rare and
+looked like noise.
+
+**The fix.** The check formats the expected rate as the timeline does and
+compares the two texts, so a line agrees with its bytes exactly when
+the timeline would have written the same thing.
+
+**Test.** `TestATimelineRateThatFallsHalfWayStillAgreesWithItsBytes`
+writes a one-tick timeline of 25,581,250 bytes through `writeTimeline`
+and holds it to `checkTimeline`. With the old comparison put back, it
+fails with CI's message.
+
 ### 5.786 Every P-384 signature halite made was over SHA-256 (2026-12-04)
 
 SPEC 25.3 said signatures on jobs were "ECDSA P-256 or P-384 over SHA-256
