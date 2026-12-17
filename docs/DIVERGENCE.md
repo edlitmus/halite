@@ -58990,6 +58990,56 @@ otherwise still up, delivering 5.808.2's queued job, throughout.
 **Not covered.** Three runs each. One hub instance per file system. The ZFS miss was not repeated
 or profiled.
 
+#### 5.797.8 The first grain job after a restart pays one read of every node file, and that is left as it is (2026-12-17)
+
+**The question.** Issue 1055: 5.797.1 found that a first grain job after a
+restart still read every node's file into the memo (5.670), 332 to 341 ms
+on Ubuntu ext4 at 20,000 against 43 to 62 ms later. It also said nobody
+had sent a grain job through a relay as an upstream's first job.
+
+**Run.** beastie (FreeBSD 15.2, ZFS, 12 cores), `main` at 423d5a9b, the
+hub and the simfleet drivers on the one machine, so the figures are
+indicative. Every job was a `test.ping`; a grain job targeted
+`os:Simulated`, which every simulated node reports. "Submit" is the time
+`simfleet submit` measured from sending the job to the hub's answer.
+
+*A hub with 8,000 nodes, restarted twice, the nodes kept running.* Each
+submit after a restart waited until the hub had admitted all 8,000.
+
+| After the restart | Restart 1 | Restart 2 |
+|---|---|---|
+| first job, grain | 801 ms | 784 ms |
+| second, third grain | 418, 233 ms | 249, 277 ms |
+| a glob, after them | 202 ms | 215 ms |
+
+Run again with a glob ping as the first job after each restart: it took
+179 and 141 ms, and the grain job after it 799 and 788 ms. So the cost
+belongs to the first grain target, not to the first job.
+
+*An upstream with two relays of 4,000 nodes each* (`setup-relays -relays
+2 -n 4000`). Each submit waited until the upstream counted 8,000 nodes,
+which a relayed node joins when its relay reports it.
+
+| Upstream | First grain job | Second |
+|---|---|---|
+| first start ever | 728 ms | 305 ms |
+| restart 1 | 650 ms | 99 ms |
+| restart 2 | 704 ms | 430 ms |
+
+Every grain job matched all 8,000 nodes and every node returned. A grain
+job sent before the relays had reported matched none, a defect with its
+own entry under 5.808.
+
+**Answer.** A first grain job pays about 0.5 s here at 8,000 nodes, and
+0.3 s on ext4 at 20,000, once per start, and the same through relays.
+SPEC 30 asks for 95% of a ping's returns within 10 s and a dispatch
+within 30 s. Reading every node file at start, to
+spare that job, would compete with the reconnect storm, which on UFS is
+the cost that mattered (5.797). It is left as it is, and issue 1055's
+item is closed.
+
+**Not verified.** UFS and ext4 on this run; 20,000 nodes; two relay tiers.
+
 ### 5.798 The x509 and tls modules made keys to Salt's defaults, not the profile's (2026-12-08)
 
 Items 1 to 6 of the CNSA 1.0 profile held to P-384, RSA-3072 and
