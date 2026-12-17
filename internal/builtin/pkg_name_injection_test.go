@@ -290,7 +290,7 @@ func TestPkgLegitimateVersionsReachTheArgv(t *testing.T) {
 // pkgRefusedNames is what pkgValidateName must refuse. It is shared with
 // the dnf_module test, which holds that module to the same refusals
 // (DIVERGENCE 5.307).
-var pkgRefusedNames = []string{"", "-", "-y", "--setopt=x", "a b", "a\tb", "a\nb", "a\rb", "a\x00b",
+var pkgRefusedNames = []string{"", "-", "-y", "--setopt=x", "/source:https://evil.example/", "/y", "/tmp/x.deb", "a b", "a\tb", "a\nb", "a\rb", "a\x00b",
 	"a\x7fb", "a b", "a‮b", "a b"}
 
 // The validator's own table, for the edges the registry tests do not
@@ -327,5 +327,20 @@ func TestCompareFreeBSDRefusesAnOptionShapedVersion(t *testing.T) {
 	}
 	if len(rec.Ran) != 0 {
 		t.Errorf("ran %q", rec.RanCommands())
+	}
+}
+
+// Chocolatey reads `/source:<feed>`, `/params` and `/install-arguments`
+// as options as readily as `--source`, so a name or a pinned version
+// beginning with `/` installed from a feed the caller chose, whose
+// install script runs as SYSTEM (finding 73 of the 2026-12-10 audit).
+// A `/` is refused on every provider: apt and dnf read a leading `/` as
+// a local package file, which is no more a package name.
+func TestPkgRefusesASlashOptionAsANameOrAVersion(t *testing.T) {
+	if pkgValidateVersion("git", "/source:https://evil.example/") == nil {
+		t.Error("a version beginning with / was accepted")
+	}
+	if pkgValidateName("/install-arguments:x") == nil {
+		t.Error("a name beginning with / was accepted")
 	}
 }

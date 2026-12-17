@@ -64546,6 +64546,35 @@ the chapter listed the function.
 **Not verified.** That `compresscmd` runs its program on a real
 logrotate. That was traced in logrotate's manual, not run.
 
+### 5.880 A package name beginning with `/` set Chocolatey's options (2026-12-17)
+
+Finding 73 of the 2026-12-10 audit.
+
+**The defect.** `pkgValidateName` and `pkgValidateVersion` refused a
+leading `-`, so that a name could not become an option. Chocolatey also
+reads `/` as the start of an option: `/source:<feed>`, `/params`,
+`/install-arguments`. So a name or a pinned version beginning with `/`
+reached `choco install` as an option. A principal allowed to install
+packages from the configured feeds could install one from a feed they
+controlled, and its install script runs as SYSTEM. `pkg.install` and
+`pkg.installed` are not `arbitrary_code`, so a wildcard grant covered
+them. A pillar value that reached a `pkgs` list did the same.
+
+**Fixed.** A name or a version beginning with `/` is refused on every
+provider, naming the reason. Refusing it on Chocolatey alone would
+have left apt and dnf, which read a leading `/` as a local package file:
+no more a package name than an option is.
+
+**Tests.** `pkgRefusedNames`, which every provider's injection test and
+`dnf_module`'s share, gains `/source:...`, `/y` and `/tmp/x.deb`.
+`TestPkgRefusesASlashOptionAsANameOrAVersion` covers the version. With
+the refusal removed, five checks fail.
+
+**Not verified.** On Windows with Chocolatey. The option syntax is from
+Chocolatey's documentation. Whether `choco` takes an end-of-options
+marker, which the finding also suggested, was not established, so none
+was added.
+
 ### 5.881 environ.setval set the root agent's PATH without being arbitrary_code (2026-12-17)
 
 Finding 33 of the 2026-12-10 audit.

@@ -784,6 +784,13 @@ func pkgValidateName(name string) error {
 	if strings.HasPrefix(name, "-") {
 		return fmt.Errorf("the package name %q begins with \"-\", which the package manager would read as an option rather than a package; refused", name)
 	}
+	// Chocolatey's options also begin with `/`: `/source:<feed>` installs
+	// from a feed the caller chose, and its package's script runs as
+	// SYSTEM (finding 73 of the 2026-12-10 audit). apt and dnf read a
+	// leading `/` as a local package file. No package name is either.
+	if strings.HasPrefix(name, "/") {
+		return fmt.Errorf("the package name %q begins with \"/\", which Chocolatey reads as an option and apt and dnf as a file rather than a package; refused", name)
+	}
 	if r, ok := pkgUnsafeRune(name); ok {
 		return fmt.Errorf("the package name %q contains %U, and no package manager's names contain whitespace or control characters; refused", name, r)
 	}
@@ -806,8 +813,8 @@ func pkgValidateVersion(name, version string) error {
 	if version == "" {
 		return nil
 	}
-	if strings.HasPrefix(version, "-") {
-		return fmt.Errorf("the version %q pinned for %s begins with \"-\", which the package manager would read as an option; refused", version, name)
+	if strings.HasPrefix(version, "-") || strings.HasPrefix(version, "/") {
+		return fmt.Errorf("the version %q pinned for %s begins with %q, which the package manager would read as an option; refused", version, name, version[:1])
 	}
 	if r, ok := pkgUnsafeRune(version); ok {
 		return fmt.Errorf("the version %q pinned for %s contains %U, and no version scheme contains whitespace or control characters; refused", version, name, r)
