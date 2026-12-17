@@ -328,9 +328,16 @@ func (c *Compiler) renderOptions(env, sls, filePath string) render.Options {
 }
 
 // allowedSLS applies state_allowlist and state_denylist.
+//
+// The deny list ignores case: a tree on a file system that folds it
+// loads secret/x.sls for `Secret.x`, which passed `state_denylist:
+// [secret.x]` (finding 88 of the 2026-12-10 audit). On one that does not
+// fold, it also denies a name nobody wrote, which is the side to err on.
+// The allow list compares case, because folding cannot take an allowed
+// name outside it. The hub's deny_sls makes the same choice.
 func (c *Compiler) allowedSLS(name string) bool {
 	for _, pattern := range c.Config.StateDenylist {
-		if globOK(pattern, name) {
+		if globOK(strings.ToLower(pattern), strings.ToLower(name)) {
 			return false
 		}
 	}

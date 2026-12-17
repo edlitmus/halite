@@ -717,3 +717,46 @@ bindings:
 		}
 	}
 }
+
+// deny_sls is matched without regard to case (finding 85 of the
+// 2026-12-10 audit). A tree served from a file system that folds case --
+// APFS, NTFS -- loads secret/x.sls for `Secret.x`, so a deny list that
+// compared case let the denied file through and logged the job as
+// authorized. allow_sls still compares case: folding cannot take an
+// allowed name to a file outside what it allows.
+func TestDenySLSIgnoresCaseAndAllowSLSDoesNot(t *testing.T) {
+	p, _, err := Load([]byte(`
+roles:
+  web:
+    - target: '*'
+      functions: ['state.apply']
+      args:
+        'state.apply':
+          deny_sls: ['secret.*']
+  narrow:
+    - target: '*'
+      functions: ['state.sls']
+      args:
+        'state.sls':
+          allow_sls: ['web']
+bindings:
+  - principal: 'cert:CN=ci'
+    roles: ['web', 'narrow']
+`), "policy.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	catalogued(p)
+	for _, name := range []string{"Secret.x", "SECRET.X", "secret.X"} {
+		d := p.Authorize(Request{Principal: "cert:CN=ci", Target: "web1", Fun: "state.apply", Arg: []string{name}})
+		if d.Allowed {
+			t.Errorf("state.apply %s was allowed under deny_sls [secret.*]", name)
+		}
+	}
+	if d := p.Authorize(Request{Principal: "cert:CN=ci", Target: "web1", Fun: "state.apply", Arg: []string{"web"}}); !d.Allowed {
+		t.Errorf("state.apply web was refused: %s", d)
+	}
+	if d := p.Authorize(Request{Principal: "cert:CN=ci", Target: "web1", Fun: "state.sls", Arg: []string{"Web"}}); d.Allowed {
+		t.Errorf("state.sls Web was allowed by allow_sls [web], which compares case")
+	}
+}

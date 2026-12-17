@@ -231,7 +231,7 @@ A rule can restrict how a function is called:
 | Limit | Meaning |
 |---|---|
 | `allow_sls: [webserver.*]` | `state.apply` may name only these SLS files (patterns). A request naming none runs the highstate and is refused, as is `state.highstate`. |
-| `deny_sls: [...]` | ...or must not name these. |
+| `deny_sls: [...]` | ...or must not name these, matched without regard to case, since a tree may be served from a file system that folds it. |
 | `allow_mods: [deploy.*]` | `state.orchestrate` may run only these orchestrations. Each name is checked, positional or the `sls` keyword, and each name of a comma list on its own. |
 | `deny_kwargs: [pillar]` | The call may not pass a keyword argument of this name (patterns). |
 | `allow_env: [base]` | The call may run only in these environments (patterns). The environment is the `saltenv` of a job or the `env` of an orchestration. |
