@@ -672,7 +672,14 @@ func (c *Client) SubscribeOpened(ctx context.Context, req SubscribeRequest, open
 		return err
 	}
 
-	scanner := bufio.NewScanner(res.Body)
+	// Bytes are what silence is measured in, not lines: a job line near
+	// MaxSubscribeLine can take longer than the limit to arrive, and the
+	// hub cannot ping in the middle of one (DIVERGENCE 5.869.1).
+	var body io.Reader = res.Body
+	if silence > 0 {
+		body = heardReader{r: res.Body, heard: func() { watchdog.Reset(silence) }}
+	}
+	scanner := bufio.NewScanner(body)
 	scanner.Buffer(make([]byte, 0, 64<<10), MaxSubscribeLine)
 	for scanner.Scan() {
 		if silence > 0 && !watchdog.Stop() {
@@ -1100,4 +1107,18 @@ func (c *Client) RelayUpdate(ctx context.Context, req RelayUpdate) error {
 		return decodeError(PathRelay, payload, res.StatusCode)
 	}
 	return nil
+}
+
+// heardReader calls heard whenever a read returns bytes.
+type heardReader struct {
+	r     io.Reader
+	heard func()
+}
+
+func (h heardReader) Read(p []byte) (int, error) {
+	n, err := h.r.Read(p)
+	if n > 0 {
+		h.heard()
+	}
+	return n, err
 }

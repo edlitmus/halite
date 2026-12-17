@@ -64060,6 +64060,32 @@ an in-process hub. The Salt shim still maps `master_alive_interval` to <!-- lexi
 A node that sets it is warned that the key is ignored, which is true;
 the shim was not changed.
 
+#### 5.869.1 A line still arriving was counted as silence (2026-12-17)
+
+**The defect.** 5.869's watchdog reset only when a whole line had been
+read. A job line can be up to `MaxSubscribeLine`, about a megabyte, and
+the hub sends no ping in the middle of one. So a line that took longer
+than the limit to arrive, `MinStreamSilence` at least, ended the stream
+part-way with "nothing from the hub", though bytes had arrived the whole
+time. The node reconnected, and the same line was sent again. On a slow
+link that is a loop for every large job.
+
+It was found on localhost. `make check` failed in
+`TestAJobTooLongForANodeIsRefusedAndOneThatFitsArrives` with "the stream
+went silent", and the test passed 8 of 8 runs alone. Those 8 passes made
+it look like a flake. It was the load stretching a 1 MiB line past 5 s.
+
+**Fixed.** Any read that returns bytes resets the watchdog. The clock
+still stops while `onMessage` runs, as before.
+
+**Tests.** `TestALineStillArrivingIsNotSilence` sends a 64 KiB line in 15
+pieces over 7.5 s against a limit of 5 s. It failed before the fix, with
+the message above, and passes with it. 5.869's dead-stream tests still
+pass.
+
+**Not verified.** A real slow link. The test makes the line slow, not
+the network.
+
 ### 5.871 Whoever saw an OIDC login's redirect could finish it, because the callback was not tied to the client that started it (2026-12-17)
 
 Finding 63 of the 2026-12-10 audit.
