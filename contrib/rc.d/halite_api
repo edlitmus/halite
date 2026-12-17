@@ -98,10 +98,34 @@ halite_api_prestart()
 	# and given to the account either way. Taking ownership of the file
 	# this service writes is not the same as reaching into the
 	# operator's directory, which is left exactly as it is.
-	if [ ! -f "${logfile}" ]; then
-		install -o "${halite_api_user}" -m 0640 /dev/null "${logfile}" || return 1
+	halite_prepare_log "${logfile}" "${halite_api_user}" || return 1
+	return 0
+}
+
+# halite_prepare_log LOGFILE USER creates the log file as root, owned by
+# USER, or gives an existing one to USER.
+#
+# The directory it is in may be writable by USER, so USER can put a
+# symbolic link where the log should be, pointing at /etc/passwd or
+# an rc.d script. `chown` follows a link, so root used to give that file
+# to USER at the next start: the service account became root (findings
+# 27 and 62 of the 2026-12-10 audit). A link, or anything that is not a
+# regular file, is refused, and `chown -h` changes a link that appears
+# after the check rather than what it points at.
+halite_prepare_log()
+{
+	local logfile user
+	logfile="$1"
+	user="$2"
+	if [ -L "${logfile}" ] || { [ -e "${logfile}" ] && [ ! -f "${logfile}" ]; }; then
+		warn "${logfile} is a symbolic link or not a regular file; not starting." \
+		    "Remove it, and check who can write to $(dirname "${logfile}")."
+		return 1
+	fi
+	if [ ! -e "${logfile}" ]; then
+		install -o "${user}" -m 0640 /dev/null "${logfile}" || return 1
 	else
-		chown "${halite_api_user}" "${logfile}" || return 1
+		chown -h "${user}" "${logfile}" || return 1
 	fi
 	return 0
 }

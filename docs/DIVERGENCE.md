@@ -64580,6 +64580,39 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.886 The rc.d scripts gave the service account whatever file its log's symbolic link named (2026-12-17)
+
+Findings 27 and 62 of the 2026-12-10 audit: the hub, API and node
+scripts share one flaw.
+
+**The defect.** Each FreeBSD rc.d script prepares its log file as root
+before daemon(8) starts the service as its account. When the file
+existed, the script ran `chown <account> <logfile>`. The log directory
+can be writable by that account, since an install or an operator may
+make it so. The account could then replace the log with a symbolic link
+to `/etc/passwd`, or to an rc.d script. At the next start, root
+followed the link and gave that file to the account: the service
+account became root.
+
+**Fixed.** The three scripts share a function, `halite_prepare_log`. It
+refuses a log that is a symbolic link, or that exists and is not a
+regular file, and does not start the service. The warning names the
+directory to check. It uses `chown -h`, so a link that appears between
+the check and the chown is changed itself, not the file it names. A
+missing log is created with `install`, as before.
+
+**Tests.** `TestEveryRcScriptRefusesALogThatIsALinkAndNeverFollowsOne`
+runs the function from each script under `sh`, with `chown` and
+`install` recorded. That needs no root. It covers a link to another
+file and a directory, both refused with nothing run, an existing file
+(`chown -h`), and a missing one (`install`). Removing the check from any
+one script fails the test for that script.
+
+**Not verified.**
+- On a FreeBSD host as root.
+- A link planted between the existence check and `install` creating a
+  missing log. `install` was not measured for how it opens its target.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
