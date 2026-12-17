@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -220,7 +221,8 @@ func registerMdadm(r *Registries) {
 				Params: []signature.Param{
 					req("device", signature.Path, "The array to destroy."),
 					opt("path", signature.Path, "",
-						"The mdadm.conf to drop the array's ARRAY line from. Empty finds this distribution's."),
+						"The mdadm.conf to drop the array's ARRAY line from: /etc/mdadm/mdadm.conf or /etc/mdadm.conf, "+
+							"and no other. Empty finds this distribution's."),
 				},
 				Mutates:    true,
 				TestMode:   signature.TestReliable,
@@ -300,7 +302,8 @@ func registerMdadm(r *Registries) {
 				Module: "mdadm", Function: "save_config",
 				Doc: "Write the running arrays into the distribution's mdadm.conf, so they assemble at boot. Non-ARRAY lines are kept.",
 				Params: []signature.Param{
-					opt("path", signature.Path, "", "Where to write. Empty picks the distribution's own path."),
+					opt("path", signature.Path, "", "Where to write: /etc/mdadm/mdadm.conf or /etc/mdadm.conf, "+
+						"and no other. Empty picks this distribution's."),
 				},
 				Mutates:    true,
 				TestMode:   signature.TestReliable,
@@ -862,6 +865,8 @@ func mdadmDestroyFn(c *exec.Context, args *value.Map) (any, error) {
 	confPath := strings.TrimSpace(states.Str(args, "path", ""))
 	if confPath == "" {
 		confPath = mdadmDefaultConfPath()
+	} else if err := mdadmConfPathAllowed(confPath); err != nil {
+		return nil, err
 	}
 
 	// Read first: after `--stop` there is nothing left to ask.
@@ -1389,7 +1394,11 @@ func mdadmSaveConfigFn(c *exec.Context, args *value.Map) (any, error) {
 		return nil, err
 	}
 	path := strings.TrimSpace(states.Str(args, "path", ""))
-	if path == "" {
+	if path != "" {
+		if err := mdadmConfPathAllowed(path); err != nil {
+			return nil, err
+		}
+	} else {
 		path = mdadmDefaultConfPath()
 		if path == "" {
 			return nil, errors.New(
@@ -1447,6 +1456,19 @@ func mdadmSaveConfigFn(c *exec.Context, args *value.Map) (any, error) {
 		return nil, fmt.Errorf("%s could not be written: %w", path, err)
 	}
 	return mdadmMutateResult(c, true, fmt.Sprintf("%s now lists %d array(s).", path, len(arrayLines)), change), nil
+}
+
+// mdadmConfPathAllowed refuses a path that is not an mdadm.conf the boot
+// reads. `path` was anywhere, rewritten as root with mode 0644, so a grant
+// meant for RAID made /etc/shadow readable by everyone, or put ARRAY lines
+// in a sudoers drop-in and broke sudo (finding 72 of the 2026-12-10 audit,
+// DIVERGENCE 5.889). A test adds its own file to MdadmConfPaths.
+func mdadmConfPathAllowed(path string) error {
+	if slices.Contains(MdadmConfPaths, path) {
+		return nil
+	}
+	return fmt.Errorf("mdadm writes only an mdadm.conf the boot reads (%s), and %s is not one",
+		strings.Join(MdadmConfPaths, ", "), path)
 }
 
 func mdadmDefaultConfPath() string {
