@@ -2,6 +2,7 @@ package eventbus
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -599,6 +600,17 @@ func (b *Bus) readSegment(seq int, at int64, tags []string, limit int) ([]Event,
 		line, err := reader.ReadBytes('\n')
 		if len(line) > 0 && line[len(line)-1] == '\n' {
 			pos += int64(len(line))
+			// A record whose tag no pattern matches is not decoded: its
+			// tag is read off the front of the line (lineTag). A reactor
+			// reads the whole bus for a few tags, and decoding every
+			// record to throw most away was 11% of a relay's CPU on r720
+			// while it filed a million returns (DIVERGENCE 5.808.21).
+			if tag, ok := lineTag(line); ok && !MatchAny(tags, tag) {
+				if err != nil {
+					break
+				}
+				continue
+			}
 			var e Event
 			if jsonErr := json.Unmarshal(line, &e); jsonErr == nil {
 				e.Offset = fmt.Sprintf("%08d:%d", seq, pos)
@@ -615,6 +627,40 @@ func (b *Bus) readSegment(seq int, at int64, tags []string, limit int) ([]Event,
 		}
 	}
 	return out, pos, nil
+}
+
+// lineTag reads a record's tag without decoding the record, when the line
+// has the shape Event.encode writes: `{"_stamp":"…","_tag":"…",` with
+// nothing escaped in either string. Anything else -- a tag JSON had to
+// escape (a quote, a backslash, `<`, `>`, `&`, invalid UTF-8), a line
+// written some other way, a torn one -- says ok false, and the caller
+// decodes the record as it always did. So the fast path can only skip a
+// record the decoder would have read with the same tag; the test holds
+// the two to each other (TestLineTagAgreesWithTheDecoder).
+func lineTag(line []byte) (string, bool) {
+	rest, ok := bytes.CutPrefix(line, []byte(`{"_stamp":"`))
+	if !ok {
+		return "", false
+	}
+	end := bytes.IndexByte(rest, '"')
+	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
+		return "", false
+	}
+	rest, ok = bytes.CutPrefix(rest[end+1:], []byte(`,"_tag":"`))
+	if !ok {
+		return "", false
+	}
+	end = bytes.IndexByte(rest, '"')
+	if end < 0 || bytes.IndexByte(rest[:end], '\\') >= 0 {
+		return "", false
+	}
+	// The tag must be followed by the next field or the end of the
+	// object, as encode writes it; anything else is not a line this
+	// reader understands.
+	if after := rest[end+1:]; len(after) == 0 || (after[0] != ',' && after[0] != '}') {
+		return "", false
+	}
+	return string(rest[:end]), true
 }
 
 // wake releases everything waiting for a record.

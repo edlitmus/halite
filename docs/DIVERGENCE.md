@@ -61068,6 +61068,69 @@ So the relay holds 9 GB less and its requests wait a sixteenth as long, and it d
 
 **Not verified.** The drain after the fill: this run stopped once the spool settled, so missing returns at the upstream were not counted, and the tests are what show no record is lost or reordered. A batch containing an `FsyncAlways` record, on a real disk (no test watches the sync). UFS, Linux, AWS, two tiers, a real `halite-node` fleet. Whether a hub's own nodes, not a relay's, see the same change. The `fsync: interval` timer running during a rotation, other than in the test that closes the segment by hand.
 
+#### 5.808.20 What limited the million-return burst on r720 was r720: the relay and the simulated fleet shared its 20 cores, and it was 0% idle; 5.808.19's "about 40 s, no faster" was not measured (2026-12-16)
+
+**The question.** After 5.808.19, 38.5 of the relay's 41.6 hours of lock waiting were on the job cache's per-job lock (`job.(*Cache).File`). Was that lock what bounded how fast the relay filed returns?
+
+**It was not.** The waiting is charged to two map operations, at the two unlocks of `Cache.File`. The mutex profile sums every waiter's time, and when 25,000 returns for one job arrive together that sum is hours however short each hold is. It measures a queue, not lost throughput. The relay's log of 5.808.19's run settles it: per job, from the first return filed to the last,
+
+| Job | First filed | Last filed |
+|---|---|---|
+| 1st | 0.0 s | 23.0 s |
+| 20th | 4.7 s | 23.6 s |
+| 40th | 10.5 s | 23.8 s |
+
+A per-job lock would make every job take about as long, and finish one after another. Instead the first job took 23 s, the last 13 s, and all forty finished within a second of each other. Something every job shares set the pace.
+
+**What it was.** The same build again (PR 1086's, before it was rebased), with no mutex sampling, a 5 s execution trace of the relay from 4 s into the burst, and `top` sampled every second or so from 5 s before it:
+
+| | |
+|---|---|
+| machine idle during the burst | under 2% in 19 of the 25 samples over about 25 s, and at most 40% |
+| relay, mean over the burst | 9.9 cores |
+| simulated fleet, mean over the burst | 6.7 cores |
+| the million filed in | 24.5 s |
+| the first job | all 25,000 in 1.0 s, before the burst filled the machine |
+
+The trace agrees: in those 5 s the relay's goroutines spent about 116,000 s, summed, runnable and waiting for a processor, which is about 23,000 of them ready to run at any moment. So the limit was the machine, which the relay shares with the fleet driving it. On an estate the nodes are other machines, and nothing here says what a relay with 20 cores to itself would do.
+
+**Corrections to 5.808.19.**
+
+- *"The million filed in about 40 s" in both columns, and "it filed the returns no faster."* Neither was measured. This build filed the million in about 24 s in 5.808.19's run and in 24.5 s here. `main`'s run kept only counts per 10 s, which put its filing somewhere between about 20 and 40 s, and its relay log is gone. Whether 5.808.19 filed faster is not known. The CHANGELOG line said the same, and is corrected with this entry.
+- *Relay RSS, peak, 6.5 GB.* One run. The same binary peaked at 9.2 GB in this entry's run, so a single run of this burst does not pin the peak within a few GB. Both are well under `main`'s 15.8 GB, which is also one run.
+- *The CPU profile.* The 10 s profile from 5.808.19's run holds 56 s of samples, 5.6 cores, while `top` showed the relay at 8 to 13 cores through the burst. The profile's proportions are what this entry uses; its totals undercount, for a reason not established.
+
+**Where the relay's CPU goes**, by that profile: allocation and collection about 20%, the spool's writer 13%, the reactor reading the bus 11.5%, completing finished jobs 8% (once per job, 5.634), TLS 6%. The reactor's share is 5.808.21.
+
+**Not verified.** The relay on a machine of its own, with the fleet elsewhere, which is the run that would say what a relay can file. Linux, AWS, two tiers. Why FreeBSD's profile undercounts.
+
+#### 5.808.21 A reactor decoded every record on the bus to find the few it watches; it now reads the tag first, and a read of 20,000 records it does not watch takes a seventh as long (2026-12-16)
+
+**The defect.** `Bus.Read` decoded every record and then matched its tag against the patterns asked for. A reactor reads the whole bus for the tags its rules name, so on a hub filing returns it decoded every `ret` event to throw it away. The lab relay of 5.808.20 has two rules, for `halite/node/*/simfleet/noop` and `…/ping`, which nothing in a run of pings publishes, and its reactor was still 11.5% of the relay's CPU.
+
+**The fix.** `lineTag` reads a record's tag off the front of its line, where `Event.encode` puts it: `{"_stamp":"…","_tag":"…",`. A record whose tag no pattern matches is skipped without being decoded, and its offset still advances. Anything not in that exact shape -- a tag JSON had to escape (a quote, a backslash, `<`, `>`, `&`), a line written some other way, a torn line -- is left to the decoder, as before. So the fast path can only skip a record the decoder would have read with the same tag and then skipped.
+
+**Tests.** `TestLineTagAgreesWithTheDecoder` encodes records with eight tags, plain, non-ASCII, 511 bytes, and five that JSON escapes or rewrites, each with a payload that carries a decoy `_tag` of its own, and holds `lineTag` to the decoder: the same tag where it answers, and no answer for the escaped ones. It also gives it five lines not in `encode`'s shape. `TestAFilteredReadMatchesDecodingEverything` writes 60 records and a torn one and checks that a filtered read returns the same records at the same offsets, and continues from the same place, as reading everything and filtering, all at once and seven at a time. The tag `halite/odd/\xff` was expected to be escaped; Go writes it as a raw U+FFFD, and `lineTag` and the decoder agree on it, so the test now expects the fast path there. Four breaks, each failing a test:
+
+| Break | Failure |
+|---|---|
+| No check for a backslash in the tag | a tag read as `halite/odd/\u003chtml…`, the decoder's `<html>&` |
+| No check of what follows the tag | a tag read from a line not in `encode`'s shape |
+| Skipping the records that match | 0 events read, in two of the bus's existing tests |
+| Skipping without advancing the offset | the paged read, and a subscriber resuming from an offset |
+
+**Measured.** A benchmark, not kept, read 20,000 `ret` records for two patterns that match none of them, 500 at a time, on this Mac (`GOMAXPROCS=2`):
+
+| | `main` at 5bb0bfd0 | this change |
+|---|---|---|
+| time per read of all 20,000 | 46.9 ms | 6.4 ms |
+| bytes allocated | 39.7 MB | 6.1 MB |
+| allocations | 580,814 | 40,074 |
+
+On `r720`, 5.808.20's run with this change: the burst again filled the machine (24 one-second samples under 50% idle, the relay at a mean of 10.5 cores, the fleet 6.5), and the million again took 24.6 s, which is the shared machine, not the relay. In the 15 s after the burst, while the relay caught up, it used a mean of 1.5 cores, from 2.7 in 5.808.20's run. That the difference is the reactor is inferred from the profile, not measured in this run. Its peak RSS was 5.5 GB, inside 5.808.20's spread.
+
+**Not verified.** A hub with reactor rules that do match most of what it publishes, where this saves nothing. Linux, AWS. A relay with the machine to itself.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
@@ -63574,6 +63637,87 @@ The record keeps its state and serial until then. The fingerprint check is uncha
 - **Platforms.** The real-binary test ran on macOS only, on loopback. FreeBSD was not run.
 - **Token mode** was tested in-process, not with the binaries.
 - **Suites.** `internal/keystore`, `internal/hub`, `cmd/halite-hub` and `cmd/halite-node` passed.
+
+### 5.866 An operator certificate re-issue could be read half done (2026-12-16)
+
+5.745 found this beside the fix it records, and left it. `keys operator
+create <name>` renews an operator certificate by writing over the pair, and
+it wrote the key and then the certificate as two plain writes. A reader
+loading the pair in a loop through 200 re-issues failed 227 of 5,187 loads:
+195 found a new key beside the old certificate, and 32 found a file empty
+or half written. The reader that matters is every operator command
+(`run`, `jobs`, `orch`, `runner`, `event`, `metrics`): each loads the pair once
+through `loadPair`, and one started in that moment exited with "do not go
+together" on a credential that was sound a few milliseconds later.
+`halite-api` was not affected: `certreload` keeps the previous pair when a
+load fails.
+
+**Reproduced.** `TestOperatorReissueIsNeverSeenHalfDone` re-issues the
+pair in subprocesses while the test loads it. On `main` at `dc05e4da`, 30
+re-issues on this Mac gave 3 reads of a file that was not one whole PEM
+block, and 16 of 470 loads failed with `private key does not match public
+key`.
+
+**Fix, in two places, because two files cannot be replaced together.**
+
+- The writer replaces each file by rename (`atomicfile.Write`), so a reader
+  sees the old file or the new one and never part of one. A destination
+  that is a symbolic link is now replaced by a file rather than written
+  through, which 5.745 recorded as followed.
+- The reader, `loadPair`, reads a pair that does not load again, every
+  20 ms for up to a second, before it is an error. Between the two renames
+  the new key is beside the old certificate, and only a reader can wait
+  that out. A file that is not there is reported at once: both files are
+  replaced by rename, so a renewal never removes one. A pair that is wrong
+  for good is reported a second later than before.
+- The check 5.745 added, `mayReplaceOperatorPair`, now reads the
+  certificate with `atomicfile.Read`. `TestNothingReadsAReplacedFileWithoutSharingDelete`
+  refused the change without it: once the file is replaced by rename, a
+  plain `os.ReadFile` of it on Windows does not share delete (issue 838).
+
+**Broken on purpose.**
+
+- With the writer put back to writing in place, the test failed in every
+  run on the check that each file is a new one after the re-issues
+  (`operator-ed.crt is the same file after 60 re-issues`). That check is
+  there because the torn-read count, which is sampled, caught the in-place
+  writer in only four runs of five.
+- With `pairSettle` set to 0, the test failed in each of three runs:
+  859, 860 and 882 of about 3,050 loads.
+- With the deadline check made always true,
+  `TestLoadPairStillRefusesAPairThatNeverMatches` failed: a mismatched
+  pair was refused after 3.5 ms, without waiting.
+
+**Run.** macOS (this Mac), five runs of 30 re-issues and more of 60, no
+failure. FreeBSD 15.1-RELEASE in a fresh bastille jail on beastie (host
+kernel 15.2-RELEASE), from a binary cross-compiled at this change (sha256
+`382391ab…`): three runs as root and one as an unprivileged account, 1,799
+to 2,320 loads during 60 re-issues each, no failure; with
+`TestOperatorCreateReplacesOnlyThatOperatorsPair` and the refusal test
+passing beside it. A binary with the in-place writer failed there as on
+macOS. The jail was destroyed and the binaries removed.
+
+**The new-file check was wrong at first, and CI said so.** It stored a
+stat of each file before the re-issues and compared it with the file after.
+On the PR's first run, `test (ubuntu-24.04)` failed it with the fix in
+place: `operator-ed.crt is the same file after 60 re-issues`, while the key
+passed. A file replaced by rename can be given the inode number of one that
+was freed earlier, and after 60 renames the certificate had the original's.
+That is the explanation that fits a rename-only writer and a match on one
+file of two; it was not reproduced on a Linux machine here. The test now
+holds both originals open until the end, so their inodes cannot be freed and
+handed out again, and compares the open file with the path. With the writer
+put back to writing in place it still failed in each of three runs on
+macOS.
+
+**Not covered.** Linux was not run here: Docker was not running on this
+Mac, so CI's `test (ubuntu-24.04)` is the Linux run.
+Windows was not run; there the new-file check is skipped, because
+`os.SameFile` on a stored stat cannot tell (`certreload`'s comment), so the
+sampled torn-read count is the only check of the writer. A reader that is
+not `loadPair` -- a script or another tool reading the two files -- still
+sees the moment between the renames.
+
 
 ## 6. Everything else not started
 
