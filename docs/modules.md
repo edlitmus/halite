@@ -6315,7 +6315,7 @@ openssl_cert.pkcs12_create(path: path, certificate: path, private_key: path, ca_
 | `friendly_name` | string | `` | The name the bundle carries, which is what an importing tool shows. |
 | `mac` | bool | `true` | Protect the bundle with a MAC. A FIPS host cannot build one — see the refusal — and `false` writes the bundle without integrity protection. |
 
-*changes the system · honours `--test` · SPEC section 15.3*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.3*
 
 #### `openssl_cert.pkcs12_info`
 
@@ -9871,7 +9871,7 @@ x509.create_certificate(private_key: string = , public_key: string = , path: pat
 | `L` | string | `` | Locality. |
 | `subject_alt_names` | list | — | Subject alternative names. A bare entry is a DNS name; `IP:`, `email:`, and `URI:` name the others. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 #### `x509.create_csr`
 
@@ -9893,7 +9893,7 @@ x509.create_csr(private_key: string, path: path = , CN: string = , O: string = ,
 | `L` | string | `` | Locality. |
 | `subject_alt_names` | list | — | Subject alternative names. A bare entry is a DNS name; `IP:`, `email:`, and `URI:` name the others. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 #### `x509.create_private_key`
 
@@ -9909,7 +9909,7 @@ x509.create_private_key(path: path = , algo: string = rsa, keysize: int = 0)
 | `algo` | string | `rsa` | The key algorithm. |
 | `keysize` | int | `0` | RSA bits, refused below 3072 and defaulting to 4096; or the EC curve size 384 or 521, defaulting to 384 (256 is refused). Zero takes the algorithm's default, as Salt's None does. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 #### `x509.expires`
 
@@ -12894,7 +12894,7 @@ x509.certificate_managed(name: path, private_key: string = , public_key: string 
 | `L` | string | `` | Locality. |
 | `subject_alt_names` | list | — | Subject alternative names. A bare entry is a DNS name; `IP:`, `email:`, and `URI:` name the others. |
 
-*changes the system · honours `--test` · SPEC section 15.5*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.5*
 
 #### `x509.private_key_managed`
 
@@ -12916,7 +12916,7 @@ x509.private_key_managed(name: path, mode: mode = 0600, new: bool = false, user:
 | `algo` | string | `rsa` | The key algorithm. |
 | `keysize` | int | `0` | RSA bits, refused below 3072 and defaulting to 4096; or the EC curve size 384 or 521, defaulting to 384 (256 is refused). Zero takes the algorithm's default, as Salt's None does. |
 
-*changes the system · honours `--test` · SPEC section 15.5*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.5*
 
 ### `zfs`
 

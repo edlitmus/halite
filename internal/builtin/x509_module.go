@@ -102,7 +102,13 @@ func registerX509(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "x509", Function: "create_private_key",
-				Doc: "Generate a private key and write it, or return its PEM when no path is given.",
+				// arbitrary_code: this writes a PEM as root to a path the caller
+				// chooses, and a certificate in a trust directory is a trust anchor,
+				// so whoever can call it can have the node trust their CA and its TLS
+				// to a package mirror or the hub is theirs; any other path is
+				// overwritten (finding 74 of the 2026-12-10 audit). Like file.write.
+				ArbitraryCode: true,
+				Doc:           "Generate a private key and write it, or return its PEM when no path is given.",
 				Params: append([]signature.Param{
 					opt("path", signature.Path, "", "Where to write it. Empty returns the PEM instead."),
 				}, x509KeyParams()...),
@@ -151,7 +157,9 @@ func registerX509(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "x509", Function: "create_csr",
-				Doc: "Create a certificate signing request from an existing private key.",
+				// arbitrary_code, as create_private_key above.
+				ArbitraryCode: true,
+				Doc:           "Create a certificate signing request from an existing private key.",
 				Params: append([]signature.Param{
 					req("private_key", signature.String, "The signing key, as a path or as PEM."),
 					opt("path", signature.Path, "", "Where to write the CSR. Empty returns the PEM."),
@@ -202,7 +210,9 @@ func registerX509(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "x509", Function: "create_certificate",
-				Doc: "Create a certificate, self-signed or signed by a CA.",
+				// arbitrary_code, as create_csr above.
+				ArbitraryCode: true,
+				Doc:           "Create a certificate, self-signed or signed by a CA.",
 				Params: append([]signature.Param{
 					opt("private_key", signature.String, "", "The subject's key, as a path or as PEM. Its public half goes into the certificate."),
 					opt("public_key", signature.String, "", "The subject's public key, when this node holds no private half of it."),

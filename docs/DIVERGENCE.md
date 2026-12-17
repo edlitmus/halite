@@ -67090,6 +67090,49 @@ under the job and node prefixes without a token. None of them appears
 as a label, and they are counted as unmatched. Without the check, the
 random segments became labels.
 
+### 5.967 The x509 writers put a PEM at any path as root without being arbitrary_code (2026-12-17)
+
+Finding 74 of the 2026-12-10 audit.
+
+**The defect.** These functions and states write a PEM file as root to
+a path the caller chooses, and none was `arbitrary_code`:
+- `x509.create_certificate`, `x509.create_csr` and
+  `x509.create_private_key`
+- `openssl_cert.pkcs12_create`
+- the `x509.certificate_managed` and `x509.private_key_managed` states
+
+So a wildcard grant covered them, and so did a node that requires
+signatures only for that class. The caller also chooses the content:
+the private key is accepted as PEM text, and the CA flag and the subject
+are theirs too. A certificate placed in a trust directory is a trust
+anchor. With one, an attacker on the network path has the node's TLS,
+to a package mirror or to the hub, and from there root. Short of that,
+the functions overwrite any file as root.
+
+**Fixed.** All six are `arbitrary_code`, as `file.write` is for the same
+reason. The readers (`read_certificate`, `expires`, `verify` and the
+rest) are not. The finding offered confining `path` to a configured
+directory instead. There is no such setting, and a directory confined
+to is still one the trust store could be pointed at. Handbook chapter 26
+lists all six.
+
+This marks writers that 5.600 might have left with the second tier
+(`file.*` other than `file.write` and `file.replace`). The reason it
+does not is the trust anchor, which turns the write into TLS
+interception and not just damage.
+
+**Breaking** for a role that relied on a wildcard to grant them,
+including `x509.create_csr` used only to return a CSR without a `path`.
+A signature is a property of the function, not of the arguments, so
+that use is marked too.
+
+**Tests.** `TestEveryX509WriterIsArbitraryCodeAndEveryReaderIsNot` holds
+four functions, two states and three readers. Removing the first mark
+in each of the three files fails it.
+
+**Not verified.** A planted CA being trusted on a real node. That was
+traced, not run.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
