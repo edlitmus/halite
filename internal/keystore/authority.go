@@ -465,10 +465,25 @@ func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequ
 		case Accepted:
 			return a.accepted(rec), nil
 		case Expired:
-			// The key is the same and the record was accepted once, so
-			// this is a node coming back after being off for longer
-			// than a certificate lives. That is a renewal.
-			return a.issue(rec, csr, now)
+			// The key is the same and the record was accepted once, but
+			// nothing here shows that the caller is that node: this
+			// endpoint takes no client certificate, so anybody holding the
+			// key -- from a decommissioned host, a disk image, a backup --
+			// can send it. It used to be issued at once, as a renewal, in
+			// every mode, which made a stolen node key good for ever: let
+			// the certificate lapse, and ask. SPEC 7.4 renews without an
+			// operator only for a node that presents its current
+			// certificate (Renew), and that is what bounds a stolen key's
+			// useful life. Security audit finding 50; DIVERGENCE 5.865.
+			//
+			// So it is decided as a new request is: a token that spends
+			// issues below, and otherwise it waits for an operator, whose
+			// `keys accept` issues to an expired record from the request
+			// it holds. That request is this one, so what is accepted is
+			// what the node will collect with. The record keeps its state
+			// and its serial until then.
+			rec.CSR = string(pki.EncodeCSR(csr.Raw))
+			rec.Updated = now
 		case Pending:
 			// Fall through: a pending request may still be carrying a
 			// token, and a first attempt refused for its source or its

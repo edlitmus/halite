@@ -63601,6 +63601,43 @@ The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-reco
 - **Linux and macOS.** The code is not platform-specific, and CI runs the unit test on all three.
 - **The node.** A node reads its CA bundle through `AdoptCABundle` and `ReadCAs`, not `LoadCASet`, so a node's `ca.crt` holding the ML-DSA-87 CA is unchanged by this. That is where the CA belongs on a node.
 
+### 5.865 An expired node's key alone was issued a new certificate, with no operator and no token (2026-12-16)
+
+Finding 50 of the 2026-12-10 security audit (`THREAT-MODEL.md`). The code is in `internal/keystore/authority.go`.
+
+**The defect.** `/v1/enroll` takes no client certificate. A request whose key matched an accepted record that had passed `NotAfter` went straight to `issue`. This happened in every mode, the default `manual` mode included, with no operator and no token. The comment called it "a renewal". But nothing showed the caller was the node: anybody holding its key could send it, for example from a decommissioned host, a disk image or a backup.
+
+SPEC 7.4 renews without an operator only for a node that presents its current certificate (`/v1/enroll/renew`). It says this is what gives a stolen node key "a bounded useful life". This path removed that bound: once the certificate had lapsed, the key was good for a fresh 90-day identity, with the node's pillar, and no operator saw it.
+
+**Shown with the real binaries.** This branch's new tests were run over `main`'s code (19433e1e), and then over this branch.
+- **`TestAnExpiredNodesKeyAloneWaitsForAnOperator`** (`cmd/halite-node`, real `halite-hub` and `halite-node` built by the test, loopback, macOS).
+  - The setup: a manual-mode hub with `certificate_lifetime: 20s`. The node enrolls and is accepted. The certificate lapses, and the hub is started again so that its own certificate is current. Then `node.crt` is moved aside, which leaves the node's key alone, and `halite-node enroll` is run.
+  - On `main`, it printed `enrolled: …/node/pki/node/node.crt` and exited 0, with no `keys accept`.
+  - On this branch, it exits 2: `waiting for an operator`. After `halite-hub keys accept lapsed1`, the same command collects the certificate and exits 0.
+- **`TestAnExpiredNodesKeyIsHeldForAnOperator`** (`internal/keystore`).
+  - On `main`, `Enroll` returned a certificate.
+  - On this branch, it returns `ErrPending`, and the record keeps its serial and its `Expired` status. `Accept` then issues from the request the node sent, and the node collects with it.
+- **`TestAnExpiredNodeComesBackOnATokenThatSpends`** (`internal/keystore`, token mode).
+  - On `main`, the request with no token was issued.
+  - On this branch, with no token it is pending, and with a token that does not spend it is refused. A token that spends issues.
+
+**The change.** A request for an expired record is decided as a new request is. Its request replaces the one the record holds, so that what an operator accepts is what the node will collect with. Then:
+- in token mode, a token that spends issues;
+- otherwise it waits for `keys accept`, which already issued to an expired record from the request it holds.
+
+The record keeps its state and serial until then. The fingerprint check is unchanged: only the key's holder can reach this path.
+
+**What an operator sees.**
+- **A node:** a node that sends its key after its certificate lapsed is told the request is waiting, and exits 2, as on a first enrollment.
+- **The hub:** it logs `enrollment request is pending`, as for any request.
+- **The documented recovery is unchanged.** This is handbook chapter 37's "certificate has expired" row: delete the record, `enroll --force`, accept. 5.730.1 ran it end to end, for an expired node among others. `enroll --force` makes a new key and never reached this path.
+- **No documented node path relied on the old reissue.** `halite-node enroll` sends no request while the node holds a certificate, unless it is given `--force`.
+
+**Not verified.**
+- **Platforms.** The real-binary test ran on macOS only, on loopback. FreeBSD was not run.
+- **Token mode** was tested in-process, not with the binaries.
+- **Suites.** `internal/keystore`, `internal/hub`, `cmd/halite-hub` and `cmd/halite-node` passed.
+
 ### 5.866 An operator certificate re-issue could be read half done (2026-12-16)
 
 5.745 found this beside the fix it records, and left it. `keys operator
@@ -63680,6 +63717,7 @@ Windows was not run; there the new-file check is skipped, because
 sampled torn-read count is the only check of the writer. A reader that is
 not `loadPair` -- a script or another tool reading the two files -- still
 sees the moment between the renames.
+
 
 ## 6. Everything else not started
 
