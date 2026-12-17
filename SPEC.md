@@ -2765,6 +2765,11 @@ For estates where hub compromise must not equal fleet compromise:
   standing authorisation that a compromised hub can hold and deliver when it chooses.
 - `require_job_signature: true` on a node causes it to refuse any job without a valid signature from
   a trusted signer, and to report the refusal.
+- A node accepts a signed job only if it is one the signed target selects, judged from what the
+  node knows without the hub: its ID and grains, and pillar only where it renders that pillar
+  itself. A target that names a nodegroup, or that reads pillar the hub compiles, is refused,
+  because the hub could otherwise aim a signature at nodes its signer did not choose
+  (DIVERGENCE 5.874).
 - Signing keys may be held in a hardware token, and the signer may be a bridged `signer` extension
   backed by a KMS.
 

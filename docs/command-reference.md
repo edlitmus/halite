@@ -403,14 +403,18 @@ new one: it holds no signer key, which is the point.
 
 **A signed job is checked against the node as well as the signature.**
 A node verifies that it is one the signed target selects, using its own
-ID, grains and pillar. Without that, a signature authorising a job for
+ID and grains, and its pillar only where it renders that pillar itself. Without that, a signature authorising a job for
 `web*` would be equally good delivered to a database server. The
 consequence is that a signed job must be targeted by something a node can
 evaluate about itself: a nodegroup is defined in the hub's configuration,
 so a node cannot know whether it is in one, and a signed job targeted
-that way is refused by name. Likewise a signed job whose target reads pillar
-is refused on a node whose pillar does not compile, naming the error,
-rather than matched against an empty pillar.
+that way is refused by name. A signed job whose target reads pillar
+(`I@`, `J@`, or the pillar kinds) is refused the same way on a node whose
+pillar the hub compiles: that pillar is the hub's to write, and a hub that
+has been taken over would set the key on whichever nodes it wanted. Target
+signed jobs by name, glob or grain. On a node that renders its own pillar,
+a pillar target is checked, and a pillar that does not compile refuses the
+job, naming the error, rather than matching it against an empty pillar.
 
 The signature is ECDSA over SHA-256, ASN.1 DER, base64 on the wire — the
 format `openssl dgst -sign` produces, so a signer backed by a KMS or a

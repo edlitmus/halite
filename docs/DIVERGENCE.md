@@ -64237,6 +64237,45 @@ refs kept.
 
 **Not verified.** A remote on a forge with protected branches. The tests
 use a local repository, as the other gitfs tests do.
+### 5.874 A signed job's pillar target was checked against pillar the hub wrote (2026-12-17)
+
+Finding 25 of the 2026-12-10 audit.
+
+**The defect.** A node checks that a signed job's target selects it,
+so that a hub taken over cannot deliver a signature meant for some
+nodes to others. A target that reads pillar (`I@`, `J@`, `pillar`,
+`pillar_pcre`) was evaluated against the node's pillar. On a node with
+a hub, the hub compiles that pillar. A hub taken over could set
+`role: db` in the pillar of every node it wanted, and a job signed for
+`I@role:db` matched on each of them. That job could be `cmd.run` or
+`state.apply`, so this was hub compromise reaching the fleet: the
+outcome job signing exists to prevent.
+
+**Fixed.** On a node whose pillar the hub compiles, a signed target that
+reads pillar is refused, as a nodegroup already was. The refusal names
+the reason and says to target by name, glob or grain. It is decided
+from the expression, not from whether evaluation reached the pillar
+term. So `G@os:FreeBSD or I@role:db` is refused on every node alike,
+and whether a node runs a signed job does not turn on evaluation order.
+A node that renders its own pillar still evaluates the target, and a
+pillar that does not compile still refuses the job and names the
+error.
+
+**Breaking** for an estate that signs jobs targeted by pillar. None does
+here. The command reference and SPEC 25.6 say so.
+
+**Tests.**
+- `TestASignedPillarTargetIsRefusedWhenTheHubCompilesThisNodesPillar`
+  gives a node hub pillar that says exactly what six pillar targets ask
+  for, and expects each refused with the reason.
+- `TestASignedPillarTargetIsCheckedAgainstAPillarThisNodeRenders`
+  covers the local case.
+- The two older pillar tests now cover a hub node, which compiles
+  nothing, and a local pillar that does not render.
+- With the refusal removed, four checks fail.
+
+**Not verified.** A real hub. The node's check is tested in isolation,
+as the rest of signed targeting is.
 
 ### 5.876 A CA file holding the pinned CA and another passed the pin, and both were trusted (2026-12-17)
 
