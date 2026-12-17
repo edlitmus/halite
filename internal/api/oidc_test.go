@@ -149,7 +149,7 @@ func TestAnInteractiveOIDCLoginIssuesAToken(t *testing.T) {
 	// The provider mints a token for this login.
 	idp.nonce = nonceFrom(t, start.URL)
 	res, body = l.post(t, PathLoginOIDCBack,
-		`{"code":"the-code","state":"`+start.State+`"}`, "")
+		`{"code":"the-code","state":"`+start.State+`","login_secret":"`+start.LoginSecret+`"}`, "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("the callback answered %d: %s", res.StatusCode, body)
 	}
@@ -181,13 +181,49 @@ func TestAnAuthorizationResponseCannotBeReplayed(t *testing.T) {
 	_ = json.Unmarshal([]byte(body), &start)
 	idp.nonce = nonceFrom(t, start.URL)
 
-	callback := `{"code":"the-code","state":"` + start.State + `"}`
+	callback := `{"code":"the-code","state":"` + start.State + `","login_secret":"` + start.LoginSecret + `"}`
 	if res, _ = l.post(t, PathLoginOIDCBack, callback, ""); res.StatusCode != http.StatusOK {
 		t.Fatal("the first callback failed")
 	}
 	res, body = l.post(t, PathLoginOIDCBack, callback, "")
 	if res.StatusCode == http.StatusOK {
 		t.Fatalf("the same authorization response was accepted twice: %s", body)
+	}
+}
+
+// Whoever sees the provider's redirect has the code and the state, and
+// they alone do not finish the login: it takes the secret that only the
+// caller who started it was given. Nor does a callback without it spend
+// the login, so the operator who started it still can.
+//
+// The code and state used to be enough, and the PKCE verifier, which the
+// server holds, gave no protection: a proxy, a browser log or a process on
+// a loopback redirect port posted them first and was issued a token with
+// the operator's roles (finding 63 of the 2026-12-10 audit).
+func TestACallbackWithoutTheStartersSecretIsRefusedAndLeavesTheLogin(t *testing.T) {
+	l, idp := oidcLab(t, nil)
+	res, body := l.post(t, PathLoginOIDC, `{}`, "")
+	var start AuthStartResponse
+	if err := json.Unmarshal([]byte(body), &start); err != nil || res.StatusCode != http.StatusOK {
+		t.Fatalf("starting a login answered %d: %s (%v)", res.StatusCode, body, err)
+	}
+	if len(start.LoginSecret) < 26 {
+		t.Fatalf("the login secret is %q; want at least 128 random bits", start.LoginSecret)
+	}
+	idp.nonce = nonceFrom(t, start.URL)
+
+	for name, secret := range map[string]string{"no secret": "", "a wrong secret": start.LoginSecret + "x"} {
+		res, body = l.post(t, PathLoginOIDCBack,
+			`{"code":"the-code","state":"`+start.State+`","login_secret":"`+secret+`"}`, "")
+		if res.StatusCode != http.StatusUnauthorized {
+			t.Errorf("a callback with %s answered %d: %s", name, res.StatusCode, body)
+		}
+	}
+
+	res, body = l.post(t, PathLoginOIDCBack,
+		`{"code":"the-code","state":"`+start.State+`","login_secret":"`+start.LoginSecret+`"}`, "")
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("the starter's own callback, after the refused ones, answered %d: %s", res.StatusCode, body)
 	}
 }
 
@@ -343,7 +379,7 @@ func TestThePendingSweepStopsAtTheFirstLiveLogin(t *testing.T) {
 	p := newPendingAuth(func() time.Time { return now })
 	put := func(state string, at time.Time) {
 		t.Helper()
-		if err := p.put(&oidc.AuthRequest{State: state, Created: at}); err != nil {
+		if err := p.put(&oidc.AuthRequest{State: state, Created: at}, "secret"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -352,13 +388,13 @@ func TestThePendingSweepStopsAtTheFirstLiveLogin(t *testing.T) {
 	put("old-2", old)
 	put("taken", now)
 	put("live", now)
-	if p.take("taken") == nil {
+	if p.take("taken", "secret") == nil {
 		t.Fatal("a pending login could not be taken")
 	}
-	if p.take("taken") != nil {
+	if p.take("taken", "secret") != nil {
 		t.Error("a state was good twice")
 	}
-	if p.take("old-1") != nil {
+	if p.take("old-1", "secret") != nil {
 		t.Error("an expired login was still answerable")
 	}
 	if _, ok := p.byKey["live"]; !ok || len(p.byKey) != 1 {

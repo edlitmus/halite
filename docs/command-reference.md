@@ -1595,17 +1595,22 @@ startup rather than letting every operator discover it one at a time.
 The interactive flow is three requests:
 
 ```sh
-# 1. start; send the operator to the url that comes back
+# 1. start; send the operator to the url that comes back, and keep
+#    the login_secret that comes with it
 curl -sk -X POST https://api.example:4511/v1/login/oidc -d '{}'
 
 # 2. they come back to the redirect with ?code=…&state=…
-# 3. finish
+# 3. finish, with the secret from step 1
 curl -sk -X POST https://api.example:4511/v1/login/oidc/callback \
-  -d '{"code":"...","state":"..."}'
+  -d '{"code":"...","state":"...","login_secret":"..."}'
 ```
 
 A pending login lives ten minutes and a `state` is good once, so an
 authorization response replayed a second time finds nothing waiting.
+The `login_secret` is given only to whoever started the login and never
+passes through the browser, so somebody who sees the redirect's code and
+state cannot finish the login with them. A callback without it is
+refused and leaves the login waiting for the one that has it.
 
 A CI job has no browser and presents a token it already holds:
 
