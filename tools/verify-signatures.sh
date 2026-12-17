@@ -5,8 +5,9 @@
 # see drafts, or a published release -- and runs `relsign verify
 # -published` over it with the committed public key: every archive and
 # SBOM the manifest lists is present, matches its line and carries a
-# signature that verifies; the manifest is signed; and nothing is in the
-# release that the manifest does not list.
+# signature that verifies; the manifest is signed; and nothing else is in the
+# release: not a file the manifest does not list, and not a bare binary
+# it lists that a release does not carry (which would be unchecked).
 #
 # Two callers, and they must ask the same question:
 #   - `make release-publish`, before it makes a draft public;

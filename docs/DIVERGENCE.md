@@ -64276,6 +64276,40 @@ is not in the log.
 **Not verified.** A real provider. The flow ran against the package's
 fake provider, as the other OIDC tests do.
 
+### 5.872 The release gate passed over a bare binary in a release, so a tampered one could be published beside a signed set (2026-12-17)
+
+Finding 60 of the 2026-12-10 audit.
+
+**The defect.** `relsign verify -published` is the gate `make
+release-publish` runs before a draft goes public, and `verify-release.yml`
+runs it again after. It checks every manifest entry a release carries
+(`publishedPatterns`: the archives and SBOMs), and refuses a file the
+manifest does not list. The bare binaries are in the manifest but not in a
+release, so the first loop skips them, and the second passed any file
+whose name the manifest listed. A file named like a bare binary,
+`halite-node-linux-amd64` say, was neither checked nor refused. Anyone who
+could add an asset to the draft (the case 5.278 names) could publish a
+tampered binary that passed both checks, and that would run as root
+wherever it was installed. `sha256sum -c` against the signed manifest
+would still have caught it, but nothing made anybody run that.
+
+**Fixed.** A file in the release whose name the manifest lists but which
+is not a published artifact is a problem, and so is its signature. A
+release may carry its archives, its SBOMs, the manifest and their
+signatures, and nothing else. The comments in `verify-signatures.sh`, the
+`Makefile` and `verifyPublished` say so.
+
+The audit's other option was to check such a file against its line
+instead. A release that carries a bare binary is not the release the
+workflow uploads, so it is refused rather than checked.
+
+**Tests.** `TestAPublishedReleaseIsRefusedForEachFault` gains a tampered
+bare binary, and a bare binary's signature on its own. Both were accepted
+before the fix and are refused with it.
+
+**Not verified.** A real draft release on GitHub. The tests build the
+release directory in process, as the other cases do.
+
 ### 5.873 A gitfs branch named `base` was served as the base environment beside the protected base branch (2026-12-17)
 
 Finding 77 of the 2026-12-10 audit.

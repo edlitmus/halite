@@ -748,7 +748,8 @@ release-pubkey-pq:
 # release-publish makes a draft release public, and only once the release
 # as GitHub holds it verifies: downloaded fresh, every archive and SBOM
 # present, matching SHA256SUMS, and signed, the manifest signed, nothing
-# in it the manifest does not list (`relsign verify -published`).
+# else in it, a bare binary the manifest lists included (`relsign verify
+# -published`).
 # release.yml creates the release as a draft for this, so that a release
 # is never public before it is signed. TAG names it: make release-publish
 # TAG=v0.2.0. DIVERGENCE 5.278.
