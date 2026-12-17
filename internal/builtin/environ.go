@@ -44,6 +44,14 @@ func registerEnviron(r *Registries) {
 				},
 				Mutates: true, TestMode: signature.TestReliable,
 				Section: "15.2",
+				// arbitrary_code, as the other two writers here. The variables are
+				// the root agent's own, and the next module that runs a
+				// bare program name resolves it through PATH, and the
+				// loader reads LD_PRELOAD; with permanent they are every
+				// login's too. Refusing PATH and LD_* by name would leave
+				// BASH_ENV, PYTHONPATH and the next one (finding 33 of the
+				// 2026-12-10 audit).
+				ArbitraryCode: true,
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				return environSetval(c, args)
@@ -61,6 +69,14 @@ func registerEnviron(r *Registries) {
 				},
 				Mutates: true, TestMode: signature.TestReliable,
 				Section: "15.2",
+				// arbitrary_code, as the other two writers here. The variables are
+				// the root agent's own, and the next module that runs a
+				// bare program name resolves it through PATH, and the
+				// loader reads LD_PRELOAD; with permanent they are every
+				// login's too. Refusing PATH and LD_* by name would leave
+				// BASH_ENV, PYTHONPATH and the next one (finding 33 of the
+				// 2026-12-10 audit).
+				ArbitraryCode: true,
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				return environSetenvExec(c, args)
@@ -107,6 +123,8 @@ func registerEnviron(r *Registries) {
 			Mutates:  true,
 			TestMode: signature.TestReliable,
 			Section:  "15.5",
+			// As environ.setval above.
+			ArbitraryCode: true,
 		},
 		Fn: environSetenvState,
 	})
