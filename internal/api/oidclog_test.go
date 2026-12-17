@@ -40,7 +40,9 @@ func TestTheOIDCLogHoldsNeitherTheStateNorAnUnboundedError(t *testing.T) {
 		t.Errorf("the log does not name the login at all:\n%s", logged.String())
 	}
 
-	huge := strings.Repeat("z", 200_000)
+	// Under MaxLoginBody, which refuses a larger body before it is read
+	// (DIVERGENCE 5.892), and still far over what the log keeps.
+	huge := strings.Repeat("z", 30_000)
 	res, _ = l.post(t, PathLoginOIDCBack,
 		`{"error":"`+huge+`","error_description":"`+huge+`"}`, "")
 	if res.StatusCode != http.StatusUnauthorized {
@@ -49,7 +51,7 @@ func TestTheOIDCLogHoldsNeitherTheStateNorAnUnboundedError(t *testing.T) {
 	if n := strings.Count(logged.String(), "z"); n > 2*maxProviderErrorLog {
 		t.Errorf("the log took %d bytes of the caller's error text", n)
 	}
-	if !strings.Contains(logged.String(), "(200000 bytes)") {
+	if !strings.Contains(logged.String(), "(30000 bytes)") {
 		t.Errorf("the log does not say the text was cut:\n%.400s", logged.String())
 	}
 }

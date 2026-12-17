@@ -64925,6 +64925,38 @@ Stopping the check at the first link leaves `y`.
 
 **Zip** is not affected: `extractZip` makes no links at all; a zip
 symlink entry is written as a file.
+### 5.892 An anonymous login body could be 64 MiB (2026-12-17)
+
+Finding 32 of the 2026-12-10 audit.
+
+**The defect.** The API's body limit is one value for every route,
+`MaxBody`, 64 MiB by default. It is sized for a job's arguments. The
+four routes anybody can call without a token had it too: `/v1/login`,
+`/v1/login/oidc`, `/v1/login/oidc/callback` and `/v1/login/oidc/token`.
+Each decoded the whole body into memory. A few dozen anonymous requests
+that size at once drove the service to many gigabytes and an OOM kill,
+which took login away from every operator.
+
+**Fixed.** Those four routes read at most `MaxLoginBody`, 64 KiB, the
+bound the hub puts on an enrolment. That is inside the server-wide
+limit, and the smaller holds. The largest real body there is an OIDC
+token exchange, a few kilobytes. A body past it is refused as too large
+before any credential is looked at.
+
+The audit also noted that there is no concurrency bound. None is added.
+At 64 KiB a request, a thousand concurrent requests hold about 64 MiB of
+bodies, where one 64 MiB request used to. That is arithmetic, not a
+measurement. The per-source login throttle (`loginLimit`) does not help
+here, because it runs after the body is decoded.
+
+**Tests.** `TestALoginBodyPastTheAnonymousLimitIsRefusedForItsSize`
+sends a 100 KiB login, which is refused as too large, and one just under
+the limit, which is judged as a login (401). Raising the route's bound
+back to 64 MiB fails three checks. Only `/v1/login` is driven. The OIDC
+routes need a configured provider to reach their decode, and they share
+the wrapper.
+
+**Not verified.** Memory under a real flood.
 
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
