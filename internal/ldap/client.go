@@ -179,7 +179,7 @@ func (c *Client) Authenticate(username, password string) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
-	name := username
+	name := c.canonicalName(entry, username)
 	if c.cfg.PrincipalAttribute != "" {
 		if values := entry.Values(c.cfg.PrincipalAttribute); len(values) > 0 {
 			name = values[0]
@@ -210,6 +210,9 @@ func (c *Client) findUser(conn *Conn, username string) (Entry, error) {
 	if c.cfg.PrincipalAttribute != "" {
 		attributes = append(attributes, c.cfg.PrincipalAttribute)
 	}
+	if attr := filterNameAttribute(c.cfg.UserFilter); attr != "" {
+		attributes = append(attributes, attr)
+	}
 
 	entries, err := conn.Search(SearchRequest{
 		BaseDN: c.cfg.UserBaseDN, Scope: ScopeWholeSubtree, Filter: filter,
@@ -225,6 +228,55 @@ func (c *Client) findUser(conn *Conn, username string) (Entry, error) {
 		return entries[0], nil
 	}
 	return Entry{}, fmt.Errorf("the user filter matched %d entries; it must match one", len(entries))
+}
+
+// canonicalName is the entry's own spelling of the name the operator
+// typed: its value of the attribute the user filter matched them by.
+//
+// The username as typed was the principal. A directory matches uid
+// without regard to case or surrounding space, so `ED` and ` ed` logged
+// in as the entry `ed` and were issued tokens for `ldap:ED` and
+// `ldap: ed`, which `token revoke --principal ldap:ed` did not touch
+// (finding 84 of the 2026-12-10 audit, DIVERGENCE 5.907).
+//
+// When the entry has several values, the one that matches what was
+// typed, ignoring case and space, is taken. When the filter names no
+// single attribute for the name, the name as typed is kept, as before.
+func (c *Client) canonicalName(entry Entry, username string) string {
+	attr := filterNameAttribute(c.cfg.UserFilter)
+	if attr == "" {
+		return username
+	}
+	values := entry.Values(attr)
+	typed := strings.TrimSpace(username)
+	for _, v := range values {
+		if strings.EqualFold(strings.TrimSpace(v), typed) {
+			return v
+		}
+	}
+	if len(values) == 1 {
+		return values[0]
+	}
+	return username
+}
+
+// filterNameAttribute is the attribute a user filter compares the
+// username with: `uid` in `(&(objectClass=person)(uid=%s))`, or "" when
+// there is no `(attr=%s)` in it.
+func filterNameAttribute(filter string) string {
+	i := strings.Index(filter, "=%s)")
+	if i < 0 {
+		return ""
+	}
+	open := strings.LastIndex(filter[:i], "(")
+	if open < 0 {
+		return ""
+	}
+	attr := filter[open+1 : i]
+	if attr == "" || strings.ContainsAny(attr, "()&|!=*") {
+		return ""
+	}
+	return attr
 }
 
 // ErrNoSuchUser is a username the directory does not have.

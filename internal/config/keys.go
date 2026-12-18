@@ -313,7 +313,7 @@ var Keys = []Key{
 	{"ldap_group_filter", apiOnly, "", "Group search; %s is the escaped user DN.", "23.3"},
 	{"ldap_group_attribute", apiOnly, "cn", "Attribute on a group entry holding its name.", "23.3"},
 	{"ldap_nested_depth", apiOnly, "0", "How far to follow a group's own memberships.", "23.3"},
-	{"ldap_principal_attribute", apiOnly, "", "Attribute naming the operator; empty uses the username.", "23.3"},
+	{"ldap_principal_attribute", apiOnly, "", "Attribute naming the operator; empty uses the entry's spelling of the username.", "23.3"},
 	{"ldap_role_map", apiOnly, "", "Maps a directory group to roles in the policy.", "23.3"},
 	{"ldap_timeout", apiOnly, "10s", "How long one directory operation may take.", "23.3"},
 	{"oidc_issuer", apiOnly, "", "OpenID Connect issuer URL; empty disables OIDC.", "23.4"},
