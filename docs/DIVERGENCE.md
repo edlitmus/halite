@@ -64654,6 +64654,45 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.958 Hidden files could be fetched in other letters on a case-folding filesystem (2026-12-17)
+
+Finding 131 of the 2026-12-10 audit.
+
+**The defect.** `file_ignore_glob` and `file_ignore_regex` hide paths
+from the hub's file server. A fetch matched them against the name in
+the request, exactly. On a filesystem that folds case, such as macOS
+by default or Windows, `Secret.KEY` opens the same file as
+`secret.key`. So a node asking for a hidden file in other letters got
+it, and the listing, which reads names from the disk, still said it was
+hidden.
+
+**Fixed.** On a root whose filesystem folds case, the rules also match
+case-folded, in the fetch and in the listing alike, so that the two
+still agree. A root on a filesystem that does not fold is unchanged:
+there, `Secret.KEY` is another file, which the rule does not name.
+
+Whether a root's filesystem folds case is asked once per root. The
+probe checks whether the root's name with its letters' case swapped
+reaches the same file. If the root's name has no letter, the probe asks
+the same of the first entry in the root that has one. A root where
+neither has a letter is taken to fold, because folding can only hide
+more.
+
+**Tests.** `TestIgnoreRulesFoldCaseWhereTheFilesystemDoes` holds three
+files: `Secret.KEY`, `PRIVATE/token` and `init.sls`. The rules are
+`*.key` and `^private/`.
+- On beastie's ZFS, the probe answers "does not fold", and
+  `Secret.KEY` is served as before.
+- With the probe made to answer "folds", neither hidden file is
+  served, and the listing holds only `init.sls`.
+
+Without the folding, both hidden files were served and listed. The
+test passed under the Linux layer and as a native FreeBSD binary.
+
+**Not run.** The probe has not been run on a filesystem that really
+folds case. That would be macOS, Windows, or a ZFS dataset with
+`casesensitivity=insensitive`, which needs root to create.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

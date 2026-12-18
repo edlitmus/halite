@@ -20,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/edlitmus/halite/internal/fnmatch"
 	"github.com/edlitmus/halite/internal/state"
@@ -51,6 +52,10 @@ type Roots struct {
 	// glob cannot express. SPEC 13.5 requires both, and both apply to
 	// every backend.
 	IgnoreRegexes []*regexp.Regexp
+
+	// folds caches, by root, whether the root's filesystem folds case;
+	// see ignoredIn.
+	folds sync.Map
 }
 
 // SetIgnoreRegexes compiles the patterns, reporting the one that is
@@ -125,6 +130,9 @@ func (r *Roots) Resolve(env, rel string) (string, error) {
 		if _, err := os.Stat(full); err != nil {
 			lastErr = err
 			continue
+		}
+		if r.ignoredIn(dir, clean) {
+			return "", fs.ErrNotExist
 		}
 		return full, nil
 	}
@@ -231,6 +239,100 @@ func (r *Roots) ignored(clean string) bool {
 		}
 	}
 	return false
+}
+
+// ignoredIn is ignored for a path under one root, folding case where the
+// root's filesystem does.
+//
+// On a filesystem that folds case -- macOS's by default, Windows' -- the
+// rules were matched against the name in the request, and `Secret.KEY`
+// fetched the file `*.key` hid, while the listing, which reads names off
+// the disk, agreed it was hidden. A node read what the operator had hidden
+// by asking for it in other letters (finding 131 of the 2026-12-10 audit,
+// DIVERGENCE 5.958). Folded there, in the listing as in the fetch, so the
+// two still say the same thing; and only there, because on a filesystem
+// that does not fold, `Secret.KEY` is another file that the rule does not
+// name.
+func (r *Roots) ignoredIn(dir, clean string) bool {
+	if r.ignored(clean) {
+		return true
+	}
+	if !r.rootFoldsCase(dir) {
+		return false
+	}
+	folded := strings.ToLower(strings.TrimPrefix(clean, "/"))
+	for _, g := range r.IgnoreGlobs {
+		g = strings.ToLower(g)
+		if fnmatch.Match(g, folded) || fnmatch.Match(g, path.Base("/"+folded)) {
+			return true
+		}
+	}
+	for _, re := range r.IgnoreRegexes {
+		if insensitive, err := regexp.Compile("(?i)" + re.String()); err == nil && insensitive.MatchString(folded) {
+			return true
+		}
+	}
+	return false
+}
+
+// rootFoldsCase answers, once per root, whether its filesystem folds case.
+func (r *Roots) rootFoldsCase(dir string) bool {
+	if known, ok := r.folds.Load(dir); ok {
+		return known.(bool)
+	}
+	folds := foldsCase(dir)
+	r.folds.Store(dir, folds)
+	return folds
+}
+
+// foldsCase is whether the filesystem holding dir folds case: whether a
+// name with its letters' case swapped reaches the same file. It asks of
+// the root's own name, or of the first entry in it with a letter in its
+// name. A root where neither has a letter cannot be asked, and is taken to
+// fold, because folding only hides more. A variable so that a test on a
+// filesystem that does not fold can say that one does.
+var foldsCase = func(dir string) bool {
+	root, err := realRoot(dir)
+	if err != nil {
+		return true
+	}
+	if same, ok := sameUnderSwappedCase(filepath.Dir(root), filepath.Base(root)); ok {
+		return same
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return true
+	}
+	for _, e := range entries {
+		if same, ok := sameUnderSwappedCase(root, e.Name()); ok {
+			return same
+		}
+	}
+	return true
+}
+
+// sameUnderSwappedCase reports whether name and name with its letters'
+// case swapped are one file in dir; ok is false when the name has no
+// letter to swap or cannot be read.
+func sameUnderSwappedCase(dir, name string) (same, ok bool) {
+	swapped := strings.Map(func(c rune) rune {
+		if unicode.IsUpper(c) {
+			return unicode.ToLower(c)
+		}
+		return unicode.ToUpper(c)
+	}, name)
+	if swapped == name {
+		return false, false
+	}
+	original, err := os.Lstat(filepath.Join(dir, name))
+	if err != nil {
+		return false, false
+	}
+	other, err := os.Lstat(filepath.Join(dir, swapped))
+	if err != nil {
+		return false, true
+	}
+	return os.SameFile(original, other), true
 }
 
 // Read returns the contents of a path in an environment.
@@ -391,7 +493,7 @@ func (r *Roots) List(env string) ([]string, error) {
 				return err
 			}
 			rel = filepath.ToSlash(rel)
-			if r.ignored("/" + rel) {
+			if r.ignoredIn(dir, "/"+rel) {
 				return nil
 			}
 			if seen[rel] {
