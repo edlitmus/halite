@@ -902,7 +902,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"ldap_principal_attribute": {
 		Group:  "LDAP and Active Directory",
-		Detail: "The attribute naming the operator in the audit trail. Empty uses the username they typed.",
+		Detail: "The attribute naming the operator in the audit trail. Empty uses the directory entry's value of the attribute the user filter matches, `uid` for `(uid=%s)`, so `ED` and `ed` are one principal; when the filter names no such attribute, the username as typed.",
 	},
 	"ldap_role_map": {
 		Group:  "LDAP and Active Directory",
