@@ -3,6 +3,7 @@ package builtin
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"sort"
 	"strconv"
@@ -137,14 +138,18 @@ func registerMount(r *Registries) {
 				Module: "mount", Function: "fstab",
 				Doc: "Return the mount table this node comes up with.",
 				Params: []signature.Param{
-					opt("config", signature.Path, "", "The table; defaults to /etc/fstab."),
+					opt("config", signature.Path, "", "The table: /etc/fstab, the only one accepted."),
 				},
 				TestMode:  signature.TestNotApplicable,
 				Platforms: unixOnly,
 				Section:   "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				entries, err := readFstab(fstabPathOf(args))
+				path, err := fstabPathOf(args)
+				if err != nil {
+					return nil, err
+				}
+				entries, err := readFstab(path)
 				if err != nil {
 					return nil, err
 				}
@@ -160,7 +165,7 @@ func registerMount(r *Registries) {
 				Module: "mount", Function: "set_fstab",
 				Doc: "Write a mount into the table, and report whether it was new, changed or already there.",
 				Params: append(fstabParams(),
-					opt("config", signature.Path, "", "The table; defaults to /etc/fstab.")),
+					opt("config", signature.Path, "", "The table: /etc/fstab, the only one accepted.")),
 				Mutates: true, TestMode: signature.TestReliable,
 				Privileges: []string{"root"},
 				Platforms:  unixOnly,
@@ -174,7 +179,11 @@ func registerMount(r *Registries) {
 				if err := want.tableReady(); err != nil {
 					return nil, err
 				}
-				return setFstab(c, fstabPathOf(args), want)
+				path, err := fstabPathOf(args)
+				if err != nil {
+					return nil, err
+				}
+				return setFstab(c, path, want)
 			},
 		},
 		exec.Module{
@@ -184,7 +193,7 @@ func registerMount(r *Registries) {
 				Params: []signature.Param{
 					req("name", signature.Path, "The mount point."),
 					opt("device", signature.String, "", "Only remove the entry if it names this device."),
-					opt("config", signature.Path, "", "The table; defaults to /etc/fstab."),
+					opt("config", signature.Path, "", "The table: /etc/fstab, the only one accepted."),
 				},
 				Mutates: true, TestMode: signature.TestReliable,
 				Privileges: []string{"root"},
@@ -192,7 +201,11 @@ func registerMount(r *Registries) {
 				Section:    "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				return rmFstab(c, fstabPathOf(args),
+				path, err := fstabPathOf(args)
+				if err != nil {
+					return nil, err
+				}
+				return rmFstab(c, path,
 					states.Str(args, "name", ""), states.Str(args, "device", ""))
 			},
 		},
@@ -286,7 +299,7 @@ func registerMount(r *Registries) {
 					nameParam("The mount point. Defaults to the state ID."),
 				}, fstabParams()[1:]...),
 					opt("mkmnt", signature.Bool, false, "Create the mount point if it is not there."),
-					opt("config", signature.Path, "", "The table; defaults to /etc/fstab."),
+					opt("config", signature.Path, "", "The table: /etc/fstab, the only one accepted."),
 					opt("persist", signature.Bool, true, "Keep the entry in the table, so the mount survives a reboot."),
 					opt("mount", signature.Bool, true, "Mount it now. False manages only the table."),
 				),
@@ -305,7 +318,7 @@ func registerMount(r *Registries) {
 				Params: []signature.Param{
 					nameParam("The mount point. Defaults to the state ID."),
 					opt("device", signature.String, "", "Only act on the entry naming this device."),
-					opt("config", signature.Path, "", "The table; defaults to /etc/fstab."),
+					opt("config", signature.Path, "", "The table: /etc/fstab, the only one accepted."),
 					opt("persist", signature.Bool, false, "Also take the entry out of the table."),
 					opt("force", signature.Bool, false, "Unmount even while it is in use."),
 				},
@@ -333,12 +346,30 @@ func fstabParams() []signature.Param {
 	}
 }
 
-func fstabPathOf(args *value.Map) string {
-	if p := states.Str(args, "config", ""); p != "" {
-		return p
+// fstabPathOf is the table a call names, which must be the mount table.
+//
+// `config` took any path, and set_fstab writes a line of the caller's
+// choosing to it as root while rm_fstab deletes matching lines from it: a
+// wildcard grant of mount.* -- which invariant I7 says never reaches code
+// execution -- wrote a line into a cron table or a profile script
+// (finding 102 of the 2026-12-10 audit, DIVERGENCE 5.928). Salt's
+// `config` exists for the Solaris vfstab and the like, which this module
+// does not parse, so the mount table is the only table it has a reason to
+// name.
+func fstabPathOf(args *value.Map) (string, error) {
+	p := states.Str(args, "config", "")
+	if p == "" || filepath.Clean(p) == filepath.Clean(FstabPath) {
+		return FstabPath, nil
 	}
-	return FstabPath
+	if fstabTestRoot != "" && filepath.IsAbs(p) && strings.HasPrefix(filepath.Clean(p), filepath.Clean(fstabTestRoot)+"/") {
+		return p, nil
+	}
+	return "", fmt.Errorf("config %q is not the mount table (%s); this module edits no other file", p, FstabPath)
 }
+
+// fstabTestRoot lets the tests name a table under the temporary directory.
+// It is empty, and so allows nothing, outside them.
+var fstabTestRoot string
 
 // ---- the table ----
 
@@ -984,7 +1015,10 @@ func mountMounted(c *exec.Context, args *value.Map) (states.Result, error) {
 	if err != nil {
 		return states.False(fmt.Sprintf("This state cannot be written as a table entry: %v.", err)), nil
 	}
-	path := fstabPathOf(args)
+	path, err := fstabPathOf(args)
+	if err != nil {
+		return states.False(fmt.Sprintf("Nothing was mounted or written: %v.", err)), nil
+	}
 	persist := states.Bool(args, "persist", true)
 	shouldMount := states.Bool(args, "mount", true)
 	if persist {
@@ -1252,7 +1286,10 @@ func mountUnmounted(c *exec.Context, args *value.Map) (states.Result, error) {
 		return states.False("This state needs a mount point."), nil
 	}
 	device := states.Str(args, "device", "")
-	path := fstabPathOf(args)
+	path, err := fstabPathOf(args)
+	if err != nil {
+		return states.False(fmt.Sprintf("Nothing was mounted or written: %v.", err)), nil
+	}
 	persist := states.Bool(args, "persist", false)
 
 	active, _, err := activeMountAt(c, point)

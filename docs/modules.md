@@ -5779,7 +5779,7 @@ mount.fstab(config: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `config` | path | `` | The table; defaults to /etc/fstab. |
+| `config` | path | `` | The table: /etc/fstab, the only one accepted. |
 
 *SPEC section 15.2*
 
@@ -5845,7 +5845,7 @@ mount.rm_fstab(name: path, device: string = , config: path = )
 |---|---|---|---|
 | `name` | path | *required* | The mount point. |
 | `device` | string | `` | Only remove the entry if it names this device. |
-| `config` | path | `` | The table; defaults to /etc/fstab. |
+| `config` | path | `` | The table: /etc/fstab, the only one accepted. |
 
 *changes the system · honours `--test` · SPEC section 15.2*
 
@@ -5865,7 +5865,7 @@ mount.set_fstab(name: path, device: string, fstype: string = , opts: any = defau
 | `opts` | any | `defaults` | Mount options: a comma-separated string, or a list of them, which is the form Salt's own first example uses. |
 | `dump` | string | `0` | The dump field. |
 | `pass_num` | string | `0` | The fsck pass field. |
-| `config` | path | `` | The table; defaults to /etc/fstab. |
+| `config` | path | `` | The table: /etc/fstab, the only one accepted. |
 
 *changes the system · honours `--test` · SPEC section 15.2*
 
@@ -11650,7 +11650,7 @@ mount.mounted(name: string, device: string, fstype: string = , opts: any = defau
 | `dump` | string | `0` | The dump field. |
 | `pass_num` | string | `0` | The fsck pass field. |
 | `mkmnt` | bool | `false` | Create the mount point if it is not there. |
-| `config` | path | `` | The table; defaults to /etc/fstab. |
+| `config` | path | `` | The table: /etc/fstab, the only one accepted. |
 | `persist` | bool | `true` | Keep the entry in the table, so the mount survives a reboot. |
 | `mount` | bool | `true` | Mount it now. False manages only the table. |
 
@@ -11668,7 +11668,7 @@ mount.unmounted(name: string, device: string = , config: path = , persist: bool 
 |---|---|---|---|
 | `name` | string | — | The mount point. Defaults to the state ID. |
 | `device` | string | `` | Only act on the entry naming this device. |
-| `config` | path | `` | The table; defaults to /etc/fstab. |
+| `config` | path | `` | The table: /etc/fstab, the only one accepted. |
 | `persist` | bool | `false` | Also take the entry out of the table. |
 | `force` | bool | `false` | Unmount even while it is in use. |
 
