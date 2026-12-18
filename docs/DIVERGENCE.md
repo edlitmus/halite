@@ -66951,6 +66951,49 @@ frame real output.
 **Not covered.** The frame is still forgeable by whatever writes whole
 lines to the target's stdout after the binary, such as a logout script.
 Only the login account controls that, and it controls the binary too.
+### 5.962 A node's control characters reached the operator's terminal (2026-12-17)
+
+Findings 106, 115 and 117 of the 2026-12-10 audit: one defect in three
+printers.
+
+**The defect.** The `nested` and `txt` output formats, the highstate
+output that `halite-hub run` prints, and the orchestration timeline
+write what nodes returned to the terminal as it is. A node chooses its strings and its
+map keys. A compromised node's return could therefore:
+- move the cursor, clear lines and use carriage returns to overwrite
+  the rows printed for other nodes, so that a failure looked like a
+  success;
+- use OSC sequences to set the window title or, where the terminal
+  allows it, the clipboard (OSC 52), with a command for the operator to
+  paste.
+
+**Fixed.** `cli.Visible` prints every control character except a
+newline and a tab the way Go quotes one, so an escape appears as the
+text `\x1b` instead of being sent. Invalid UTF-8 is spelled out the same
+way. `Visible` is applied to the scalars and keys of `nested` and
+`txt`, and to the whole of the highstate output in `printReturn`.
+`cli.VisibleValue` applies it to every string in the decoded run before
+`printTimeline` formats it. That
+output is printed without colour, so every escape in it came from the
+node. It is applied always, not only when output is a terminal, because
+piped output reaches one too, through `less -R` or a log printed later.
+
+**Tests.** `TestControlCharactersFromANodeArePrintedNotSent` renders a
+return with cursor movement, a carriage return and an OSC 52 sequence,
+in a key and in values, in both formats. No escape, CR or BEL reaches
+the output, and the escape is shown. A newline and a tab are kept.
+Without `Visible`, all three were sent.
+`TestAnOrchestrationTimelineDoesNotSendANodesEscapes` renders a failed
+run whose step ID and comment hold escapes, through `renderOrch`.
+Nothing is sent. Without `VisibleValue`, the escape and the carriage
+return were sent. The highstate path in `printReturn` is covered by
+`Visible`'s own tests, not by a test of its own.
+
+**Not covered.**
+- JSON output escapes control characters already. YAML output was not
+  checked.
+- `halite-node`'s own state output is the node's own data on the
+  node's own terminal, and was left alone.
 
 ## 6. Everything else not started
 

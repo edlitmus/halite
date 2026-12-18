@@ -40,6 +40,8 @@ Package cli holds what the three binaries share: argument parsing in Salt's conv
 - `RejectUnknownFlags` (func): RejectUnknownFlags stops the program when a flag was given that no usage text describes.
 - `UnknownFlags` (func): UnknownFlags reports the flags given on the command line that none of the usage texts documents, in order.
 - `Usagef` (func): Usagef prints an error about the command line and exits ExitUsage.
+- `Visible` (func): Visible spells out every control character but a newline and a tab, as Go quotes one: an escape is printed as \x1b rather than sent.
+- `VisibleValue` (func): VisibleValue is v with Visible applied to every string in it, keys included, for a printer that formats a tree itself rather than through Write.
 - `Write` (func): Write renders a value in the chosen format.
 
 ## `internal/log`
