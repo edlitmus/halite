@@ -748,6 +748,10 @@ var KeyDocs = map[string]KeyDoc{
 		Group:  "Targeting and the job cache",
 		Detail: "Retention by total size, whichever binds first.",
 	},
+	"queue_max_ttl": {
+		Group:  "Targeting and the job cache",
+		Detail: "The longest a job submitted with the `queue` offline policy may wait for a node that is away, counted from submission. A job asking for longer, by `--ttl` or a signed expiry, is refused when it is submitted rather than shortened. Delivery is authorized again when the node returns, so a submitter who has lost access runs nothing; this bounds how stale a queued instruction can be when it arrives.",
+	},
 	"node_data_cache": {
 		Group:  "Targeting and the job cache",
 		Detail: "Keeps each node's grains, pillar, and mine on the hub. Targeting on grains needs it: without it the hub has nothing to match against but the node's name.",

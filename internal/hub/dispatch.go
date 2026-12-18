@@ -156,6 +156,13 @@ func (s *Server) Dispatch(sub Submission) (*job.Job, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Refused, not shortened: a job that runs earlier than its submitter
+	// asked is still a surprise, and a signed job's expiry is the
+	// signer's, which the hub cannot change.
+	if limit := s.queueMaxTTL(); sub.Offline == job.Queue && expires.Sub(now) > limit {
+		return nil, fmt.Errorf("a queued job may wait at most %s (queue_max_ttl), and this one would wait until %s",
+			limit, expires.UTC().Format(time.RFC3339))
+	}
 	if s.signedAfterIdentify != nil {
 		s.signedAfterIdentify()
 	}

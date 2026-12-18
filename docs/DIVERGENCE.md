@@ -67509,6 +67509,48 @@ empty-code callback with the right secret, expects 401 with the login
 still pending, then finishes it and expects 200. With `take` first, the
 login was gone and the finishing callback got 401.
 
+### 5.977 A queued job could wait for its node as long as its submitter asked (2026-12-18)
+
+Finding 112 of the 2026-12-10 audit, its last part. 5.934 made delivery
+of a queued job ask the policy again, so a submitter whose access was
+taken away runs nothing. The audit also asked for a hub setting to cap
+the TTL of queued jobs, and that was not done.
+
+**The defect.** A queued job's lifetime is `--ttl`, an hour by default
+(SPEC 9.5), and nothing bounded how far `--ttl` could raise it. A job
+could wait weeks and then run on a node that came back. SPEC 9.5 names
+exactly this as the hazard: "a node that returns after two weeks should
+not apply a two-week-old job".
+
+**Fixed.** A new hub setting, `queue_max_ttl`, defaults to one week
+(`DefaultQueueMaxTTL`). `Dispatch` refuses a queued job whose expiry is
+further away than that, by `--ttl` or by a signed expiry, and says so,
+naming the setting. The job is refused, not shortened, because running
+it earlier than asked would surprise its submitter, and a signed job's
+expiry belongs to its signer. A job with another offline policy is not
+held to it. SPEC 9.5 says this, and `queue_max_ttl` is in the settings
+table, so the configuration reference and the two stated counts move
+to 250.
+
+A week was a judgement, not a measurement. It allows for a machine
+switched off over a long weekend, and refuses SPEC 9.5's two-week
+example. An estate that queues for longer raises the setting.
+
+**Tests.** `TestAQueuedJobMayWaitNoLongerThanQueueMaxTTL` covers four
+cases:
+- A queued job asking for a week and an hour is refused, naming the
+  setting.
+- One asking for exactly a week is accepted.
+- A `skip` job asking for a week and an hour is accepted.
+- With the setting at 2h, a 3h queued job is refused, and one on the
+  default hour is accepted.
+
+With the check disabled, both refusals were accepted.
+
+**Not run.** The setting's path from the hub's configuration file to
+`Server.QueueMaxTTL` (`serve.go`) has no test of its own. Neither does
+the API's answer to a refused submission.
+
 ### 5.978 A repeated file listing walked the environment every time (2026-12-18)
 
 Finding 107 of the 2026-12-10 audit, its last part. 5.937 took the

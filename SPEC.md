@@ -798,7 +798,8 @@ Per-job policy, because there is no single correct answer:
 `queue` needs care and the design makes the hazard explicit: a node that returns after two weeks
 should not apply a two-week-old job. The `expires` field bounds this, the default TTL for a queued
 job is 1 hour, and a queued job that expires produces an event and an audit record rather than
-silence.
+silence. `--ttl` raises a queued job's lifetime up to `queue_max_ttl` (default one week) and no
+further: a job asking for longer is refused when it is submitted, not shortened.
 
 ### 9.6 Concurrency on the node
 

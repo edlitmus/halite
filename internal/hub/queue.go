@@ -19,6 +19,25 @@ import (
 // instruction.
 const QueuedTTL = time.Hour
 
+// DefaultQueueMaxTTL is queue_max_ttl's default: the longest a queued job
+// may wait for its node. --ttl raises a queued job's lifetime past
+// QueuedTTL deliberately, and nothing bounded how far, so a submitter
+// could leave work to run on a node that returns weeks later -- the
+// hazard SPEC 9.5 names -- including after their own access was taken
+// away (finding 112 of the 2026-12-10 audit, DIVERGENCE 5.977; delivery
+// is re-authorized since 5.934, and this bounds the rest). A week leaves
+// room for a machine that is off over a long weekend and refuses SPEC
+// 9.5's two-week example.
+const DefaultQueueMaxTTL = 7 * 24 * time.Hour
+
+// queueMaxTTL is QueueMaxTTL, or its default when unset.
+func (s *Server) queueMaxTTL() time.Duration {
+	if s.QueueMaxTTL > 0 {
+		return s.QueueMaxTTL
+	}
+	return DefaultQueueMaxTTL
+}
+
 // deliverQueued gives a node the jobs it missed while it was away.
 //
 // Called when a node's stream opens. The spool is not a separate

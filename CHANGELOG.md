@@ -23,6 +23,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 - **Security: an OIDC callback with no `code` is refused without spending the login it names.** It used to end the login, so its starter had to begin again. (5.976)
 - **Security: the hub answers a repeated file listing from memory for two seconds.** One node asking for a listing over and over made the hub walk the whole environment each time. A file added or removed can be missing from, or still in, a listing for up to two seconds. (5.978)
+- **Security: a queued job may wait at most `queue_max_ttl` (new hub setting, default one week).** A job asking for longer is refused when it is submitted. `--ttl` used to raise a queued job's lifetime without limit. (5.977)
 - **Security: a relay's route to a node ends when that node enrolls or connects to the hub directly.** A relay that named a node before it enrolled could still file its returns and take its jobs. (5.916)
 - **Security: the mine serves only publishers whose key is accepted now, or that a relay speaks for.** A revoked node's published data stayed in other nodes' mine reads. (5.917)
 - **Security: `jobs kill` stops a batched job.** The batch loop never re-read the job's record, so a killed rollout kept sending slices to every node not yet reached. (5.918)
@@ -695,7 +696,7 @@ Each item is an entry below, with what to change.
 
 - **Six settings the programs read are now declared, so they are no longer reported as ignored.** `hub_timeout`, `beacon_tick`, `output`, `gitfs_timeout` and `s3_timeout` were honoured and warned about; they are in the reference now. `halite-node doctor` read a setting that does not exist (`require_signed_extensions`) for whether extensions must be signed and so reported, on a default node, that unsigned ones would load; it reads `extension_require_signature`, which defaults to true. Its remedies named settings that are not settings. DIVERGENCE 5.545.
 
-The configuration reference explains each of the 249 settings in the
+The configuration reference explains each of the 250 settings in the
 
 - **The D-Bus client no longer panics, loops or over-allocates on a malformed message.** An empty or bare-bracket signature, an array of empty structs, deeply nested variants and an oversized length were each a panic, a hang, or an allocation as large as the peer said. They are now errors. `x` and `d` decode to `int64` and `float64`. DIVERGENCE 5.544.
 
@@ -7872,7 +7873,7 @@ command and what to type instead — plus a module reference and a
 configuration reference generated from the code and checked against it
 by a test.
 
-The configuration reference explains each of the 249 settings in the
+The configuration reference explains each of the 250 settings in the
 topic it belongs to, saying which of the three programs reads it, when
 to change it, and what it interacts with. A test requires every setting
 to carry that explanation, so one cannot be added without it.
