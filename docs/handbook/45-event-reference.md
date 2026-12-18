@@ -23,6 +23,7 @@ An event is a JSON object (`halite.event/1`) with `_tag`, `_stamp`, `_offset`,
 | `halite/job/<jid>/ret/<node>` | A node's return arrives | `fun`, `jid`, `success`, `retcode`, `duration_ms` |
 | `halite/job/<jid>/queued/<node>` | A job held for an offline node is delivered to it | `fun`, `jid` |
 | `halite/job/<jid>/expired` | A held job expired before its node connected | `jid`, `fun`, `expires`, `reason` |
+| `halite/job/<jid>/withdrawn` | A held job was not delivered: the policy no longer lets its submitter run it | `jid`, `fun`, `principal`, `reason` |
 | `halite/job/<jid>/kill` | An operator kills the job | `jid`, `principal`, `told` (the nodes told to stop), `unqueued`, `on_behalf_of` (through the API) |
 
 ```json

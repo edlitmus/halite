@@ -174,6 +174,7 @@ halite/job/<jid>/new                  published
 halite/job/<jid>/queued/<node>        held for an offline node
 halite/job/<jid>/ret/<node>           a return arrived
 halite/job/<jid>/expired              a queued job expired before its node connected
+halite/job/<jid>/withdrawn            a queued job's submitter may no longer run it, so it was not delivered
 halite/job/<jid>/kill                 an operator killed the job
 ```
 

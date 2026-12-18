@@ -19,14 +19,15 @@ func TestARelaysQueuedNodesAreDeliveredTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Jobs: jobs}
+	s := &Server{Jobs: jobs, Policy: allowEverything(t)}
 	now := time.Now()
 	var nodes []string
 	for i := 1; i <= 100; i++ {
 		nodes = append(nodes, fmt.Sprintf("web%03d.example", i))
 	}
 	j := &job.Job{JID: job.NewID(now), Fun: "test.ping", Created: now, Expires: now.Add(time.Hour),
-		Nodes: nodes, State: job.Dispatched, Offline: job.Queue, Queued: nodes}
+		Nodes: nodes, State: job.Dispatched, Offline: job.Queue, Queued: nodes,
+		Submitter: "node:relay1.example", Target: "*"}
 	if err := jobs.Put(j); err != nil {
 		t.Fatal(err)
 	}

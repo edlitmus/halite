@@ -286,6 +286,7 @@ func TestAJobQueuedDuringARelayOutageIsDeliveredWhenItReturns(t *testing.T) {
 		Created: now, Expires: now.Add(time.Hour),
 		Nodes: []string{"web1.example"}, State: job.Dispatched,
 		Offline: job.Queue, Queued: []string{"web1.example"},
+		Submitter: "node:relay1.example", Target: "web1.example",
 	}
 	if err := jobs.Put(j); err != nil {
 		t.Fatal(err)
@@ -346,6 +347,7 @@ func TestAJobQueuedDuringARelayOutageIsDeliveredWhenItsStreamOpens(t *testing.T)
 		Created: now, Expires: now.Add(time.Hour),
 		Nodes: []string{"web1.example"}, State: job.Dispatched,
 		Offline: job.Queue, Queued: []string{"web1.example"},
+		Submitter: "node:relay1.example", Target: "web1.example",
 	}
 	if err := jobs.Put(j); err != nil {
 		t.Fatal(err)
