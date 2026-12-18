@@ -80,10 +80,18 @@ func runServe(args *cli.Args) int {
 	}
 
 	hooks := loadHooks(s)
+	hookSet := api.NewHooks(hooks)
+	if path := s.cfg.String("hook_client_revoked", ""); path != "" {
+		revoked, err := api.OpenRevokedSenders(path)
+		if err != nil {
+			cli.Fatalf("%v", err)
+		}
+		hookSet.Revoked = revoked
+	}
 
 	server := &api.Server{
 		Accounts:      accounts,
-		Hooks:         api.NewHooks(hooks),
+		Hooks:         hookSet,
 		Tokens:        tokens,
 		Policy:        loaded,
 		Hub:           hub,

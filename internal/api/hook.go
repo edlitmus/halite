@@ -94,6 +94,9 @@ type Hooks struct {
 	// what one shared bucket in front of authentication allowed: ten
 	// anonymous requests a second and the real sender got 429s.
 	refusals map[string]*ratelimit.Bucket
+
+	// Revoked is `hook_client_revoked`, or nil when none is set.
+	Revoked *RevokedSenders
 }
 
 // NewHooks prepares a set.
@@ -425,7 +428,18 @@ func (s *Server) authenticateHook(cfg *Hook, r *http.Request, body []byte) (deli
 		return s.verifySignature(cfg, r, body)
 
 	case "mtls":
-		return deliveryNonce{}, verifiedClient(cfg, r)
+		if err := verifiedClient(cfg, r); err != nil {
+			return deliveryNonce{}, err
+		}
+		revoked, err := s.hooks().Revoked.Revoked(r.TLS.VerifiedChains[0][0])
+		if err != nil {
+			s.warn("an mtls hook delivery was refused because the revocation list cannot be read", "error", err)
+			return deliveryNonce{}, fmt.Errorf("the sender revocation list cannot be read")
+		}
+		if revoked {
+			return deliveryNonce{}, fmt.Errorf("this client certificate has been revoked")
+		}
+		return deliveryNonce{}, nil
 	}
 	return deliveryNonce{}, fmt.Errorf("this hook declares no authentication method")
 }

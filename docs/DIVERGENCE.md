@@ -64629,6 +64629,51 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.947 A withdrawn mtls hook sender kept firing its hook (2026-12-17)
+
+Finding 97 of the 2026-12-10 audit.
+
+**The defect.** An `auth: mtls` hook admits a delivery when the
+sender's certificate chains to `hook_client_ca` and names the hook's
+`client`. Only the issuer and the name were checked. An operator who
+withdrew a sender therefore could not stop that sender's certificate.
+It went on firing the hook's action against the estate until it
+expired, unless the whole CA was replaced and every other sender was
+issued again.
+
+**Fixed.** A new setting, `hook_client_revoked`, names a file of SHA-256
+certificate fingerprints, one to a line. A line can be hex with or
+without colons, and with or without a `sha256:` prefix, so
+`openssl x509 -fingerprint -sha256` output works. Blank lines and `#`
+comments are skipped. Each mtls delivery is checked against the list
+after the name check, and a certificate on the list is refused with
+401. The file is read again whenever its modification time or size
+changes, so revoking a sender needs no restart.
+
+The list fails closed:
+- A file that will not parse at startup stops the service.
+- After startup, a file that cannot be read or parsed refuses every
+  mtls delivery, with a warning in the log, until it is put right.
+
+Admitting senders on a list nobody can read would undo the point of
+the list.
+
+**Tests.** `TestARevokedHookSenderIsRefused` goes through the API's own
+listener and a real handshake. It checks four things:
+- A revoked certificate is refused.
+- A new certificate for the same sender name is accepted.
+- After the list is emptied, the first certificate is accepted again,
+  with no restart.
+- A list that will not parse refuses deliveries, and is refused at
+  startup.
+
+The test was broken in two ways:
+- With the revocation answer ignored, the revoked sender was accepted.
+- With the reload disabled, the emptied list still refused the sender.
+
+**Not covered.** There is no CRL or OCSP. The list is the operator's
+to keep.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
