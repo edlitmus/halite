@@ -55,18 +55,16 @@ stop_cmd=":"
 
 halite_highstate_start()
 {
-	# Only when it is missing. An existing directory is left exactly as
-	# it is: a site that gave it to another account or put it on its own
-	# filesystem meant to, and `install -d -m` on an existing one resets
-	# the mode underneath them.
-	if [ ! -d /var/log/halite ]; then
-		install -d -m 0750 /var/log/halite || return 1
-	fi
+	# The log is in /var/log itself, not in /var/log/halite. That directory
+	# belongs to the halite account, the hub's and the API's, and root opening
+	# a file there followed whatever link that account had put in its place:
+	# root created, or appended to, any file the account named, at every start
+	# (findings 118 and 119 of the 2026-12-10 audit, DIVERGENCE 5.933).
 	echo "Applying halite highstate."
 	${halite_highstate_env:+env ${halite_highstate_env}} \
 		"${halite_highstate_binary}" state apply --local \
 		--config "${halite_highstate_config}" ${halite_highstate_flags} \
-		>> /var/log/halite/highstate.log 2>&1
+		>> /var/log/halite-highstate.log 2>&1
 	rc=$?
 	# 2 is "converged, nothing to do", which is a success at boot.
 	if [ $rc -eq 2 ]; then
@@ -74,7 +72,7 @@ halite_highstate_start()
 		return 0
 	fi
 	if [ $rc -ne 0 ]; then
-		warn "halite highstate failed; see /var/log/halite/highstate.log"
+		warn "halite highstate failed; see /var/log/halite-highstate.log"
 	fi
 	return $rc
 }

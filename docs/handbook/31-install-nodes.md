@@ -193,7 +193,7 @@ it as it stopped a node exiting `1` at every start in the lab: six exits in
 that change (DIVERGENCE 5.730). It still starts at every boot until you
 remove it with `rc-update del halite-node`.
 The sysvinit script has no supervisor: a node that crashes stays down until
-it is started again. Both log to `/var/log/halite/node.log`, and neither
+it is started again. Both log to `/var/log/halite-node.log`, and neither
 takes `reload`: change the configuration and restart. Settings go in
 `/etc/conf.d/halite-node` (OpenRC: `halite_node_config`, `halite_node_args`)
 or `/etc/default/halite-node` (sysvinit: `HALITE_NODE_CONFIG`,

@@ -26,7 +26,7 @@
 #
 # What it does matches contrib/systemd/halite-node.service: the same
 # binary and arguments, run as root, from /, with output in
-# /var/log/halite/node.log where the unit has the journal, and stopped
+# /var/log/halite-node.log where the unit has the journal, and stopped
 # with SIGTERM and then SIGKILL after systemd's default 90 seconds. Enrol
 # before starting it (handbook chapter 31, step 5): like the unit, and
 # unlike FreeBSD's rc script, this does not run `enroll` for you.
@@ -55,7 +55,12 @@ HALITE_NODE_BINARY=/usr/local/bin/halite-node
 HALITE_NODE_CONFIG=/etc/halite/node.yaml
 HALITE_NODE_FLAGS=""
 PIDFILE=/run/halite-node.pid
-LOGFILE=/var/log/halite/node.log
+# The log is in /var/log itself, not in /var/log/halite. That directory
+# belongs to the halite account, the hub's and the API's, and root opening
+# a file there followed whatever link that account had put in its place:
+# root created, or appended to, any file the account named, at every start
+# (findings 118 and 119 of the 2026-12-10 audit, DIVERGENCE 5.933).
+LOGFILE=/var/log/halite-node.log
 
 # shellcheck source=/dev/null
 [ -r /etc/default/halite-node ] && . /etc/default/halite-node
@@ -75,12 +80,6 @@ do_start() {
 	if [ ! -r "$HALITE_NODE_CONFIG" ]; then
 		log_failure_msg "$HALITE_NODE_CONFIG is missing; write it before starting $NAME"
 		return 2
-	fi
-	# Only when it is missing. An existing directory is left exactly as it
-	# is: a site that gave it to another account or put it on its own
-	# filesystem meant to.
-	if [ ! -d /var/log/halite ]; then
-		install -d -m 0750 /var/log/halite || return 2
 	fi
 	# The unit's LimitNOFILE, inherited by the agent. POSIX leaves
 	# `ulimit -n` undefined; Debian's /bin/sh, dash, has it.
