@@ -50,6 +50,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: the systemd provider believes only a `JobRemoved` signal sent by systemd itself.** Any local account could send one to the agent and change how a service job was reported. (5.963)
 - **Security: the systemd provider no longer decodes signals it does not read.** Any local process could send the root agent a signal with a large array body, and decoding it used about sixteen times its size in memory. (5.946)
 - **Security: `hook_client_revoked` lists mtls hook sender certificates the API no longer admits.** It takes effect without a restart. Before, a withdrawn sender kept firing its hook until its certificate expired. (5.947)
+- **Security: the hub's reconcile loop no longer re-admits a certificate revoked, deleted or replaced moments before.** It decided from a snapshot, and could allow a withdrawn serial for one tick. (5.948)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)

@@ -496,9 +496,20 @@ func (s *Server) reconcileOnce() error {
 		case keystore.Accepted:
 			// A record that was revoked and then accepted again -- a
 			// rebuilt machine, say -- must come off the denylist, or
-			// it enrols successfully and then cannot connect.
-			if revoker != nil {
-				revoker.Allow(rec.Serial)
+			// it enrols successfully and then cannot connect. Decided
+			// again under the store's lock, not from this snapshot,
+			// which a revoke made since would contradict. Only for a
+			// serial that is denied, which is rare, so that a tick does
+			// not take the lock once a node. DIVERGENCE 5.948.
+			if revoker == nil {
+				continue
+			}
+			if _, denied := revoker.Revoked(rec.Serial); !denied {
+				continue
+			}
+			if err := s.Authority.AllowAccepted(rec.NodeID, rec.Serial); err != nil {
+				s.warn("could not decide whether an accepted node's serial comes off the denylist",
+					"node_id", rec.NodeID, "error", err.Error())
 			}
 		}
 	}
