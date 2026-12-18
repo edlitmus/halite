@@ -66460,6 +66460,42 @@ checks that the child is gone. Without the group signal, the child was
 still running ten seconds later. The test was run both as a native
 FreeBSD binary and under the Linux compatibility layer on beastie, and
 it passed on both.
+### 5.942 A node's conflicting anchor reports were recorded without bound (2026-12-17)
+
+Finding 108 of the 2026-12-10 audit.
+
+**The defect.** A node reports the head of its evidence chain, and the
+hub records each report in that node's anchor file. A report behind
+the head the hub accepted is a conflict: the record that the node's
+chain was rewritten. A compromised node chooses the number and the
+hash it reports. It could report conflicts for as long as its rate
+allowed, and each one:
+- added a line to a file on the disk that also holds the CA keys and
+  pillar;
+- read the whole file again, to find the accepted head at that number.
+
+**Fixed.**
+- A conflict identical to the last one recorded is answered from that
+  line, and nothing new is written.
+- After `maxAnchorConflicts` (1,000) conflicts in one hub process, a
+  conflict is still answered, but it is no longer recorded. The first
+  conflicts are the evidence. The thousandth adds nothing to them.
+- The accepted heads are indexed in memory. The index is built from the
+  file on the node's first conflict and kept current afterwards. Only a
+  node that has conflicted pays for that memory, and the common path
+  pays nothing.
+
+**Tests.** `TestConflictingAnchorReportsAreRecordedBoundedly` covers
+three cases:
+- The same conflict sent five times writes one line, and each answer
+  names the accepted head it contradicts.
+- 1,050 alternating conflicts write exactly the bound. Without the
+  bound, they wrote 1,051 lines.
+- A new head after all of that is still accepted.
+
+**Not changed.** Accepted heads still add a line each, at the rate the
+node's token bucket allows. A busy honest node does the same, so this
+change does not cap them.
 
 ## 6. Everything else not started
 
