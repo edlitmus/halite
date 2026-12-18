@@ -422,6 +422,9 @@ func TestRejectsTabIndentation(t *testing.T) {
 func TestRejectsComplexKeys(t *testing.T) {
 	mustFail(t, "? [a, b]\n: value\n", "cannot be used as a key")
 	mustFail(t, "{[a]: b}\n", "cannot be used as a key")
+	// Through an alias, too (DIVERGENCE 5.900).
+	mustFail(t, "a: &m {x: 1}\n*m : v\n", "cannot be used as a key")
+	mustFail(t, "a: &s [1, 2]\n*s : v\n", "cannot be used as a key")
 }
 
 func TestRejectsNonUTF8(t *testing.T) {
