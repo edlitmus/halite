@@ -188,9 +188,21 @@ func (p *parser) parseBlockMap(indent int) (*value.Map, error) {
 				if err := refuseAliasProps(p, np); err != nil {
 					return nil, err
 				}
+				aliasPos := p.pos()
 				key, err = p.parseAlias()
 				if err != nil {
 					return nil, err
+				}
+				// An alias is the one way a block key could still be a
+				// collection: `? ` and a flow key refuse one where it is
+				// written, and an alias named a mapping written above.
+				// Each such key was formatted to a string per use, a
+				// copy of the whole mapping, which the node budget
+				// counted as one node (finding 94 of the 2026-12-10
+				// audit, DIVERGENCE 5.900).
+				switch key.(type) {
+				case *value.Map, []any:
+					return nil, p.errAt(aliasPos, "a mapping or sequence cannot be used as a key")
 				}
 				p.skipSpaces()
 			} else {
