@@ -55,6 +55,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: a relay cannot claim a node whose key record exists but cannot be read.** The check failed open, and the node's jobs could be routed through the relay. (5.952)
 - **Security: `debconf.set` reports a `type: password` answer as `(set)`, not as the password.** It went into job returns, events and returner exports in cleartext. (5.955)
 - **Security: `mac_keychain.install` takes its passphrase out of the errors it returns.** A timeout quoted the command line, `-P` and the passphrase included. (5.956)
+- **Security: on a filesystem that folds case, `file_ignore_glob` and `file_ignore_regex` match without regard to case.** A node could fetch a hidden file by asking for it in other letters. (5.958)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)
