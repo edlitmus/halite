@@ -127,6 +127,9 @@ type Server struct {
 	// unchanged, so that a fetch does not re-read and re-hash it
 	// (DIVERGENCE 5.785).
 	digests fileserver.DigestCache
+	// listings answers a repeated file listing from memory for a moment;
+	// see listingCacheFor.
+	listings listingCache
 	// reservedWarned is the last `_halite/` problem logged per
 	// environment, so a refusal is said once rather than per file.
 	reservedWarned sync.Map

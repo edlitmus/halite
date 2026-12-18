@@ -67509,6 +67509,59 @@ empty-code callback with the right secret, expects 401 with the login
 still pending, then finishes it and expects 200. With `take` first, the
 login was gone and the finishing callback got 401.
 
+### 5.978 A repeated file listing walked the environment every time (2026-12-18)
+
+Finding 107 of the 2026-12-10 audit, its last part. 5.937 took the
+hashing out of a listing through the `DigestCache`, and recorded that
+"a listing still walks and stats the whole environment on each request,
+and there is still no per-node limit on listing requests".
+
+**The choice.** The audit offered two remedies: cache the finished
+listing, or limit how often a node may list. A limit needs a number,
+and nobody has measured how many listings a real highstate asks for.
+A node also does not retry a listing that gets a 429, so a limit set
+too low would fail states. The owner chose the cache (2026-12-18). It
+is invisible to nodes.
+
+**Fixed.** The hub answers a listing from memory for `listingCacheFor`,
+two seconds. A listing is identified by the file roots, environment,
+prefix and hash type. Requests for the same listing at the same moment
+share one walk. An error is handed to the requests waiting on that walk
+and is not kept. The cache holds at most `listingCacheMax` (4,096)
+listings, because the prefix is the caller's. Past that, expired
+listings are dropped, or all finished ones if none have expired.
+
+**What changes for an operator.** A file added to or removed from the
+tree can be missing from, or still in, a listing for up to two seconds.
+File contents are not cached here. A fetch reads the file as it is now.
+
+**What it does not bound.** A caller naming a different prefix each
+time still costs a walk per prefix, of the part under that prefix. A
+whole-tree listing repeated as fast as a node can ask now costs one
+walk every two seconds.
+
+**Tests.** `TestARepeatedListingIsWalkedOnce` checks four things:
+- 100 listings inside the window walk once, and the next after it walks
+  again.
+- 20 listings asked for together walk once.
+- Two failing listings walk twice.
+
+`TestTheListingCacheIsBounded` makes 12,288 distinct listings and
+expects no more than 4,096 kept. `TestAnAddedFileIsListedOnceTheListingExpires`
+goes through the hub with its clock held. A file written after a
+listing is missing from the next listing, and listed once the clock
+passes two seconds.
+
+Each was broken on purpose and seen to fail:
+- Without the cache in the handler, the added file was listed at once.
+- Without the shared walk, 20 listings at once walked 20 times.
+- Without pruning, the cache held 12,288 entries.
+
+The hub, fileserver, `halite-hub` and `halite-node` suites pass.
+
+**Not measured.** How much the walk itself costs on a large tree, and
+whether two seconds is the right figure for a fleet that lists often.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
