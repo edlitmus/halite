@@ -1,6 +1,7 @@
 package template
 
 import (
+	"cmp"
 	"crypto/hmac"
 	"crypto/md5"
 	"crypto/rand"
@@ -13,6 +14,7 @@ import (
 	"net"
 	"net/netip"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -1031,16 +1033,16 @@ func mergePrefixes(in []netip.Prefix) []netip.Prefix {
 	return out
 }
 
+// sortPrefixes orders by address, then by prefix length. It was an
+// insertion sort, quadratic in a list the template chooses (finding 56
+// of the 2026-12-10 audit); the stable sort keeps its order for ties.
 func sortPrefixes(ps []netip.Prefix) {
-	for i := 1; i < len(ps); i++ {
-		for j := i; j > 0; j-- {
-			a, b := ps[j-1], ps[j]
-			if a.Addr().Less(b.Addr()) || (a.Addr() == b.Addr() && a.Bits() <= b.Bits()) {
-				break
-			}
-			ps[j-1], ps[j] = ps[j], ps[j-1]
+	slices.SortStableFunc(ps, func(a, b netip.Prefix) int {
+		if c := a.Addr().Compare(b.Addr()); c != 0 {
+			return c
 		}
-	}
+		return cmp.Compare(a.Bits(), b.Bits())
+	})
 }
 
 func addMiscFilters(f map[string]FilterFunc) {
