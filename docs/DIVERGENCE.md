@@ -64654,6 +64654,36 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.956 `mac_keychain.install` returned its passphrase in an error (2026-12-17)
+
+Finding 126 of the 2026-12-10 audit.
+
+**The defect.** `security import` takes the PKCS#12 passphrase as `-P`
+on its command line, because `-P` is its only non-GUI form (5.488). A
+timeout, a cancel or an output limit is an error that quotes the whole
+command line, `-P` and the passphrase included. The install returned
+that error unchanged. An error goes into the job return, the job
+cache, the event bus and every returner, where principals who were
+never given the pillar the passphrase came from can read it. What
+`security` printed was returned unchanged too.
+
+**Fixed.** The install takes the passphrase out of every error it
+returns, as `pro.go` does for its token (5.687). This covers both an
+error from the run and the first line of `security`'s own output.
+
+**Tests.** `TestAKeychainInstallErrorDoesNotQuoteThePassphrase` covers
+two cases:
+- A run that fails with the timeout error the runner really produces,
+  which quotes `cmd.String()`.
+- A `security` that prints the passphrase back.
+
+Neither error holds the passphrase. Without the scrub, both did.
+
+**Not changed.** The passphrase is still in the process table while
+`security` runs, as 5.488 records.
+
+**Not run.** This was not run on a Mac.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
