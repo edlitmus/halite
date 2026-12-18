@@ -90,28 +90,32 @@ func MatchTag(pattern, tag string) bool {
 // nothing. A subscriber that matches nothing and says nothing is the
 // worst shape a filter can have.
 func matchSegments(pattern, tag []string) bool {
-	for len(pattern) > 0 {
-		if pattern[0] == "**" {
-			if len(pattern) == 1 {
-				return true
+	// next[j] says whether pattern[i+1:] matches tag[j:], for the i
+	// being worked out, so each (pattern, tag) position is decided once.
+	// It was a recursion that tried every split at every `**`: a glob of
+	// a few hundred bytes alternating `**` with a segment cost about
+	// 10^12 calls per event (finding 41 of the 2026-12-10 audit,
+	// DIVERGENCE 5.902). Now it is len(pattern) × len(tag) steps.
+	next := make([]bool, len(tag)+1)
+	next[len(tag)] = true
+	cur := make([]bool, len(tag)+1)
+	for i := len(pattern) - 1; i >= 0; i-- {
+		if pattern[i] == "**" {
+			// None of the tag, or one segment and `**` again.
+			cur[len(tag)] = next[len(tag)]
+			for j := len(tag) - 1; j >= 0; j-- {
+				cur[j] = next[j] || cur[j+1]
 			}
-			for i := 0; i <= len(tag); i++ {
-				if matchSegments(pattern[1:], tag[i:]) {
-					return true
-				}
+		} else {
+			cur[len(tag)] = false
+			for j := len(tag) - 1; j >= 0; j-- {
+				ok, err := path.Match(pattern[i], tag[j])
+				cur[j] = err == nil && ok && next[j+1]
 			}
-			return false
 		}
-		if len(tag) == 0 {
-			return false
-		}
-		ok, err := path.Match(pattern[0], tag[0])
-		if err != nil || !ok {
-			return false
-		}
-		pattern, tag = pattern[1:], tag[1:]
+		next, cur = cur, next
 	}
-	return len(tag) == 0
+	return next[0]
 }
 
 // MatchAny reports whether a tag matches any of the globs. No globs
