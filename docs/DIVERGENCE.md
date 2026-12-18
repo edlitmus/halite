@@ -65353,6 +65353,42 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
+
+Finding 37 of the 2026-12-10 audit.
+
+**The defect.** `logrotate.show_conf`, `logrotate.get` and
+`logrotate.set` took `conf_file` as any path. logrotate's grammar reads
+`key value` lines, and the read functions return what they read. So a
+caller granted logrotate's reads, which are not `file.read`, could read
+whitespace-separated secrets from any root-readable file. With
+`conf_file: /root/.aws/credentials`, `logrotate.get` returned
+`aws_secret_access_key`. `set` could edit any file in the same way.
+#1114 marks it arbitrary_code, so it must now be named, but its
+path was still free.
+
+**Fixed.** `logrotateConfArg` takes only these, and refuses anything
+else:
+- the platform's logrotate.conf (`/etc/logrotate.conf`, or
+  `/usr/local/etc/logrotate.conf` on FreeBSD);
+- a file directly inside the `logrotate.d` beside it.
+
+The path is cleaned first, so `..` does not escape. This is the rule
+dnsutil's `hostsfile` follows (5.845). The files a configuration
+`include`s are still followed. They are named by the root-owned file,
+not by the caller.
+
+**Tests.** `TestLogrotateReadsOnlyTheSystemsConfiguration` writes a
+credentials file. It checks that `show_conf` and `get` refuse it, that
+a `..` path is refused, and that the default and a drop-in are taken.
+Without the check, `get` returned the secret. The tests that use a
+configuration of their own, unit and live, register it through
+`logrotateExtraConfs`, a test-only variable.
+
+**Not run.** The live conformance case, which is where `logrotate.set`'s
+evidence comes from, was not run here. It registers its `/tmp`
+configuration the same way, in-process, and runs on the fleet's Linux
+leg.
 
 ### 5.914 allow_env and deny_env did not judge a job's pillarenv (2026-12-17)
 

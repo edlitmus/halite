@@ -4212,7 +4212,7 @@ logrotate.get(key: string, value: string = , conf_file: path = )
 |---|---|---|---|
 | `key` | string | *required* | A global directive, or a log file name a stanza is headed with. |
 | `value` | string | `` | The directive inside the stanza `key` names. |
-| `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
+| `conf_file` | path | `` | The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
 
 *SPEC section 15.2*
 
@@ -4229,7 +4229,7 @@ logrotate.set(key: string, value: any, setting: any, conf_file: path = )
 | `key` | string | *required* | A global directive, or a stanza's log file name. |
 | `value` | any | *required* | The global directive's value, or the directive inside the stanza. |
 | `setting` | any | — | The value of the directive inside the stanza. |
-| `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
+| `conf_file` | path | `` | The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
 
 *changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
@@ -4243,7 +4243,7 @@ logrotate.show_conf(conf_file: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
+| `conf_file` | path | `` | The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port. |
 
 *SPEC section 15.2*
 
@@ -11455,7 +11455,7 @@ logrotate.set(name: string, key: string, value: any, setting: any, conf_file: pa
 | `key` | string | *required* | A global directive, or a stanza's log file name. |
 | `value` | any | *required* | The global directive's value, or the directive inside the stanza. |
 | `setting` | any | — | The value of the directive inside the stanza. |
-| `conf_file` | path | `` | The logrotate configuration file. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD. |
+| `conf_file` | path | `` | The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, and to /usr/local/etc/logrotate.conf on FreeBSD. |
 
 *changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.5*
 
