@@ -154,8 +154,8 @@ sudo systemctl restart halite-api
 halite-api doctor
 ```
 
-The API reads the policy at start, so this restart is also when it picks up any
-policy change.
+The API reads the policy again whenever it changes, so this restart is not
+needed for a policy change. The hub still is.
 
 ### 5. Upgrade nodes: canary, then batches
 

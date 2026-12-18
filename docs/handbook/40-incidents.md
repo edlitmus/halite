@@ -107,7 +107,7 @@ signing key.*
 | **API token** | `halite-api token revoke <id>` or `--principal <method:name>` (`local:alice`) to withdraw everything an identity holds | Find what it did: `halite-api token show <id>`; the job cache's `on_behalf_of` field |
 | **A person's API password** | Set `disabled: true` on the account in `accounts.yaml`, or remove it. The API reads the file when it changes: her tokens are refused and revoked at their next use, and she cannot log in. No restart is needed | Rotate the password; check for `halite_auth_attempts_total{result="accepted"}` from odd sources |
 | **LDAP/OIDC identity** | Disable it in the directory or provider; `token revoke --principal` | Review role mappings |
-| **An operator certificate** | Remove its binding from `policy.yaml` and restart hub **and** API: the certificate is still valid but is bound to nothing and can do nothing. There is no certificate revocation list for operators; it expires (30 days by default) | Issue a new one under a new name |
+| **An operator certificate** | Remove its binding from `policy.yaml` and restart the hub (the API reads the file again by itself): the certificate is still valid but is bound to nothing and can do nothing. There is no certificate revocation list for operators; it expires (30 days by default) | Issue a new one under a new name |
 | **The API's operator certificate** | **Not** by re-issuing it: a re-issue revokes nothing, and the old certificate still authenticates as `cert:CN=api` until it expires. Issue one under a new name (`keys operator create api2`), bind `api-service` to `cert:CN=api2` and remove the `cert:CN=api` binding in `policy.yaml`, set `api_operator: api2` in the API's configuration, and restart hub **and** API | Narrow the `api-service` role; delete the old `operator-api.*` files |
 | **A webhook secret** | Change `secret_file`, restart the API | Replays are refused by nonce within the window; rotate and re-sign senders |
 | **A job-signing key** | Remove its line from `job_signer_keys` on every node (a state does this) | Make a new signer; sign with it |
@@ -352,7 +352,7 @@ An incident is closed when:
 |---|---|---|
 | `keys revoke` ran but the node still seems connected | The hub applies it within seconds; the connected node stops itself | `manage.status`; if it persists, check you revoked the right ID |
 | You cannot reach the hub to contain anything | The hub is the problem | The break-glass path: `halite-node state apply --local` on the nodes you can reach; or firewall the node's route to the hub |
-| An operator certificate leaked and there is no revocation | Operator certificates have no revocation list | Remove its policy binding; restart hub **and** API; let it expire |
+| An operator certificate leaked and there is no revocation | Operator certificates have no revocation list | Remove its policy binding; restart the hub; let it expire |
 | You are unsure whether a token was used | Tokens are stored as digests | Revoke it and read the job cache for its principal's activity |
 | Evidence verifies but you do not trust the node | It is intact up to its last anchor; later records are not covered | Rebuild it |
 
@@ -361,7 +361,7 @@ An incident is closed when:
 - **Contain, investigate, recover, then improve.** Fast and reversible first.
 - **`keys revoke`** ends a node's trust immediately; **`jobs kill`** stops a job
   reaching more nodes (and finishes none that have started); **removing a
-  policy binding and restarting hub and API** ends an operator certificate.
+  policy binding and restarting the hub** ends an operator certificate.
 - The job cache, event log and **evidence chain** are the investigation; ship
   events off the hub *before* you need them.
 - **Revert by reverting.** The tree's history is your undo button.

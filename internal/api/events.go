@@ -28,14 +28,15 @@ import (
 // db1 (issue 886). Those are filtered by what they are about, by the rule
 // the hub's event runners share (eventbus.Subject).
 func (s *Server) visible(token *apitoken.Token, e *eventbus.Event) bool {
+	current, _ := s.policyNow() // nil, which sees nothing, while it does not load
 	node := eventbus.NodeOf(e)
 	if node != "" {
-		return s.Policy.VisibleNode(token.Roles, node)
+		return current.VisibleNode(token.Roles, node)
 	}
 	if subject, judged := eventbus.SubjectOf(e); judged {
 		return subject.VisibleTo(s.readerFor(token))
 	}
-	return s.Policy.HasAnyRule(token.Roles)
+	return current.HasAnyRule(token.Roles)
 }
 
 // readerFor is what the event stream knows about a token's holder, for
@@ -46,10 +47,11 @@ func (s *Server) visible(token *apitoken.Token, e *eventbus.Event) bool {
 // the caller of a run when it is named as either. A run the operator made
 // directly names it as the principal and no one it is for.
 func (s *Server) readerFor(token *apitoken.Token) eventbus.Reader {
+	current, _ := s.policyNow() // nil, which sees nothing, while it does not load
 	return eventbus.Reader{
-		Everything: s.Policy.SeesEveryNode(token.Roles),
+		Everything: current.SeesEveryNode(token.Roles),
 		Node: func(node string) bool {
-			return s.Policy.VisibleNode(token.Roles, node)
+			return current.VisibleNode(token.Roles, node)
 		},
 		Made: func(principal, onBehalfOf string) bool {
 			if onBehalfOf != "" {

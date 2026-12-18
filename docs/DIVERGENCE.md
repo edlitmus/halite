@@ -67562,6 +67562,86 @@ The hub, fileserver, `halite-hub` and `halite-node` suites pass.
 **Not measured.** How much the walk itself costs on a large tree, and
 whether two seconds is the right figure for a fleet that lists often.
 
+### 5.979 halite-api reads policy.yaml again when it changes (2026-12-18)
+
+The decision 5.909 left open, made by the owner on 2026-12-18: halite-api
+picks up a change to `policy.yaml` without a restart. The hub still reads
+the policy only at start. That was not asked for, and is not changed here.
+
+**Before.** The API read the policy once, at start. A login froze into
+its token the roles the policy bound then, so a binding removed stayed
+in every new token until a restart. Chapter 32's procedure (restart,
+then revoke) was the only control (5.909).
+
+**Now.** `policy.Source` is the policy file as it is now. It works as
+`account.Source` (5.842) does for accounts. Each request stats the file,
+and the file is read again only when it has changed. The API asks it
+everywhere it used `Server.Policy`:
+- authorizing a request;
+- the roles a login is given;
+- what an event stream may show;
+- a runner's scope.
+
+The function catalog (5.564) is applied to every policy read, not only
+the first. Each read is logged, with its warnings.
+
+Two choices differ from the account file, and both exist because a
+policy grants:
+- **A change is adopted only once the file has stayed the same for a
+  second (`DefaultSettle`).** Until then, the policy read before it
+  stays the answer. A policy has deny lists (`deny_sls`, `deny_env`,
+  `deny_kwargs`). A file read part-way through being written in place
+  can parse with a rule whose deny list was cut short, and that grants
+  what the whole file refuses. Removing the file is the exception, and
+  takes effect at once: nothing grants without a file.
+- **A file that does not load, once it has settled, is an error.** The
+  API does not keep the last copy that loaded, because that copy still
+  holds the grant somebody was removing. While the file errs, every
+  request and every local login is answered `503` with a message
+  saying so. A login is refused rather than given the account's own
+  roles, because those would be frozen into a token for a whole
+  `token_lifetime`. The log names the error.
+
+At start nothing changes: a file that does not load stops the service,
+and no file authorizes nothing.
+
+**What an operator sees.** A binding removed from `policy.yaml` reaches
+the next login about a second after the file stops changing. A rule
+taken off a role reaches tokens already issued with that role at their
+next request, because a token holds role names and the rules are read
+from the policy as it is now. A binding removed does not shrink a token
+already issued; revoking it still does that. Chapters 26, 32, 36, 39
+and 40 now say so, and the steps that restarted the API after a policy
+change now restart only the hub.
+
+**Tests.**
+- `TestAPolicyEditReachesTheRunningAPI` runs the API with the stub hub
+  and a held clock. A login after the binding was removed lacks the
+  role. A token issued before a rule was taken off its role is refused
+  the function. A file that stops loading answers 503 to a request and
+  to a login.
+- `TestAnEditedPolicyIsAdoptedOnceItSettles`,
+  `TestAPolicyCaughtMidWriteIsNotAdopted` (a file cut inside a
+  `deny_sls` list, then finished) and
+  `TestABrokenOrMissingPolicyGrantsNothing` hold the source.
+- `TestTheAPIsWildcardIsTheHubs` now also rewrites the file and expects
+  the catalog on the policy read again.
+
+Each was broken on purpose and seen to fail:
+- Without reading the file again, the login kept `administrator` and the
+  old token ran `test.ping`.
+- Without the settle time, an edit was adopted at once.
+- Keeping the last good copy answered 403 and issued a token while the
+  file was broken.
+- Applying the catalog only at start let the reread policy grant
+  nothing by pattern.
+
+**Not run.** A real `halite-api` with an operator editing the file;
+the tests use the library and the HTTP handler. A filesystem that
+records modification times in whole seconds can miss an edit that keeps
+the size and lands in the same second as the last one. The account
+file has the same limit.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

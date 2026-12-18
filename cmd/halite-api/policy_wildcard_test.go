@@ -1,12 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
+	hlog "github.com/edlitmus/halite/internal/log"
 	"github.com/edlitmus/halite/internal/policy"
 )
 
@@ -35,13 +39,60 @@ bindings:
 	if err != nil {
 		t.Fatal(err)
 	}
-	loaded := loadPolicy(&service{cfg: cfg}, &cli.Args{Flags: map[string]string{"policy": path}})
-	for _, fun := range []string{"cmd.run", "cmd.script", "myext.exec"} {
-		if d := loaded.Authorize(policy.Request{Principal: "cert:CN=root", Target: "*", Fun: fun}); d.Allowed {
-			t.Errorf("the API's policy let a wildcard grant %s", fun)
+	var logged bytes.Buffer
+	logger, err := hlog.New(hlog.Options{Level: hlog.Info, Stderr: &logged})
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := policySource(&service{cfg: cfg, log: logger}, &cli.Args{Flags: map[string]string{"policy": path}})
+	check := func(when string, loaded *policy.Policy) {
+		for _, fun := range []string{"cmd.run", "cmd.script", "myext.exec"} {
+			if d := loaded.Authorize(policy.Request{Principal: "cert:CN=root", Target: "*", Fun: fun}); d.Allowed {
+				t.Errorf("%s, the API's policy let a wildcard grant %s", when, fun)
+			}
+		}
+		if d := loaded.Authorize(policy.Request{Principal: "cert:CN=root", Target: "*", Fun: "test.ping"}); !d.Allowed {
+			t.Errorf("%s, a wildcard should grant test.ping: %s", when, d.Reason)
 		}
 	}
-	if d := loaded.Authorize(policy.Request{Principal: "cert:CN=root", Target: "*", Fun: "test.ping"}); !d.Allowed {
-		t.Errorf("a wildcard should grant test.ping: %s", d.Reason)
+	first, err := source.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("at start", first)
+
+	// A policy read again after a change is given the catalog too
+	// (DIVERGENCE 5.979): without it, the wildcard would grant cmd.run
+	// from the first edit on.
+	if err := os.WriteFile(path, []byte(`
+roles:
+  everything:
+    - target: '*'
+      functions: ['*']
+bindings:
+  - principal: 'cert:CN=root'
+    roles: ['everything']
+  - principal: 'cert:CN=other'
+    roles: ['everything']
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(10 * policy.DefaultSettle)
+	for {
+		again, err := source.Current()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if again != first {
+			check("after a change", again)
+			if !strings.Contains(logged.String(), "read the policy file again") {
+				t.Errorf("the reload was not logged: %s", logged.String())
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the changed policy was not read again within %s", 10*policy.DefaultSettle)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
