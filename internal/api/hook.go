@@ -97,6 +97,10 @@ type Hooks struct {
 
 	// Revoked is `hook_client_revoked`, or nil when none is set.
 	Revoked *RevokedSenders
+
+	// Started is when this service started, before which no signed
+	// delivery is accepted; see verifySignature. Zero checks nothing.
+	Started time.Time
 }
 
 // NewHooks prepares a set.
@@ -464,6 +468,19 @@ func (s *Server) verifySignature(cfg *Hook, r *http.Request, body []byte) (deliv
 	now := s.now()
 	if drift := now.Sub(when); drift > cfg.ReplayWindow || drift < -cfg.ReplayWindow {
 		return deliveryNonce{}, fmt.Errorf("the delivery is outside this hook's replay window of %s", cfg.ReplayWindow)
+	}
+	// The record of what was delivered is memory, so a delivery signed
+	// before this process started may have been delivered to the one
+	// before it, and nothing here could tell. A captured delivery was
+	// accepted again after every restart inside its window (finding 96 of
+	// the 2026-12-10 audit, DIVERGENCE 5.972). Refused rather than
+	// persisted: the window is minutes, and a sender whose delivery was
+	// in flight across a restart is told to send it again, with a fresh
+	// timestamp, which is what an honest sender can do and a replay
+	// cannot. To the second, as a timestamp is usually written, or one
+	// signed in the second the service started would read as before it.
+	if started := s.hooks().Started; !started.IsZero() && when.Before(started.Truncate(time.Second)) {
+		return deliveryNonce{}, fmt.Errorf("the delivery was signed before this service started; sign and send it again")
 	}
 
 	// The timestamp is signed with the body, or a captured signature

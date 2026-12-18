@@ -88,6 +88,7 @@ func runServe(args *cli.Args) int {
 		}
 		hookSet.Revoked = revoked
 	}
+	hookSet.Started = time.Now()
 
 	server := &api.Server{
 		Accounts:      accounts,
