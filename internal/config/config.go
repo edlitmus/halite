@@ -513,6 +513,16 @@ var secretKeyParts = []string{
 	"credential", "api_key", "shared_secret", "passphrase",
 }
 
+// redact replaces, in place, every value a secret-named key holds, at any
+// depth, and the credentials in every URL.
+//
+// It went into mappings and not lists, and ext_pillar and gitfs_remotes
+// are lists: an extension's inline `token`, inside a list element, reached
+// every pillar template as `opts`, and from there any node the tree
+// author chose (finding 75 of the 2026-12-10 audit, DIVERGENCE 5.924). A
+// git remote carries its credential in the value rather than under a
+// key, `https://user:token@host/repo`, so a URL's user information is
+// removed wherever one appears.
 func redact(m *value.Map) *value.Map {
 	for _, e := range m.Entries() {
 		key := strings.ToLower(value.KeyString(e.Key))
@@ -520,11 +530,43 @@ func redact(m *value.Map) *value.Map {
 			m.Set(e.Key, "<redacted>")
 			continue
 		}
-		if sub, ok := e.Val.(*value.Map); ok {
-			m.Set(e.Key, redact(sub))
-		}
+		m.Set(e.Key, redactValue(e.Val))
 	}
 	return m
+}
+
+func redactValue(v any) any {
+	switch t := v.(type) {
+	case *value.Map:
+		return redact(t)
+	case []any:
+		for i, item := range t {
+			t[i] = redactValue(item)
+		}
+		return t
+	case string:
+		return redactURL(t)
+	}
+	return v
+}
+
+// redactURL is s with a URL's user information replaced, or s unchanged
+// when it holds none.
+func redactURL(s string) string {
+	scheme := strings.Index(s, "://")
+	if scheme < 0 {
+		return s
+	}
+	rest := s[scheme+3:]
+	authority := rest
+	if end := strings.IndexAny(rest, "/?#"); end >= 0 {
+		authority = rest[:end]
+	}
+	at := strings.LastIndex(authority, "@")
+	if at < 0 {
+		return s
+	}
+	return s[:scheme+3] + "<redacted>@" + rest[at+1:]
 }
 
 // IsSecretKey reports whether a setting's name says it holds a secret,
