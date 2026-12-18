@@ -1396,6 +1396,9 @@ Existing GPG-encrypted pillar is supported by shelling out to the system `gpg` b
 what Salt's `gpg` renderer does. No OpenPGP library is linked. The binary path, the home directory,
 and the timeout are configured; the invocation passes ciphertext on stdin and never on the command
 line. If `gpg` is absent, the renderer fails loudly at load time rather than at first use.
+Only a message written in the file's own source is decrypted: one a template stage put into the
+rendered value, such as a node's grain, fails the render, so that the hub is not a decryption
+oracle for its nodes. Salt decrypts any message it finds; this is a deliberate departure.
 
 `halite-hub pillar migrate-gpg` converts a GPG pillar tree to the `crypt` renderer in place, one
 value at a time, with a dry-run mode.

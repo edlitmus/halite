@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security, needs checking against your tree: the `gpg` renderer decrypts only PGP messages written in the file itself.** A template stage could put a node's grain into the value, and the hub decrypted whatever message it held. A message built by a template or brought in by `import_yaml` now fails the render. (5.922)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)

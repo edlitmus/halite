@@ -283,6 +283,12 @@ db:
     -----END PGP MESSAGE-----
 ```
 
+Only a message written in the file itself is decrypted. One that a
+template puts into the value -- from a grain, say, which the node reports
+itself -- fails the render, or any node could have the hub decrypt
+another node's secret for it. A message brought in by `import_yaml` is
+refused for the same reason, so write each one in the file that uses it.
+
 Encrypt a value to the hub's key:
 
 ```sh

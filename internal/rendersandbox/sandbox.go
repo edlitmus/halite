@@ -165,7 +165,7 @@ func (s *Sandbox) Render(src []byte, opts render.Options) (render.Result, error)
 	out.Pipeline = stages
 
 	if len(tail) > 0 {
-		v, err := render.ApplyDataStages(out.Value, tail, opts)
+		v, err := render.ApplyDataStages(out.Value, body, tail, opts)
 		if err != nil {
 			return out, fmt.Errorf("%s: %w", opts.File, err)
 		}
