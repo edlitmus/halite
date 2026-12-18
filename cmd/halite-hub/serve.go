@@ -388,13 +388,8 @@ func runServe(args *cli.Args) int {
 	// read by nothing until there was a file server to read them.
 	var files *fileserver.Roots
 	if roots := h.cfg.Roots("file_roots"); len(roots) > 0 {
-		if err := checkRootsAreNotTheHubsOwn(h, roots); err != nil {
-			cli.Fatalf("%v", err)
-		}
-		files = fileserver.NewRoots(roots)
-		files.FollowSymlinks = h.cfg.Bool("fileserver_follow_symlinks", false)
-		files.IgnoreGlobs = h.cfg.StringSlice("file_ignore_glob")
-		if err := files.SetIgnoreRegexes(h.cfg.StringSlice("file_ignore_regex")); err != nil {
+		var err error
+		if files, err = servedRoots(h, roots); err != nil {
 			cli.Fatalf("%v", err)
 		}
 		for _, b := range h.cfg.StringSlice("fileserver_backend") {
@@ -1492,4 +1487,26 @@ func caCurve(ca *pki.CA) string {
 // that empty directory as it looked (DIVERGENCE 5.794).
 func nodeCacheDir(cfg *config.Config) string {
 	return filepath.Join(cfg.String("cache_dir", config.DefaultCacheDir), "nodes")
+}
+
+// servedRoots is file_roots as this hub serves them: refused if they hold
+// the hub's own files, with the symlink policy and SPEC 13.5's two hiding
+// settings applied.
+//
+// One function for every path that reads the tree. `halite-hub ssh` built
+// its own from file_roots alone, so an agentless state run sent every
+// target the files file_ignore_glob and file_ignore_regex hide from every
+// node -- `.git`, a secret beside a state -- and followed symlinks serve
+// refuses (finding 23 of the 2026-12-10 audit, DIVERGENCE 5.927).
+func servedRoots(h *hubContext, roots map[string][]string) (*fileserver.Roots, error) {
+	if err := checkRootsAreNotTheHubsOwn(h, roots); err != nil {
+		return nil, err
+	}
+	files := fileserver.NewRoots(roots)
+	files.FollowSymlinks = h.cfg.Bool("fileserver_follow_symlinks", false)
+	files.IgnoreGlobs = h.cfg.StringSlice("file_ignore_glob")
+	if err := files.SetIgnoreRegexes(h.cfg.StringSlice("file_ignore_regex")); err != nil {
+		return nil, err
+	}
+	return files, nil
 }
