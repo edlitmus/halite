@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -367,13 +368,23 @@ func macKeychainInstall(c *exec.Context, path, password, keychain string, allowA
 	for _, app := range apps {
 		argv = append(argv, "-T", app)
 	}
+	// Everything said back has the passphrase taken out. A timeout, a
+	// cancel or an output limit is an error that quotes the command line,
+	// -P and all, and an error travels into the job return, the job cache,
+	// the event bus and every returner, to principals never given the
+	// pillar it came from (finding 126 of the 2026-12-10 audit, DIVERGENCE
+	// 5.956). As pro.go does for its token.
+	scrub := func(text string) string { return text }
+	if password != "" {
+		scrub = strings.NewReplacer(password, "<redacted>").Replace
+	}
 	res, err := c.Run(exec.Command{Argv: argv, IgnoreExitCode: true})
 	if err != nil {
-		return err
+		return errors.New(scrub(err.Error()))
 	}
 	// "already exists" is the converged state, not a failure.
 	if res.Code != 0 && !strings.Contains(res.Stderr+res.Stdout, "already exists") {
-		return fmt.Errorf("security import %s: %s", path, firstLine(res.Stderr+res.Stdout))
+		return fmt.Errorf("security import %s: %s", path, scrub(firstLine(res.Stderr+res.Stdout)))
 	}
 	return nil
 }
