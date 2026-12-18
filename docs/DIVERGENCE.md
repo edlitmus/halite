@@ -64629,6 +64629,31 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.943 A node's mine data on the hub had no bound (2026-12-17)
+
+Finding 111 of the 2026-12-10 audit.
+
+**The defect.** A mine publication is bounded on the wire: one request
+is at most `MaxGrainsPayload`, 1 MiB. But `Update` merges each new
+function into what the node published before. A node publishing a new
+function name each time therefore grew its file on the hub without
+end. That had two costs:
+- it filled the hub's disk;
+- every `mine.get` that matched the node read and decoded the whole
+  file, which slowed the mine for the whole fleet.
+
+**Fixed.** The stored file is bounded at 16 times `MaxGrainsPayload`
+(16 MiB). The bound is checked when the file is written, so it covers
+both a replacing publication and a merge. A publication that would
+cross the bound is refused with 413, and the data already there is
+kept. The message tells the node to publish less, or to delete what is
+no longer read.
+
+**Tests.** `TestANodesMineStopsGrowingAtItsBound` publishes 900 KiB
+under a new name each time. One of the publications is refused, the
+stored file stays within the bound, and it can still be read. Without
+the bound, all forty publications were kept.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

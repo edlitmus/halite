@@ -151,8 +151,25 @@ func (m *MineStore) put(data *MineData) error {
 	if err != nil {
 		return err
 	}
+	if len(raw) > maxMineFile {
+		return fmt.Errorf("%w: %s's mine data would be %d bytes, and a node's mine holds at most %d; "+
+			"publish less, or delete what is no longer read", errMineTooLarge, data.NodeID, len(raw), maxMineFile)
+	}
 	return writeAtomic(path, raw, 0o600)
 }
+
+// maxMineFile bounds one node's published mine data, as it is stored.
+//
+// Update merges, so a node publishing a new function name each time grew
+// its file on the hub without end, and every mine.get that matched the
+// node read and decoded all of it (finding 111 of the 2026-12-10 audit,
+// DIVERGENCE 5.943). A request is bounded on the wire; what accumulates
+// across requests was not. Sixteen times a grains payload is far more
+// than a mine anybody reads holds.
+const maxMineFile = 16 * transport.MaxGrainsPayload
+
+// errMineTooLarge is a publication refused by maxMineFile.
+var errMineTooLarge = errors.New("mine data too large")
 
 // Update merges one function's data into what a node has published,
 // which is what `mine.send` does for a single value.
@@ -264,6 +281,10 @@ func (s *Server) minePublish(w http.ResponseWriter, r *http.Request, nodeID stri
 		err = s.mine().Put(&MineData{NodeID: nodeID, Functions: functions})
 	} else {
 		err = s.mine().Update(nodeID, functions)
+	}
+	if errors.Is(err, errMineTooLarge) {
+		transport.WriteError(w, http.StatusRequestEntityTooLarge, transport.CodeRefused, err)
+		return
 	}
 	if err != nil {
 		transport.WriteError(w, http.StatusInternalServerError, transport.CodeInternal, err)
