@@ -71,6 +71,16 @@ func TestADirectoryWritableThroughItsAccessListIsUnsafe(t *testing.T) {
 		t.Fatalf("the mode shows the entry (%v), so this does not test the access list", info.Mode())
 	}
 	why := judge()
+	// A POSIX entry raises the mask, which is the mode's group bits, so on
+	// Linux the mode alone already shows the write and is what refuses it
+	// (seen on CI's ubuntu-24.04). Only where the mode does not show it is
+	// the access list the reason, and that is the case this test is for.
+	if info, _ := os.Stat(dir); info.Mode().Perm()&0o022 != 0 {
+		if why == "" {
+			t.Errorf("a directory whose mode shows a write by others was judged safe")
+		}
+		t.Skipf("the entry raised the mode to %v, so the mode refused it (%q) and the access list was not read", info.Mode(), why)
+	}
 	if !strings.Contains(why, "uid 65534") || !strings.Contains(why, "access list") {
 		t.Errorf("a directory uid 65534 may write through its access list was judged %q", why)
 	}
