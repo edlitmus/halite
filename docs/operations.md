@@ -586,7 +586,8 @@ roles:
           deny_kwargs: ['pillar']
   readonly:
     - target: '*'
-      functions: ['test.ping', 'grains.*', 'state.show_*']
+      functions: ['test.ping', 'grains.items', 'grains.item', 'grains.get', 'grains.has_value', 'grains.equals', 'grains.filter_by',
+                  'state.show_*']
 
 bindings:
   - principal: 'cert:CN=alice'

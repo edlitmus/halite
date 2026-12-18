@@ -65,13 +65,20 @@ roles:
       functions: ['test.ping', 'grains.items']
 
   # Reading the fleet. `state.show_*` renders without applying, which is
-  # the useful half of a read-only role.
+  # the useful half of a read-only role. The grains functions are named
+  # because `grains.*` includes grains.set, which writes a grain the
+  # pillar top file may be targeted on.
   readonly:
     - target: '*'
       functions:
         - 'test.ping'
         - 'test.version'
-        - 'grains.*'
+        - 'grains.items'
+        - 'grains.item'
+        - 'grains.get'
+        - 'grains.has_value'
+        - 'grains.equals'
+        - 'grains.filter_by'
         - 'sys.*'
         - 'state.show_*'
 
