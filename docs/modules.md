@@ -1696,7 +1696,7 @@ environ.setenv(environ: map, false_unsets: bool = false, permanent: bool = false
 | `permanent` | bool | `false` | Also write them where the platform keeps them across a reboot. |
 | `scope` | string | `` | Whose environment: user or machine. Windows has both and defaults to user; a unix has only machine. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 #### `environ.setval`
 
@@ -1714,7 +1714,7 @@ environ.setval(key: string, val: string, false_unsets: bool = false, permanent: 
 | `permanent` | bool | `false` | Also write it where the platform keeps it across a reboot. |
 | `scope` | string | `` | Whose environment: user or machine. Windows has both and defaults to user; a unix has only machine. |
 
-*changes the system · honours `--test` · SPEC section 15.2*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.2*
 
 ### `event`
 
@@ -10519,7 +10519,7 @@ environ.setenv(name: string, value: any, false_unsets: bool = false, permanent: 
 | `scope` | string | `` | Whose environment: user or machine. Windows has both and defaults to user; a unix has only machine. |
 | `clear_all` | bool | `false` | Not accepted; see the comment this state returns. |
 
-*changes the system · honours `--test` · SPEC section 15.5*
+*changes the system · honours `--test` · **runs arbitrary code** · SPEC section 15.5*
 
 ### `event`
 

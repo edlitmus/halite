@@ -64477,6 +64477,40 @@ each, and passes with it.
 **Not verified.** An agentless run against a real host through the cache
 roster.
 
+### 5.881 environ.setval set the root agent's PATH without being arbitrary_code (2026-12-17)
+
+Finding 33 of the 2026-12-10 audit.
+
+**The defect.** `environ.setval`, `environ.setenv` and the
+`environ.setenv` state set variables in the root agent's own
+environment. With `permanent`, they also set them where every login
+reads them. Neither function was `arbitrary_code`, so a wildcard grant
+covered them, and so did a node that requires signatures only for that
+class. But `PATH` decides which program the next module's bare name
+runs as root, and `LD_PRELOAD` decides what every program loads. A
+principal granted the function had root code execution by the slower
+route, wherever a directory it could name held a program somebody
+other than root controls.
+
+**Fixed.** All three are `arbitrary_code`. The finding offered refusing
+`PATH` and the loader variables by name instead. That leaves
+`BASH_ENV`, `PYTHONPATH`, `PERL5LIB` and the next one, so the function
+is marked instead. Reading the environment is not. Handbook chapter 26
+lists the two execution functions among the names a role must give.
+
+**Breaking** for a role that relied on a wildcard to grant them. A node
+with `[arbitrary_code]` refuses them unsigned.
+
+**Tests.**
+- `TestSettingTheEnvironmentIsArbitraryCodeAndReadingItIsNot` holds the
+  three writers and two readers. Each of three breaks, one mark removed
+  at a time, fails it.
+- `TestChapterTwentySixListsWhatPolicyShowPrints` failed until the
+  chapter listed them.
+
+**Not verified.** A module resolving a program through an injected
+`PATH` on a real node. That was traced, not run.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
