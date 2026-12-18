@@ -83,7 +83,7 @@ func (n *node) startMine(ctx context.Context) {
 	if n.mine == nil {
 		return
 	}
-	c := n.context(n.compilePillarOrNothing())
+	c := n.pinnedContext(n.compilePillarOrNothing())
 	configured, err := builtin.MineFunctions(c)
 	if err != nil {
 		n.log.Error("the mine configuration will not parse", "error", err.Error())
@@ -112,7 +112,7 @@ func (n *node) startMine(ctx context.Context) {
 			// that has just come up has data other nodes need now, not
 			// in an hour.
 			if _, err := n.registry.Exec.Call(
-				n.context(n.compilePillarOrNothing()), "mine.update", value.NewMap(0)); err != nil {
+				n.pinnedContext(n.compilePillarOrNothing()), "mine.update", value.NewMap(0)); err != nil {
 				n.log.Warn("could not publish to the mine", "error", err.Error())
 			}
 			select {
