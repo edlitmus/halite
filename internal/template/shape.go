@@ -92,6 +92,16 @@ func measureValue(v any, maxBytes int64) (valueShape, error) {
 		switch t := x.(type) {
 		case string:
 			sh.bytes += int64(len(t))
+			// Inside a container a string is written with at least a
+			// quote or a separator, even when it is empty. Counted as
+			// nothing, a value built of shared lists of empty strings
+			// was visited billions of times without the bound moving,
+			// so the walk ran for hours (finding 91 of the 2026-12-10
+			// audit, DIVERGENCE 5.899). Now every visit counts a byte,
+			// and the walk ends within maxBytes visits.
+			if len(stack) > 0 {
+				sh.bytes++
+			}
 		case []any:
 			sh.bytes += 2
 			if len(t) > 0 {
@@ -130,7 +140,7 @@ func measureValue(v any, maxBytes int64) (valueShape, error) {
 		case top.entries != nil && top.i < len(top.entries):
 			e := top.entries[top.i]
 			if s, ok := e.Key.(string); ok {
-				sh.bytes += int64(len(s))
+				sh.bytes += int64(len(s)) + 1
 			} else {
 				sh.bytes++
 			}
