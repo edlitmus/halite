@@ -19,7 +19,7 @@
 #
 # What it does matches contrib/systemd/halite-node.service, the Linux
 # service this was written beside: the same binary and arguments, run as
-# root, from /, with output in /var/log/halite/node.log where the unit
+# root, from /, with output in /var/log/halite-node.log where the unit
 # has the journal. Enrol before starting it (handbook chapter 31, step
 # 5): like the unit, and unlike FreeBSD's rc script, this does not run
 # `enroll` for you, and `connect` refuses to start without a
@@ -68,8 +68,13 @@ supervisor=supervise-daemon
 command="/usr/local/bin/halite-node"
 command_args="connect --config ${halite_node_config} ${halite_node_args}"
 directory="/"
-output_log="/var/log/halite/node.log"
-error_log="/var/log/halite/node.log"
+# The log is in /var/log itself, not in /var/log/halite. That directory
+# belongs to the halite account, the hub's and the API's, and root opening
+# a file there followed whatever link that account had put in its place:
+# root created, or appended to, any file the account named, at every start
+# (findings 118 and 119 of the 2026-12-10 audit, DIVERGENCE 5.933).
+output_log="/var/log/halite-node.log"
+error_log="/var/log/halite-node.log"
 
 # The unit restarts on failure five seconds later, and not after exit 1,
 # which `connect` uses for the two things a restart cannot fix: this
@@ -114,12 +119,6 @@ start_pre() {
 	if [ ! -r "${halite_node_config}" ]; then
 		eerror "${halite_node_config} is missing; write it before starting halite-node"
 		return 1
-	fi
-	# Only when it is missing. An existing directory is left exactly as it
-	# is: a site that gave it to another account or put it on its own
-	# filesystem meant to, and checkpath would reset its mode.
-	if [ ! -d /var/log/halite ]; then
-		install -d -m 0750 /var/log/halite || return 1
 	fi
 	# The unit's LimitNOFILE. start_pre runs in the shell that then starts
 	# supervise-daemon, so the agent inherits it: on Alpine 3.24 its

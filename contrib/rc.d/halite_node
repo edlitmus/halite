@@ -89,7 +89,12 @@ pidfile="/var/run/halite/${name}.pid"
 # belonging to halite-node , found nothing, and reported the
 # service as not running. `stop` and `restart` then did nothing at all.
 procname="${halite_node_binary}"
-logfile="/var/log/halite/node.log"
+# The log is in /var/log itself, not in /var/log/halite. That directory
+# belongs to the halite account, the hub's and the API's, and root opening
+# a file there followed whatever link that account had put in its place:
+# root created, or appended to, any file the account named, at every start
+# (findings 118 and 119 of the 2026-12-10 audit, DIVERGENCE 5.933).
+logfile="/var/log/halite-node.log"
 
 command="/usr/sbin/daemon"
 command_args="-c -f -p ${pidfile} -o ${logfile} \
@@ -100,13 +105,6 @@ start_precmd="halite_node_prestart"
 
 halite_node_prestart()
 {
-	# Create the log directory if it is missing. An existing one is left
-	# exactly as it is: a site that has given it to another account, or
-	# pointed it at a separate filesystem, meant to, and refusing to start
-	# over that would be this script second-guessing the operator.
-	if [ ! -d /var/log/halite ]; then
-		install -d -o "${halite_node_user}" -m 0750 /var/log/halite || return 1
-	fi
 	# And a directory for the pidfile that the account can write. This
 	# runs as root; by the time daemon(8) runs, rc.subr has already
 	# dropped to halite_node_user, so /var/run itself is not writable to
