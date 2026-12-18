@@ -439,7 +439,7 @@ func (m *manager) stop(name string) error {
 // against a handle nothing opened.
 func (m *manager) stopOpened(name string, h windows.Handle) error {
 	deadline := time.Now().Add(settleTimeout)
-	refusedSettled := true // BREAK: shows the new tests fail without the retry; the next commit restores it
+	refusedSettled := false
 	for {
 		err := sendStop(h)
 		switch err {

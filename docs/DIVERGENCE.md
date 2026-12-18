@@ -67756,6 +67756,15 @@ handle already open.
 - `TestAServiceThatRefusesAStopWhileRunningIsReported`: refused twice
   while `RUNNING`. The refusal is returned after two stops.
 
+With the retry switched off, CI's Windows unit job (windows-2022, run
+50366843430) failed both. The first returned the message the Fleet run
+logged, `The requested control is not valid for this service.`; the
+second sent one stop, not two.
+
+**Not run.** The live test on the Fleet workflow's Windows leg, which
+hit the race once in many runs, has not been run with the fix, and a
+pass there would not show much: the window is narrow.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
