@@ -67043,6 +67043,49 @@ keeps a trailing slash.
 under the job and node prefixes without a token. None of them appears
 as a label, and they are counted as unmatched. Without the check, the
 random segments became labels.
+### 5.953 Any account's process named `shutdown` counted as a pending shutdown (2026-12-17)
+
+Finding 105 of the 2026-12-10 audit.
+
+**The defect.** On FreeBSD, and on Linux without systemd, a scheduled
+shutdown is a `shutdown` process waiting on a timer. `rebootPending`
+looked for one in the process table and took the first process named
+`shutdown`, whoever owned it. Any local account can name a process
+that, for example with `exec -a shutdown sleep 1000000`. That had two
+effects:
+- The module reported a reboot pending, so
+  `reboot.schedule_if_needed` never scheduled the reboot that a kernel
+  update needed.
+- On FreeBSD, `reboot.cancel` sent SIGTERM to that process and reported
+  the real reboot cancelled while the reboot went ahead.
+
+**Fixed.** Only a `shutdown` process owned by root counts, because only
+root can shut the machine down. If more than one root-owned `shutdown`
+is pending, all of them are listed, and on FreeBSD `reboot.cancel`
+refuses to guess which one to signal.
+
+**Tests.** `TestOnlyRootsShutdownIsAPendingShutdown` covers three
+cases:
+- Another account's `shutdown` alone is not a pending shutdown.
+- Root's `shutdown` beside an impostor is found, with root's pid.
+- Two root shutdowns are both listed, with no single pid.
+
+Counting every process named `shutdown` failed the first two cases.
+
+On beastie, `ps` reports root's processes as `root` through both
+readers: FreeBSD's own `ps` through libxo, read natively, and the
+column reader under the Linux layer. That was checked with a probe
+that was not kept.
+
+**Not run.** `reboot.cancel` was not run against a real pending
+shutdown for this change.
+
+**The live test.** `TestTheFreeBSDCancelMechanismWorksAgainstARealProcess`
+starts a process named `shutdown` and cancels it. Run as anything but
+root, the process belongs to that account, so the test now asserts that
+`rebootPending` does not see it, and skips the cancel half. With the
+root check removed, that assertion failed against the real `ps` on
+FreeBSD 15.2. The cancel half was not run, because it needs root.
 
 ## 6. Everything else not started
 

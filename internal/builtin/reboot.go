@@ -536,6 +536,10 @@ func rebootCancel(c *exec.Context) (any, error) {
 		out.Set("comment", "no shutdown is pending on this node, so there was nothing to cancel")
 		return out, nil
 	}
+	if len(pending.pids) > 1 && runtime.GOOS == "freebsd" {
+		return nil, fmt.Errorf("%s; cancelling means signalling one, and which is not this module's guess, "+
+			"so none was signalled", pending.comment)
+	}
 	argv, err := rebootCancelArgv(runtime.GOOS, pending.pid)
 	if err != nil {
 		return nil, err
@@ -591,6 +595,10 @@ type rebootPendingShutdown struct {
 	found   bool
 	pid     int64
 	comment string
+	// pids is every root-owned shutdown process seen, when more than one
+	// was, and pid is then zero: which of them to signal is not this
+	// module's guess to make.
+	pids []int64
 }
 
 // rebootPending answers whether a shutdown is pending, and how it knows.
@@ -626,14 +634,8 @@ func rebootPending(c *exec.Context) (rebootPendingShutdown, error) {
 	if err != nil {
 		return rebootPendingShutdown{}, fmt.Errorf("the process table could not be read: %w", err)
 	}
-	for _, p := range procs {
-		// `Name` is the command without its path or arguments, which is
-		// the comparison that matters: a `grep shutdown` in somebody's
-		// shell is not a pending reboot.
-		if p.Name() == "shutdown" {
-			return rebootPendingShutdown{found: true, pid: p.PID,
-				comment: "a shutdown is pending: " + p.Command}, nil
-		}
+	if pending := rebootPendingInProcs(procs); pending.found {
+		return pending, nil
 	}
 	if runtime.GOOS == "linux" {
 		if body, err := os.ReadFile(rebootSystemdScheduledFile); err == nil {
@@ -643,6 +645,41 @@ func rebootPending(c *exec.Context) (rebootPendingShutdown, error) {
 		}
 	}
 	return rebootPendingShutdown{comment: "no shutdown is pending on this node"}, nil
+}
+
+// rebootPendingInProcs finds a pending shutdown in the process table: a
+// process named `shutdown` and owned by root.
+//
+// By root, because anybody can name a process: `exec -a shutdown sleep
+// 1000000` as any account made this module report a reboot pending, so
+// that `reboot.schedule_if_needed` never scheduled the one a kernel update
+// needed, and on FreeBSD made `reboot.cancel` signal that process and
+// report the real reboot cancelled while it went ahead (finding 105 of the
+// 2026-12-10 audit, DIVERGENCE 5.953). Only root can shut a machine down,
+// so only root's `shutdown` is one that will.
+func rebootPendingInProcs(procs []psProcess) rebootPendingShutdown {
+	var pending []psProcess
+	for _, p := range procs {
+		// `Name` is the command without its path or arguments, which is
+		// the comparison that matters: a `grep shutdown` in somebody's
+		// shell is not a pending reboot.
+		if p.Name() == "shutdown" && (p.User == "root" || p.User == "0") {
+			pending = append(pending, p)
+		}
+	}
+	switch len(pending) {
+	case 0:
+		return rebootPendingShutdown{}
+	case 1:
+		return rebootPendingShutdown{found: true, pid: pending[0].PID,
+			comment: "a shutdown is pending: " + pending[0].Command}
+	}
+	pids := make([]int64, len(pending))
+	for i, p := range pending {
+		pids[i] = p.PID
+	}
+	return rebootPendingShutdown{found: true, pids: pids,
+		comment: fmt.Sprintf("%d shutdowns are pending, as processes %v", len(pids), pids)}
 }
 
 // rebootSystemdScheduledFile is where logind records a shutdown that has
