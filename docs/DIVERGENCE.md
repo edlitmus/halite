@@ -66298,6 +66298,33 @@ no submitter, on a hub with no policy. They now carry both.
 queued job's TTL. That is not built. Asking again at delivery covers a
 withdrawn grant whatever the TTL. It does not cover a credential that
 is revoked while its policy binding stays in place.
+### 5.936 The node's metrics listener held any number of idle connections (2026-12-17)
+
+Finding 95 of the 2026-12-10 audit.
+
+**The defect.** The node's metrics endpoint runs inside the root
+`halite-node` agent. It had a header timeout and nothing else: no idle
+timeout, no write timeout, and no limit on connections. A peer could
+connect and then say nothing more, or read nothing. It held a file
+descriptor for as long as it liked. With enough such peers, the agent
+lost the descriptors that its hub stream, file fetches and jobs need,
+until it restarted.
+
+**Fixed.** The server has a 30-second idle timeout and a 30-second
+write timeout. The listener holds at most 16 connections. It accepts
+another only when one closes. The cap is a small `limitedListener`,
+because `golang.org/x/net` and its `netutil.LimitListener` are not in
+the allowlist. The cap wraps the TCP listener, beneath TLS. A first
+attempt put it over TLS. `http.Server` then could not see the
+`*tls.Conn`, `r.TLS` was nil, and the per-request certificate check of
+5.863.1 refused every scrape. `TestTheMetricsClientCAIsReadAgainWhenItChanges`
+caught it.
+
+**Tests.** In `TestTheMetricsListenerHoldsAtMostItsCap`, with a cap of
+two, a third connection is not accepted while two are held, and it is
+accepted when one of them closes. Without the slots, the third was
+accepted. The timeouts are not tested, because a test would wait 30
+seconds.
 
 ## 6. Everything else not started
 

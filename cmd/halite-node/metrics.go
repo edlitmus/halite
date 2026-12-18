@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/edlitmus/halite/internal/certreload"
@@ -636,19 +637,31 @@ func (m *nodeMetrics) serve(ctx context.Context, onError func(error), started fu
 		}
 		return
 	}
-	ln, err := tls.Listen("tcp", m.listen, serverTLS)
+	raw, err := net.Listen("tcp", m.listen)
 	if err != nil {
 		if onError != nil {
 			onError(fmt.Errorf("the metrics endpoint could not listen on %s: %w", m.listen, err))
 		}
 		return
 	}
+	// The cap goes under TLS, not over it: http.Server reads a request's
+	// certificate from the *tls.Conn it is handed, and stillTrusted then
+	// refused every scrape as presenting none.
+	ln := tls.NewListener(newLimitedListener(raw, metricsMaxConns), serverTLS)
 	if started != nil {
 		started(ln.Addr().String())
 	}
+	// Bounded in time and in number. The listener had a header timeout and
+	// nothing else, so a peer that connected and then said nothing more,
+	// or read nothing, held a descriptor in the root agent for as long as
+	// it liked, and enough of them took the descriptors the hub stream,
+	// file fetches and jobs need (finding 95 of the 2026-12-10 audit,
+	// DIVERGENCE 5.936). A scrape is one small answer every few seconds.
 	srv := &http.Server{
 		Handler:           m.handler(),
 		ReadHeaderTimeout: 10 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       30 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	go func() {
@@ -660,4 +673,43 @@ func (m *nodeMetrics) serve(ctx context.Context, onError func(error), started fu
 	if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) && onError != nil {
 		onError(fmt.Errorf("the metrics endpoint stopped: %w", err))
 	}
+}
+
+// metricsMaxConns is how many connections the metrics listener holds at
+// once. A scraper uses one; a few more cover a second scraper and a person
+// with curl.
+var metricsMaxConns = 16
+
+// limitedListener accepts at most cap connections at a time, and waits
+// for one to close before it accepts another: netutil.LimitListener,
+// which is in a module this build does not take.
+type limitedListener struct {
+	net.Listener
+	slots chan struct{}
+}
+
+func newLimitedListener(ln net.Listener, limit int) net.Listener {
+	return &limitedListener{Listener: ln, slots: make(chan struct{}, limit)}
+}
+
+func (l *limitedListener) Accept() (net.Conn, error) {
+	l.slots <- struct{}{}
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		<-l.slots
+		return nil, err
+	}
+	return &limitedConn{Conn: conn, release: func() { <-l.slots }}, nil
+}
+
+type limitedConn struct {
+	net.Conn
+	once    sync.Once
+	release func()
+}
+
+func (c *limitedConn) Close() error {
+	err := c.Conn.Close()
+	c.once.Do(c.release)
+	return err
 }
