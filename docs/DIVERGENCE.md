@@ -65198,6 +65198,31 @@ and 4, and separators `,`, `_` and none: 984 cases.
 `TestAWideZeroPaddedGroupingIsLinear` formats to a width of two
 million. It takes milliseconds; with the old loop put back, it ran
 until `go test`'s two-minute timeout.
+### 5.899 Empty strings counted as nothing when a value was measured (2026-12-17)
+
+Finding 91 of the 2026-12-10 audit.
+
+**The defect.** `measureValue` walks a value and adds up a lower bound
+on its rendered size. Many checks use it before they render, compare or
+copy the value, and the walk stops once the bound passes the limit. The
+walk visits each item once per path to it. A shared list is visited
+again for each place that holds it, and that is still bounded, because
+each visit adds bytes. An empty string added none. A value of shared
+lists of empty strings could be visited billions of times while the
+bound stayed small.
+
+**Fixed.** Inside a container, a string counts one byte more than its
+length. Every rendering writes a quote or a separator there, so the
+bound is still a lower bound. A string map key counts one more as well.
+Every visit now adds at least one byte, so the walk ends within
+`maxBytes` visits. A bare string at the top level is counted as before.
+
+**Tests.** `TestSharedEmptyStringsAreRefusedWithinTheByteBound`
+measures 1,000 × 1,000 × 1,000 shared empty strings against 1 MiB. It
+is refused in 0.02 s. On the old code it took 8.5 s, and it stopped
+then only because the brackets of the million inner lists passed the
+bound. One more level would have taken a thousand times as long. The
+existing template tests pass unchanged.
 
 ### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
 
