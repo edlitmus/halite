@@ -27,6 +27,7 @@ import (
 	"github.com/edlitmus/halite/internal/redact"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/version"
+	"github.com/edlitmus/halite/internal/yaml"
 )
 
 // service is what `serve` assembles.
@@ -73,7 +74,7 @@ func runServe(args *cli.Args) int {
 	}
 
 	accounts := accountSource(s, args)
-	loaded := loadPolicy(s, args)
+	policies := policySource(s, args)
 	hub, err := hubClient(s, args)
 	if err != nil {
 		cli.Fatalf("%v", err)
@@ -94,7 +95,7 @@ func runServe(args *cli.Args) int {
 		Accounts:      accounts,
 		Hooks:         hookSet,
 		Tokens:        tokens,
-		Policy:        loaded,
+		PolicySource:  policies,
 		Hub:           hub,
 		Signatures:    builtin.New().Exec.Signatures(),
 		Log:           s.log,
@@ -279,34 +280,47 @@ func accountSource(s *service, args *cli.Args) *account.Source {
 	return src
 }
 
-// loadPolicy reads the RBAC of SPEC 23.5.
-func loadPolicy(s *service, args *cli.Args) *policy.Policy {
+// policySource reads the RBAC of SPEC 23.5, and reads it again when it
+// changes (DIVERGENCE 5.979): an edit to policy.yaml reaches the next
+// request and the next login without a restart. A file that does not
+// load at start still stops the service; one that stops loading later
+// makes it authorize nothing until it is fixed, and says so here.
+func policySource(s *service, args *cli.Args) *policy.Source {
 	path := args.Flag("policy", s.cfg.PathUnderRoot("policy", "policy.yaml"))
-	raw, err := os.ReadFile(filepath.Clean(path))
-	if errors.Is(err, os.ErrNotExist) {
-		// Deny by default, and said out loud: a service that
-		// authorized nothing without explaining why would look broken.
-		s.log.Warn("no policy file; this service authorizes nothing", "path", path)
-		return nil
-	}
-	if err != nil {
-		cli.Fatalf("%v", err)
-	}
-	loaded, warnings, err := policy.Load(raw, path)
-	if err != nil {
-		cli.Fatalf("%v", err)
-	}
-	for _, w := range warnings {
-		s.log.Warn(w.String(), "component", "policy")
-	}
 	// The catalog the hub judges a wildcard by. The API authorizes the
 	// operator before it forwards under its own certificate, and without
 	// this it never knew which functions run arbitrary code:
 	// `functions: ['*']` passed `cmd.run` here, which reached the node
 	// whenever the API's own role named it. DIVERGENCE 5.564.
 	registries := builtin.New()
-	loaded.UseCatalog(registries.Exec.Signatures(), registries.States.Signatures())
-	return loaded
+	started := false
+	source, err := policy.OpenSource(path, policy.SourceOptions{
+		Prepare: func(p *policy.Policy) {
+			p.UseCatalog(registries.Exec.Signatures(), registries.States.Signatures())
+		},
+		Report: func(warnings []yaml.Warning, err error) {
+			for _, w := range warnings {
+				s.log.Warn(w.String(), "component", "policy")
+			}
+			switch {
+			case err != nil && started:
+				s.log.Error("the policy file no longer loads; nothing is authorized until it is fixed",
+					"path", path, "error", err.Error())
+			case err == nil && started:
+				s.log.Info("read the policy file again after a change", "path", path)
+			}
+		},
+	})
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	started = true
+	if p, _ := source.Current(); p == nil {
+		// Deny by default, and said out loud: a service that
+		// authorized nothing without explaining why would look broken.
+		s.log.Warn("no policy file; this service authorizes nothing until one is written", "path", path)
+	}
+	return source
 }
 
 // hubClient is this service's own identity on the control plane.

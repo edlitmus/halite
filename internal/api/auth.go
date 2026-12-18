@@ -170,9 +170,17 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The roles are frozen into the token, so a login while the policy
+	// does not load is refused rather than given the account's own roles
+	// alone for a whole token_lifetime.
+	roles, err := s.rolesFor(acct)
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, policyBroken)
+		return
+	}
 	token, secret, err := s.Tokens.Issue(apitoken.Options{
 		Principal: acct.Principal(),
-		Roles:     s.rolesFor(acct),
+		Roles:     roles,
 		Lifetime:  s.TokenLifetime,
 		IdleFor:   s.TokenIdle,
 	})
@@ -203,7 +211,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 // principal, together: an estate may put the binding in either place,
 // and a token that carried only one of them would be narrower than the
 // policy says without anyone being told.
-func (s *Server) rolesFor(acct *account.Account) []string {
+func (s *Server) rolesFor(acct *account.Account) ([]string, error) {
 	seen := map[string]bool{}
 	var out []string
 	add := func(roles []string) {
@@ -216,10 +224,14 @@ func (s *Server) rolesFor(acct *account.Account) []string {
 		}
 	}
 	add(acct.Roles)
-	if s.Policy != nil {
-		add(s.Policy.RolesFor(acct.Principal()))
+	current, err := s.policyNow()
+	if err != nil {
+		return nil, err
 	}
-	return out
+	if current != nil {
+		add(current.RolesFor(acct.Principal()))
+	}
+	return out, nil
 }
 
 // logout revokes the token that was presented.

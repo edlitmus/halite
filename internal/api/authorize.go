@@ -29,7 +29,12 @@ func (s *Server) authorize(w http.ResponseWriter, token *apitoken.Token, req pol
 	// The roles frozen into the token, not the roles the principal has
 	// now: a role taken away is a reason to revoke, and a role added
 	// should not widen a token already in someone's hands. SPEC 23.6.
-	decision := s.Policy.AuthorizeAs(req, token.Roles)
+	current, err := s.policyNow()
+	if err != nil {
+		writeError(w, http.StatusServiceUnavailable, policyBroken)
+		return false
+	}
+	decision := current.AuthorizeAs(req, token.Roles)
 	if decision.Allowed {
 		s.info("authorized",
 			"principal", token.Principal, "fun", req.Fun, "target", req.Target,
@@ -88,4 +93,18 @@ func errUnknownClient(client string) error {
 		"%q is not a client type this build serves; there are local, local_async, "+
 			"local_batch, runner, runner_async, and wheel. `ssh` arrives with agentless "+
 			"mode in phase 5", client)
+}
+
+// policyBroken is the answer while policy.yaml does not load. Not 403: the
+// request was not judged, and the operator who can fix it reads the log.
+const policyBroken = "the policy file does not load, so nothing is authorized until it is fixed; the API's log says why"
+
+// policyNow is the policy to judge a request by: PolicySource's answer now
+// when there is one, or Policy. An error is the file failing to load, and
+// is logged once per distinct error by the source's reporter.
+func (s *Server) policyNow() (*policy.Policy, error) {
+	if s.PolicySource == nil {
+		return s.Policy, nil
+	}
+	return s.PolicySource.Current()
 }

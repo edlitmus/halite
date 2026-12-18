@@ -530,7 +530,8 @@ Habits that keep a policy honest:
   not ship. Reading pillar is likewise named.
 - Test with `halite-hub policy test` (exit status 0/1) and keep a test
   script; every decision is logged with its rule.
-- The hub and the API each read the policy **at start**; restart both. The
-  API authorizes twice.
+- The hub reads the policy **at start**: restart it after a change. The
+  API reads it again when it changes, about a second after the file
+  stops changing. The API authorizes twice.
 
 Next: [the HTTP API](27-http-api.md).

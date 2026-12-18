@@ -286,9 +286,10 @@ You should see `ready` and a JSON token. Run the one command alice is allowed
 |---|---|---|
 | `this service needs a serving certificate; set tls_cert and tls_key` | The pair is not configured | Step 3 and 4 |
 | `/v1/readyz` says `not ready` | The API cannot reach the hub (wrong `hub`, firewall, expired operator certificate) | `halite-api doctor` |
-| `403 no rule in [api-service] permits … against ""` | The API's own role lacks a runner an endpoint uses internally | Add the named runner to `api-service`; restart hub **and API** |
+| `403 no rule in [api-service] permits … against ""` | The API's own role lacks a runner an endpoint uses internally | Add the named runner to `api-service`; restart the hub |
 | `403 no rule in [webops] permits …` | The person's role lacks it | Widen deliberately, or it is working |
-| A policy change has no effect | The hub *and* the API each read the policy at start | Restart both |
+| A policy change has no effect | The hub reads the policy at start; the API reads it again on a change | Restart the hub. The API takes about a second; if it does not, its log says whether the file loaded |
+| `503 the policy file does not load` | `policy.yaml` was saved with a mistake, and the API authorizes nothing until it is fixed | The API's log names the error; fix the file |
 | `curl` fails with no message under `-s` | The serving certificate lacks the name you used in `subjectAltName` | Re-issue with the name; `-v` shows the verification error |
 | `401` for the right password | Typo in the hash, or the account file is not readable by the service account | `doctor`, the log (it says which of "no such account" and "wrong password" it was) |
 | `429` on login | The name is in a backoff window after failures from this address, or this address has spent its budget of failures across names | Wait for `Retry-After`; it doubles to 15 minutes. Another address is not held |
@@ -304,13 +305,22 @@ not bring them back. A file you saved with a mistake in it refuses every
 local account until it is fixed, and the log says why.
 
 To **take a role away** while leaving the account enabled, the file to
-change is `policy.yaml`, and the API reads that only at start. Until it
-restarts, a login still gets the role the policy bound when the API
-started, so remove the binding, **restart the API**, and then revoke
-the tokens already issued: `halite-api token revoke --principal
-local:alice`. In the other order, a login between the revoke and the
-restart gets the old role again, for a whole `token_lifetime`
-(DIVERGENCE 5.909).
+change is `policy.yaml`. The API reads it again when it changes, with no
+restart, once it has stayed the same for a second, so that a file caught
+part-way through being saved is never used (DIVERGENCE 5.979). Remove
+the binding, wait for the API's log to say it read the file again, and
+then revoke the tokens already issued: `halite-api token revoke
+--principal local:alice`. A token keeps the role names it was issued
+with, so a binding removed does not shrink a token already held; a rule
+taken off a role does, at the next request. Revoke before the file is
+read again, and a login in between gets the old role for a whole
+`token_lifetime` (5.909). The hub still reads the policy only at start,
+so restart it too if the role is one the hub judges as well.
+
+A `policy.yaml` saved with a mistake makes the API authorize nothing,
+and answer `503`, until it is fixed. It does not go on using the last
+copy that loaded, because that copy still holds the grant you were
+removing.
 
 **Save the file whole**: write a copy beside it and `mv` the copy into
 place. An editor that saves in place, or `cat >`, leaves the file
@@ -336,7 +346,8 @@ method is part of the principal). To see who holds tokens:
   `keys operator create api`; not auto-renewed; re-issue before it expires).
 - The API's authority is the **policy role of `cert:CN=api`**; it
   authorizes callers too, so both ends need the grant.
-- **Restart the hub and the API** after any policy change.
+- **Restart the hub** after a policy change; the API reads the file again
+  by itself.
 - Use OIDC or LDAP for people; keep local accounts for break-glass and
   automation, with narrow roles.
 - `halite-api doctor`, then a request **inside** and a request **outside** the

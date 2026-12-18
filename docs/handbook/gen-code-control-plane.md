@@ -711,7 +711,7 @@ Package policy is the RBAC of SPEC section 23.5: one file, one grammar, deny by 
 
 Salt has publisher\_acl, external\_auth, peer, peer\_run, and client\_acl as five overlapping mechanisms with different syntaxes and different failure modes, which is why Salt authorization is so often wrong in practice. There is one mechanism here and a request must match one rule entirely -- target and function together, not separately.
 
-**Files:** `argfamily.go`, `pillar.go`, `policy.go`, `runnerscope.go`; with tests.
+**Files:** `argfamily.go`, `pillar.go`, `policy.go`, `runnerscope.go`, `source.go`; with tests.
 
 **Exports.**
 
@@ -720,6 +720,7 @@ Salt has publisher\_acl, external\_auth, peer, peer\_run, and client\_acl as fiv
 - `Binding` (type): Binding attaches roles to a principal.
 - `Decision` (type): Decision is the outcome, and why.
 - `Load` (func): Load reads a policy file.
+- `OpenSource` (func): OpenSource reads the policy at path once, with no settle time, so that a service with a bad file refuses to start, as it did when it read the file only then.
 - `OrchestrationRunners` (func): OrchestrationRunners lists the runners that take orchestration names as `sls`, for the hub's test and for `policy show`.
 - `PillarReaders` (func): PillarReaders lists ReadsPillar's set, sorted, for `policy show`.
 - `Policy` (type): Policy is a loaded policy file.
@@ -727,6 +728,8 @@ Salt has publisher\_acl, external\_auth, peer, peer\_run, and client\_acl as fiv
 - `Request` (type): Request is what is being asked for.
 - `Rule` (type): Rule is one grant: a target pattern, the functions permitted against it, and any argument-level constraints.
 - `Scope` (type): Scope is the set of nodes a principal may reach through one runner.
+- `Source` (type): Source is the policy file as it is on disk now, for a service that runs for longer than one edit of it.
+- `SourceOptions` (type): SourceOptions configures a Source.
 - `Unheld` (type): Unheld is one of a rule's grants and what it grants that no argument rule in the rule holds.
 
 ## `internal/api`

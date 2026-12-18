@@ -54,7 +54,7 @@ clause: it names the setting, the command or the file.
 | Message or symptom | Cause | Fix |
 |---|---|---|
 | `this hub has no policy, so nothing is authorized` | No `policy.yaml`, or it was created after the hub started | `keys operator create <name> --admin`; restart the hub |
-| `denied: <principal> is bound to no role in policy.yaml` | The principal has no binding | Add a binding; restart the hub (and API) |
+| `denied: <principal> is bound to no role in policy.yaml` | The principal has no binding | Add a binding; restart the hub (the API reads the file again by itself) |
 | `denied: no rule in [role] permits fn against "target"` | A role exists but no rule matches both target and function | `halite-hub policy test` with the same arguments shows the rule that is missing |
 | `cmd.run runs arbitrary code and is never granted by a wildcard; name it …` | `functions: ['*']` does not cover it | Name `cmd.run` in the role |
 | `"<target>" matches on pillar, and which nodes it matches tells the caller what their pillar holds; …` | A `-I`/`-J` target, or a nodegroup holding one, from a role that names no pillar reader | Target by ID, grain or list; or name a pillar reader such as `pillar.get` in a rule with target `'*'` |
@@ -132,8 +132,8 @@ clause: it names the setting, the command or the file.
 |---|---|---|
 | `401 those credentials were not accepted` | One message for every failure | The API log says which it was |
 | `429` with `Retry-After` | A failed-login backoff | Wait; it is per address and name, or per address across names |
-| `403 no rule in [role] permits … against ""` | The role lacks a runner the endpoint uses | Add it to the named role; **restart the API** |
-| Policy changes do nothing in the API | It reads the policy at start | Restart it |
+| `403 no rule in [role] permits … against ""` | The role lacks a runner the endpoint uses | Add it to the named role; restart the hub (the API reads the change by itself) |
+| Policy changes do nothing in the API | The file has not held still for a second, or it does not load | The API's log says which; a file that does not load answers `503` |
 | `{"error":"not ready"}` | The API cannot reach the hub | `halite-api doctor`; the operator certificate |
 | `curl` fails silently over TLS | The serving certificate lacks the name | `subjectAltName` |
 | `hub_port is not recognised` | The API has `hub: host:port` | Use one setting |

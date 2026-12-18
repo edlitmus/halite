@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **halite-api reads `policy.yaml` again when it changes, with no restart.** A change is used once the file has stayed the same for a second. While the file does not load, every request and local login is answered `503`, rather than judged by an old copy. The hub still reads the policy only at start. (5.979)
 - **Security: an OIDC callback with no `code` is refused without spending the login it names.** It used to end the login, so its starter had to begin again. (5.976)
 - **Security: the hub answers a repeated file listing from memory for two seconds.** One node asking for a listing over and over made the hub walk the whole environment each time. A file added or removed can be missing from, or still in, a listing for up to two seconds. (5.978)
 - **Security: a queued job may wait at most `queue_max_ttl` (new hub setting, default one week).** A job asking for longer is refused when it is submitted. `--ttl` used to raise a queued job's lifetime without limit. (5.977)

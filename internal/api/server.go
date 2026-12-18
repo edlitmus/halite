@@ -46,7 +46,14 @@ type Server struct {
 	// Tokens is where issued tokens live.
 	Tokens *apitoken.Store
 	// Policy is the RBAC of SPEC 23.5. A nil policy authorizes nothing.
+	// It is what PolicySource is not set: a test, or a fixed policy.
 	Policy *policy.Policy
+	// PolicySource, when set, is asked for the policy on each request, so
+	// that an edit to policy.yaml reaches the next one without a restart
+	// (DIVERGENCE 5.979). halite-api sets it.
+	PolicySource interface {
+		Current() (*policy.Policy, error)
+	}
 	// Hub is how this service reaches the control plane, holding its
 	// own operator certificate.
 	Hub *transport.Client
