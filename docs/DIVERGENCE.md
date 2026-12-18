@@ -66097,6 +66097,33 @@ the four scripts and fails on any line of code that names a file under
 **Not run.** The scripts were syntax-checked with `sh -n`. They were
 not run under OpenRC, sysvinit or rc.subr. The FreeBSD scripts were not
 run on beastie, whose node they would change.
+### 5.925 The cloud grains published the instance identity signatures (2026-12-17)
+
+Finding 78 of the 2026-12-10 audit.
+
+**The defect.** `cloud_grains` walks the EC2 metadata service and
+publishes what it finds as grains. It excluded the instance's
+credentials (`iam/security-credentials`, `identity-credentials`), but
+not the signed instance identity document under
+`latest/dynamic/instance-identity`: `pkcs7`, `signature` and `rsa2048`.
+A service that authenticates EC2 instances accepts the signed document
+as proof of being the instance. Vault's aws auth method is one example.
+So a principal allowed only to read grains could replay the signature,
+log in as the instance's role, and read whatever that role can.
+
+**Fixed.** The three signature paths are excluded, and are never
+requested. The unsigned `document` is kept. It describes the instance
+(region, account, type), and nothing accepts it as proof without a
+signature.
+
+**Tests.** In `TestTheIdentitySignaturesAreNeverCollected`, none of
+the three signatures is collected or requested, and the document is
+still collected. On the old code all three were requested and
+published.
+
+**Not captured.** The test's metadata listing uses the path names in
+AWS's documentation. It was not captured from a live instance, so a
+signature path AWS adds later is not covered.
 
 ## 6. Everything else not started
 

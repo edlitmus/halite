@@ -53,9 +53,20 @@ const cloudMaxRequests = 400
 // credential leak with a Salt bug number and no good reason to
 // reproduce. `identity-credentials` is the same thing under another
 // name.
+//
+// The instance identity document's signatures are a credential too: a
+// service that authenticates EC2 instances (Vault's aws auth method, for
+// one) accepts the signed document as proof of being the instance, so a
+// principal allowed to read grains replayed it and logged in as the
+// instance's role (finding 78 of the 2026-12-10 audit, DIVERGENCE 5.925).
+// The unsigned `document` is kept: it is the instance's description, and
+// without a signature nothing accepts it as proof.
 var excludedPaths = []string{
 	"latest/meta-data/iam/security-credentials",
 	"latest/meta-data/identity-credentials",
+	"latest/dynamic/instance-identity/pkcs7",
+	"latest/dynamic/instance-identity/signature",
+	"latest/dynamic/instance-identity/rsa2048",
 }
 
 // CloudOptions configure the metadata walk.
