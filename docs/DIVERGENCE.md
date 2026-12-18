@@ -64572,6 +64572,7 @@ Removing the mark fails it.
 
 **Not verified.** On Windows. Only the signature changed, and the
 function's behaviour did not.
+
 ### 5.880 A package name beginning with `/` set Chocolatey's options (2026-12-17)
 
 Finding 73 of the 2026-12-10 audit.
@@ -64670,6 +64671,7 @@ holds while the guard test passes.
 - `TestEveryStatusFunctionIsReadOnly` holds the module.
 
 **Not verified.** A running node with such a beacon.
+
 ### 5.883 jail.start, stop and restart handed jail(8) a name it would read as an option or a parameter (2026-12-17)
 
 Finding 69 of the 2026-12-10 audit.
@@ -64699,6 +64701,7 @@ refusal removed, six checks fail.
 **Not verified.** jail(8)'s reading of such names on a real host. That
 was taken from the manual. jail cannot be entered from this development
 host.
+
 ### 5.885 deny_sls and state_denylist compared case while the tree could fold it (2026-12-17)
 
 Findings 85 and 88 of the 2026-12-10 audit: the hub's half and the
@@ -64730,6 +64733,7 @@ neither list.
   three on the node.
 
 **Not verified.** A tree on a real case-folding file system.
+
 ### 5.886 The rc.d scripts gave the service account whatever file its log's symbolic link named (2026-12-17)
 
 Findings 27 and 62 of the 2026-12-10 audit: the hub, API and node
@@ -64762,6 +64766,51 @@ one script fails the test for that script.
 - On a FreeBSD host as root.
 - A link planted between the existence check and `install` creating a
   missing log. `install` was not measured for how it opens its target.
+
+### 5.887 Root gave the key store's lock to its owner by name, through any link the owner planted (2026-12-17)
+
+Finding 82 of the 2026-12-10 audit.
+
+**The defect.** A key-store command run as root, such as `keys accept`,
+opens the store's lock and hands it to the account that owns the
+directory (5.285), so that the hub can still open it. It did that with
+`chown` on the path. The hub's account owns that directory and can put
+anything at the lock's name. A symbolic link or a hard link to
+`/etc/shadow` there was followed, and root gave `/etc/shadow` to the hub
+account: from a compromised hub process to root on the hub host.
+
+**Fixed.** `fileperm.InheritOwnerOpen` takes the open file. Only when it
+would change an owner, it refuses unless all of these are true:
+- the open file is a regular file;
+- it has one link;
+- the name still refers to that file (`os.SameFile` against an
+  `Lstat`). A symbolic link at open time fails this, and so does a swap
+  afterwards.
+
+Then it changes the owner of the descriptor, not the name. Both checks
+are needed. `Lstat` alone misses a hard link, which is the same file as
+its name. The link count alone misses a symbolic link to a file with one
+link. The lock uses it. The other path callers of `InheritOwner` are not
+changed here. The temporary file of `atomicfile.WritePrepared` is
+finding 64, a separate fix.
+
+**Tests.** `TestRootRefusesALockThatIsALinkTheStoresOwnerPlanted` runs
+as a pretended root through the existing seams, with `FChown` beside
+`Chown`. A symbolic link and a hard link are both refused, with nothing
+handed on, and a plain lock is still handed on. Removing the link-count
+check lets the hard link through. Removing the same-file check lets the
+symbolic link through.
+
+**Left open.** The open uses `O_CREATE`, so a dangling symbolic link at
+the lock's name still makes root create an empty 0600 file at its
+target. The refusal follows at once and nothing is handed on, but the
+file stays.
+
+**Not verified.**
+- As real root.
+- A swap between the open and the `Lstat`. That case is covered by
+  reading the code, not by the test.
+
 ### 5.888 A recursive acl state set the ACL on whatever a path had been turned into since the walk (2026-12-17)
 
 Finding 66 of the 2026-12-10 audit.
@@ -64807,49 +64856,7 @@ hard-link case.
 **Not verified.**
 - A race run against the remaining window.
 - On a real host.
-### 5.887 Root gave the key store's lock to its owner by name, through any link the owner planted (2026-12-17)
 
-Finding 82 of the 2026-12-10 audit.
-
-**The defect.** A key-store command run as root, such as `keys accept`,
-opens the store's lock and hands it to the account that owns the
-directory (5.285), so that the hub can still open it. It did that with
-`chown` on the path. The hub's account owns that directory and can put
-anything at the lock's name. A symbolic link or a hard link to
-`/etc/shadow` there was followed, and root gave `/etc/shadow` to the hub
-account: from a compromised hub process to root on the hub host.
-
-**Fixed.** `fileperm.InheritOwnerOpen` takes the open file. Only when it
-would change an owner, it refuses unless all of these are true:
-- the open file is a regular file;
-- it has one link;
-- the name still refers to that file (`os.SameFile` against an
-  `Lstat`). A symbolic link at open time fails this, and so does a swap
-  afterwards.
-
-Then it changes the owner of the descriptor, not the name. Both checks
-are needed. `Lstat` alone misses a hard link, which is the same file as
-its name. The link count alone misses a symbolic link to a file with one
-link. The lock uses it. The other path callers of `InheritOwner` are not
-changed here. The temporary file of `atomicfile.WritePrepared` is
-finding 64, a separate fix.
-
-**Tests.** `TestRootRefusesALockThatIsALinkTheStoresOwnerPlanted` runs
-as a pretended root through the existing seams, with `FChown` beside
-`Chown`. A symbolic link and a hard link are both refused, with nothing
-handed on, and a plain lock is still handed on. Removing the link-count
-check lets the hard link through. Removing the same-file check lets the
-symbolic link through.
-
-**Left open.** The open uses `O_CREATE`, so a dangling symbolic link at
-the lock's name still makes root create an empty 0600 file at its
-target. The refusal follows at once and nothing is handed on, but the
-file stays.
-
-**Not verified.**
-- As real root.
-- A swap between the open and the `Lstat`. That case is covered by
-  reading the code, not by the test.
 ### 5.889 iptables.save and mdadm's config writers wrote any path as root (2026-12-17)
 
 Findings 35 and 72 of the 2026-12-10 audit.
@@ -64897,66 +64904,7 @@ checks fails that function's case.
 - A rewrite of an existing mdadm.conf keeping its mode and owner, the
   finding's other suggestion. Not done: confined to mdadm.conf, 0644 is
   the file's usual mode.
-### 5.891 A refused tar entry left the escaping links made before it (2026-12-17)
 
-Finding 67 of the 2026-12-10 audit.
-
-**The defect.** Tar extraction makes a link whose target is lexically
-inside the destination. It then checks every link again against the
-finished tree, because `x -> p/..` is the destination until a later
-`p -> .` makes it the parent (5.300). That second
-check ran only after the last entry. An entry refused part way returned
-before it, whether past the budget, outside the destination or
-unreadable. So an archive could put the escaping links first and end on
-a refused entry. Root then left a link inside the destination that leads
-to any ancestor of it, up to `/`, for the next thing that reads or
-writes there. The check also stopped at the first bad link and left any
-after it.
-
-**Fixed.** The check runs in a deferred function, on every return of
-`extractArchiveWith`, and `removeEscapingLinks` removes every link that
-escapes. It reports the first one, and does not replace the error that
-stopped the extraction.
-
-**Tests.** `TestArchiveLinksAreCheckedWhenALaterEntryIsRefused`
-extracts `x` and `y` (both `-> p/..`), then `p -> .`, then
-`../outside.txt`, which is refused. On the old code both links stay.
-Stopping the check at the first link leaves `y`.
-
-**Zip** is not affected: `extractZip` makes no links at all; a zip
-symlink entry is written as a file.
-### 5.892 An anonymous login body could be 64 MiB (2026-12-17)
-
-Finding 32 of the 2026-12-10 audit.
-
-**The defect.** The API's body limit is one value for every route,
-`MaxBody`, 64 MiB by default. It is sized for a job's arguments. The
-four routes anybody can call without a token had it too: `/v1/login`,
-`/v1/login/oidc`, `/v1/login/oidc/callback` and `/v1/login/oidc/token`.
-Each decoded the whole body into memory. A few dozen anonymous requests
-that size at once drove the service to many gigabytes and an OOM kill,
-which took login away from every operator.
-
-**Fixed.** Those four routes read at most `MaxLoginBody`, 64 KiB, the
-bound the hub puts on an enrolment. That is inside the server-wide
-limit, and the smaller holds. The largest real body there is an OIDC
-token exchange, a few kilobytes. A body past it is refused as too large
-before any credential is looked at.
-
-The audit also noted that there is no concurrency bound. None is added.
-At 64 KiB a request, a thousand concurrent requests hold about 64 MiB of
-bodies, where one 64 MiB request used to. That is arithmetic, not a
-measurement. The per-source login throttle (`loginLimit`) does not help
-here, because it runs after the body is decoded.
-
-**Tests.** `TestALoginBodyPastTheAnonymousLimitIsRefusedForItsSize`
-sends a 100 KiB login, which is refused as too large, and one just under
-the limit, which is judged as a login (401). Raising the route's bound
-back to 64 MiB fails three checks. Only `/v1/login` is driven. The OIDC
-routes need a configured provider to reach their decode, and they share
-the wrapper.
-
-**Not verified.** Memory under a real flood.
 ### 5.890 lvm passed a device or volume name beginning with "-" to LVM as an option (2026-12-17)
 
 Finding 70 of the 2026-12-10 audit.
@@ -64994,41 +64942,69 @@ removing it from `lvm.vgremove` alone fails that function's case.
 
 **Not verified.** On a host with LVM, which the fleet workflow's Linux
 leg has.
-### 5.894 One address could fill the OIDC pending table and refuse every operator's login (2026-12-17)
 
-Finding 30 of the 2026-12-10 audit.
+### 5.891 A refused tar entry left the escaping links made before it (2026-12-17)
 
-**The defect.** `POST /v1/login/oidc` is unauthenticated, and each call
-holds a pending login for `AuthStateTTL`. 5.230 bounded the table at
-`maxPendingLogins` (1024) so that a flood could not grow it, but the
-bound was one table for everybody. About 1024 starts every ten minutes
-from one address filled it, and every operator's OIDC login was refused
-with 503. An estate that logs in only through OIDC then had no way to
-get an API token during an incident.
+Finding 67 of the 2026-12-10 audit.
 
-**Fixed.** One source may hold `maxPendingPerSource` (16) logins in
-flight. That allows an operator retrying, or a few behind one NAT.
-Filling the table now takes 64 sources. A source past its share is told
-429. The check runs before the provider is asked, so a flood costs the
-identity provider nothing, and again under the lock in `put`, which is
-the check that holds. A login taken or expired gives its source the
-room back (`forget`). Past the whole table, the answer is still 503.
+**The defect.** Tar extraction makes a link whose target is lexically
+inside the destination. It then checks every link again against the
+finished tree, because `x -> p/..` is the destination until a later
+`p -> .` makes it the parent (5.300). That second
+check ran only after the last entry. An entry refused part way returned
+before it, whether past the budget, outside the destination or
+unreadable. So an archive could put the escaping links first and end on
+a refused entry. Root then left a link inside the destination that leads
+to any ancestor of it, up to `/`, for the next thing that reads or
+writes there. The check also stopped at the first bad link and left any
+after it.
 
-The source is `remoteHost`, the TCP peer. Behind a proxy that is the
-proxy, and every login shares one share. The API has no trusted-proxy
-setting to read a forwarded address from, and reading one unchecked
-would let a client choose its own source. This is the choice the login
-throttle's source budget made, for the same reason (5.304).
+**Fixed.** The check runs in a deferred function, on every return of
+`extractArchiveWith`, and `removeEscapingLinks` removes every link that
+escapes. It reports the first one, and does not replace the error that
+stopped the extraction.
 
-**Tests.** `TestOneSourceCannotHoldMoreThanItsShareOfPendingLogins`
-covers 16 starts, a 17th refused with 429 and not held, another source
-still allowed, and the room coming back after one is taken.
-`TestOIDCLoginsInFlightAreBounded` now fills the table from 64 sources,
-and still gets 503. Removing the cap fails two checks. Not decrementing
-on `forget` fails the room-comes-back check.
+**Tests.** `TestArchiveLinksAreCheckedWhenALaterEntryIsRefused`
+extracts `x` and `y` (both `-> p/..`), then `p -> .`, then
+`../outside.txt`, which is refused. On the old code both links stay.
+Stopping the check at the first link leaves `y`.
 
-**Not verified.** An API behind a reverse proxy, where every login has
-the same source.
+**Zip** is not affected: `extractZip` makes no links at all; a zip
+symlink entry is written as a file.
+
+### 5.892 An anonymous login body could be 64 MiB (2026-12-17)
+
+Finding 32 of the 2026-12-10 audit.
+
+**The defect.** The API's body limit is one value for every route,
+`MaxBody`, 64 MiB by default. It is sized for a job's arguments. The
+four routes anybody can call without a token had it too: `/v1/login`,
+`/v1/login/oidc`, `/v1/login/oidc/callback` and `/v1/login/oidc/token`.
+Each decoded the whole body into memory. A few dozen anonymous requests
+that size at once drove the service to many gigabytes and an OOM kill,
+which took login away from every operator.
+
+**Fixed.** Those four routes read at most `MaxLoginBody`, 64 KiB, the
+bound the hub puts on an enrolment. That is inside the server-wide
+limit, and the smaller holds. The largest real body there is an OIDC
+token exchange, a few kilobytes. A body past it is refused as too large
+before any credential is looked at.
+
+The audit also noted that there is no concurrency bound. None is added.
+At 64 KiB a request, a thousand concurrent requests hold about 64 MiB of
+bodies, where one 64 MiB request used to. That is arithmetic, not a
+measurement. The per-source login throttle (`loginLimit`) does not help
+here, because it runs after the body is decoded.
+
+**Tests.** `TestALoginBodyPastTheAnonymousLimitIsRefusedForItsSize`
+sends a 100 KiB login, which is refused as too large, and one just under
+the limit, which is judged as a login (401). Raising the route's bound
+back to 64 MiB fails three checks. Only `/v1/login` is driven. The OIDC
+routes need a configured provider to reach their decode, and they share
+the wrapper.
+
+**Not verified.** Memory under a real flood.
+
 ### 5.893 One spoofed TLS alert made a node exit for good and drop its pillar (2026-12-17)
 
 Finding 92 of the 2026-12-10 audit.
@@ -65069,6 +65045,42 @@ revoked node still hears it. Removing the check, or making
 `Unreachable` case fails the outage check.
 
 **Not verified.** An injection on a real network path.
+
+### 5.894 One address could fill the OIDC pending table and refuse every operator's login (2026-12-17)
+
+Finding 30 of the 2026-12-10 audit.
+
+**The defect.** `POST /v1/login/oidc` is unauthenticated, and each call
+holds a pending login for `AuthStateTTL`. 5.230 bounded the table at
+`maxPendingLogins` (1024) so that a flood could not grow it, but the
+bound was one table for everybody. About 1024 starts every ten minutes
+from one address filled it, and every operator's OIDC login was refused
+with 503. An estate that logs in only through OIDC then had no way to
+get an API token during an incident.
+
+**Fixed.** One source may hold `maxPendingPerSource` (16) logins in
+flight. That allows an operator retrying, or a few behind one NAT.
+Filling the table now takes 64 sources. A source past its share is told
+429. The check runs before the provider is asked, so a flood costs the
+identity provider nothing, and again under the lock in `put`, which is
+the check that holds. A login taken or expired gives its source the
+room back (`forget`). Past the whole table, the answer is still 503.
+
+The source is `remoteHost`, the TCP peer. Behind a proxy that is the
+proxy, and every login shares one share. The API has no trusted-proxy
+setting to read a forwarded address from, and reading one unchecked
+would let a client choose its own source. This is the choice the login
+throttle's source budget made, for the same reason (5.304).
+
+**Tests.** `TestOneSourceCannotHoldMoreThanItsShareOfPendingLogins`
+covers 16 starts, a 17th refused with 429 and not held, another source
+still allowed, and the room coming back after one is taken.
+`TestOIDCLoginsInFlightAreBounded` now fills the table from 64 sources,
+and still gets 503. Removing the cap fails two checks. Not decrementing
+on `forget` fails the room-comes-back check.
+
+**Not verified.** An API behind a reverse proxy, where every login has
+the same source.
 
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
@@ -65151,6 +65163,7 @@ example and expects 1770 within five seconds; it takes milliseconds.
 With the pruning removed, the deadline check stops the same render at
 60 seconds with "template rendering exceeded its deadline". Before
 this change nothing stopped it.
+
 ### 5.897 unique and the set filters compared every pair past the render deadline (2026-12-17)
 
 Finding 56 of the 2026-12-10 audit.
@@ -65178,6 +65191,7 @@ test ran until `go test` killed it at five minutes.
 
 **Not verified.** The `sortPrefixes` change has no test of its own.
 The existing `cidr_merge` cases pass.
+
 ### 5.898 A zero-padded grouped format width was a quadratic loop past the render deadline (2026-12-17)
 
 Finding 58 of the 2026-12-10 audit.
@@ -65198,6 +65212,7 @@ and 4, and separators `,`, `_` and none: 984 cases.
 `TestAWideZeroPaddedGroupingIsLinear` formats to a width of two
 million. It takes milliseconds; with the old loop put back, it ran
 until `go test`'s two-minute timeout.
+
 ### 5.899 Empty strings counted as nothing when a value was measured (2026-12-17)
 
 Finding 91 of the 2026-12-10 audit.
@@ -65223,6 +65238,7 @@ is refused in 0.02 s. On the old code it took 8.5 s, and it stopped
 then only because the brackets of the million inner lists passed the
 bound. One more level would have taken a thousand times as long. The
 existing template tests pass unchanged.
+
 ### 5.900 A mapping could be a block key through an alias (2026-12-17)
 
 Finding 94 of the 2026-12-10 audit.
@@ -65247,6 +65263,7 @@ agrees.
 The mapping case fails on the old parser, and the sequence case passed
 there already. The audit's second suggestion, to count key subtrees in
 `countNodes`, is not needed, because a key can no longer have one.
+
 ### 5.901 A data import held a fresh parse per pass that no budget charged (2026-12-17)
 
 Finding 90 of the 2026-12-10 audit.
@@ -65323,197 +65340,6 @@ difference, the empty path, and that is fixed above.
 `TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
-
-### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
-
-Finding 29 of the 2026-12-10 audit.
-
-**The defect.** The login backoff is charged when a check fails.
-Requests sent at once all pass `loginThrottled` before the first
-failure is recorded. A local login also takes one of the
-password-check slots (`loginLimit.acquire`, NumCPU/2 of them) before
-it checks, so a burst gets at most that many checks before the backoff
-applies. An LDAP login took no slot. One source could send thousands
-of binds for one name in each wave, as fast as the directory answered.
-That also let a caller push the directory's own lockout onto the
-account's owner.
-
-**Fixed.** An LDAP login takes a slot for the bind and releases it when
-the bind returns. With none free, it is refused with 503, as a local
-login is. The slots are shared, so a slow directory can hold them and
-refuse local logins for a moment. That is the same bound the local path
-has always had.
-
-**Not fixed.** A burst still gets as many binds as there are slots
-before the first failure counts. The audit's other suggestion, charging
-the backoff when a check starts and refunding it on success, would make
-it one. That is a change to the local path as well, and it is left for
-its own entry.
-
-**Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
-and expects 503, then frees them and expects a token. On the old code,
-the login with every slot held was answered 200.
-
-### 5.931 The macOS home guard before `rm -rf` took `..` (2026-12-17)
-
-Finding 127 of the 2026-12-10 audit.
-
-**The defect.** `mac_user.delete` with the home removed runs `rm -rf`
-as root on the account's `NFSHomeDirectory`, once `macSafeHome` agrees.
-That guard was a prefix test. It passed `/Users/../Library` and
-`/var/../etc`. So a caller granted only the account functions, the
-ones that set a home and remove an account, could delete any directory
-tree on the node. That caller had no grant for `cmd.*`.
-
-**Fixed.** `macSafeHome` refuses a home that is not already a clean
-path, so `..`, `.` and doubled slashes fail. The delete also resolves
-the home's links. It asks the guard again of the directory they lead
-to, and removes that directory, not the link. A home that does not
-resolve is not removed.
-
-**Tests.** `TestMacSafeHomeGuardsTheDelete` gained five paths that a
-prefix test passed. Without the clean-path check, all five were
-accepted.
-
-**Not run.** This was not run on a Mac. The link-resolution half is
-not tested: that would need a directory under `/Users`, and the
-machines where the tests ran have none.
-
-### 5.909 Taking a role away in policy.yaml did not reach a new login until the API restarted (2026-12-17)
-
-Finding 28 of the 2026-12-10 audit.
-
-**The defect.** A login freezes into its token the account's roles and
-whatever the policy binds to the principal (`rolesFor`). The API reads
-`policy.yaml` once, at start. 5.842 made the API read `accounts.yaml`
-again when it changes, and chapter 32's procedure "disable a person
-immediately" covers that file. Nothing covered taking away a role that
-the policy binds, while leaving the account enabled. An operator who
-removed the binding and revoked the account's tokens, as the procedure
-suggests, left a login that issued a new token with the removed role.
-That token lasts a whole `token_lifetime`, 12 hours by default, and it
-outlives the next restart, because its roles are frozen.
-
-**Changed.** Chapter 32 now gives the order that works: remove the
-binding, restart the API, then revoke. It also says why the other order
-does not work. The troubleshooting table already said that a policy
-change needs the hub and the API restarted.
-
-**Not fixed.** The API still reads the policy only at start. Reading it
-again when it changes, as it does for accounts, would also change how
-every request is authorized, not only what a login is given. That is a
-decision about the hub and the API together, and it is left open. The
-procedure is the control until then.
-
-**Not verified.** This was read from the code, not run. `serve.go` calls
-`policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
-removes a binding from a running API.
-
-### 5.932 nftables.save wrote to any path (2026-12-17)
-
-Finding 103 of the 2026-12-10 audit.
-
-**The defect.** `nftables.save` writes the running ruleset to `path`,
-as root, and it took any path. The listing holds rule comments, which
-a caller of `nftables.append` chooses. So a grant of `nftables.*`,
-which carries no arbitrary-code mark, could replace a cron table or a
-sudoers drop-in with lines the caller had partly written.
-
-**Fixed.** `path` must name a file that a distribution's boot-time
-restore reads, after the path is cleaned:
-- `NFTablesSavePath`, which is `/etc/nftables.conf` by default;
-- `/etc/nftables.conf`;
-- `/etc/sysconfig/nftables.conf`, which Red Hat's unit reads.
-
-Any other path is refused before `nft` runs. The live tests now
-redirect `NFTablesSavePath`, which exists for that purpose, and no
-longer pass a temporary path.
-
-**Tests.** `TestNFTablesSaveWritesOnlyTheRestoreFile` checks that the
-three restore files are allowed and that four other paths are refused.
-Without the check, all four were allowed. The two live tests changed
-how they name their file, and they have not been run here: they need
-root and nftables, and they run on the fleet's Linux legs.
-
-### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
-
-Finding 37 of the 2026-12-10 audit.
-
-**The defect.** `logrotate.show_conf`, `logrotate.get` and
-`logrotate.set` took `conf_file` as any path. logrotate's grammar reads
-`key value` lines, and the read functions return what they read. So a
-caller granted logrotate's reads, which are not `file.read`, could read
-whitespace-separated secrets from any root-readable file. With
-`conf_file: /root/.aws/credentials`, `logrotate.get` returned
-`aws_secret_access_key`. `set` could edit any file in the same way.
-#1114 marks it arbitrary_code, so it must now be named, but its
-path was still free.
-
-**Fixed.** `logrotateConfArg` takes only these, and refuses anything
-else:
-- the platform's logrotate.conf (`/etc/logrotate.conf`, or
-  `/usr/local/etc/logrotate.conf` on FreeBSD);
-- a file directly inside the `logrotate.d` beside it.
-
-The path is cleaned first, so `..` does not escape. This is the rule
-dnsutil's `hostsfile` follows (5.845). The files a configuration
-`include`s are still followed. They are named by the root-owned file,
-not by the caller.
-
-**Tests.** `TestLogrotateReadsOnlyTheSystemsConfiguration` writes a
-credentials file. It checks that `show_conf` and `get` refuse it, that
-a `..` path is refused, and that the default and a drop-in are taken.
-Without the check, `get` returned the secret. The tests that use a
-configuration of their own, unit and live, register it through
-`logrotateExtraConfs`, a test-only variable.
-
-**Not run.** The live conformance case, which is where `logrotate.set`'s
-evidence comes from, was not run here. It registers its `/tmp`
-configuration the same way, in-process, and runs on the fleet's Linux
-leg.
-
-### 5.914 allow_env and deny_env did not judge a job's pillarenv (2026-12-17)
-
-Finding 51 of the 2026-12-10 audit.
-
-**The defect.** `allow_env` and `deny_env` (issue 620) judged the
-environment a job's states come from, `Request.Env`. They did not judge
-`pillarenv`, the keyword that chooses the environment whose pillar the
-node is sent. A role allowed only `base` could run
-`state.apply pillarenv=prod` and render its states with prod's pillar,
-secrets included, on every node it could target. Only the node's
-`env_allowlist` stopped it. An orchestration step's `pillarenv` reaches
-the job the same way.
-
-**Fixed.** `checkPillarEnv` applies the same two lists to a job's
-`pillarenv` keyword:
-- A value that is not a string is refused, as an `env` that is not one
-  is refused.
-- An empty value is not judged.
-
-It runs both when the job names an environment and when it does not.
-`checkEnv` used to return early for a job with no environment, and that
-return would have skipped the new check too.
-
-Orchestration steps are covered with no extra code. A step's job is
-asked in `dispatchFor` with the step's keywords, and `pillarenv` is
-one of them.
-
-**Not judged.** Runners are not judged, for the reason `requestEnv`
-gives. `pillar.show_pillar` takes `env` and `pillarenv`, but it reads
-pillar rather than dispatching a job, and no environment list has ever
-judged it. That is left as it was.
-
-**Tests.** `TestAllowEnvJudgesTheJobsPillarEnvironment` checks five
-refusals:
-- another pillar environment, with and without an environment named;
-- another pillar environment through the `state` family;
-- a value that is not a string;
-- a pillar environment that `deny_env` names.
-
-It also checks four cases that are still allowed. With the check
-disabled, all five refusals fail. With only the early return restored,
-the four cases that name no environment fail.
 
 ### 5.904 gitfs bounded each ref's tree and not the trees together (2026-12-17)
 
@@ -65597,6 +65423,50 @@ which share `issueForIdentity`.
 **Tests.** `TestAnExpiredAssertionInsideTheSkewIsRefused` presents a
 token that expired ten seconds earlier, under a 12-hour lifetime. It
 gets 401. On the old code it got 200 and a token.
+
+### 5.907 An LDAP principal was the username as typed, so `ED` escaped a revoke of `ldap:ed` (2026-12-17)
+
+Finding 84 of the 2026-12-10 audit.
+
+**The defect.** With `ldap_principal_attribute` empty, which is the
+default, the principal was `ldap:` and the username as typed. A
+directory compares `uid` without regard to case or the space around
+it. So `ED`, ` ed` and `ed` bound as the same entry and were issued
+tokens for three principals. `halite-api token revoke --principal
+ldap:ed`, the documented step when an operator leaves, revoked one of
+them. The others kept their roles until they expired: 12 hours by
+default, if used within the 4-hour idle limit. Each spelling also had
+its own login backoff.
+
+**Fixed.**
+- The principal is the entry's own value of the attribute the user
+  filter matches: `uid` for the default `(uid=%s)`, found inside a
+  compound filter too. If the entry has several values, the one that
+  matches what was typed, ignoring case and space, is taken. A filter
+  that names no such attribute keeps the name as typed. A set
+  `ldap_principal_attribute` still wins.
+- The LDAP backoff key is the name in lower case with the space
+  trimmed.
+- The documentation for `ldap_principal_attribute` says so.
+
+**Behaviour change.** A binding written for a spelling other than the
+directory's, `ldap:Ed` for the entry `ed`, no longer matches.
+
+**Tests.**
+- `TestAnLDAPPrincipalIsTheDirectorysSpellingOfTheName` logs in as
+  `ED`, ` ed` and `Ed ` and expects `ldap:ed` for each. On the old
+  client they were `ldap:ED`, `ldap: ed` and `ldap:Ed `.
+- `TestAnLDAPNamesSpellingsShareOneBackoff` fails as `ED`, then
+  retries as ` ed`, and expects 429. On the old code it got 401.
+- The test directory compared values exactly, so it could not show the
+  defect. It now compares as a real directory compares `uid`: case
+  folded and surrounding space ignored (RFC 4519, RFC 4518). It does
+  not fold space inside a value.
+
+**Not verified.** No real directory was used. The behaviour depends on
+the directory matching as RFC 4519 says `uid` does. A directory with a
+case-sensitive user attribute would refuse `ED`, which is safe.
+
 ### 5.908 `token revoke --principal alice`, as the handbook gave it, revoked nothing (2026-12-17)
 
 Finding 22 of the 2026-12-10 audit.
@@ -65649,48 +65519,7 @@ procedure is the control until then.
 **Not verified.** This was read from the code, not run. `serve.go` calls
 `policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
 removes a binding from a running API.
-### 5.907 An LDAP principal was the username as typed, so `ED` escaped a revoke of `ldap:ed` (2026-12-17)
 
-Finding 84 of the 2026-12-10 audit.
-
-**The defect.** With `ldap_principal_attribute` empty, which is the
-default, the principal was `ldap:` and the username as typed. A
-directory compares `uid` without regard to case or the space around
-it. So `ED`, ` ed` and `ed` bound as the same entry and were issued
-tokens for three principals. `halite-api token revoke --principal
-ldap:ed`, the documented step when an operator leaves, revoked one of
-them. The others kept their roles until they expired: 12 hours by
-default, if used within the 4-hour idle limit. Each spelling also had
-its own login backoff.
-
-**Fixed.**
-- The principal is the entry's own value of the attribute the user
-  filter matches: `uid` for the default `(uid=%s)`, found inside a
-  compound filter too. If the entry has several values, the one that
-  matches what was typed, ignoring case and space, is taken. A filter
-  that names no such attribute keeps the name as typed. A set
-  `ldap_principal_attribute` still wins.
-- The LDAP backoff key is the name in lower case with the space
-  trimmed.
-- The documentation for `ldap_principal_attribute` says so.
-
-**Behaviour change.** A binding written for a spelling other than the
-directory's, `ldap:Ed` for the entry `ed`, no longer matches.
-
-**Tests.**
-- `TestAnLDAPPrincipalIsTheDirectorysSpellingOfTheName` logs in as
-  `ED`, ` ed` and `Ed ` and expects `ldap:ed` for each. On the old
-  client they were `ldap:ED`, `ldap: ed` and `ldap:Ed `.
-- `TestAnLDAPNamesSpellingsShareOneBackoff` fails as `ED`, then
-  retries as ` ed`, and expects 429. On the old code it got 401.
-- The test directory compared values exactly, so it could not show the
-  defect. It now compares as a real directory compares `uid`: case
-  folded and surrounding space ignored (RFC 4519, RFC 4518). It does
-  not fold space inside a value.
-
-**Not verified.** No real directory was used. The behaviour depends on
-the directory matching as RFC 4519 says `uid` does. A directory with a
-case-sensitive user attribute would refuse `ED`, which is safe.
 ### 5.910 The hub's event stream was open to every operator certificate (2026-12-17)
 
 Finding 43 of the 2026-12-10 audit.
@@ -65727,6 +65556,7 @@ both halves:
 
 Two older stream tests ran a hub with no policy, which now refuses the
 stream as it refuses every runner. They now use the lab's policy.
+
 ### 5.911 The hub's job routes gave a scoped caller another operator's runner calls (2026-12-17)
 
 Finding 80 of the 2026-12-10 audit.
@@ -65760,6 +65590,7 @@ call, and cannot reach it to stop it. Alice can read her own call, and
 ed can read hers. The call has finished, so the kill check requires the
 refusal before "already completed", which would confirm the job. Both
 of alice's refusals fail on the old code.
+
 ### 5.912 event.send let a scoped caller publish events about nodes outside its scope (2026-12-17)
 
 Finding 81 of the 2026-12-10 audit.
@@ -65793,6 +65624,7 @@ API, the scope is the operator's within the API's, as for every runner.
 a job lifecycle tag. On the old code it sent all four. An administrator
 still sends them. The scoped caller still sends a tag about web1 and a
 custom tag.
+
 ### 5.913 A runner call was scoped by rules whose argument limits refused it (2026-12-17)
 
 Finding 52 of the 2026-12-10 audit.
@@ -65831,6 +65663,50 @@ the arguments. The text is not exact, but it refuses the right call.
   Without the hub's change, carol read db1's pillar with `pillarenv`.
   The same call without the keyword reaches db1, and with the keyword
   reaches web1.
+
+### 5.914 allow_env and deny_env did not judge a job's pillarenv (2026-12-17)
+
+Finding 51 of the 2026-12-10 audit.
+
+**The defect.** `allow_env` and `deny_env` (issue 620) judged the
+environment a job's states come from, `Request.Env`. They did not judge
+`pillarenv`, the keyword that chooses the environment whose pillar the
+node is sent. A role allowed only `base` could run
+`state.apply pillarenv=prod` and render its states with prod's pillar,
+secrets included, on every node it could target. Only the node's
+`env_allowlist` stopped it. An orchestration step's `pillarenv` reaches
+the job the same way.
+
+**Fixed.** `checkPillarEnv` applies the same two lists to a job's
+`pillarenv` keyword:
+- A value that is not a string is refused, as an `env` that is not one
+  is refused.
+- An empty value is not judged.
+
+It runs both when the job names an environment and when it does not.
+`checkEnv` used to return early for a job with no environment, and that
+return would have skipped the new check too.
+
+Orchestration steps are covered with no extra code. A step's job is
+asked in `dispatchFor` with the step's keywords, and `pillarenv` is
+one of them.
+
+**Not judged.** Runners are not judged, for the reason `requestEnv`
+gives. `pillar.show_pillar` takes `env` and `pillarenv`, but it reads
+pillar rather than dispatching a job, and no environment list has ever
+judged it. That is left as it was.
+
+**Tests.** `TestAllowEnvJudgesTheJobsPillarEnvironment` checks five
+refusals:
+- another pillar environment, with and without an environment named;
+- another pillar environment through the `state` family;
+- a value that is not a string;
+- a pillar environment that `deny_env` names.
+
+It also checks four cases that are still allowed. With the check
+disabled, all five refusals fail. With only the early return restored,
+the four cases that name no environment fail.
+
 ### 5.915 The example `readonly` role granted grains.set (2026-12-17)
 
 Finding 26 of the 2026-12-10 audit.
@@ -65859,6 +65735,7 @@ both, and on nothing else.
 
 **Not covered.** The three prose copies are not loaded by the test.
 They were changed by hand to match the files.
+
 ### 5.916 A relay kept its route to a node after the node enrolled directly (2026-12-17)
 
 Finding 44 of the 2026-12-10 audit.
@@ -65905,6 +65782,7 @@ can no longer file its returns, that the node is not targetable through
 the relay, and that a message does not go down the relay's stream. On
 the old code all six checks failed. Each node checks one of the two
 call sites.
+
 ### 5.917 A revoked node's mine entries were still served (2026-12-17)
 
 Finding 47 of the 2026-12-10 audit.
@@ -65926,6 +65804,7 @@ that is accepted again is served again.
 **Tests.** In `TestARevokedNodesMineIsNotServed`, two web nodes
 publish and the balancer reads both. web2 is then revoked, and the
 balancer reads web1 alone. On the old code it still read web2.
+
 ### 5.918 A kill did not stop a batch in progress (2026-12-17)
 
 Finding 42 of the 2026-12-10 audit.
@@ -65955,6 +65834,7 @@ answer, so each slice waits out a one-second timeout. The job is killed
 once the first slice has reached two nodes. On the old code all six ran
 it. The assertion allows one slice that was already on its way when the
 kill landed, so a slow runner does not make the test flake.
+
 ### 5.919 A followed event stream outlived the certificate that opened it (2026-12-17)
 
 Finding 79 of the 2026-12-10 audit.
@@ -65984,6 +65864,44 @@ the old code it was still open 13 s after expiry, when the test gave
 up. The lab grants `event.listen`, and the test fails if the stream
 ends within a second. This stops it from passing on a stream that was
 refused.
+
+### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
+
+Finding 37 of the 2026-12-10 audit.
+
+**The defect.** `logrotate.show_conf`, `logrotate.get` and
+`logrotate.set` took `conf_file` as any path. logrotate's grammar reads
+`key value` lines, and the read functions return what they read. So a
+caller granted logrotate's reads, which are not `file.read`, could read
+whitespace-separated secrets from any root-readable file. With
+`conf_file: /root/.aws/credentials`, `logrotate.get` returned
+`aws_secret_access_key`. `set` could edit any file in the same way.
+#1114 marks it arbitrary_code, so it must now be named, but its
+path was still free.
+
+**Fixed.** `logrotateConfArg` takes only these, and refuses anything
+else:
+- the platform's logrotate.conf (`/etc/logrotate.conf`, or
+  `/usr/local/etc/logrotate.conf` on FreeBSD);
+- a file directly inside the `logrotate.d` beside it.
+
+The path is cleaned first, so `..` does not escape. This is the rule
+dnsutil's `hostsfile` follows (5.845). The files a configuration
+`include`s are still followed. They are named by the root-owned file,
+not by the caller.
+
+**Tests.** `TestLogrotateReadsOnlyTheSystemsConfiguration` writes a
+credentials file. It checks that `show_conf` and `get` refuse it, that
+a `..` path is refused, and that the default and a drop-in are taken.
+Without the check, `get` returned the secret. The tests that use a
+configuration of their own, unit and live, register it through
+`logrotateExtraConfs`, a test-only variable.
+
+**Not run.** The live conformance case, which is where `logrotate.set`'s
+evidence comes from, was not run here. It registers its `/tmp`
+configuration the same way, in-process, and runs on the fleet's Linux
+leg.
+
 ### 5.921 mac_defaults took any plist path as a domain and read it as root (2026-12-17)
 
 Finding 71 of the 2026-12-10 audit.
@@ -66018,6 +65936,7 @@ evidence. The live root test writes
 `/Library/Preferences/com.halite.selftest.system.N`, which the rule
 takes, and the other live tests use domain names. The fleet's macOS leg
 is where this runs next.
+
 ### 5.922 The gpg stage decrypted any PGP message a template put in the value (2026-12-17)
 
 Finding 86 of the 2026-12-10 audit.
@@ -66056,6 +65975,7 @@ grain's message came back decrypted.
 the shapes in one existing tree found literal block scalars only, with
 no imports, which this rule takes. That is a pattern count, not a
 render.
+
 ### 5.923 A mine reader met allow_tgt with grains it reported itself (2026-12-17)
 
 Finding 46 of the 2026-12-10 audit.
@@ -66088,6 +66008,7 @@ is to restrict by node ID, or to add the grain to
 node that claims `role: db` cannot read an entry kept for `G@role:db`.
 On the old code it could. An entry kept for `G@os:FreeBSD`, a trusted
 grain, still reaches the FreeBSD node and not the Linux one.
+
 ### 5.924 Config redaction skipped lists, and URL credentials (2026-12-17)
 
 Finding 75 of the 2026-12-10 audit.
@@ -66113,6 +66034,144 @@ a token in an `ext_pillar` list element, a credentialed git remote and
 a password two lists deep. None of the three reaches `opts`, the URLs'
 hosts do, and the live configuration still holds the remote as
 written. Without list recursion all four checks failed.
+
+### 5.925 The cloud grains published the instance identity signatures (2026-12-17)
+
+Finding 78 of the 2026-12-10 audit.
+
+**The defect.** `cloud_grains` walks the EC2 metadata service and
+publishes what it finds as grains. It excluded the instance's
+credentials (`iam/security-credentials`, `identity-credentials`), but
+not the signed instance identity document under
+`latest/dynamic/instance-identity`: `pkcs7`, `signature` and `rsa2048`.
+A service that authenticates EC2 instances accepts the signed document
+as proof of being the instance. Vault's aws auth method is one example.
+So a principal allowed only to read grains could replay the signature,
+log in as the instance's role, and read whatever that role can.
+
+**Fixed.** The three signature paths are excluded, and are never
+requested. The unsigned `document` is kept. It describes the instance
+(region, account, type), and nothing accepts it as proof without a
+signature.
+
+**Tests.** In `TestTheIdentitySignaturesAreNeverCollected`, none of
+the three signatures is collected or requested, and the document is
+still collected. On the old code all three were requested and
+published.
+
+**Not captured.** The test's metadata listing uses the path names in
+AWS's documentation. It was not captured from a live instance, so a
+signature path AWS adds later is not covered.
+
+### 5.927 An agentless state run sent files the hub hides from every node (2026-12-17)
+
+Finding 23 of the 2026-12-10 audit.
+
+**The defect.** `halite-hub ssh` sends the state tree with each
+agentless `state.*` job, up to 4 MiB, to every target. `inlineTree`
+built that tree from `file_roots` alone. It applied neither
+`file_ignore_glob` nor `file_ignore_regex`, neither the symlink policy
+nor the check that the roots do not hold the hub's own files. Serve
+applies all four. So a secret beside a state, or `.git` metadata, that
+the operator had hidden from every node went to every agentless target
+as root. That is two paths that must agree and did not: serve's tree
+and the agentless tree.
+
+**Fixed.** `servedRoots` is the one place file_roots become a served
+tree: the hub-files check, then `fileserver_follow_symlinks`, then both
+hiding settings. Serve and the agentless tree both use it.
+
+**Tests.** `TestAnAgentlessRunSendsNoFileTheHubHides` builds a tree
+with a file hidden by a glob and one hidden by a regex. It checks that
+the agentless job carries the visible file and neither hidden one. On
+the old code both hidden files were sent.
+
+**Not changed.** `treecmd.go`, `doctor.go` and the gitfs-only branch
+of serve still set the same fields inline. They already apply the
+hiding settings, so they agree today, but nothing holds them to the
+helper.
+
+### 5.928 mount's `config` wrote to any file (2026-12-17)
+
+Finding 102 of the 2026-12-10 audit.
+
+**The defect.** `mount.set_fstab`, `mount.rm_fstab`, `mount.fstab` and
+the `mount.mounted` and `mount.unmounted` states take `config`, the
+table to edit. It took any path. `set_fstab` writes a line of the
+caller's choosing to it as root, and `rm_fstab` deletes matching lines
+from it. So a wildcard grant of `mount.*` could write a line into a
+cron table or a profile script. Invariant I7 says no wildcard grant
+reaches code execution.
+
+**Fixed.** `config` must name the mount table, `/etc/fstab`, after the
+path is cleaned. Any other path is refused before anything is read or
+written. The functions return an error, and the states return a
+failed result. Salt's `config` exists for tables such as Solaris's
+vfstab, which this module does not parse, so the mount table is the
+only table the option has a reason to name. The tests name a table
+under the temporary directory through a test-only variable that is
+empty in a build.
+
+**Tests.** `TestMountConfigIsTheMountTableOnly` checks that four other
+paths are refused, including `/etc/fstab/../crontab` and a relative
+path, and that `/etc/./fstab` resolves to the table. Without the
+check, all four were taken. The existing mount tests pass unchanged.
+**On Windows.** The first version compared the home with
+`filepath.Clean`, which writes backslashes on Windows, so CI's Windows
+leg refused every home, `/Users/alice` included. The comparison uses
+`path.Clean`: a macOS home is a slash path wherever the check runs.
+
+### 5.931 The macOS home guard before `rm -rf` took `..` (2026-12-17)
+
+Finding 127 of the 2026-12-10 audit.
+
+**The defect.** `mac_user.delete` with the home removed runs `rm -rf`
+as root on the account's `NFSHomeDirectory`, once `macSafeHome` agrees.
+That guard was a prefix test. It passed `/Users/../Library` and
+`/var/../etc`. So a caller granted only the account functions, the
+ones that set a home and remove an account, could delete any directory
+tree on the node. That caller had no grant for `cmd.*`.
+
+**Fixed.** `macSafeHome` refuses a home that is not already a clean
+path, so `..`, `.` and doubled slashes fail. The delete also resolves
+the home's links. It asks the guard again of the directory they lead
+to, and removes that directory, not the link. A home that does not
+resolve is not removed.
+
+**Tests.** `TestMacSafeHomeGuardsTheDelete` gained five paths that a
+prefix test passed. Without the clean-path check, all five were
+accepted.
+
+**Not run.** This was not run on a Mac. The link-resolution half is
+not tested: that would need a directory under `/Users`, and the
+machines where the tests ran have none.
+
+### 5.932 nftables.save wrote to any path (2026-12-17)
+
+Finding 103 of the 2026-12-10 audit.
+
+**The defect.** `nftables.save` writes the running ruleset to `path`,
+as root, and it took any path. The listing holds rule comments, which
+a caller of `nftables.append` chooses. So a grant of `nftables.*`,
+which carries no arbitrary-code mark, could replace a cron table or a
+sudoers drop-in with lines the caller had partly written.
+
+**Fixed.** `path` must name a file that a distribution's boot-time
+restore reads, after the path is cleaned:
+- `NFTablesSavePath`, which is `/etc/nftables.conf` by default;
+- `/etc/nftables.conf`;
+- `/etc/sysconfig/nftables.conf`, which Red Hat's unit reads.
+
+Any other path is refused before `nft` runs. The live tests now
+redirect `NFTablesSavePath`, which exists for that purpose, and no
+longer pass a temporary path.
+
+**Tests.** `TestNFTablesSaveWritesOnlyTheRestoreFile` checks that the
+three restore files are allowed and that four other paths are refused.
+Without the check, all four were allowed. The two live tests changed
+how they name their file, and they have not been run here: they need
+root and nftables, and they run on the fleet's Linux legs.
+
 ### 5.933 Root opened its logs in the halite account's directory (2026-12-17)
 
 Findings 118 and 119 of the 2026-12-10 audit, and the same defect in
@@ -66148,118 +66207,7 @@ the four scripts and fails on any line of code that names a file under
 **Not run.** The scripts were syntax-checked with `sh -n`. They were
 not run under OpenRC, sysvinit or rc.subr. The FreeBSD scripts were not
 run on beastie, whose node they would change.
-### 5.925 The cloud grains published the instance identity signatures (2026-12-17)
 
-Finding 78 of the 2026-12-10 audit.
-
-**The defect.** `cloud_grains` walks the EC2 metadata service and
-publishes what it finds as grains. It excluded the instance's
-credentials (`iam/security-credentials`, `identity-credentials`), but
-not the signed instance identity document under
-`latest/dynamic/instance-identity`: `pkcs7`, `signature` and `rsa2048`.
-A service that authenticates EC2 instances accepts the signed document
-as proof of being the instance. Vault's aws auth method is one example.
-So a principal allowed only to read grains could replay the signature,
-log in as the instance's role, and read whatever that role can.
-
-**Fixed.** The three signature paths are excluded, and are never
-requested. The unsigned `document` is kept. It describes the instance
-(region, account, type), and nothing accepts it as proof without a
-signature.
-
-**Tests.** In `TestTheIdentitySignaturesAreNeverCollected`, none of
-the three signatures is collected or requested, and the document is
-still collected. On the old code all three were requested and
-published.
-
-**Not captured.** The test's metadata listing uses the path names in
-AWS's documentation. It was not captured from a live instance, so a
-signature path AWS adds later is not covered.
-### 5.927 An agentless state run sent files the hub hides from every node (2026-12-17)
-
-Finding 23 of the 2026-12-10 audit.
-
-**The defect.** `halite-hub ssh` sends the state tree with each
-agentless `state.*` job, up to 4 MiB, to every target. `inlineTree`
-built that tree from `file_roots` alone. It applied neither
-`file_ignore_glob` nor `file_ignore_regex`, neither the symlink policy
-nor the check that the roots do not hold the hub's own files. Serve
-applies all four. So a secret beside a state, or `.git` metadata, that
-the operator had hidden from every node went to every agentless target
-as root. That is two paths that must agree and did not: serve's tree
-and the agentless tree.
-
-**Fixed.** `servedRoots` is the one place file_roots become a served
-tree: the hub-files check, then `fileserver_follow_symlinks`, then both
-hiding settings. Serve and the agentless tree both use it.
-
-**Tests.** `TestAnAgentlessRunSendsNoFileTheHubHides` builds a tree
-with a file hidden by a glob and one hidden by a regex. It checks that
-the agentless job carries the visible file and neither hidden one. On
-the old code both hidden files were sent.
-
-**Not changed.** `treecmd.go`, `doctor.go` and the gitfs-only branch
-of serve still set the same fields inline. They already apply the
-hiding settings, so they agree today, but nothing holds them to the
-helper.
-### 5.928 mount's `config` wrote to any file (2026-12-17)
-
-Finding 102 of the 2026-12-10 audit.
-
-**The defect.** `mount.set_fstab`, `mount.rm_fstab`, `mount.fstab` and
-the `mount.mounted` and `mount.unmounted` states take `config`, the
-table to edit. It took any path. `set_fstab` writes a line of the
-caller's choosing to it as root, and `rm_fstab` deletes matching lines
-from it. So a wildcard grant of `mount.*` could write a line into a
-cron table or a profile script. Invariant I7 says no wildcard grant
-reaches code execution.
-
-**Fixed.** `config` must name the mount table, `/etc/fstab`, after the
-path is cleaned. Any other path is refused before anything is read or
-written. The functions return an error, and the states return a
-failed result. Salt's `config` exists for tables such as Solaris's
-vfstab, which this module does not parse, so the mount table is the
-only table the option has a reason to name. The tests name a table
-under the temporary directory through a test-only variable that is
-empty in a build.
-
-**Tests.** `TestMountConfigIsTheMountTableOnly` checks that four other
-paths are refused, including `/etc/fstab/../crontab` and a relative
-path, and that `/etc/./fstab` resolves to the table. Without the
-check, all four were taken. The existing mount tests pass unchanged.
-**On Windows.** The first version compared the home with
-`filepath.Clean`, which writes backslashes on Windows, so CI's Windows
-leg refused every home, `/Users/alice` included. The comparison uses
-`path.Clean`: a macOS home is a slash path wherever the check runs.
-### 5.935 Beacon and mine runs read under the process's revision pin (2026-12-17)
-
-Finding 132 of the 2026-12-10 audit.
-
-**The defect.** Under `require_state_signature`, every run reads an
-environment from the one signed revision it accepted first. A job gets
-a pin of its own from `pinTreeForRun`. A beacon poll and a mine update
-built their context from the agent's own tree instead. That tree's
-reads, having no run, fall back to the single pin a process keeps for
-a one-shot command. So the first revision the agent accepted answered
-every poll and update for the life of the process. This applied:
-- past that revision's expiry and past `state_signature_max_age`;
-- behind every newer revision that jobs had since moved the
-  high-water mark to.
-
-A newer revision, signed to withdraw a bad state, was refused for them
-as a changed file. The reverse also held: a refusal cached during an
-early outage refused every poll until the agent restarted.
-
-**Fixed.** `pinnedContext` gives each beacon poll and each mine update
-a copy of the node with pins of its own, as `executeJob` does. The
-process pin is now used only by one-shot commands, which is what it
-was for.
-
-**Tests.** `TestEachPollReadsTheRevisionSignedNow` signs a tree, reads
-it through one poll's context, then changes a state and signs again.
-The next poll reads the new revision. With the agent's own tree in
-place of the per-run copy, the second poll was refused with the
-changed file's hash.
 ### 5.934 A queued job was delivered without asking the policy again (2026-12-17)
 
 Finding 112 of the 2026-12-10 audit.
@@ -66298,6 +66246,37 @@ no submitter, on a hub with no policy. They now carry both.
 queued job's TTL. That is not built. Asking again at delivery covers a
 withdrawn grant whatever the TTL. It does not cover a credential that
 is revoked while its policy binding stays in place.
+
+### 5.935 Beacon and mine runs read under the process's revision pin (2026-12-17)
+
+Finding 132 of the 2026-12-10 audit.
+
+**The defect.** Under `require_state_signature`, every run reads an
+environment from the one signed revision it accepted first. A job gets
+a pin of its own from `pinTreeForRun`. A beacon poll and a mine update
+built their context from the agent's own tree instead. That tree's
+reads, having no run, fall back to the single pin a process keeps for
+a one-shot command. So the first revision the agent accepted answered
+every poll and update for the life of the process. This applied:
+- past that revision's expiry and past `state_signature_max_age`;
+- behind every newer revision that jobs had since moved the
+  high-water mark to.
+
+A newer revision, signed to withdraw a bad state, was refused for them
+as a changed file. The reverse also held: a refusal cached during an
+early outage refused every poll until the agent restarted.
+
+**Fixed.** `pinnedContext` gives each beacon poll and each mine update
+a copy of the node with pins of its own, as `executeJob` does. The
+process pin is now used only by one-shot commands, which is what it
+was for.
+
+**Tests.** `TestEachPollReadsTheRevisionSignedNow` signs a tree, reads
+it through one poll's context, then changes a state and signs again.
+The next poll reads the new revision. With the agent's own tree in
+place of the per-run copy, the second poll was refused with the
+changed file's hash.
+
 ### 5.936 The node's metrics listener held any number of idle connections (2026-12-17)
 
 Finding 95 of the 2026-12-10 audit.
@@ -66325,6 +66304,7 @@ two, a third connection is not accepted while two are held, and it is
 accepted when one of them closes. Without the slots, the third was
 accepted. The timeouts are not tested, because a test would wait 30
 seconds.
+
 ### 5.937 A file listing hashed the whole environment on every request (2026-12-17)
 
 Finding 107 of the 2026-12-10 audit.
@@ -66355,6 +66335,7 @@ nothing there (`fileid_other.go`). Windows is one such platform.
 each request, and there is still no per-node limit on listing
 requests. What is removed is the hashing, which was most of the cost.
 That is per 5.785's profile. It was not measured again for listings.
+
 ### 5.938 file.seek_read allocated the size it was asked for (2026-12-17)
 
 Finding 123 of the 2026-12-10 audit.
@@ -66380,6 +66361,7 @@ request is refused, naming the bound, and that a read of the full bound
 past a file's end answers with what is there. Without the first bound,
 the 1 TiB request was not refused. It was answered safely, because the
 second bound clamped it to the file's size.
+
 ### 5.939 The extension pool lost a process handed to a waiter that had given up (2026-12-17)
 
 Finding 99 of the 2026-12-10 audit.
@@ -66406,6 +66388,7 @@ goes back through `release`.
 builds the losing order: `release` hands a waiter the process, and the
 waiter abandons it afterwards. The process ends up idle in the pool.
 Without the receive, it was lost and the slot stayed counted as live.
+
 ### 5.940 Writing a call to an extension was not bounded (2026-12-17)
 
 Finding 100 of the 2026-12-10 audit.
@@ -66430,6 +66413,7 @@ call with a 1 MiB argument to a `sleep` process, which never reads its
 input. The call ends with `ErrTimeout` at its 1-second deadline. With
 an unbounded write, it was still writing 20 seconds later. The test is
 Unix-only, because it needs `sleep`.
+
 ### 5.941 Killing an extension left its children running (2026-12-17)
 
 Finding 101 of the 2026-12-10 audit.
@@ -66460,6 +66444,7 @@ checks that the child is gone. Without the group signal, the child was
 still running ten seconds later. The test was run both as a native
 FreeBSD binary and under the Linux compatibility layer on beastie, and
 it passed on both.
+
 ### 5.942 A node's conflicting anchor reports were recorded without bound (2026-12-17)
 
 Finding 108 of the 2026-12-10 audit.
@@ -66496,6 +66481,7 @@ three cases:
 **Not changed.** Accepted heads still add a line each, at the rate the
 node's token bucket allows. A busy honest node does the same, so this
 change does not cap them.
+
 ### 5.943 A node's mine data on the hub had no bound (2026-12-17)
 
 Finding 111 of the 2026-12-10 audit.
@@ -66520,6 +66506,7 @@ no longer read.
 under a new name each time. One of the publications is refused, the
 stored file stays within the bound, and it can still be read. Without
 the bound, all forty publications were kept.
+
 ### 5.944 A tab in a flow collection scanned back to the start of its line (2026-12-17)
 
 Finding 116 of the 2026-12-10 audit.
@@ -66544,6 +66531,7 @@ start in two places, and it restores the flag it saved there too.
 `TestALongLineOfTabsInAFlowCollectionParsesQuickly` bounds it at 2
 seconds. On the old scan the test failed at 51 seconds. The whole YAML
 package suite passes unchanged.
+
 ### 5.946 The root agent decoded any signal a local process sent it (2026-12-17)
 
 Finding 129 of the 2026-12-10 audit.
@@ -66586,36 +66574,6 @@ leg after the change reaches `main`.
 in the right shape, with a made-up result. Nothing checks which sender
 a signal came from.
 
-### 5.963 A service job believed any sender's JobRemoved (2026-12-17)
-
-Finding 128 of the 2026-12-10 audit.
-
-**The defect.** The systemd provider waits for systemd's `JobRemoved`
-signal to learn how a start, stop, restart or reload ended. It took
-that signal from any sender. The match rule names systemd as the
-sender, but a match rule only chooses which broadcasts the bus routes
-to the connection. A signal sent directly to the agent's own bus name
-arrives without one. So any local account that can reach the system bus
-could send a `JobRemoved` naming the job, with any result. A failed
-start was reported done, or a good one failed. Every signal was also
-kept in a map for the whole wait, whatever job it named.
-
-**Fixed.** After `Hello`, the provider asks the bus which unique name
-owns `org.freedesktop.systemd1` (`GetNameOwner`). Only a `JobRemoved`
-whose sender is that name, on the Manager interface, is read. The bus
-stamps the sender, and no client can set it. Once the job's path is
-known, only that job's result is kept. The 5.946 rule that skips other
-signals' bodies now uses the same check.
-
-**Tests.** `TestAJobRemovedFromAnotherSenderIsNotBelieved` checks the
-filter: systemd's own signal is accepted, one from another connection
-or another interface is not. Without the sender check, the forged
-signal was believed.
-
-**Not run.** No real systemd or system bus has run this. The extra
-`GetNameOwner` call and the sender comparison need the Linux fleet
-leg's systemd tests after merge. If systemd restarts during a job, its
-unique name changes, and the job waits until its deadline.
 ### 5.947 A withdrawn mtls hook sender kept firing its hook (2026-12-17)
 
 Finding 97 of the 2026-12-10 audit.
@@ -66660,6 +66618,7 @@ The test was broken in two ways:
 
 **Not covered.** There is no CRL or OCSP. The list is the operator's
 to keep.
+
 ### 5.948 Reconcile took a serial off the denylist from a stale snapshot (2026-12-17)
 
 Finding 134 of the 2026-12-10 audit.
@@ -66697,6 +66656,7 @@ the hub's revoke, renew, delete and reconcile tests pass.
 **Not tested.** The race itself, a revoke landing between the reconcile
 loop's read and its walk, is not reproduced. The test calls the
 decision directly with a stale snapshot.
+
 ### 5.951 A node could name any chain for its events (2026-12-17)
 
 Finding 113 of the 2026-12-10 audit.
@@ -66725,6 +66685,7 @@ as `1042`. The hub's event and reactor tests pass.
 **Not changed.** Inside its own namespace a node still chooses the
 chain name, and so it still chooses which worker its events hash to.
 The per-node event rate bounds how much it can send there.
+
 ### 5.952 A relay could claim a node whose key record could not be read (2026-12-17)
 
 Finding 114 of the 2026-12-10 audit.
@@ -66745,304 +66706,7 @@ the error.
 record file that will not parse in the store. The claim on that node
 is refused, and a claim on a name with no record is still allowed.
 With the old check, the unreadable record's claim was allowed.
-### 5.955 `debconf.set` reported password answers in cleartext (2026-12-17)
 
-Finding 122 of the 2026-12-10 audit.
-
-**The defect.** The `debconf.set` state reports each answer it sets as
-a change from the current value to the new one. For a `type: password`
-answer, the new value is the password. That value comes from the tree
-or the pillar, and it went into the job return, the `ret` event and
-every returner export. Principals that can read those, but have no
-right to the node's pillar, could read it. Test runs reported it too.
-An answer that debconf has not marked as seen counts as not converged,
-so the password went out again on every run.
-
-**Fixed.** A password answer is reported as `(unchanged)` → `(set)`,
-which is how the `user` state reports a password. Other answers are
-reported in full, as before.
-
-**Tests.** `TestADebconfPasswordIsNotInTheChanges` sets a password
-answer and a string answer, in a test run and in a real one, against a
-recorded `debconf-show`. The password is in neither side of its change
-nor in the comment. The string answer is still reported with its value.
-With the password check disabled, the password was the change's new
-value in both runs.
-
-**Not covered.** `debconf-set-selections` reports a problem on stderr,
-and the state returns that output's first line as its error. Whether
-that line can ever quote a value was not captured.
-### 5.956 `mac_keychain.install` returned its passphrase in an error (2026-12-17)
-
-Finding 126 of the 2026-12-10 audit.
-
-**The defect.** `security import` takes the PKCS#12 passphrase as `-P`
-on its command line, because `-P` is its only non-GUI form (5.488). A
-timeout, a cancel or an output limit is an error that quotes the whole
-command line, `-P` and the passphrase included. The install returned
-that error unchanged. An error goes into the job return, the job
-cache, the event bus and every returner, where principals who were
-never given the pillar the passphrase came from can read it. What
-`security` printed was returned unchanged too.
-
-**Fixed.** The install takes the passphrase out of every error it
-returns, as `pro.go` does for its token (5.687). This covers both an
-error from the run and the first line of `security`'s own output.
-
-**Tests.** `TestAKeychainInstallErrorDoesNotQuoteThePassphrase` covers
-two cases:
-- A run that fails with the timeout error the runner really produces,
-  which quotes `cmd.String()`.
-- A `security` that prints the passphrase back.
-
-Neither error holds the passphrase. Without the scrub, both did.
-
-**Not changed.** The passphrase is still in the process table while
-`security` runs, as 5.488 records.
-
-**Not run.** This was not run on a Mac.
-### 5.958 Hidden files could be fetched in other letters on a case-folding filesystem (2026-12-17)
-
-Finding 131 of the 2026-12-10 audit.
-
-**The defect.** `file_ignore_glob` and `file_ignore_regex` hide paths
-from the hub's file server. A fetch matched them against the name in
-the request, exactly. On a filesystem that folds case, such as macOS
-by default or Windows, `Secret.KEY` opens the same file as
-`secret.key`. So a node asking for a hidden file in other letters got
-it, and the listing, which reads names from the disk, still said it was
-hidden.
-
-**Fixed.** On a root whose filesystem folds case, the rules also match
-case-folded, in the fetch and in the listing alike, so that the two
-still agree. A root on a filesystem that does not fold is unchanged:
-there, `Secret.KEY` is another file, which the rule does not name.
-
-Whether a root's filesystem folds case is asked once per root. The
-probe checks whether the root's name with its letters' case swapped
-reaches the same file. If the root's name has no letter, the probe asks
-the same of the first entry in the root that has one. A root where
-neither has a letter is taken to fold, because folding can only hide
-more.
-
-**Tests.** `TestIgnoreRulesFoldCaseWhereTheFilesystemDoes` holds three
-files: `Secret.KEY`, `PRIVATE/token` and `init.sls`. The rules are
-`*.key` and `^private/`.
-- On beastie's ZFS, the probe answers "does not fold", and
-  `Secret.KEY` is served as before.
-- With the probe made to answer "folds", neither hidden file is
-  served, and the listing holds only `init.sls`.
-
-Without the folding, both hidden files were served and listed. The
-test passed under the Linux layer and as a native FreeBSD binary.
-
-**Not run.** The probe has not been run on a filesystem that really
-folds case. That would be macOS, Windows, or a ZFS dataset with
-`casesensitivity=insensitive`, which needs root to create.
-### 5.959 An orchestration's `wait_for_event` read events its caller may not see (2026-12-17)
-
-Finding 133 of the 2026-12-10 audit.
-
-**The defect.** The `salt.wait_for_event` step reads the event bus
-until an event matches its tag. It records the matched event, with its
-data, in the run's changes. It read the bus unfiltered. The caller
-chooses the orchestration and the tag. So an operator bound to `web*`
-and allowed to orchestrate could wait for, and read, events their scope
-hides:
-- job returns and other events for nodes outside the scope;
-- other principals' job and run events, with their arguments
-  (issue 886);
-- hook bodies.
-
-**Fixed.** The step reads through `readVisible`, the filter that
-`event.replay` uses. The caller is judged by their runner scope for
-`state.orchestrate`. When the caller acts for an operator, that scope
-is narrowed to the operator's, as `CallRunner` does. An event the
-caller may not see is passed over, not matched.
-
-**Tests.** In `TestAWaitForEventStepSeesOnlyWhatItsCallerMay`, a caller
-bound to `web*` waits on a tag. Events from `db1` and `web1` are sent
-in that order, again and again. The step matches `web1`'s event. With
-the unfiltered read, it matched `db1`'s. The hub's orchestration tests
-pass.
-
-**For operators.** An orchestration that waited for an event about a
-node outside its caller's `state.orchestrate` scope now waits until its
-timeout.
-### 5.960 `pkgrepo.get_repo` read a file named by an unchecked path (2026-12-17)
-
-Finding 104 of the 2026-12-10 audit.
-
-**The defect.** A repository's name becomes the name of its file:
-`<name>.list` under apt's directory, or `<name>.repo` under yum's.
-`del_repo` and the `pkgrepo` states check the name with `repoKey`
-first. `get_repo` passed the name on as given. So a principal granted
-only that read function could ask for `../../../root/x`. The root
-agent then read any file ending in `.list` or `.repo` anywhere on the
-node and returned its parsed fields.
-
-**Fixed.** `get_repo` checks the name with `repoKey`, as `del_repo`
-does, before it looks for a provider or reads anything. A name that
-holds a path, `..` or a leading dot is refused.
-
-**Tests.** `TestGetRepoRefusesANameThatHoldsAPath` asks for three such
-names, and the refusal names each one as not a repository name. With
-the check removed, the request reached the provider lookup, which on
-this host has no provider to give.
-
-**Not run.** The provider's own read with a traversing name was not
-run on an apt or yum host. The check runs before any provider is
-chosen, so that read is no longer reached.
-### 5.961 URL redaction missed passwords holding `/`, `?`, `#` or `@` (2026-12-17)
-
-Finding 135 of the 2026-12-10 audit.
-
-**The defect.** `redact.URLCredentials` removes the user and password
-from URLs in diagnostics, job returns and logs. Its pattern ended the
-userinfo at the first `/`, `?`, `#`, `@` or whitespace (5.103). A
-password holding one of those characters, not percent-encoded, ended
-the match early. So `https://u:pa/ss@host` matched nothing, and the
-password stayed in the text whole. `https://u:pa@ss@host` lost only
-the part before the first `@`.
-
-**Fixed.** The match is bounded by whitespace instead. Within one
-unbroken token, the userinfo runs to the last `@` that is followed by
-something shaped like a host and then the end of the authority. The
-host, the port and the path after it are kept. Two URLs separated by a
-space are still two matches, which is the case 5.103 protects.
-
-**The price.** A URL with an `@` in its path or query loses everything
-before that `@`. Nothing in the text tells that URL apart from a
-password that holds a `/`. That makes a diagnostic shorter. The
-alternative is printing a credential.
-
-**Tests.**
-- `TestAURLPasswordWithReservedCharactersIsRedactedWhole` uses a
-  password holding each of the four characters. The password is gone,
-  and the host, port and path remain. With the old pattern, all four
-  passwords survived.
-- `TestAnAtInAURLPathShortensOnlyThatURL` records the price.
-- The existing redaction tests pass unchanged, including the 5.103
-  lines.
-### 5.964 An agentless return could carry a forged frame (2026-12-17)
-
-Finding 136 of the 2026-12-10 audit.
-
-**The defect.** An agentless run's binary writes its return between a
-begin line and an end line, and `sshexec.Unframe` takes the last frame
-from the target's stdout. It looked for the markers anywhere in the
-text. The return holds text the target supplies: a file's contents, a
-command's output, a log line. So anybody whose words reached the return
-could write both markers with a forged return between them. That was
-the last frame in the output, and the hub reported it for the target:
-success, say, for a job that failed.
-
-**Fixed.** A frame is three whole lines: begin, the return, end. That is
-what the binary writes. The return is compact JSON, which cannot hold a
-raw newline, so a marker inside one of its strings is never a line of
-its own. `Unframe` takes the last such three lines.
-
-**Tests.** `TestMarkersInsideTheReturnDoNotFrameIt` frames a return
-whose string holds both markers and a forged return. The binary's own
-return is read. With the old `Unframe`, the forged one was read. The
-existing frame tests pass, as do `halite-node`'s oneshot tests, which
-frame real output.
-
-**Not covered.** The frame is still forgeable by whatever writes whole
-lines to the target's stdout after the binary, such as a logout script.
-Only the login account controls that, and it controls the binary too.
-### 5.962 A node's control characters reached the operator's terminal (2026-12-17)
-
-Findings 106, 115 and 117 of the 2026-12-10 audit: one defect in three
-printers.
-
-**The defect.** The `nested` and `txt` output formats, the highstate
-output that `halite-hub run` prints, and the orchestration timeline
-write what nodes returned to the terminal as it is. A node chooses its strings and its
-map keys. A compromised node's return could therefore:
-- move the cursor, clear lines and use carriage returns to overwrite
-  the rows printed for other nodes, so that a failure looked like a
-  success;
-- use OSC sequences to set the window title or, where the terminal
-  allows it, the clipboard (OSC 52), with a command for the operator to
-  paste.
-
-**Fixed.** `cli.Visible` prints every control character except a
-newline and a tab the way Go quotes one, so an escape appears as the
-text `\x1b` instead of being sent. Invalid UTF-8 is spelled out the same
-way. `Visible` is applied to the scalars and keys of `nested` and
-`txt`, and to the whole of the highstate output in `printReturn`.
-`cli.VisibleValue` applies it to every string in the decoded run before
-`printTimeline` formats it. That
-output is printed without colour, so every escape in it came from the
-node. It is applied always, not only when output is a terminal, because
-piped output reaches one too, through `less -R` or a log printed later.
-
-**Tests.** `TestControlCharactersFromANodeArePrintedNotSent` renders a
-return with cursor movement, a carriage return and an OSC 52 sequence,
-in a key and in values, in both formats. No escape, CR or BEL reaches
-the output, and the escape is shown. A newline and a tab are kept.
-Without `Visible`, all three were sent.
-`TestAnOrchestrationTimelineDoesNotSendANodesEscapes` renders a failed
-run whose step ID and comment hold escapes, through `renderOrch`.
-Nothing is sent. Without `VisibleValue`, the escape and the carriage
-return were sent. The highstate path in `printReturn` is covered by
-`Visible`'s own tests, not by a test of its own.
-
-**Not covered.**
-- JSON output escapes control characters already. YAML output was not
-  checked.
-- `halite-node`'s own state output is the node's own data on the
-  node's own terminal, and was left alone.
-### 5.965 A node set the beacon metrics' labels and drop count (2026-12-17)
-
-Finding 110 of the 2026-12-10 audit.
-
-**The defect.** The hub counts a node's beacon events by the beacon
-name in the event tag, and adds the `dropped` number from an overflow
-event to `halite_beacon_dropped_total`. Both are the node's own text.
-A node could put any bytes in a label, fill the label family so that
-real beacons went to the overflow label, and push the drop counter to
-any value, such as 1e308. That hides or fakes the loss signal that
-operators alert on. A counter cannot be brought back down.
-
-**Fixed.**
-- A beacon name of more than 64 characters, or with anything but
-  letters, digits, `_`, `-` and `.`, is counted as `other`, as
-  `metricFun` treats a function name.
-- One overflow event counts at most 10,000 drops. A node reports what
-  one push discarded, which is at most its queue.
-
-**Tests.** `TestANodeCannotSetTheBeaconDropCountOrLabel` sends an
-overflow of 1e308 and one under a name holding a space and a quote. The
-counter reads 10,000, and the second is counted under `other`. With
-either check removed, the test failed.
-
-**Not covered.** A node can still create up to the family's limit of
-well-shaped beacon names. The hub does not know which beacons a node
-is configured with.
-### 5.966 An unclean request path became an API route label (2026-12-17)
-
-Finding 121 of the 2026-12-10 audit.
-
-**The defect.** The API counts requests by route, and `routeOf` keeps
-the tail after a known prefix, such as `/v1/nodes/{id}/state`. The fix
-in 5.509 labels a path the mux has no route for as unmatched. It asked
-the mux which pattern matched, and only the catch-all counted as
-unmatched. A path that is not in its canonical form, such as
-`/v1/jobs/a/<random>/../../x`, is answered by the mux's redirect
-instead, so it kept its tail as the label. Without a token, a caller
-could make a new series for each request, fill each family's bound of
-512, and send real routes to the overflow label.
-
-**Fixed.** A path that the mux would redirect to its canonical form is
-labelled unmatched. `canonicalPath` repeats net/http's cleaning, which
-keeps a trailing slash.
-
-**Tests.** `TestAnUncleanPathIsNotARouteLabel` requests ten `..` paths
-under the job and node prefixes without a token. None of them appears
-as a label, and they are counted as unmatched. Without the check, the
-random segments became labels.
 ### 5.953 Any account's process named `shutdown` counted as a pending shutdown (2026-12-17)
 
 Finding 105 of the 2026-12-10 audit.
@@ -67086,6 +66750,345 @@ root, the process belongs to that account, so the test now asserts that
 `rebootPending` does not see it, and skips the cancel half. With the
 root check removed, that assertion failed against the real `ps` on
 FreeBSD 15.2. The cancel half was not run, because it needs root.
+
+### 5.955 `debconf.set` reported password answers in cleartext (2026-12-17)
+
+Finding 122 of the 2026-12-10 audit.
+
+**The defect.** The `debconf.set` state reports each answer it sets as
+a change from the current value to the new one. For a `type: password`
+answer, the new value is the password. That value comes from the tree
+or the pillar, and it went into the job return, the `ret` event and
+every returner export. Principals that can read those, but have no
+right to the node's pillar, could read it. Test runs reported it too.
+An answer that debconf has not marked as seen counts as not converged,
+so the password went out again on every run.
+
+**Fixed.** A password answer is reported as `(unchanged)` → `(set)`,
+which is how the `user` state reports a password. Other answers are
+reported in full, as before.
+
+**Tests.** `TestADebconfPasswordIsNotInTheChanges` sets a password
+answer and a string answer, in a test run and in a real one, against a
+recorded `debconf-show`. The password is in neither side of its change
+nor in the comment. The string answer is still reported with its value.
+With the password check disabled, the password was the change's new
+value in both runs.
+
+**Not covered.** `debconf-set-selections` reports a problem on stderr,
+and the state returns that output's first line as its error. Whether
+that line can ever quote a value was not captured.
+
+### 5.956 `mac_keychain.install` returned its passphrase in an error (2026-12-17)
+
+Finding 126 of the 2026-12-10 audit.
+
+**The defect.** `security import` takes the PKCS#12 passphrase as `-P`
+on its command line, because `-P` is its only non-GUI form (5.488). A
+timeout, a cancel or an output limit is an error that quotes the whole
+command line, `-P` and the passphrase included. The install returned
+that error unchanged. An error goes into the job return, the job
+cache, the event bus and every returner, where principals who were
+never given the pillar the passphrase came from can read it. What
+`security` printed was returned unchanged too.
+
+**Fixed.** The install takes the passphrase out of every error it
+returns, as `pro.go` does for its token (5.687). This covers both an
+error from the run and the first line of `security`'s own output.
+
+**Tests.** `TestAKeychainInstallErrorDoesNotQuoteThePassphrase` covers
+two cases:
+- A run that fails with the timeout error the runner really produces,
+  which quotes `cmd.String()`.
+- A `security` that prints the passphrase back.
+
+Neither error holds the passphrase. Without the scrub, both did.
+
+**Not changed.** The passphrase is still in the process table while
+`security` runs, as 5.488 records.
+
+**Not run.** This was not run on a Mac.
+
+### 5.958 Hidden files could be fetched in other letters on a case-folding filesystem (2026-12-17)
+
+Finding 131 of the 2026-12-10 audit.
+
+**The defect.** `file_ignore_glob` and `file_ignore_regex` hide paths
+from the hub's file server. A fetch matched them against the name in
+the request, exactly. On a filesystem that folds case, such as macOS
+by default or Windows, `Secret.KEY` opens the same file as
+`secret.key`. So a node asking for a hidden file in other letters got
+it, and the listing, which reads names from the disk, still said it was
+hidden.
+
+**Fixed.** On a root whose filesystem folds case, the rules also match
+case-folded, in the fetch and in the listing alike, so that the two
+still agree. A root on a filesystem that does not fold is unchanged:
+there, `Secret.KEY` is another file, which the rule does not name.
+
+Whether a root's filesystem folds case is asked once per root. The
+probe checks whether the root's name with its letters' case swapped
+reaches the same file. If the root's name has no letter, the probe asks
+the same of the first entry in the root that has one. A root where
+neither has a letter is taken to fold, because folding can only hide
+more.
+
+**Tests.** `TestIgnoreRulesFoldCaseWhereTheFilesystemDoes` holds three
+files: `Secret.KEY`, `PRIVATE/token` and `init.sls`. The rules are
+`*.key` and `^private/`.
+- On beastie's ZFS, the probe answers "does not fold", and
+  `Secret.KEY` is served as before.
+- With the probe made to answer "folds", neither hidden file is
+  served, and the listing holds only `init.sls`.
+
+Without the folding, both hidden files were served and listed. The
+test passed under the Linux layer and as a native FreeBSD binary.
+
+**Not run.** The probe has not been run on a filesystem that really
+folds case. That would be macOS, Windows, or a ZFS dataset with
+`casesensitivity=insensitive`, which needs root to create.
+
+### 5.959 An orchestration's `wait_for_event` read events its caller may not see (2026-12-17)
+
+Finding 133 of the 2026-12-10 audit.
+
+**The defect.** The `salt.wait_for_event` step reads the event bus
+until an event matches its tag. It records the matched event, with its
+data, in the run's changes. It read the bus unfiltered. The caller
+chooses the orchestration and the tag. So an operator bound to `web*`
+and allowed to orchestrate could wait for, and read, events their scope
+hides:
+- job returns and other events for nodes outside the scope;
+- other principals' job and run events, with their arguments
+  (issue 886);
+- hook bodies.
+
+**Fixed.** The step reads through `readVisible`, the filter that
+`event.replay` uses. The caller is judged by their runner scope for
+`state.orchestrate`. When the caller acts for an operator, that scope
+is narrowed to the operator's, as `CallRunner` does. An event the
+caller may not see is passed over, not matched.
+
+**Tests.** In `TestAWaitForEventStepSeesOnlyWhatItsCallerMay`, a caller
+bound to `web*` waits on a tag. Events from `db1` and `web1` are sent
+in that order, again and again. The step matches `web1`'s event. With
+the unfiltered read, it matched `db1`'s. The hub's orchestration tests
+pass.
+
+**For operators.** An orchestration that waited for an event about a
+node outside its caller's `state.orchestrate` scope now waits until its
+timeout.
+
+### 5.960 `pkgrepo.get_repo` read a file named by an unchecked path (2026-12-17)
+
+Finding 104 of the 2026-12-10 audit.
+
+**The defect.** A repository's name becomes the name of its file:
+`<name>.list` under apt's directory, or `<name>.repo` under yum's.
+`del_repo` and the `pkgrepo` states check the name with `repoKey`
+first. `get_repo` passed the name on as given. So a principal granted
+only that read function could ask for `../../../root/x`. The root
+agent then read any file ending in `.list` or `.repo` anywhere on the
+node and returned its parsed fields.
+
+**Fixed.** `get_repo` checks the name with `repoKey`, as `del_repo`
+does, before it looks for a provider or reads anything. A name that
+holds a path, `..` or a leading dot is refused.
+
+**Tests.** `TestGetRepoRefusesANameThatHoldsAPath` asks for three such
+names, and the refusal names each one as not a repository name. With
+the check removed, the request reached the provider lookup, which on
+this host has no provider to give.
+
+**Not run.** The provider's own read with a traversing name was not
+run on an apt or yum host. The check runs before any provider is
+chosen, so that read is no longer reached.
+
+### 5.961 URL redaction missed passwords holding `/`, `?`, `#` or `@` (2026-12-17)
+
+Finding 135 of the 2026-12-10 audit.
+
+**The defect.** `redact.URLCredentials` removes the user and password
+from URLs in diagnostics, job returns and logs. Its pattern ended the
+userinfo at the first `/`, `?`, `#`, `@` or whitespace (5.103). A
+password holding one of those characters, not percent-encoded, ended
+the match early. So `https://u:pa/ss@host` matched nothing, and the
+password stayed in the text whole. `https://u:pa@ss@host` lost only
+the part before the first `@`.
+
+**Fixed.** The match is bounded by whitespace instead. Within one
+unbroken token, the userinfo runs to the last `@` that is followed by
+something shaped like a host and then the end of the authority. The
+host, the port and the path after it are kept. Two URLs separated by a
+space are still two matches, which is the case 5.103 protects.
+
+**The price.** A URL with an `@` in its path or query loses everything
+before that `@`. Nothing in the text tells that URL apart from a
+password that holds a `/`. That makes a diagnostic shorter. The
+alternative is printing a credential.
+
+**Tests.**
+- `TestAURLPasswordWithReservedCharactersIsRedactedWhole` uses a
+  password holding each of the four characters. The password is gone,
+  and the host, port and path remain. With the old pattern, all four
+  passwords survived.
+- `TestAnAtInAURLPathShortensOnlyThatURL` records the price.
+- The existing redaction tests pass unchanged, including the 5.103
+  lines.
+
+### 5.962 A node's control characters reached the operator's terminal (2026-12-17)
+
+Findings 106, 115 and 117 of the 2026-12-10 audit: one defect in three
+printers.
+
+**The defect.** The `nested` and `txt` output formats, the highstate
+output that `halite-hub run` prints, and the orchestration timeline
+write what nodes returned to the terminal as it is. A node chooses its strings and its
+map keys. A compromised node's return could therefore:
+- move the cursor, clear lines and use carriage returns to overwrite
+  the rows printed for other nodes, so that a failure looked like a
+  success;
+- use OSC sequences to set the window title or, where the terminal
+  allows it, the clipboard (OSC 52), with a command for the operator to
+  paste.
+
+**Fixed.** `cli.Visible` prints every control character except a
+newline and a tab the way Go quotes one, so an escape appears as the
+text `\x1b` instead of being sent. Invalid UTF-8 is spelled out the same
+way. `Visible` is applied to the scalars and keys of `nested` and
+`txt`, and to the whole of the highstate output in `printReturn`.
+`cli.VisibleValue` applies it to every string in the decoded run before
+`printTimeline` formats it. That
+output is printed without colour, so every escape in it came from the
+node. It is applied always, not only when output is a terminal, because
+piped output reaches one too, through `less -R` or a log printed later.
+
+**Tests.** `TestControlCharactersFromANodeArePrintedNotSent` renders a
+return with cursor movement, a carriage return and an OSC 52 sequence,
+in a key and in values, in both formats. No escape, CR or BEL reaches
+the output, and the escape is shown. A newline and a tab are kept.
+Without `Visible`, all three were sent.
+`TestAnOrchestrationTimelineDoesNotSendANodesEscapes` renders a failed
+run whose step ID and comment hold escapes, through `renderOrch`.
+Nothing is sent. Without `VisibleValue`, the escape and the carriage
+return were sent. The highstate path in `printReturn` is covered by
+`Visible`'s own tests, not by a test of its own.
+
+**Not covered.**
+- JSON output escapes control characters already. YAML output was not
+  checked.
+- `halite-node`'s own state output is the node's own data on the
+  node's own terminal, and was left alone.
+
+### 5.963 A service job believed any sender's JobRemoved (2026-12-17)
+
+Finding 128 of the 2026-12-10 audit.
+
+**The defect.** The systemd provider waits for systemd's `JobRemoved`
+signal to learn how a start, stop, restart or reload ended. It took
+that signal from any sender. The match rule names systemd as the
+sender, but a match rule only chooses which broadcasts the bus routes
+to the connection. A signal sent directly to the agent's own bus name
+arrives without one. So any local account that can reach the system bus
+could send a `JobRemoved` naming the job, with any result. A failed
+start was reported done, or a good one failed. Every signal was also
+kept in a map for the whole wait, whatever job it named.
+
+**Fixed.** After `Hello`, the provider asks the bus which unique name
+owns `org.freedesktop.systemd1` (`GetNameOwner`). Only a `JobRemoved`
+whose sender is that name, on the Manager interface, is read. The bus
+stamps the sender, and no client can set it. Once the job's path is
+known, only that job's result is kept. The 5.946 rule that skips other
+signals' bodies now uses the same check.
+
+**Tests.** `TestAJobRemovedFromAnotherSenderIsNotBelieved` checks the
+filter: systemd's own signal is accepted, one from another connection
+or another interface is not. Without the sender check, the forged
+signal was believed.
+
+**Not run.** No real systemd or system bus has run this. The extra
+`GetNameOwner` call and the sender comparison need the Linux fleet
+leg's systemd tests after merge. If systemd restarts during a job, its
+unique name changes, and the job waits until its deadline.
+
+### 5.964 An agentless return could carry a forged frame (2026-12-17)
+
+Finding 136 of the 2026-12-10 audit.
+
+**The defect.** An agentless run's binary writes its return between a
+begin line and an end line, and `sshexec.Unframe` takes the last frame
+from the target's stdout. It looked for the markers anywhere in the
+text. The return holds text the target supplies: a file's contents, a
+command's output, a log line. So anybody whose words reached the return
+could write both markers with a forged return between them. That was
+the last frame in the output, and the hub reported it for the target:
+success, say, for a job that failed.
+
+**Fixed.** A frame is three whole lines: begin, the return, end. That is
+what the binary writes. The return is compact JSON, which cannot hold a
+raw newline, so a marker inside one of its strings is never a line of
+its own. `Unframe` takes the last such three lines.
+
+**Tests.** `TestMarkersInsideTheReturnDoNotFrameIt` frames a return
+whose string holds both markers and a forged return. The binary's own
+return is read. With the old `Unframe`, the forged one was read. The
+existing frame tests pass, as do `halite-node`'s oneshot tests, which
+frame real output.
+
+**Not covered.** The frame is still forgeable by whatever writes whole
+lines to the target's stdout after the binary, such as a logout script.
+Only the login account controls that, and it controls the binary too.
+
+### 5.965 A node set the beacon metrics' labels and drop count (2026-12-17)
+
+Finding 110 of the 2026-12-10 audit.
+
+**The defect.** The hub counts a node's beacon events by the beacon
+name in the event tag, and adds the `dropped` number from an overflow
+event to `halite_beacon_dropped_total`. Both are the node's own text.
+A node could put any bytes in a label, fill the label family so that
+real beacons went to the overflow label, and push the drop counter to
+any value, such as 1e308. That hides or fakes the loss signal that
+operators alert on. A counter cannot be brought back down.
+
+**Fixed.**
+- A beacon name of more than 64 characters, or with anything but
+  letters, digits, `_`, `-` and `.`, is counted as `other`, as
+  `metricFun` treats a function name.
+- One overflow event counts at most 10,000 drops. A node reports what
+  one push discarded, which is at most its queue.
+
+**Tests.** `TestANodeCannotSetTheBeaconDropCountOrLabel` sends an
+overflow of 1e308 and one under a name holding a space and a quote. The
+counter reads 10,000, and the second is counted under `other`. With
+either check removed, the test failed.
+
+**Not covered.** A node can still create up to the family's limit of
+well-shaped beacon names. The hub does not know which beacons a node
+is configured with.
+
+### 5.966 An unclean request path became an API route label (2026-12-17)
+
+Finding 121 of the 2026-12-10 audit.
+
+**The defect.** The API counts requests by route, and `routeOf` keeps
+the tail after a known prefix, such as `/v1/nodes/{id}/state`. The fix
+in 5.509 labels a path the mux has no route for as unmatched. It asked
+the mux which pattern matched, and only the catch-all counted as
+unmatched. A path that is not in its canonical form, such as
+`/v1/jobs/a/<random>/../../x`, is answered by the mux's redirect
+instead, so it kept its tail as the label. Without a token, a caller
+could make a new series for each request, fill each family's bound of
+512, and send real routes to the overflow label.
+
+**Fixed.** A path that the mux would redirect to its canonical form is
+labelled unmatched. `canonicalPath` repeats net/http's cleaning, which
+keeps a trailing slash.
+
+**Tests.** `TestAnUncleanPathIsNotARouteLabel` requests ten `..` paths
+under the job and node prefixes without a token. None of them appears
+as a label, and they are counted as unmatched. Without the check, the
+random segments became labels.
 
 ## 6. Everything else not started
 
