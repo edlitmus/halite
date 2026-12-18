@@ -64636,6 +64636,30 @@ times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
 **Not verified.** The nine-million-row expression at the default limits
 on a real hub.
 
+### 5.901 A data import held a fresh parse per pass that no budget charged (2026-12-17)
+
+Finding 90 of the 2026-12-10 audit.
+
+**The defect.** `import_yaml`, `import_json` and `import_text` read
+and parse their file each time the statement runs, and keep the value.
+Inside a loop each pass held a new copy, and no budget charged it. A
+loop of imports of a large file grew the hub's memory until the process
+died.
+
+**Fixed.** Each import charges its source size to the render's string
+budget, which `MaxOutput` bounds (64 MiB by default). That is a lower
+bound on what the parsed copy holds. The audit also proposed caching
+the parse per render. That is not done here: the value belongs to the
+import, and a mapping is mutable, so a cached copy would carry one
+import's `update()` into the next.
+
+**Tests.** `TestADataImportIsChargedToTheRender` imports a 300-byte
+file once under a 1,000-byte budget, which is allowed, and then four
+times in a loop, which is refused. On the old code the loop rendered.
+A formula's `defaults.yaml` of a few kilobytes could be
+imported thousands of times in one render before it met the default
+budget.
+
 ### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
 
 Finding 41 of the 2026-12-10 audit.
@@ -64688,30 +64712,6 @@ difference, the empty path, and that is fixed above.
 `TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
-### 5.901 A data import held a fresh parse per pass that no budget charged (2026-12-17)
-
-Finding 90 of the 2026-12-10 audit.
-
-**The defect.** `import_yaml`, `import_json` and `import_text` read
-and parse their file each time the statement runs, and keep the value.
-Inside a loop each pass held a new copy, and no budget charged it. A
-loop of imports of a large file grew the hub's memory until the process
-died.
-
-**Fixed.** Each import charges its source size to the render's string
-budget, which `MaxOutput` bounds (64 MiB by default). That is a lower
-bound on what the parsed copy holds. The audit also proposed caching
-the parse per render. That is not done here: the value belongs to the
-import, and a mapping is mutable, so a cached copy would carry one
-import's `update()` into the next.
-
-**Tests.** `TestADataImportIsChargedToTheRender` imports a 300-byte
-file once under a 1,000-byte budget, which is allowed, and then four
-times in a loop, which is refused. On the old code the loop rendered.
-The estate's salt tree has no data imports, so nothing there is
-affected. A formula's `defaults.yaml` of a few kilobytes could be
-imported thousands of times in one render before it met the default
-budget.
 
 ### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
 
