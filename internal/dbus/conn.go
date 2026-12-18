@@ -44,7 +44,7 @@ func (c *Conn) SendCall(dest, path, iface, member, sig string, args ...any) (uin
 
 // ReadMessage reads the next message off the bus, whatever its type.
 func (c *Conn) ReadMessage() (*Message, error) {
-	return decode(c.r)
+	return decodeKeeping(c.r, c.KeepSignal)
 }
 
 // Call issues a method call and returns the body of its reply, turning

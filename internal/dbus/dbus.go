@@ -35,6 +35,16 @@ type Conn struct {
 	r      *bufio.Reader
 	serial uint32
 	unique string
+
+	// KeepSignal, when set, is asked of each signal once its header is
+	// read, and the body of one it refuses is skipped rather than
+	// decoded: such a signal is returned with no Body. Any process on
+	// the system bus can send a signal to this connection's unique name,
+	// with whatever body and signature it likes, and decoding boxes every
+	// array element into an interface: a 128 MiB array of bytes became
+	// about two gigabytes in a root agent waiting on a service job
+	// (finding 129 of the 2026-12-10 audit, DIVERGENCE 5.946).
+	KeepSignal func(*Message) bool
 }
 
 // DialSystemBus connects to the system bus named by
