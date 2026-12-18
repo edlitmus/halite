@@ -64545,6 +64545,47 @@ with `[arbitrary_code]` refuses them unsigned.
 **Not verified.** A module resolving a program through an injected
 `PATH` on a real node. That was traced, not run.
 
+### 5.893 One spoofed TLS alert made a node exit for good and drop its pillar (2026-12-17)
+
+Finding 92 of the 2026-12-10 audit.
+
+**The defect.** A node reads the hub's refusal of its certificate from
+the TLS alert:
+- `CertificateRefused` makes the agent exit, so its supervisor stops
+  restarting it.
+- `Rejected` drops the cached last-good pillar.
+
+Both said that only a trusted hub could produce the alert, because TLS
+1.3 sends it after the hub has proved its identity. That is true of the
+hub's alert. It is not true of an alert that arrives before that. A
+plaintext `bad certificate` record sent in answer to the ClientHello
+needs no key, and Go's client reports it as the same
+`remote error: tls: bad certificate`. So one packet from anything on the
+path, or anything answering at the hub's address, stopped a node until
+an operator restarted it, and deleted its pillar.
+
+**Fixed.** `alertRecovering`, the transport every hub client uses,
+believes an alert only on a connection whose handshake completed. That
+means the hub's certificate verified, and `httptrace` hands that
+connection to the request before the hub's refusal can arrive. An alert
+with no such connection becomes an `UnverifiedAlertError`. That error
+deliberately does not wrap the alert, so neither `Rejected` nor
+`CertificateRefused` can read it, and `Unreachable` takes it for an
+outage. The node retries, and runs on what it has. The two docstrings
+that made the claim now say what makes it true.
+
+**Tests.** `TestAnAlertFromAPeerThatNeverVerifiedIsAnOutageNotARefusal`
+puts a listener where the hub should be that answers the ClientHello
+with that one record. On the old code, all three checks fail: the node
+would exit, drop its pillar, and not call it an outage.
+`TestOnlyARevokedOrUnacceptableCertificateIsRefusedForGood` and
+`TestEveryRefusedHandshakeReportsItsAlertTheFirstTime` still pass, so a
+revoked node still hears it. Removing the check, or making
+`handshakeVerified` always true, fails all three. Removing the
+`Unreachable` case fails the outage check.
+
+**Not verified.** An injection on a real network path.
+
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
 Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are

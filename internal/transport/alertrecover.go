@@ -62,13 +62,39 @@ func (t alertRecovering) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 	}}
 	res, err := t.next.RoundTrip(req.WithContext(httptrace.WithClientTrace(req.Context(), trace)))
-	if err == nil || !strings.Contains(err.Error(), http2NotEstablished) {
+	if err == nil {
+		return res, nil
+	}
+	if strings.Contains(err.Error(), http2NotEstablished) {
+		if alert := keptAlert(conn.Load()); alert != nil {
+			return nil, fmt.Errorf("%w (net/http said only %q)", alert, err.Error())
+		}
 		return res, err
 	}
-	if alert := keptAlert(conn.Load()); alert != nil {
-		return nil, fmt.Errorf("%w (net/http said only %q)", alert, err.Error())
+	// An alert is the hub's answer only once the hub has proved it is the
+	// hub. A refusal of this node's certificate comes after the client's
+	// half of the TLS 1.3 handshake, so this request was handed a
+	// connection whose handshake completed, which means the hub's
+	// certificate verified. An alert with no such connection behind it was
+	// sent before that -- in plaintext, after the ClientHello -- by
+	// whatever answered at the hub's address, and one packet of it made a
+	// node exit for good and drop its last good pillar (finding 92 of the
+	// 2026-12-10 audit, DIVERGENCE 5.893). So it is reported as an
+	// UnverifiedAlertError, which is neither a refusal nor Rejected, and is
+	// an outage to Unreachable.
+	if isRemoteAlert(err) && !handshakeVerified(conn.Load()) {
+		return nil, &UnverifiedAlertError{Alert: err.Error()}
 	}
 	return res, err
+}
+
+func isRemoteAlert(err error) bool {
+	var op *net.OpError
+	return errors.As(err, &op) && op.Op == "remote error"
+}
+
+func handshakeVerified(tc *tls.Conn) bool {
+	return tc != nil && tc.ConnectionState().HandshakeComplete
 }
 
 // CloseIdleConnections passes through, for the reason tracePropagating's does.
