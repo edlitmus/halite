@@ -286,6 +286,38 @@ func registerFileserverRunner(r *Runners) {
 	)
 }
 
+// hubOwnedEventRoots are the namespaces only the hub writes: a job's and
+// a run's lifecycle, and a webhook delivery the API verified. They name
+// no node, so a scope cannot be asked of them.
+var hubOwnedEventRoots = []string{"halite/job/", "halite/run/", "halite/hook/"}
+
+// eventSendWithinScope refuses, for a caller whose event.send scope is
+// not everything, a tag about a node outside that scope, and a tag in a
+// namespace the hub owns.
+//
+// The tag is what a reaction matches on and what every reader of the bus
+// takes as fact. A caller granted event.send against `web*` could send
+// `halite/node/db1/start`, `halite/key/db1/revoked` or
+// `halite/job/<jid>/ret/db1`, and a reaction matching it ran with the
+// reactor's principal against db1 (finding 81 of the 2026-12-10 audit,
+// DIVERGENCE 5.912). A caller whose scope is everything is the hub's
+// operator, and may still send any tag.
+func eventSendWithinScope(c *RunnerContext, tag string) error {
+	if c.Scope.Everything() {
+		return nil
+	}
+	if node := eventbus.NodeOf(&eventbus.Event{Tag: tag}); node != "" && !c.Visible(node) {
+		return fmt.Errorf("%q is about %s, which is outside what %s may send events about", tag, node, c.Principal)
+	}
+	for _, root := range hubOwnedEventRoots {
+		if strings.HasPrefix(tag, root) {
+			return fmt.Errorf("%q is in %s, which only the hub writes; a caller whose scope is not '*' may not send it",
+				tag, root)
+		}
+	}
+	return nil
+}
+
 // registerEventRunner installs `event`, which puts a record on the bus
 // and reads records back off it.
 func registerEventRunner(r *Runners) {
@@ -308,6 +340,9 @@ func registerEventRunner(r *Runners) {
 					return nil, fmt.Errorf("%s acts here for %s, and %q is a webhook delivery's tag; "+
 						"halite/hook/ is written by the API for a delivery it verified, "+
 						"never by an operator through it (issue 649)", c.Principal, c.OnBehalfOf.Principal, tag)
+				}
+				if err := eventSendWithinScope(c, tag); err != nil {
+					return nil, err
 				}
 				data, err := eventData(c.Args)
 				if err != nil {
