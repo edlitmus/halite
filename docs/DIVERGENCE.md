@@ -65536,6 +65536,39 @@ both halves:
 
 Two older stream tests ran a hub with no policy, which now refuses the
 stream as it refuses every runner. They now use the lab's policy.
+### 5.911 The hub's job routes gave a scoped caller another operator's runner calls (2026-12-17)
+
+Finding 80 of the 2026-12-10 audit.
+
+**The defect.** A runner call is recorded as a job against the
+pseudo-target `hub`. Its arguments and its return are about whatever it
+named: `pillar.show_pillar db1` and db1's pillar. `jobs.lookup_jid` and
+`jobs.list_job` show a runner call only to its caller, unless the
+caller's scope is everything (issues 321 and 618). The hub's
+`GET /v1/jobs/{jid}` and `POST /v1/jobs/{jid}/kill` checked only that
+the caller held the runner (5.513, 5.516). So an operator granted
+`pillar.show_pillar` against `web*` could read another operator's
+`pillar.show_pillar db1` by its JID, and could reach the call to stop
+it.
+
+**Fixed.** `runnerCallHidden` answers both routes with 404, as for a
+job that does not exist, unless one of these holds:
+- the caller's `RunnerScope` for that runner covers everything;
+- the job is the caller's own.
+
+"Own" differs between the routes, because what they carry differs:
+- A kill carries the delegation, so it uses `sameCaller`, as
+  `jobVisible` does.
+- A read carries none, so the submitter must match. The API waits for a
+  call it made for an operator by polling this route as itself, and it
+  is that job's submitter.
+
+**Tests.** In `TestAnotherCallersRunnerCallIsNotReadableByJID`, `alice`
+is bound to `web*` and `ed` holds everything. Alice cannot read ed's
+call, and cannot reach it to stop it. Alice can read her own call, and
+ed can read hers. The call has finished, so the kill check requires the
+refusal before "already completed", which would confirm the job. Both
+of alice's refusals fail on the old code.
 
 ## 6. Everything else not started
 
