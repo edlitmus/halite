@@ -40,7 +40,10 @@ type pendingAuth struct {
 	// order is the states in the order they were put, so that sweep can
 	// stop at the first one still live instead of reading every entry.
 	order []string
-	now   func() time.Time
+	// bySource counts the logins each source has pending, so that one
+	// source cannot hold the whole table.
+	bySource map[string]int
+	now      func() time.Time
 }
 
 // maxPendingLogins bounds the logins in flight at once.
@@ -60,8 +63,52 @@ const maxPendingLogins = 1024
 
 var errTooManyLogins = errors.New("too many OIDC logins are in progress")
 
+// maxPendingPerSource bounds the logins one source may have in flight.
+// maxPendingLogins alone was one table for everybody, and anybody could
+// fill it: about 1024 anonymous starts every ten minutes from one address
+// refused every operator's OIDC login with 503 (finding 30 of the
+// 2026-12-10 audit, DIVERGENCE 5.894). Sixteen is an operator retrying,
+// or a few operators behind one NAT; filling the table now takes 64
+// sources.
+const maxPendingPerSource = 16
+
+var errTooManyFromSource = errors.New("too many OIDC logins are in progress from this address")
+
 func newPendingAuth(now func() time.Time) *pendingAuth {
-	return &pendingAuth{byKey: map[string]pendingLogin{}, now: now}
+	return &pendingAuth{byKey: map[string]pendingLogin{}, bySource: map[string]int{}, now: now}
+}
+
+// allows reports whether source may start another login now. It is asked
+// before the provider is, so that a source past its share costs the
+// provider nothing either; put asks again under the same lock as the
+// insert, which is the check that holds.
+func (p *pendingAuth) allows(source string) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.sweep()
+	return p.roomLocked(source)
+}
+
+func (p *pendingAuth) roomLocked(source string) error {
+	if p.bySource[source] >= maxPendingPerSource {
+		return errTooManyFromSource
+	}
+	if len(p.byKey) >= maxPendingLogins {
+		return errTooManyLogins
+	}
+	return nil
+}
+
+// forget removes a login and its source's count. The caller holds the lock.
+func (p *pendingAuth) forget(state string) {
+	login, ok := p.byKey[state]
+	if !ok {
+		return
+	}
+	delete(p.byKey, state)
+	if p.bySource[login.source]--; p.bySource[login.source] <= 0 {
+		delete(p.bySource, login.source)
+	}
 }
 
 // pendingLogin is one login in progress: what the provider exchange needs,
@@ -69,18 +116,20 @@ func newPendingAuth(now func() time.Time) *pendingAuth {
 type pendingLogin struct {
 	req    *oidc.AuthRequest
 	secret [sha256.Size]byte
+	source string
 }
 
 // put holds a login until its callback, with the secret its starter was
 // given.
-func (p *pendingAuth) put(req *oidc.AuthRequest, secret string) error {
+func (p *pendingAuth) put(req *oidc.AuthRequest, secret, source string) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.sweep()
-	if len(p.byKey) >= maxPendingLogins {
-		return errTooManyLogins
+	if err := p.roomLocked(source); err != nil {
+		return err
 	}
-	p.byKey[req.State] = pendingLogin{req: req, secret: sha256.Sum256([]byte(secret))}
+	p.byKey[req.State] = pendingLogin{req: req, secret: sha256.Sum256([]byte(secret)), source: source}
+	p.bySource[source]++
 	p.order = append(p.order, req.State)
 	return nil
 }
@@ -103,7 +152,7 @@ func (p *pendingAuth) take(state, secret string) *oidc.AuthRequest {
 	if subtle.ConstantTimeCompare(presented[:], login.secret[:]) != 1 {
 		return nil
 	}
-	delete(p.byKey, state)
+	p.forget(state)
 	return login.req
 }
 
@@ -119,7 +168,7 @@ func (p *pendingAuth) sweep() {
 			break
 		}
 		if ok {
-			delete(p.byKey, p.order[i])
+			p.forget(p.order[i])
 		}
 	}
 	p.order = p.order[i:]
@@ -188,6 +237,11 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "this service is not configured with an OIDC provider")
 		return
 	}
+	source := remoteHost(r)
+	if err := s.pending().allows(source); err != nil {
+		s.refuseOIDCStart(w, err, source)
+		return
+	}
 	req, err := s.OIDC.StartAuth(r.Context())
 	if err != nil {
 		// The provider's words go to the log; the caller is told the
@@ -198,11 +252,8 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	secret := rand.Text()
-	if err := s.pending().put(req, secret); err != nil {
-		s.warn("an OIDC login was refused: too many are in progress",
-			"limit", maxPendingLogins, "remote", remoteHost(r))
-		writeError(w, http.StatusServiceUnavailable,
-			"too many logins are in progress; try again in a few minutes")
+	if err := s.pending().put(req, secret, source); err != nil {
+		s.refuseOIDCStart(w, err, source)
 		return
 	}
 	s.info("oidc login started", "login", stateRef(req.State), "remote", remoteHost(r))
@@ -212,6 +263,23 @@ func (s *Server) oidcStart(w http.ResponseWriter, r *http.Request) {
 		LoginSecret: secret,
 		Expires:     s.now().Add(AuthStateTTL).UTC().Format(time.RFC3339),
 	})
+}
+
+// refuseOIDCStart answers a start that the pending table has no room for:
+// 429 when it is this source's share that is full, 503 when it is the
+// table.
+func (s *Server) refuseOIDCStart(w http.ResponseWriter, err error, source string) {
+	if errors.Is(err, errTooManyFromSource) {
+		s.warn("an OIDC login was refused: too many are in progress from this address",
+			"limit", maxPendingPerSource, "remote", source)
+		writeError(w, http.StatusTooManyRequests,
+			"too many logins are in progress from this address; try again in a few minutes")
+		return
+	}
+	s.warn("an OIDC login was refused: too many are in progress",
+		"limit", maxPendingLogins, "remote", source)
+	writeError(w, http.StatusServiceUnavailable,
+		"too many logins are in progress; try again in a few minutes")
 }
 
 // OIDCCallbackRequest is what the client posts after the provider sends

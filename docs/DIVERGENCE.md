@@ -64994,6 +64994,41 @@ removing it from `lvm.vgremove` alone fails that function's case.
 
 **Not verified.** On a host with LVM, which the fleet workflow's Linux
 leg has.
+### 5.894 One address could fill the OIDC pending table and refuse every operator's login (2026-12-17)
+
+Finding 30 of the 2026-12-10 audit.
+
+**The defect.** `POST /v1/login/oidc` is unauthenticated, and each call
+holds a pending login for `AuthStateTTL`. 5.230 bounded the table at
+`maxPendingLogins` (1024) so that a flood could not grow it, but the
+bound was one table for everybody. About 1024 starts every ten minutes
+from one address filled it, and every operator's OIDC login was refused
+with 503. An estate that logs in only through OIDC then had no way to
+get an API token during an incident.
+
+**Fixed.** One source may hold `maxPendingPerSource` (16) logins in
+flight. That allows an operator retrying, or a few behind one NAT.
+Filling the table now takes 64 sources. A source past its share is told
+429. The check runs before the provider is asked, so a flood costs the
+identity provider nothing, and again under the lock in `put`, which is
+the check that holds. A login taken or expired gives its source the
+room back (`forget`). Past the whole table, the answer is still 503.
+
+The source is `remoteHost`, the TCP peer. Behind a proxy that is the
+proxy, and every login shares one share. The API has no trusted-proxy
+setting to read a forwarded address from, and reading one unchecked
+would let a client choose its own source. This is the choice the login
+throttle's source budget made, for the same reason (5.304).
+
+**Tests.** `TestOneSourceCannotHoldMoreThanItsShareOfPendingLogins`
+covers 16 starts, a 17th refused with 429 and not held, another source
+still allowed, and the room coming back after one is taken.
+`TestOIDCLoginsInFlightAreBounded` now fills the table from 64 sources,
+and still gets 503. Removing the cap fails two checks. Not decrementing
+on `forget` fails the room-comes-back check.
+
+**Not verified.** An API behind a reverse proxy, where every login has
+the same source.
 
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
