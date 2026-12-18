@@ -6,6 +6,6 @@
 # behaviour is the same.
 #
 # name version digest
-halite-ext-aws-secrets 1.4.0 sha256:0da4e688999350e31f1d2e78566bafb567dc12f77f2f243052991f52a84972f2
-halite-ext-signer-kms 2.2.1 sha256:fb5a90ca86e27e4a06b4919e9a80273e7fbb22756a48d245b7de12fc1bd1e7ee
+halite-ext-aws-secrets 1.4.0 sha256:35507c2d9fe8d73560cc861918c99670ab09f961a9d03136a870f6cfee3cae51
+halite-ext-signer-kms 2.2.1 sha256:85c754103bd0456013b78b8ab8ece9d3913996a109e3b38ba56a49a9e1dfc876
 halite-ext-signer-local 2.1.1 sha256:b056a2dda0748371588476b9380030238e0ebb235988b68dff26bbcc265349d1

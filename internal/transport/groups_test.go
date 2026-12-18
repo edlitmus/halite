@@ -35,7 +35,7 @@ func groupCases() []groupCase {
 		{"SecP256r1MLKEM768 only", []tls.CurveID{tls.SecP256r1MLKEM768}, 0},
 		{"P-256 and X25519", []tls.CurveID{tls.X25519, tls.CurveP256}, 0},
 		{"P-384 only", []tls.CurveID{tls.CurveP384}, tls.CurveP384},
-		{"MLKEM1024 only", []tls.CurveID{MLKEM1024}, MLKEM1024},
+		{"MLKEM1024 only", []tls.CurveID{tls.MLKEM1024}, tls.MLKEM1024},
 		{"SecP384r1MLKEM1024 only", []tls.CurveID{tls.SecP384r1MLKEM1024}, tls.SecP384r1MLKEM1024},
 		{"X25519MLKEM768 only", []tls.CurveID{tls.X25519MLKEM768}, x25519mlkem},
 		// A client of OpenSSL's default kind: no SecP384r1MLKEM1024, so

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/transport"
 )
 
 // **metrics_listen allows only the transport's key exchange groups**
@@ -43,7 +42,7 @@ func TestTheMetricsListenerAllowsOnlyTheApprovedGroups(t *testing.T) {
 			t.Errorf("a scraper offering only %v was served on %v", refused, got)
 		}
 	}
-	for _, allowed := range []tls.CurveID{tls.CurveP384, transport.MLKEM1024, tls.SecP384r1MLKEM1024} {
+	for _, allowed := range []tls.CurveID{tls.CurveP384, tls.MLKEM1024, tls.SecP384r1MLKEM1024} {
 		if got, err := scrape(allowed); err != nil || got != allowed {
 			t.Errorf("a scraper offering only %v: got %v, %v", allowed, got, err)
 		}

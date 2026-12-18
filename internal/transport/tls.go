@@ -210,11 +210,15 @@ func (r Roots) pool() *x509.CertPool {
 //
 //   - The order of CurvePreferences is ignored. Go ranks groups itself
 //     (X25519MLKEM768, SecP256r1MLKEM768, SecP384r1MLKEM1024, MLKEM1024,
-//     X25519, P-256, P-384, P-521) and the list only removes some. So the
-//     list is a set, and a peer that allows a higher-ranked group gets it.
+//     P-384, P-521, X25519, P-256 since go1.27.5; X25519 and P-256 came
+//     before P-384 until then, and still do under tlsdemote256ecc=0) and
+//     the list only removes some. So the list is a set, and a peer that
+//     allows a higher-ranked group gets it.
 //   - A Go client sends a key share for its highest-ranked group, plus
-//     the ECDH half of a hybrid when that curve is allowed on its own. A
-//     server that allows neither asks again, which costs a round trip on
+//     the ECDH half of a hybrid when that curve is allowed on its own.
+//     go1.27.5 also adds a P-384 share beside X25519MLKEM768, but only
+//     for a configuration with no CurvePreferences (clientKeyShares), so
+//     never for these. A server that allows neither asks again, which costs a round trip on
 //     every connection, not once. In a FIPS estate that happens while the
 //     hub is upgraded and a node is not: the old node's share is P-256.
 //     The other way round the new node's P-384 share is taken at once.
@@ -247,12 +251,8 @@ func Groups() []tls.CurveID {
 	if fips.Restricted() {
 		return fips.ApprovedGroups()
 	}
-	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
+	return []tls.CurveID{tls.X25519MLKEM768, tls.SecP384r1MLKEM1024, tls.MLKEM1024, tls.CurveP384}
 }
-
-// MLKEM1024 is fips.MLKEM1024, ML-KEM-1024 with no ECDH half; that
-// package's comment says why it is a number rather than tls.MLKEM1024.
-const MLKEM1024 = fips.MLKEM1024
 
 // RequireProtocol refuses a ClientHello that does not offer halite/1.
 //
