@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/tls"
+	"io"
 	"net/http"
 	"net/http/httptrace"
 	"os"
@@ -79,6 +80,12 @@ func scraperFromARetiredCA(t *testing.T, h2 bool) {
 		if err != nil {
 			return 0, reused, err
 		}
+		// Read to the end before closing: an HTTP/1.1 connection goes
+		// back to be reused only once its body is read through, and a
+		// body closed early is reused or not by how much of it had
+		// arrived. That raced, and failed under CI load as "did not use
+		// the open connection" or "reused false" (DIVERGENCE 5.863.2).
+		_, _ = io.Copy(io.Discard, res.Body)
 		res.Body.Close()
 		if res.ProtoMajor != want {
 			t.Fatalf("the scrape went over HTTP/%d, not HTTP/%d", res.ProtoMajor, want)
