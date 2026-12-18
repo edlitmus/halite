@@ -289,7 +289,7 @@ cmd.script_retcode, cmd.shell, cmd.wait, composer.require, cpan.install,
 cron.present, environ.setenv, environ.setval, file.replace, file.write,
 gem.install, go.install, logrotate.set, maven.run, mine.send, module.run,
 module.wait, npm.install, pip.install, schedule.add, schedule.modify,
-schedule.run_job, virtualenv.create, win_task.create
+schedule.run_job, virtualenv.create, win_registry.set_value, win_task.create
 
 nor any function this build does not ship, such as an extension's
 ```
