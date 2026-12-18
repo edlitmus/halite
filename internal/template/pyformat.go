@@ -496,13 +496,29 @@ func group(digits string, every int, sep byte) string {
 // groupZeroPadded pads with zeros to width and groups the zeros as well,
 // as Python does: `format(1234, "08,")` is "0,001,234", one wider than
 // asked, because a separator never starts the field.
+//
+// The digit count is worked out and the zeros added once. Adding one zero
+// and grouping again until the result was wide enough was quadratic in
+// the width, which the template chooses: a width of millions held a CPU
+// for hours past the render deadline (finding 58 of the 2026-12-10
+// audit, DIVERGENCE 5.898).
 func groupZeroPadded(digits string, width, every int, sep byte) string {
-	for {
-		if g := group(digits, every, sep); len(g) >= width {
-			return g
+	grouped := func(d int) int {
+		if sep == 0 || d <= every {
+			return d
 		}
-		digits = "0" + digits
+		return d + (d-1)/every
 	}
+	// Each group of every digits adds one separator, so this is a little
+	// under the answer, and the loop runs a step or two.
+	d := max(len(digits), width*every/(every+1)-2)
+	for grouped(d) < width {
+		d++
+	}
+	if d > len(digits) {
+		digits = strings.Repeat("0", d-len(digits)) + digits
+	}
+	return group(digits, every, sep)
 }
 
 func pad(prefix, s string, width int, fill rune, align byte) string {
