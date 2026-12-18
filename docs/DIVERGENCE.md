@@ -64719,6 +64719,37 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.937 A file listing hashed the whole environment on every request (2026-12-17)
+
+Finding 107 of the 2026-12-10 audit.
+
+**The defect.** A node asks the hub for an environment's manifest, the
+list of paths with their hashes and sizes. Every such request read and
+hashed every file in the environment from scratch. One node repeating
+that cheap request kept the hub reading and hashing the whole tree.
+File, pillar and job traffic for the whole fleet then waited behind
+it. The hub already kept a `DigestCache` for fetches, so that a file
+is not hashed again for every node (5.785). The listing did not use
+it.
+
+**Fixed.** `Roots.ManifestCached` answers each digest through the
+cache. It hashes from the open handle, as a fetch does, so a file
+replaced between the walk and the hash misses the cache instead of
+being listed under the old digest. The hub's manifest handler passes
+its cache. `Manifest` is `ManifestCached` with no cache. The agentless
+tree and the other callers that list a tree once still use it.
+
+**Tests.** `TestAListingHashesThroughTheDigestCache` lists a tree
+uncached, cached, and cached again. All three agree, and the cache
+holds one digest per file. Without the cache path, it held none. The
+test skips where the platform gives no inode, because the cache keeps
+nothing there (`fileid_other.go`). Windows is one such platform.
+
+**Not done.** A listing still walks and stats the whole environment on
+each request, and there is still no per-node limit on listing
+requests. What is removed is the hashing, which was most of the cost.
+That is per 5.785's profile. It was not measured again for listings.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

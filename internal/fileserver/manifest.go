@@ -3,6 +3,7 @@ package fileserver
 import (
 	"errors"
 	"fmt"
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"os"
 	"sort"
 	"strings"
@@ -42,6 +43,19 @@ const MaxManifestEntries = 50000
 // CVE-2020-11652 was a traversal in this code path rather than in the
 // fetch one.
 func (r *Roots) Manifest(env, prefix, hashType string) (*Manifest, error) {
+	return r.ManifestCached(env, prefix, hashType, nil)
+}
+
+// ManifestCached is Manifest with each digest answered through digests,
+// from the open file, as a fetch's is.
+//
+// A listing hashed every file of the environment from scratch on every
+// request, so one node repeating a cheap request kept the hub reading and
+// hashing the whole tree, and the fleet's file, pillar and job traffic
+// waited behind it (finding 107 of the 2026-12-10 audit, DIVERGENCE
+// 5.937). The cache already held those digests for fetches. A nil cache
+// hashes every time.
+func (r *Roots) ManifestCached(env, prefix, hashType string, digests *DigestCache) (*Manifest, error) {
 	if hashType == "" {
 		hashType = "sha256"
 	}
@@ -80,7 +94,7 @@ func (r *Roots) Manifest(env, prefix, hashType string) (*Manifest, error) {
 		if err != nil {
 			continue
 		}
-		digest, err := hashOf(path, hashType)
+		digest, err := cachedHashOf(digests, path, hashType)
 		if err != nil {
 			return nil, fmt.Errorf("hashing %s: %w", rel, err)
 		}
@@ -109,4 +123,18 @@ func (r *Roots) HashOf(env, rel, hashType string) (string, string, error) {
 		return "", "", err
 	}
 	return hashType, digest, nil
+}
+
+// cachedHashOf is hashOf through digests, which keys on the open handle.
+func cachedHashOf(digests *DigestCache, path, hashType string) (string, error) {
+	if digests == nil {
+		return hashOf(path, hashType)
+	}
+	f, err := atomicfile.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	_, digest, _, err := digests.HashFile(f, hashType)
+	return digest, err
 }
