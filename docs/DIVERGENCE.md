@@ -64629,6 +64629,34 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.955 `debconf.set` reported password answers in cleartext (2026-12-17)
+
+Finding 122 of the 2026-12-10 audit.
+
+**The defect.** The `debconf.set` state reports each answer it sets as
+a change from the current value to the new one. For a `type: password`
+answer, the new value is the password. That value comes from the tree
+or the pillar, and it went into the job return, the `ret` event and
+every returner export. Principals that can read those, but have no
+right to the node's pillar, could read it. Test runs reported it too.
+An answer that debconf has not marked as seen counts as not converged,
+so the password went out again on every run.
+
+**Fixed.** A password answer is reported as `(unchanged)` → `(set)`,
+which is how the `user` state reports a password. Other answers are
+reported in full, as before.
+
+**Tests.** `TestADebconfPasswordIsNotInTheChanges` sets a password
+answer and a string answer, in a test run and in a real one, against a
+recorded `debconf-show`. The password is in neither side of its change
+nor in the comment. The string answer is still reported with its value.
+With the password check disabled, the password was the change's new
+value in both runs.
+
+**Not covered.** `debconf-set-selections` reports a problem on stderr,
+and the state returns that output's first line as its error. Whether
+that line can ever quote a value was not captured.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
