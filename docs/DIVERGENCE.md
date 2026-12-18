@@ -66520,6 +66520,30 @@ no longer read.
 under a new name each time. One of the publications is refused, the
 stored file stays within the bound, and it can still be read. Without
 the bound, all forty publications were kept.
+### 5.944 A tab in a flow collection scanned back to the start of its line (2026-12-17)
+
+Finding 116 of the 2026-12-10 audit.
+
+**The defect.** The parser has to know whether a tab is indentation or
+separation. `atIndentation` decided this by scanning back from the tab
+to the start of its line. It was called for every tab inside a flow
+collection, so a long line of tabs cost time quadratic in its length.
+The audit estimated that a megabyte of tabs costs half a trillion
+comparisons. That would hold a hub render worker for minutes each time
+a pillar or state that held it was compiled. Measured here, 256 KiB of
+tabs in a flow sequence took 51 seconds to parse.
+
+**Fixed.** The parser keeps `lineInk`: whether anything but a space or
+a tab has been consumed on the current line. `next` sets it and a
+newline clears it. `atIndentation` reads the flag. The flag is a field
+of the parser, so every `*p = save` that backtracks restores it with
+the offset. The block-scalar loop moves `p.off` back to a saved line
+start in two places, and it restores the flag it saved there too.
+
+**Tests.** The same 256 KiB parses in about 10 milliseconds, and
+`TestALongLineOfTabsInAFlowCollectionParsesQuickly` bounds it at 2
+seconds. On the old scan the test failed at 51 seconds. The whole YAML
+package suite passes unchanged.
 
 ## 6. Everything else not started
 

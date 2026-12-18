@@ -46,6 +46,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: killing an extension also ends the processes it started.** The kill reached only the extension, so its children outlived every timeout. (5.941)
 - **Security: a node's conflicting evidence-anchor reports are recorded once each and at most 1,000 times per hub run.** A compromised node could grow its anchor file without limit, and make every report re-read it. (5.942)
 - **Security: a node's mine data on the hub is held to 16 MiB.** Merging publications under new names grew the file without limit. A publication past the bound is refused with 413. (5.943)
+- **Security: the YAML parser tells an indenting tab from a separating one without scanning back to the start of the line.** Each tab did that scan, so a long line of tabs in a flow collection took minutes to parse. (5.944)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)

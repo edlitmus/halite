@@ -531,6 +531,7 @@ func (p *parser) parseBlockScalar(parentIndent int) (string, error) {
 	for !p.eof() {
 		lineStart := p.off
 		startCol := p.col
+		startInk := p.lineInk
 		indent := 0
 		for !p.eof() && p.peek() == ' ' {
 			p.next()
@@ -551,6 +552,7 @@ func (p *parser) parseBlockScalar(parentIndent int) (string, error) {
 					// owns the mapping, so the parser hands it back.
 					p.off = lineStart
 					p.col = startCol
+					p.lineInk = startInk
 					raw = nil
 					break
 				}
@@ -567,6 +569,7 @@ func (p *parser) parseBlockScalar(parentIndent int) (string, error) {
 			if indent < blockIndent {
 				p.off = lineStart
 				p.col = startCol
+				p.lineInk = startInk
 				break
 			}
 		}
