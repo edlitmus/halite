@@ -485,6 +485,25 @@ func (r *renderer) checkItems(n int64, what string, pos Pos) error {
 	return nil
 }
 
+// chargeList is for a list about to be built of n items: checkItems, and
+// then the render's materialise budget, as range() and the combinatorics
+// are charged. checkItems alone bounds one list; a render could build as
+// many as it liked and hold them all, which is how list concatenation,
+// append and extend held tens of gigabytes, and zip built nine million
+// rows with no check at all (findings 54, 57 and 59 of the 2026-12-10
+// audit, DIVERGENCE 5.895).
+//
+// Every copy is charged whole, because each is a new list the render may
+// keep. A list grown one append at a time is therefore charged the sum of
+// its lengths, which under the default ten million is about 4,400 items
+// built that way in one render.
+func (r *renderer) chargeList(n int64, what string, pos Pos) error {
+	if err := r.checkItems(n, what, pos); err != nil {
+		return err
+	}
+	return r.budget.materialise(n, what, pos)
+}
+
 // mulWithin reports whether a*b <= limit, for non-negative a and b,
 // without computing a product that could wrap. 'ab' * (1 << 62) wraps
 // to a small number when multiplied out, which is how a length check

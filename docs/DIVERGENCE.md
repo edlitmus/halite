@@ -64406,6 +64406,62 @@ each, and passes with it.
 **Not verified.** An agentless run against a real host through the cache
 roster.
 
+### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
+
+Findings 53, 54, 57 and 59 of the 2026-12-10 audit. 57 and 59 are
+one finding, reported twice.
+
+**The defect.** A render's materialise budget (`budget.materialise`)
+bounds the items all the lists one render builds hold together.
+`range()` and the combinatorics are charged to it. Four builders were
+not:
+- `zip` and `zip_longest` built `n` rows of `len(seqs)` slots, with no
+  check at all. `n` is the longest input for `zip_longest`. One
+  expression allocated about nine million rows of 51 slots, several
+  gigabytes. That is a Go out-of-memory fault, which `recoverInto`
+  cannot catch, so it killed the hub process that compiles pillar for
+  every node.
+- List `+` checked only that its one result was under the limit.
+- `append`, `extend` and `insert` each copy the list and checked
+  nothing.
+- A slice, `s[1:]`, copies a string or a list and charged nothing.
+  Strings have their own budget for the bytes all built strings hold
+  (`budget.build`), and a slice was not charged to it either.
+
+A loop that kept the copies held K near-limit lists: tens of gigabytes.
+
+**Fixed.** `renderer.chargeList` runs `checkItems` on one list, then
+charges the render's budget. List `+`, `append`, `extend` and `insert`
+charge their result. `zip` and `zip_longest` charge `n × (len(seqs)+1)`
+before allocating, with an overflow-safe bound (`mulWithin`) before
+that. A list slice charges its length; a string slice charges its bytes
+to the string budget, unless it equals its input. Every copy is charged whole, because each is a list the render may
+keep. A list grown one `append` at a time is therefore charged the sum
+of its lengths. Under the default limit of ten million, that is about
+4,400 items built that way in one render. The estate's templates have
+one `append`, on a small list.
+
+The pillar filters `append_dict_key_value` and `extend_dict_key_value`
+also copy a list without a charge. Their closure has no renderer to
+charge, and nothing reported them. They are left as they were and
+noted here.
+
+**Tests.** `TestAllocatingBuiltinsAreBounded` gains these cases under
+its 1,000-item test budget:
+- `zip rows`, refused by size;
+- `zip copies`, `append copies`, `extend copies`, `list slice copies`
+  and `string slice copies`, each refused only by the render's total;
+- `concat copies held`.
+
+Without the fix, all of them render. Removing each charge on its own
+fails that builder's case. Removing `mulWithin` fails nothing, because
+`chargeList`'s item check refuses the same case. The bound is kept
+against a product that wraps. `list concat at limit` now doubles eight
+times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
+
+**Not verified.** The nine-million-row expression at the default limits
+on a real hub.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

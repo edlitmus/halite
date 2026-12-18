@@ -367,6 +367,18 @@ func TestAllocatingBuiltinsAreBounded(t *testing.T) {
 		"concat doubling": `{% set ns = namespace(s='x') %}{% for i in range(11) %}{% set ns.s = ns.s ~ ns.s %}{% endfor %}{{ ns.s | length }}`,
 		"plus doubling":   `{% set ns = namespace(s='x') %}{% for i in range(11) %}{% set ns.s = ns.s + ns.s %}{% endfor %}{{ ns.s | length }}`,
 		"list doubling":   `{% set ns = namespace(l=[1]) %}{% for i in range(11) %}{% set ns.l = ns.l + ns.l %}{% endfor %}{{ ns.l | length }}`,
+		// Each of these builds lists under the limit one at a time and
+		// keeps them all, or builds one whose size nothing checked: zip's
+		// rows, and copies made by + and by append and extend, were not
+		// charged to the render (findings 54, 57 and 59 of the 2026-12-10
+		// audit, DIVERGENCE 5.895).
+		"zip rows":            `{{ range(300) | zip(range(300), range(300)) | length }}`,
+		"concat copies held":  `{% set big = range(300) | list %}{% set ns = namespace(k=[]) %}{% for i in range(3) %}{% set ns.k = ns.k + [big + []] %}{% endfor %}{{ ns.k | length }}`,
+		"zip copies":          `{% set a = range(150) | list %}{% for i in range(3) %}{% set z = a | zip(a) %}{% endfor %}{{ a | length }}`,
+		"list slice copies":   `{% set a = range(300) | list %}{% for i in range(4) %}{% set c = a[1:] %}{% endfor %}{{ a | length }}`,
+		"string slice copies": `{% set a = 'x' * 300 %}{% for i in range(4) %}{% set c = a[1:] %}{% endfor %}{{ a | length }}`,
+		"append copies":       `{% set big = range(300) | list %}{% for i in range(3) %}{% set c = big %}{% set _ = c.append(1) %}{% endfor %}{{ big | length }}`,
+		"extend copies":       `{% set big = range(300) | list %}{% for i in range(3) %}{% set c = [] %}{% set _ = c.extend(big) %}{% endfor %}{{ big | length }}`,
 		// A format string may name one argument any number of times.
 		"format method repeats": `{{ ('{0}' * 100).format('a' * 20) | length }}`,
 		"format filter repeats": `{{ ('%(a)s' * 100) | format(a='a' * 20) | length }}`,
@@ -415,7 +427,9 @@ func TestAllocatingBuiltinsAreBounded(t *testing.T) {
 		"join at limit":           {`{{ range(10) | join(x110) | length }}`, "1000"},
 		"join method at limit":    {`{{ x110.join(digits) | length }}`, "1000"},
 		"concat at limit":         {`{{ (a500 ~ a500) | length }}`, "1000"},
-		"list concat at limit":    {`{% set ns = namespace(l=[1]) %}{% for i in range(9) %}{% set ns.l = ns.l + ns.l %}{% endfor %}{{ ns.l | length }}`, "512"},
+		// Eight doublings: every copy is charged to the render now
+		// (DIVERGENCE 5.895), and 2+4+...+256 is 510 of the 1,000.
+		"list concat at limit": {`{% set ns = namespace(l=[1]) %}{% for i in range(8) %}{% set ns.l = ns.l + ns.l %}{% endfor %}{{ ns.l | length }}`, "256"},
 		// Twelve is past Jinja's leeway of five over the length, which
 		// halite does not implement; this case is the same either way.
 		"truncate": {`{{ 'abcdefghijkl' | truncate(3, true) }}`, "..."},

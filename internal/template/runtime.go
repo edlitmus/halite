@@ -515,7 +515,7 @@ func (r *renderer) binary(op string, l, rv any, pos Pos) (any, error) {
 			// The list form doubles as the string form does, and was no
 			// more measured: eleven passes of `ns.l = ns.l + ns.l` made
 			// 2,048 items under a limit of 1,000.
-			if err := r.checkItems(int64(len(ll))+int64(len(rl)), "list concatenation", pos); err != nil {
+			if err := r.chargeList(int64(len(ll))+int64(len(rl)), "list concatenation", pos); err != nil {
 				return nil, err
 			}
 			out := make([]any, 0, len(ll)+len(rl))

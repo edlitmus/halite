@@ -668,6 +668,21 @@ func zipFilter(longest bool) FilterFunc {
 				n = len(s)
 			}
 		}
+		// n rows of len(seqs) slots each, and the outer list: charged
+		// before any of it is allocated. zip_longest's n is the longest
+		// input, so nine million rows of fifty-one slots were one
+		// expression away (finding 54 of the 2026-12-10 audit).
+		name := "zip"
+		if longest {
+			name = "zip_longest"
+		}
+		width := int64(len(seqs)) + 1
+		if !mulWithin(int64(n), width, fc.r.opts.MaxIterations) {
+			return nil, errorf(fc.Pos, "%s would produce more than %d items", name, fc.r.opts.MaxIterations)
+		}
+		if err := fc.r.chargeList(int64(n)*width, name, fc.Pos); err != nil {
+			return nil, err
+		}
 		out := make([]any, 0, n)
 		for i := 0; i < n; i++ {
 			row := make([]any, len(seqs))
