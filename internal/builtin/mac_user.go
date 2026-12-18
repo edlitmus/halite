@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"fmt"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -385,7 +386,9 @@ func macUserDelete(c *exec.Context, name string, removeHome bool) error {
 // (finding 127 of the 2026-12-10 audit, DIVERGENCE 5.931).
 func macSafeHome(home string) bool {
 	home = strings.TrimRight(home, "/")
-	if home == "" || home != filepath.Clean(home) {
+	// path, not filepath: a macOS home is a slash path wherever this runs,
+	// and filepath.Clean rewrote it with backslashes on Windows.
+	if home == "" || home != path.Clean(home) {
 		return false
 	}
 	for _, root := range []string{"/Users", "/private/var", "/var"} {
