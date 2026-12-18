@@ -66924,6 +66924,33 @@ alternative is printing a credential.
 - `TestAnAtInAURLPathShortensOnlyThatURL` records the price.
 - The existing redaction tests pass unchanged, including the 5.103
   lines.
+### 5.964 An agentless return could carry a forged frame (2026-12-17)
+
+Finding 136 of the 2026-12-10 audit.
+
+**The defect.** An agentless run's binary writes its return between a
+begin line and an end line, and `sshexec.Unframe` takes the last frame
+from the target's stdout. It looked for the markers anywhere in the
+text. The return holds text the target supplies: a file's contents, a
+command's output, a log line. So anybody whose words reached the return
+could write both markers with a forged return between them. That was
+the last frame in the output, and the hub reported it for the target:
+success, say, for a job that failed.
+
+**Fixed.** A frame is three whole lines: begin, the return, end. That is
+what the binary writes. The return is compact JSON, which cannot hold a
+raw newline, so a marker inside one of its strings is never a line of
+its own. `Unframe` takes the last such three lines.
+
+**Tests.** `TestMarkersInsideTheReturnDoNotFrameIt` frames a return
+whose string holds both markers and a forged return. The binary's own
+return is read. With the old `Unframe`, the forged one was read. The
+existing frame tests pass, as do `halite-node`'s oneshot tests, which
+frame real output.
+
+**Not covered.** The frame is still forgeable by whatever writes whole
+lines to the target's stdout after the binary, such as a logout script.
+Only the login account controls that, and it controls the binary too.
 
 ## 6. Everything else not started
 

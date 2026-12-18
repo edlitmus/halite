@@ -22,19 +22,26 @@ const (
 // The *last* frame is taken, not the first: a banner that happens to
 // contain the begin marker is a banner, and the return is what the
 // binary wrote last.
+//
+// And a frame is three whole lines -- begin, the return, end -- because
+// that is what the binary writes, and the return is compact JSON, which
+// cannot hold a raw newline. A marker inside a string of the return is
+// therefore never a line of its own. Finding the markers anywhere in the
+// text, as this did, let anybody whose words reached the return -- a
+// file's contents, a command's output -- write both markers and a forged
+// return between them, which was the last frame and so was believed
+// (finding 136 of the 2026-12-10 audit, DIVERGENCE 5.964).
 func Unframe(stdout string) (string, bool) {
-	start := strings.LastIndex(stdout, begin)
-	if start < 0 {
-		return "", false
+	lines := strings.Split(stdout, "\n")
+	for i := len(lines) - 1; i >= 2; i-- {
+		if strings.TrimSpace(lines[i]) != end || strings.TrimSpace(lines[i-2]) != begin {
+			continue
+		}
+		return strings.TrimSpace(lines[i-1]), true
 	}
-	rest := stdout[start+len(begin):]
-	stop := strings.Index(rest, end)
-	if stop < 0 {
-		// A begin with no end is a run that was cut off part-way —
-		// killed, or the connection dropped. Reporting the partial
-		// text as a return would be reporting a truncated JSON object
-		// as an answer.
-		return "", false
-	}
-	return strings.TrimSpace(rest[:stop]), true
+	// No complete frame: no output from the binary, or a run that was
+	// cut off part-way -- killed, or the connection dropped. Reporting
+	// partial text as a return would be reporting a truncated JSON object
+	// as an answer.
+	return "", false
 }
