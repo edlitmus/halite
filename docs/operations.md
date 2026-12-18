@@ -1754,7 +1754,10 @@ echo "halite-jobs $(aws kms get-public-key --key-id alias/halite-jobs-mldsa87 \
 
 **What the requirement can say.** `true` for every job, `false` for none,
 or a list of function classes — `arbitrary_code`, `state`, `mutating`.
-SPEC 25.6 recommends `[arbitrary_code, state]`. A setting this build
+SPEC 25.6 recommends `[arbitrary_code, state]`. Whatever the list,
+`grains.set` needs a signature once any class does, because signed grain
+targets are checked against the grains it writes: a hub that could set
+them unsigned could aim a signed job at any node. A setting this build
 cannot parse stops the node at startup rather than being ignored: a node
 that quietly required nothing would be worse than one that required
 nothing loudly.

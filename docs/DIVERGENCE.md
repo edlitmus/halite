@@ -64374,6 +64374,43 @@ here. The command reference and SPEC 25.6 say so.
 **Not verified.** A real hub. The node's check is tested in isolation,
 as the rest of signed targeting is.
 
+### 5.875 Under the recommended signature classes, a hub could set grains unsigned and so aim grain-targeted signed jobs (2026-12-17)
+
+Finding 61 of the 2026-12-10 audit.
+
+**The defect.** A node checks a signed job's grain target against its
+own grains. Under SPEC 25.6's recommended `[arbitrary_code, state]`,
+`grains.set` is neither class, so it ran unsigned. A hub taken over
+could send `grains.set role db` to every node it chose, then deliver a
+job signed for `G@role:db` to each of them. The command reference's
+example, a signature for `web*` that cannot be delivered to a database
+server, did not hold for grain targets.
+
+**Fixed.** Once a node requires any class, `grains.set` requires a
+signature, and the refusal says why. It is the only execution function
+that writes grains. `saltutil.sync_grains` fetches extensions, which are
+signed by a key the hub does not hold. A state that sets grains runs
+through `state.apply`, which the `state` class covers.
+
+**Breaking** for an estate that requires signatures and sends
+`grains.set` unsigned, for instance from a reaction on the hub. Such a
+job is now refused.
+
+**Tests.**
+- `TestWritingGrainsNeedsASignatureWheneverAnyClassDoes` covers four
+  class lists. A node that requires nothing still accepts the job.
+- `TestEveryMutatingGrainsFunctionNeedsASignature` fails for any later
+  `grains.*` function that changes the machine and is not on the list.
+- With the list emptied, both fail.
+
+**Left open.** Another route to a node's grains is a function that
+writes the file they are read from. `file.append` is one. 5.600 records
+the decision that `file.*` other than `file.write` and `file.replace`
+is not `arbitrary_code`. So under `[arbitrary_code, state]` such a
+function still runs unsigned, and a hub that writes that file can set
+grains with it. Closing that route means revisiting 5.600 for signing,
+which is a decision for SPEC, not for this fix.
+
 ### 5.876 A CA file holding the pinned CA and another passed the pin, and both were trusted (2026-12-17)
 
 Finding 24 of the 2026-12-10 audit.

@@ -148,6 +148,9 @@ func (r signatureRequirement) requires(n *node, fun string) (bool, string) {
 	if !known {
 		return true, "a function this build does not ship"
 	}
+	if writesGrains(fun) {
+		return true, "a function that writes the grains signed targets are checked against"
+	}
 	if r.classes[classArbitraryCode] && sig.ArbitraryCode {
 		return true, classArbitraryCode
 	}
@@ -155,6 +158,24 @@ func (r signatureRequirement) requires(n *node, fun string) (bool, string) {
 		return true, classMutating
 	}
 	return false, ""
+}
+
+// writesGrains reports whether an execution function changes this node's
+// grains, which require a signature whenever any class does.
+//
+// A node checks that a signed job's target selects it, and a grain target
+// is checked against these grains. Under the recommended requirement,
+// `[arbitrary_code, state]`, `grains.set` is neither, so a hub that had
+// been taken over could set `role: db` unsigned on every node it wanted
+// and then deliver a job signed for `G@role:db` to all of them (finding
+// 61 of the 2026-12-10 audit). Whoever may write the grains a signature
+// is aimed by must be somebody who can sign. `sync_grains` is not here:
+// it fetches extensions, which are signed by a key the hub does not hold.
+//
+// TestEveryMutatingGrainsFunctionNeedsASignature holds any later
+// `grains.*` writer to this list.
+func writesGrains(fun string) bool {
+	return fun == "grains.set"
 }
 
 // applyingStateFunction reports whether a state function changes the
