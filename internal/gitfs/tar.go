@@ -18,6 +18,19 @@ import (
 // full disk on the hub.
 const MaxArchiveBytes = 2 << 30
 
+// MaxServedBytes bounds the trees one update serves, together: every
+// ref of every remote, the ones already unpacked by an earlier update
+// included, since those stay on disk while they are served.
+//
+// MaxArchiveBytes bounds one ref, and every branch of a remote is an
+// environment, so a remote that a party could push branches to held
+// branches × 2 GiB of unpacked trees on the hub: a few megabytes of
+// compressed zeros per branch, and the disk the CA, the job store and
+// the event bus share was full (finding 76 of the 2026-12-10 audit,
+// DIVERGENCE 5.904). Four refs at the per-ref limit; a tree of states
+// is megabytes, so an estate's real trees are far under it.
+var MaxServedBytes int64 = 4 * MaxArchiveBytes
+
 // MaxArchiveFiles bounds how many.
 const MaxArchiveFiles = 200000
 
@@ -28,18 +41,20 @@ const MaxArchiveFiles = 200000
 // from a repository the hub did not write, and an unpacker that trusts
 // its input is the shape of bug that has been found in every archive
 // tool ever shipped.
-func extractTar(archive io.Reader, dest string) error {
+//
+// limit is the bytes it may write, and written is what it wrote, so the
+// caller can charge a total across refs.
+func extractTar(archive io.Reader, dest string, limit int64) (written int64, err error) {
 	reader := tar.NewReader(archive)
-	var written int64
 	files := 0
 
 	for {
 		header, err := reader.Next()
 		if err == io.EOF {
-			return nil
+			return written, nil
 		}
 		if err != nil {
-			return err
+			return written, err
 		}
 		// `git archive` writes a `pax_global_header` first, carrying
 		// the commit id. It is metadata rather than a file, and
@@ -51,28 +66,28 @@ func extractTar(archive io.Reader, dest string) error {
 		}
 		files++
 		if files > MaxArchiveFiles {
-			return fmt.Errorf("more than %d files", MaxArchiveFiles)
+			return written, fmt.Errorf("more than %d files", MaxArchiveFiles)
 		}
 
 		target, err := safeJoin(dest, header.Name)
 		if err != nil {
-			return err
+			return written, err
 		}
 		switch header.Typeflag {
 		case tar.TypeDir:
 			if err := fileperm.MkdirAll(target, 0o700); err != nil {
-				return err
+				return written, err
 			}
 		case tar.TypeReg:
 			if err := fileperm.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-				return err
+				return written, err
 			}
 			written += header.Size
-			if written > MaxArchiveBytes {
-				return fmt.Errorf("more than %d bytes", MaxArchiveBytes)
+			if written > limit {
+				return written, fmt.Errorf("more than %d bytes", limit)
 			}
 			if err := writeFile(target, reader, header.Size, modeFor(header)); err != nil {
-				return err
+				return written, err
 			}
 		case tar.TypeSymlink:
 			// A symlink is refused rather than created. The file server
@@ -80,12 +95,12 @@ func extractTar(archive io.Reader, dest string) error {
 			// arriving from a repository is one the operator did not
 			// make: a `.ssh/id_rsa` symlink in a served tree turns a
 			// file server into a key server.
-			return fmt.Errorf("%s is a symlink, which a served tree may not carry", header.Name)
+			return written, fmt.Errorf("%s is a symlink, which a served tree may not carry", header.Name)
 		default:
 			// A device node, a fifo, a hard link. None of them is a
 			// state tree, and each is a way to make the hub create
 			// something surprising.
-			return fmt.Errorf("%s is not a regular file or a directory", header.Name)
+			return written, fmt.Errorf("%s is not a regular file or a directory", header.Name)
 		}
 	}
 }

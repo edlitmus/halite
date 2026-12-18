@@ -44,7 +44,7 @@ func TestAnArchivePastTheBoundIsRefusedWithoutReadingIt(t *testing.T) {
 	var before runtime.MemStats
 	runtime.ReadMemStats(&before)
 	start := time.Now()
-	err := o.materialise(context.Background(), dir, filepath.Join(dir, "out"), Remote{URL: "x"}, Ref{Name: "main", Commit: strings.Repeat("a", 40)})
+	_, err := o.materialise(context.Background(), dir, filepath.Join(dir, "out"), Remote{URL: "x"}, Ref{Name: "main", Commit: strings.Repeat("a", 40)}, MaxArchiveBytes)
 	elapsed := time.Since(start)
 	var after runtime.MemStats
 	runtime.ReadMemStats(&after)
@@ -128,6 +128,6 @@ func materialiseWithTrailer(t *testing.T, trailer int) (out string, err error, e
 	o := &Options{Git: fake, Timeout: 10 * time.Second}
 	start := time.Now()
 	out = filepath.Join(dir, "out")
-	err = o.materialise(context.Background(), dir, out, Remote{URL: "x"}, Ref{Name: "main", Commit: strings.Repeat("a", 40)})
+	_, err = o.materialise(context.Background(), dir, out, Remote{URL: "x"}, Ref{Name: "main", Commit: strings.Repeat("a", 40)}, MaxArchiveBytes)
 	return out, err, time.Since(start)
 }
