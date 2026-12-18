@@ -65323,6 +65323,51 @@ difference, the empty path, and that is fixed above.
 `TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
+### 5.914 allow_env and deny_env did not judge a job's pillarenv (2026-12-17)
+
+Finding 51 of the 2026-12-10 audit.
+
+**The defect.** `allow_env` and `deny_env` (issue 620) judged the
+environment a job's states come from, `Request.Env`. They did not judge
+`pillarenv`, the keyword that chooses the environment whose pillar the
+node is sent. A role allowed only `base` could run
+`state.apply pillarenv=prod` and render its states with prod's pillar,
+secrets included, on every node it could target. Only the node's
+`env_allowlist` stopped it. An orchestration step's `pillarenv` reaches
+the job the same way.
+
+**Fixed.** `checkPillarEnv` applies the same two lists to a job's
+`pillarenv` keyword:
+- A value that is not a string is refused, as an `env` that is not one
+  is refused.
+- An empty value is not judged.
+
+It runs both when the job names an environment and when it does not.
+`checkEnv` used to return early for a job with no environment, and that
+return would have skipped the new check too.
+
+Orchestration steps are covered with no extra code. A step's job is
+asked in `dispatchFor` with the step's keywords, and `pillarenv` is
+one of them.
+
+**Not judged.** Runners are not judged, for the reason `requestEnv`
+gives. `pillar.show_pillar` takes `env` and `pillarenv`, but it reads
+pillar rather than dispatching a job, and no environment list has ever
+judged it. That is left as it was.
+
+**The estate.** The live policy on this hub names neither list, so
+nothing there changes.
+
+**Tests.** `TestAllowEnvJudgesTheJobsPillarEnvironment` checks five
+refusals:
+- another pillar environment, with and without an environment named;
+- another pillar environment through the `state` family;
+- a value that is not a string;
+- a pillar environment that `deny_env` names.
+
+It also checks four cases that are still allowed. With the check
+disabled, all five refusals fail. With only the early return restored,
+the four cases that name no environment fail.
 
 ### 5.904 gitfs bounded each ref's tree and not the trees together (2026-12-17)
 
