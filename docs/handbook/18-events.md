@@ -33,7 +33,7 @@ Every event carries:
 | `_stamp` | When, to the microsecond (RFC 3339, UTC). |
 | `_node` | The node it concerns, when there is one. |
 | `_offset` | Its position in the log, such as `00000001:8764`. Store it to resume exactly here. |
-| `_correlation` | An ID meant to be carried through causally related events, so a chain can be followed. Optional. A node can set it (`event send --correlation`); the hub stamps it on events it creates, but a runner's `event.send` starts a new one, so it does not yet link a reaction's output back to its cause. |
+| `_correlation` | An ID meant to be carried through causally related events, so a chain can be followed. Optional. A node can set it (`event send --correlation`), and the hub files it under the node as `<node>:<id>`, as it does the tag, so a node cannot join a chain it did not start; the hub stamps it on events it creates, but a runner's `event.send` starts a new one, so it does not yet link a reaction's output back to its cause. |
 | `_schema` | `halite.event/1`. |
 
 ## Tags

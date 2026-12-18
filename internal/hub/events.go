@@ -161,7 +161,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, nodeID string) {
 		Tag:         tag,
 		Node:        nodeID,
 		Stamp:       s.now(),
-		Correlation: req.Correlation,
+		Correlation: nodeCorrelation(nodeID, req.Correlation),
 		Data:        data,
 	}
 	offset, err := s.Events.Append(fromNode)
@@ -495,4 +495,20 @@ func (s *Server) forward(e *eventbus.Event) {
 	}
 	copied := *e
 	s.goBackground(func() { s.OnEvent(&copied) })
+}
+
+// nodeCorrelation namespaces the chain a node names under the node, as its
+// tag is: <node>:<chain>, and a chain already in the node's own namespace
+// is kept, so that a loop through one node is still one chain to count.
+//
+// Taken as given, a node could name a chain it did not start -- a hub or
+// webhook event's offset -- and post into it until it went over
+// max_causality_depth, after which that chain's legitimate reactions were
+// dropped as a loop; and it chose which reactor worker its events went to
+// (finding 113 of the 2026-12-10 audit, DIVERGENCE 5.951).
+func nodeCorrelation(nodeID, correlation string) string {
+	if correlation == "" || strings.HasPrefix(correlation, nodeID+":") {
+		return correlation
+	}
+	return nodeID + ":" + correlation
 }
