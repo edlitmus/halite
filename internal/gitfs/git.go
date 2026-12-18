@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -273,19 +274,30 @@ func (o *Options) verify(ctx context.Context, dir string, remote Remote, ref Ref
 // worktree leaves git metadata in the served tree, and a `.git` file
 // inside a directory the file server publishes is a file the estate
 // did not mean to publish.
-func (o *Options) materialise(ctx context.Context, mirror, target string, remote Remote, ref Ref) error {
+//
+// limit is what the tree may hold, and size is what it does: an
+// unchanged ref's tree, already on disk, is measured rather than
+// unpacked again, because it is served, and so held, all the same.
+func (o *Options) materialise(ctx context.Context, mirror, target string, remote Remote, ref Ref, limit int64) (size int64, err error) {
 	// Under a commit-named directory, so a ref that has not moved needs
 	// no work and a ref that has cannot be half-replaced: the new tree
 	// is built beside the old one and the pointer moves at the end.
 	if _, err := os.Stat(target); err == nil {
-		return nil
+		size, err := treeBytes(target)
+		if err != nil {
+			return 0, err
+		}
+		if size > limit {
+			return size, fmt.Errorf("%s at %s holds %d bytes; %d are left", remote.label(), ref.Name, size, limit)
+		}
+		return size, nil
 	}
 	staging := target + ".building"
 	if err := os.RemoveAll(staging); err != nil {
-		return err
+		return 0, err
 	}
 	if err := fileperm.MkdirAll(staging, 0o700); err != nil {
-		return err
+		return 0, err
 	}
 	defer os.RemoveAll(staging)
 
@@ -302,20 +314,42 @@ func (o *Options) materialise(ctx context.Context, mirror, target string, remote
 	// comes, the limits stop it as soon as they are passed, and git is
 	// killed rather than left writing into a pipe nobody reads.
 	if err := o.runStream(ctx, mirror, func(r io.Reader) error {
-		if err := extractTar(r, staging); err != nil {
+		n, err := extractTar(r, staging, limit)
+		size = n
+		if err != nil {
 			return fmt.Errorf("unpacking %s at %s: %w", remote.label(), ref.Name, err)
 		}
 		return nil
 	}, "archive", "--format=tar", spec); err != nil {
 		if strings.HasPrefix(err.Error(), "unpacking ") {
-			return err
+			return size, err
 		}
-		return fmt.Errorf("reading %s at %s: %w", remote.label(), ref.Name, err)
+		return size, fmt.Errorf("reading %s at %s: %w", remote.label(), ref.Name, err)
 	}
 	if err := atomicfile.Rename(staging, target); err != nil {
-		return err
+		return size, err
 	}
-	return nil
+	return size, nil
+}
+
+// treeBytes is what the regular files under dir hold, as extractTar
+// counted them when it wrote the tree.
+func treeBytes(dir string) (int64, error) {
+	var total int64
+	err := filepath.WalkDir(dir, func(_ string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.Type().IsRegular() {
+			info, err := d.Info()
+			if err != nil {
+				return err
+			}
+			total += info.Size()
+		}
+		return nil
+	})
+	return total, err
 }
 
 // trailerLimit is how much runStream reads after a consumer that finished
