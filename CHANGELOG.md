@@ -25,6 +25,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: the mine serves only publishers whose key is accepted now, or that a relay speaks for.** A revoked node's published data stayed in other nodes' mine reads. (5.917)
 - **Security: `jobs kill` stops a batched job.** The batch loop never re-read the job's record, so a killed rollout kept sending slices to every node not yet reached. (5.918)
 - **Security: a followed hub event stream ends when the caller's certificate expires,** and within a heartbeat of its CA being retired. It ran for as long as the connection did. (5.919)
+- **Security: logrotate's `conf_file` is the platform's logrotate.conf or a file in the `logrotate.d` beside it.** Any other path was parsed and returned, so a caller granted logrotate's reads could read root-only secrets. A `conf_file` elsewhere is now refused. (5.920)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)

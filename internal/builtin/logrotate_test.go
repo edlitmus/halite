@@ -27,6 +27,7 @@ const lrFixtures = "testdata/logrotate"
 func debianLogrotate(t *testing.T) (string, string) {
 	t.Helper()
 	dir := t.TempDir()
+	allowLogrotateConf(t, filepath.Join(dir, "logrotate.conf"))
 	incDir := filepath.Join(dir, "logrotate.d")
 	if err := os.Mkdir(incDir, 0o755); err != nil {
 		t.Fatal(err)
@@ -490,5 +491,45 @@ func TestLogrotateSetIsArbitraryCodeAsAFunctionAndAsAState(t *testing.T) {
 	mod, ok := r.States.Lookup("logrotate.set")
 	if !ok || !mod.Sig.ArbitraryCode {
 		t.Errorf("the state logrotate.set (found %v) does not declare arbitrary_code", ok)
+	}
+}
+
+// allowLogrotateConf takes conf, and the logrotate.d beside it, as the
+// platform's for the rest of the test (logrotateConfArg).
+func allowLogrotateConf(t *testing.T, conf string) {
+	t.Helper()
+	saved := logrotateExtraConfs
+	logrotateExtraConfs = append(append([]string{}, saved...), conf)
+	t.Cleanup(func() { logrotateExtraConfs = saved })
+}
+
+// conf_file is the platform's logrotate.conf or a file in the
+// logrotate.d beside it. Any other path was parsed and handed back, so a
+// caller granted logrotate's reads read /root/.aws/credentials (finding
+// 37 of the 2026-12-10 audit, DIVERGENCE 5.920).
+func TestLogrotateReadsOnlyTheSystemsConfiguration(t *testing.T) {
+	secret := filepath.Join(t.TempDir(), "credentials")
+	if err := os.WriteFile(secret, []byte("aws_secret_access_key = hunter2\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r := New()
+	for _, fun := range []string{"logrotate.show_conf", "logrotate.get"} {
+		args := value.MapOf("conf_file", secret)
+		if fun == "logrotate.get" {
+			args.Set("key", "aws_secret_access_key")
+		}
+		out, err := r.Exec.Call(newCtx(false), fun, args)
+		if err == nil || !strings.Contains(err.Error(), "is refused") {
+			t.Errorf("%s read %s: %v, %v", fun, secret, out, err)
+		}
+	}
+	if _, err := logrotateConfArg(value.MapOf("conf_file", "/etc/../etc/shadow")); err == nil {
+		t.Error("a path outside the configuration was taken")
+	}
+	def := logrotateDefaultConf(runtime.GOOS)
+	for _, ok := range []string{"", def, filepath.Join(filepath.Dir(def), "logrotate.d", "nginx")} {
+		if _, err := logrotateConfArg(value.MapOf("conf_file", ok)); err != nil {
+			t.Errorf("conf_file %q was refused: %v", ok, err)
+		}
 	}
 }
