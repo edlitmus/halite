@@ -60,7 +60,7 @@ var kexGroups = []tls.CurveID{
 }
 
 // mlkem1024 is MLKEM1024, the name this file used before tls.go had one.
-const mlkem1024 = MLKEM1024
+const mlkem1024 = tls.MLKEM1024
 
 // countingConn counts the bytes written through it, so a handshake's size
 // on the wire is measured rather than worked out from the drafts.

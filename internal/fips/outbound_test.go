@@ -41,7 +41,7 @@ func TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode(t *testing.T) {
 		{"P-521 only", []tls.CurveID{tls.CurveP521}, true, false},
 		{"P-384 only", []tls.CurveID{tls.CurveP384}, false, false},
 		{"SecP384r1MLKEM1024 only", []tls.CurveID{tls.SecP384r1MLKEM1024}, false, false},
-		{"MLKEM1024 only", []tls.CurveID{MLKEM1024}, false, true},
+		{"MLKEM1024 only", []tls.CurveID{tls.MLKEM1024}, false, true},
 	}
 	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
 		for _, c := range cases {

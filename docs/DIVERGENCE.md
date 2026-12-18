@@ -59369,6 +59369,33 @@ new string. The ordinary build is unchanged apart from the toolchain.
 - Any ML-DSA in halite itself. This entry moves the pin only; the
   signatures are the entries after it.
 
+#### 5.800.1 Two comments still described go1.27.4 (issue 1208, 2026-12-18)
+
+This entry moved the rollout test to go1.27.5's order of key exchange, and
+left two comments behind.
+
+- The comment on `transport.approvedCurves` gave Go's ranking with X25519
+  and P-256 above P-384. It now gives go1.27.5's order and says the old
+  one returns under `tlsdemote256ecc=0`. It also says that go1.27.5's
+  extra P-384 key share is sent only for a configuration with no
+  `CurvePreferences` (`clientKeyShares` in `handshake_client.go`), so
+  never by halite's own clients, which set the list.
+- `fips.MLKEM1024` was ML-KEM-1024 written as the number 0x0202, because
+  `go.mod` said 1.26 and vet refused the name `tls.MLKEM1024`. `go.mod`
+  now says 1.27.0. Both copies of the constant, in `internal/fips` and
+  `internal/transport`, are gone, and every use names `tls.MLKEM1024`,
+  which is 514, the same value. `go vet` accepts it, for Windows too.
+
+The digests of `halite-ext-aws-secrets` and `halite-ext-signer-kms` are
+re-recorded with their versions kept. Both import `internal/fips`, and
+the only change there is a constant replaced by one of the same value,
+so what either does is unchanged.
+
+**Run:** the `fips`, `transport`, `api` and `halite-node` tests, and the
+`fips` and `transport` tests again with `GOFIPS140=v1.26.0
+GODEBUG=fips140=on`. Nothing here changes behaviour, so there was nothing
+to break on purpose.
+
 ### 5.801 Jobs and trees are signed with ML-DSA-87 beside P-384, and a node that trusts one requires both (2026-12-09)
 
 The crypto profile is CNSA 1.0 with a post-quantum signature beside it,

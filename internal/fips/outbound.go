@@ -7,12 +7,6 @@ import (
 	"sync"
 )
 
-// MLKEM1024 is tls.MLKEM1024, ML-KEM-1024 with no ECDH half, by number:
-// the constant arrived in Go 1.27, go.mod's language version is 1.26, and
-// vet refuses the name. The pinned toolchain implements it; one that does
-// not ignores the entry, which leaves the other groups working.
-const MLKEM1024 = tls.CurveID(0x0202)
-
 // ApprovedGroups is the key exchange list for FIPS mode: the groups whose
 // every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 and P-384 (SPEC
 // 27.4, DIVERGENCE 5.783). internal/transport gives it to every listener
@@ -20,7 +14,7 @@ const MLKEM1024 = tls.CurveID(0x0202)
 // makes to a server it does not run. One list, so that the two cannot
 // drift apart. A fresh slice each time, so a caller cannot edit it.
 func ApprovedGroups() []tls.CurveID {
-	return []tls.CurveID{tls.SecP384r1MLKEM1024, MLKEM1024, tls.CurveP384}
+	return []tls.CurveID{tls.SecP384r1MLKEM1024, tls.MLKEM1024, tls.CurveP384}
 }
 
 // Client holds a configuration for an outbound connection to a server
