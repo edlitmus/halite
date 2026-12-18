@@ -451,6 +451,7 @@ func (s *Server) countBeaconEvent(tag string, data map[string]any) {
 	if beacon == "" {
 		return
 	}
+	beacon = metricBeacon(beacon)
 	s.m().beaconEvents.With(beacon).Inc()
 	if suffix == beaconOverflowSuffix {
 		s.countBeaconDrops(beacon, data)
@@ -482,10 +483,40 @@ func (s *Server) countBeaconDrops(beacon string, data map[string]any) {
 			dropped = parsed
 		}
 	}
-	if dropped <= 0 {
+	if !(dropped > 0) {
 		return
 	}
+	// The node reports what one push discarded, which is at most its
+	// queue: a larger number is not a count, and a counter cannot be
+	// brought back down from 1e308 (DIVERGENCE 5.965).
+	dropped = min(dropped, maxBeaconDropsPerEvent)
 	s.m().beaconDropped.With(beacon).Add(dropped)
+}
+
+// maxBeaconDropsPerEvent is the most one overflow event is believed to
+// report, well above any beacon queue a node is configured with.
+const maxBeaconDropsPerEvent = 10000
+
+// metricBeacon is the beacon label for a name the node chose: a beacon
+// name as one is written, or "other".
+//
+// The name is the segment of an event tag the node sends, so it is the
+// node's text. Taken as given, a node could fill the label family with
+// names, sending real beacons to the overflow label, or put any bytes in
+// a label (finding 110 of the 2026-12-10 audit, DIVERGENCE 5.965). The
+// shape is held as metricFun holds a function's.
+func metricBeacon(name string) string {
+	if len(name) > 64 {
+		return "other"
+	}
+	for _, r := range name {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '_', r == '-', r == '.':
+		default:
+			return "other"
+		}
+	}
+	return name
 }
 
 // countDispatch records a job going out.
