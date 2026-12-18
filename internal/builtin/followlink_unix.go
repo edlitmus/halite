@@ -145,6 +145,13 @@ func componentUnsafe(path string, info, parent os.FileInfo) string {
 	if perm&0o002 != 0 || (perm&0o020 != 0 && pst.Gid != 0) {
 		return fmt.Sprintf("%s is in %s, which accounts other than its owner can write", what, filepath.Dir(path))
 	}
+	entries, nfs4, err := dirACL(filepath.Dir(path))
+	if err != nil {
+		return fmt.Sprintf("the access list of %s could not be read: %v", filepath.Dir(path), err)
+	}
+	if who := daclWriter(entries, nfs4, pst.Gid); who != "" {
+		return fmt.Sprintf("%s is in %s, which %s can write through its access list", what, filepath.Dir(path), who)
+	}
 	return ""
 }
 

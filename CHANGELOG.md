@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security: a file state no longer follows a link through a directory whose access list lets another account write it.** Only the mode was judged, so an NFSv4 entry on ZFS, or a POSIX ACL entry, passed as safe. (5.930)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)

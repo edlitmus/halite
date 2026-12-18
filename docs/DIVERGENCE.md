@@ -64718,6 +64718,51 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+### 5.930 A link was followed through a directory its access list let others write (2026-12-17)
+
+Finding 125 of the 2026-12-10 audit.
+
+**The defect.** `componentUnsafe` decides whether an account other than
+root could change a directory on the way to a link. It decided this
+from the directory's mode alone. An access list can grant what the
+mode does not show:
+- On ZFS, an NFSv4 entry is not reflected in the mode at all.
+- Under POSIX.1e, a named user's write shows only as the group's bits,
+  and `componentUnsafe` forgives the group's bits when the group is 0.
+
+An account named in such an entry could swap the directory's contents
+between the check and the write. If it won that race, root wrote the
+state's contents to a file of the account's choosing.
+
+**Fixed.** `componentUnsafe` also reads the parent directory's access
+list, without following a link:
+- on FreeBSD, the NFSv4 list through `__acl_get_link`, or the POSIX.1e
+  one where the file system holds that kind;
+- on Linux, the `system.posix_acl_access` xattr.
+
+The directory is unsafe if an allow entry that is not inherit-only
+grants add, delete-child, write-ACL or write-owner (NFSv4), or write
+after the mask (POSIX), to anyone but the owner, root or group 0. If
+the list cannot be read, that counts as unsafe too. Deny entries are
+not weighed against allows: weighing them could only refuse less.
+
+**Tests.**
+- `TestAnAccessListEntryThatWritesIsNamed` tests the judgment on both
+  forms.
+- `TestADirectoryWritableThroughItsAccessListIsUnsafe` writes an entry
+  for uid 65534 with the machine's own `setfacl`, and checks that the
+  directory is judged unsafe while its mode still reads 755.
+
+The second test was run as a native FreeBSD binary on beastie's ZFS,
+with a real NFSv4 entry, and it passed. With the hook disabled it
+failed. Under the Linux compatibility layer it also passed.
+
+**Not run.** It has not been run on a real Linux kernel. The Linux
+xattr parser is written from `posix_acl_xattr.h`, not from a captured
+xattr. The Linux CI leg runs the live test if the runner has
+`setfacl`, and it skips and says so if not. macOS access lists are not
+read, so a Mac still judges by the mode alone. A POSIX.1e list on
+FreeBSD UFS has not been exercised.
 
 ## 6. Everything else not started
 
