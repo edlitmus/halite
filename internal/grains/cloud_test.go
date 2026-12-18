@@ -349,3 +349,36 @@ func sortedKeys(m *value.Map) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+// The instance identity document's signatures are never collected: a
+// service that authenticates EC2 instances accepts them as proof of
+// being the instance, so publishing them let a grain reader log in as
+// the instance's role (finding 78 of the 2026-12-10 audit, DIVERGENCE
+// 5.925). The unsigned document stays.
+func TestTheIdentitySignaturesAreNeverCollected(t *testing.T) {
+	f := newFakeIMDS(t, map[string]string{
+		"latest/meta-data":                           "instance-id",
+		"latest/meta-data/instance-id":               "i-0123456789abcdef0",
+		"latest/dynamic":                             "instance-identity/",
+		"latest/dynamic/instance-identity":           "document\npkcs7\nsignature\nrsa2048",
+		"latest/dynamic/instance-identity/document":  `{"region":"us-east-1"}`,
+		"latest/dynamic/instance-identity/pkcs7":     "SIGNED-PKCS7",
+		"latest/dynamic/instance-identity/signature": "SIGNED-SHA256",
+		"latest/dynamic/instance-identity/rsa2048":   "SIGNED-RSA",
+	})
+	g, _ := f.collect(t)
+
+	for _, name := range []string{"pkcs7", "signature", "rsa2048"} {
+		if _, ok := value.Traverse(g, "dynamic:instance-identity:"+name, ":"); ok {
+			t.Errorf("the identity %s was collected", name)
+		}
+	}
+	if _, ok := value.Traverse(g, "dynamic:instance-identity:document", ":"); !ok {
+		t.Error("the unsigned document was dropped along with the signatures")
+	}
+	for _, path := range f.gets {
+		if strings.Contains(path, "instance-identity/") && !strings.HasSuffix(path, "/document") {
+			t.Errorf("it requested %s", path)
+		}
+	}
+}
