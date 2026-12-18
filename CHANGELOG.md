@@ -39,6 +39,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: beacon polls and mine updates follow the newest signed state revision.** They stayed on the first one the agent accepted, past its expiry and behind any newer revision. (5.935)
 - **Security: a queued job is authorized again before it is delivered.** A submitter whose grant was withdrawn still ran what it had queued. A refused job leaves the queue and emits `halite/job/<jid>/withdrawn`. (5.934)
 - **Security: the node's metrics endpoint closes idle connections after 30 seconds and holds at most 16.** Idle peers could use up the root agent's file descriptors. (5.936)
+- **Security: a file listing answers its hashes from the hub's digest cache.** Every listing re-hashed the whole environment, so one node repeating it could slow file serving for the fleet. (5.937)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)
