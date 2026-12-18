@@ -67765,6 +67765,63 @@ second sent one stop, not two.
 hit the race once in many runs, has not been run with the fix, and a
 pass there would not show much: the window is narrow.
 
+### 5.981 The default build reached a server over X25519 or P-256 alone (2026-12-18)
+
+Issue 1207, from the Go post of 2026-12-17 on 256-bit ECC and
+post-quantum cryptography, which recommends `GODEBUG=tlskex=no256ecc`.
+
+**The defect.** halite's own listeners and the node's connections offer
+no 256-bit group on its own (5.783), and a FIPS build's outbound
+connections offer only P-384 and two ML-KEM groups (5.796). The default
+build's connections to services it does not run did neither. LDAP, OIDC,
+SMTP, syslog, webhooks, remote sources, OTLP and AWS took Go's groups. Go
+1.27.5 ranks P-384 above X25519 and sends an X25519MLKEM768 share, so a
+server that supports either gets one. A server that offered only X25519
+or P-256 still got a classical 256-bit exchange.
+
+**Decided** by the owner on 2026-12-18: refuse it, as the FIPS build
+already does.
+
+**Fixed.** `go.mod` has `godebug tlskex=no256ecc`. It is the default
+setting of every binary and every test this module builds, and `go
+version -m` shows `DefaultGODEBUG=tlskex=no256ecc` on a built
+`halite-node`. Go applies it in `crypto/tls` to every handshake, after
+any `CurvePreferences`, so no caller can configure its way past it.
+`fips.Client` is unchanged. It was not given a default-build list: that
+list would have to keep pace with Go's own, and the post warns that a
+written-out list can turn post-quantum groups off.
+
+The setting is immutable, so a process cannot change it once it has
+started. `GODEBUG=tlskex=all` in the environment at start lifts it, for
+a server that cannot be changed. The handbook's chapter 28 and the
+troubleshooting table say so.
+
+**Breaking** for an operator whose LDAP directory, SMTP relay, webhook
+or other service offers only a 256-bit curve. The handshake now fails,
+and the log shows `tls: handshake failure` for that service.
+
+**Tests.**
+- `TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode` now
+  expects a server limited to P-256, and one limited to X25519, to be
+  refused outside FIPS mode as well as in it, on TLS 1.2 and 1.3. With
+  the `go.mod` line removed, all four cases fail.
+- `TestTLSKexAllAtStartLetsA256BitExchangeThrough` runs the test binary
+  again with `GODEBUG=tlskex=all`. The X25519-only server is reached.
+- `TestEachKeyExchangeGroupOnItsOwn` records which groups this build
+  completes a handshake on. X25519 and P-256 alone now fail in both
+  builds, and the test expects that.
+- `TestRolloutKeyExchange` imitates a peer from before 5.783, which
+  offered P-256, inside this process. The setting now applies to that
+  imitated peer too, and in FIPS mode "both old" got P-384 instead of
+  P-256. The old-peer cases now run in a child test process started with
+  `tlskex=all`, which matches the old builds. The new peer's own list
+  has no 256-bit group on its own, so the setting changes nothing for
+  it.
+
+**Not verified.** No third-party server halite talks to in a real estate
+was checked for what it offers, so how many this refuses is not known.
+That was #1207's open question too.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
