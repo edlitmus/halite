@@ -65408,6 +65408,31 @@ procedure is the control until then.
 **Not verified.** This was read from the code, not run. `serve.go` calls
 `policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
 removes a binding from a running API.
+### 5.932 nftables.save wrote to any path (2026-12-17)
+
+Finding 103 of the 2026-12-10 audit.
+
+**The defect.** `nftables.save` writes the running ruleset to `path`,
+as root, and it took any path. The listing holds rule comments, which
+a caller of `nftables.append` chooses. So a grant of `nftables.*`,
+which carries no arbitrary-code mark, could replace a cron table or a
+sudoers drop-in with lines the caller had partly written.
+
+**Fixed.** `path` must name a file that a distribution's boot-time
+restore reads, after the path is cleaned:
+- `NFTablesSavePath`, which is `/etc/nftables.conf` by default;
+- `/etc/nftables.conf`;
+- `/etc/sysconfig/nftables.conf`, which Red Hat's unit reads.
+
+Any other path is refused before `nft` runs. The live tests now
+redirect `NFTablesSavePath`, which exists for that purpose, and no
+longer pass a temporary path.
+
+**Tests.** `TestNFTablesSaveWritesOnlyTheRestoreFile` checks that the
+three restore files are allowed and that four other paths are refused.
+Without the check, all four were allowed. The two live tests changed
+how they name their file, and they have not been run here: they need
+root and nftables, and they run on the fleet's Linux legs.
 
 ### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
 
