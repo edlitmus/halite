@@ -54,6 +54,7 @@ Positions are carried on mapping entries rather than on every scalar. That is a 
 - `ParseDuration` (func): ParseDuration reads a duration the way a tree writes one.
 - `ParseStrategy` (func): ParseStrategy resolves a configured strategy name.
 - `Pos` (type): Pos is a source location.
+- `Step` (func): Step is one component of Traverse: part looked up in cur.
 - `Strategy` (type): Strategy names a merge behaviour.
 - `Traverse` (func): Traverse resolves a delimited path such as "a:b:c" against nested mappings and sequences, returning the value and whether the whole path resolved.
 - `Truthy` (func): Truthy implements the truthiness rule shared by the template engine and the state compiler: Python semantics, so an empty string, an empty collection, zero, and null are false.

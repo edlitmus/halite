@@ -604,14 +604,11 @@ func compileLeaf(kind Kind, expr string, b *budget) (node, error) {
 		if kind == Pillar {
 			pick = pickPillar
 		}
+		walk := alongPath(expr, cands)
 		return funcNode(func(n Node) bool {
-			for _, c := range cands {
-				v, ok := value.Traverse(pick(n), c.key, ":")
-				if ok && matchScalarOrList(v, c.glob) {
-					return true
-				}
-			}
-			return false
+			return walk(pick(n), func(c keyValue, v any) bool {
+				return matchScalarOrList(v, c.glob)
+			})
 		}), nil
 
 	case GrainRegex, PillarRegex:
@@ -640,17 +637,11 @@ func compileLeaf(kind Kind, expr string, b *budget) (node, error) {
 		if kind == PillarRegex {
 			pick = pickPillar
 		}
+		walk := alongPath(expr, cands)
 		return funcNode(func(n Node) bool {
-			for _, c := range cands {
-				if c.re == nil {
-					continue
-				}
-				v, ok := value.Traverse(pick(n), c.key, ":")
-				if ok && matchScalarOrList(v, c.re.MatchString) {
-					return true
-				}
-			}
-			return false
+			return walk(pick(n), func(c keyValue, v any) bool {
+				return c.re != nil && matchScalarOrList(v, c.re.MatchString)
+			})
 		}), nil
 
 	case Subnet:
@@ -725,6 +716,53 @@ func splitCandidates(expr string) ([]keyValue, error) {
 		return nil, &Error{Expr: expr, Msg: "the grain or pillar name is empty"}
 	}
 	return out, nil
+}
+
+// alongPath returns a walk that tries every candidate reading of expr
+// against one node's data, as Traverse of each candidate's path would,
+// but walking the path once.
+//
+// Every candidate's path is a prefix of expr's `:`-separated parts, so
+// the candidate whose path has d parts is tried when the walk is d steps
+// down, and the walk stops at the first part the data does not have.
+// Calling Traverse for each candidate scanned the whole path again for
+// each: a pillar target of a 1 MiB path and a few hundred trailing
+// colons read a gigabyte per node (finding 89 of the 2026-12-10 audit,
+// DIVERGENCE 5.903). Now it is one pass of the path per node.
+func alongPath(expr string, cands []keyValue) func(root any, try func(keyValue, any) bool) bool {
+	parts := strings.Split(expr, ":")
+	at := make([]int, len(parts)+1)
+	for i := range at {
+		at[i] = -1
+	}
+	deepest := 0
+	for i, c := range cands {
+		// An empty path is the root itself, as Traverse has it, not a
+		// lookup of the key "".
+		d := 0
+		if c.key != "" {
+			d = strings.Count(c.key, ":") + 1
+		}
+		at[d] = i
+		deepest = max(deepest, d)
+	}
+	return func(root any, try func(keyValue, any) bool) bool {
+		if i := at[0]; i >= 0 && try(cands[i], root) {
+			return true
+		}
+		cur := root
+		for d := 1; d <= deepest; d++ {
+			next, ok := value.Step(cur, parts[d-1])
+			if !ok {
+				return false
+			}
+			cur = next
+			if i := at[d]; i >= 0 && try(cands[i], cur) {
+				return true
+			}
+		}
+		return false
+	}
 }
 
 // matchScalarOrList applies a predicate to a value, or to any member when

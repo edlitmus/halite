@@ -394,44 +394,45 @@ func Traverse(root any, path, delim string) (any, bool) {
 	}
 	cur := root
 	for _, part := range strings.Split(path, delim) {
-		switch t := cur.(type) {
-		case *Map:
-			v, ok := t.Get(part)
-			if !ok {
-				return nil, false
-			}
-			cur = v
-		case []any:
-			if i, err := strconv.Atoi(part); err == nil {
-				if i < 0 || i >= len(t) {
-					return nil, false
-				}
-				cur = t[i]
-				continue
-			}
-			// A non-numeric key against a list searches the mappings
-			// inside it, taking the first that has the key. Salt does
-			// this, and a pillar written as a list of single-key
-			// mappings — which is how a tree groups an account's
-			// attributes — depends on it. Refusing here returned nothing
-			// and a template rendered the empty value into a state.
-			found := false
-			for _, item := range t {
-				m, ok := item.(*Map)
-				if !ok {
-					continue
-				}
-				if v, ok := m.Get(part); ok {
-					cur, found = v, true
-					break
-				}
-			}
-			if !found {
-				return nil, false
-			}
-		default:
+		next, ok := Step(cur, part)
+		if !ok {
 			return nil, false
 		}
+		cur = next
 	}
 	return cur, true
+}
+
+// Step is one component of Traverse: part looked up in cur. A caller
+// that resolves many paths sharing a prefix walks them once with it,
+// rather than calling Traverse for each.
+func Step(cur any, part string) (any, bool) {
+	switch t := cur.(type) {
+	case *Map:
+		return t.Get(part)
+	case []any:
+		if i, err := strconv.Atoi(part); err == nil {
+			if i < 0 || i >= len(t) {
+				return nil, false
+			}
+			return t[i], true
+		}
+		// A non-numeric key against a list searches the mappings
+		// inside it, taking the first that has the key. Salt does
+		// this, and a pillar written as a list of single-key
+		// mappings — which is how a tree groups an account's
+		// attributes — depends on it. Refusing here returned nothing
+		// and a template rendered the empty value into a state.
+		for _, item := range t {
+			m, ok := item.(*Map)
+			if !ok {
+				continue
+			}
+			if v, ok := m.Get(part); ok {
+				return v, true
+			}
+		}
+		return nil, false
+	}
+	return nil, false
 }

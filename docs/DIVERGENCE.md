@@ -64533,6 +64533,34 @@ times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
 **Not verified.** The nine-million-row expression at the default limits
 on a real hub.
 
+### 5.903 A grain or pillar target walked its whole path again for every candidate split (2026-12-17)
+
+Finding 89 of the 2026-12-10 audit.
+
+**The defect.** A grain or pillar target is read at every colon as a
+path and a pattern, and matches if any reading does (5.537). Each
+reading ran `value.Traverse` from the root, which split and walked the
+whole path again. The pattern budget bounds the patterns, but not the
+path in front of them. A path of nearly 1 MiB followed by 250 colons is
+250 readings, and each one read the megabyte again, for every node in
+the estate. A caller with a `*` grant could send that as a mine
+request or a job target.
+
+**Fixed.** Every reading's path is a prefix of the same parts, so
+`alongPath` walks the parts once. It tries the reading of depth d when
+it is d steps down, and stops at the first part the data does not have.
+The one step that `Traverse` takes is now `value.Step`, and both use
+it, so the walk resolves exactly as `Traverse` does. An empty path is
+the root, as it is for `Traverse`.
+
+**Tests.** `TestWalkingTheGrainPathOnceMatchesTraversingEachCandidate`
+compares the walk with calling `Traverse` for each reading, on 20,000
+random targets against random nested grains. The first run found one
+difference, the empty path, and that is fixed above.
+`TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
+against 100 nodes. That took 62 s with the old matcher and takes
+0.28 s now.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
