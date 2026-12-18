@@ -309,8 +309,8 @@ func (s *Server) CallRunner(ctx context.Context, call RunnerCall) (*RunnerOutcom
 	// SPEC 23.5: the decision is logged either way, with the rule that
 	// matched. `Runner: true` is what makes the policy read `runners:`
 	// rather than `functions:`.
-	decision := s.authorizeFor(
-		policyRequestFor(call.Principal, call.Fun, "", "", call.Arg, call.Kwarg, true), call.OnBehalfOf)
+	request := policyRequestFor(call.Principal, call.Fun, "", "", call.Arg, call.Kwarg, true)
+	decision := s.authorizeFor(request, call.OnBehalfOf)
 	if !decision.Allowed {
 		s.warn("runner refused by policy",
 			"principal", call.Principal, "on_behalf_of", actingFor(call.OnBehalfOf),
@@ -343,13 +343,19 @@ func (s *Server) CallRunner(ctx context.Context, call RunnerCall) (*RunnerOutcom
 	// inside Narrow when it sent one. Built inside out, because Within
 	// replaces what a scope was already narrowed by rather than adding to
 	// it.
-	scope := s.Policy.RunnerScope(call.Principal, call.Fun)
+	//
+	// Each from the rules that accept this call's arguments, not every
+	// rule granting the runner (5.913).
+	var scope policy.Scope
+	if s.Policy != nil {
+		scope = s.Policy.RunnerCallScope(s.Policy.RolesFor(call.Principal), request)
+	}
 	var narrower *policy.Scope
 	if call.Narrow != nil {
 		narrower = &policy.Scope{Targets: *call.Narrow}
 	}
 	if call.OnBehalfOf != nil {
-		theirs := s.Policy.RunnerScopeFor(call.OnBehalfOf.Roles, call.Fun)
+		theirs := s.Policy.RunnerCallScope(call.OnBehalfOf.Roles, request)
 		if narrower != nil {
 			theirs = theirs.Within(*narrower)
 		}
