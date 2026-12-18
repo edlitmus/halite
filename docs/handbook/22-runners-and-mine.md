@@ -284,6 +284,14 @@ publishing something sensitive decides who may see it without trusting every
 reader's policy to be right. An operator is not restricted by `allow_tgt`,
 having already passed the policy.
 
+`allow_tgt` judges the reader by what the hub can vouch for: its node ID,
+its pillar, and the grains in `pillar_trusted_grains`, as a pillar top file
+does. A reader reports its other grains itself, so `allow_tgt: G@role:db`
+would admit any node that claimed `role: db`. An entry whose `allow_tgt`
+reads an untrusted grain or an address is withheld from every node, and the
+hub logs why. Restrict by node ID, or add the grain to
+`pillar_trusted_grains` as a recorded decision.
+
 A node's target names nodes by ID or by grain, **never by pillar**. `I@` and
 `J@`, as the target kind, inside a compound, or inside a nodegroup the
 target names, are refused. The reason is that whether an entry comes back
