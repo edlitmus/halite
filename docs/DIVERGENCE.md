@@ -64684,6 +64684,34 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.965 A node set the beacon metrics' labels and drop count (2026-12-17)
+
+Finding 110 of the 2026-12-10 audit.
+
+**The defect.** The hub counts a node's beacon events by the beacon
+name in the event tag, and adds the `dropped` number from an overflow
+event to `halite_beacon_dropped_total`. Both are the node's own text.
+A node could put any bytes in a label, fill the label family so that
+real beacons went to the overflow label, and push the drop counter to
+any value, such as 1e308. That hides or fakes the loss signal that
+operators alert on. A counter cannot be brought back down.
+
+**Fixed.**
+- A beacon name of more than 64 characters, or with anything but
+  letters, digits, `_`, `-` and `.`, is counted as `other`, as
+  `metricFun` treats a function name.
+- One overflow event counts at most 10,000 drops. A node reports what
+  one push discarded, which is at most its queue.
+
+**Tests.** `TestANodeCannotSetTheBeaconDropCountOrLabel` sends an
+overflow of 1e308 and one under a name holding a space and a quote. The
+counter reads 10,000, and the second is counted under `other`. With
+either check removed, the test failed.
+
+**Not covered.** A node can still create up to the family's limit of
+well-shaped beacon names. The hub does not know which beacons a node
+is configured with.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
