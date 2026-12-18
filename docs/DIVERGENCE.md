@@ -67485,6 +67485,30 @@ they opened the file the same way through `os.WriteFile` before. That
 call is not something the audit traces. Both are exempted, with that
 reason.
 
+### 5.976 An OIDC callback with no code spent the login it named (2026-12-18)
+
+Finding 98 of the 2026-12-10 audit, its last part. 5.971 bounded the
+pending-login order with compaction. The audit also asked that the
+callback check the code before `take`, and that was not done.
+
+**The defect.** `oidcCallback` called `take` first and refused an empty
+`code` after it. So a callback with the right state and login secret and
+no code spent the login and answered 401. A client could start a login
+and spend it with an empty-code callback, over and over, which is the
+cycle that grew the order list. The starter of a login that met a stray
+empty-code callback had to start again.
+
+**Fixed.** An empty `code` is refused before `take`, with the same 401 as
+every other callback failure and its own log line. The login stays
+pending, and its starter can still finish it. It still counts against
+its source's share (5.894) until it expires, so the cycle now stops at
+that share.
+
+**Tests.** `TestAnEmptyCodeCallbackLeavesTheLoginPending` posts an
+empty-code callback with the right secret, expects 401 with the login
+still pending, then finishes it and expects 200. With `take` first, the
+login was gone and the finishing callback got 401.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

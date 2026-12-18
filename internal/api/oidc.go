@@ -349,8 +349,20 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	// whoever saw the provider's redirect posted them and was issued a
 	// token with the operator's roles (finding 63 of the 2026-12-10
 	// audit).
+	//
+	// A callback with no code is refused before take, so it does not
+	// spend the login: a start and an empty-code callback, repeated, was
+	// how one client grew the pending order (finding 98 of the 2026-12-10
+	// audit, DIVERGENCE 5.976). Refused alike, so that it says no more
+	// than any other failure.
+	if req.Code == "" {
+		s.m().authAttempts.With("oidc", "refused").Inc()
+		s.warn("an OIDC callback carried no code", "remote", remoteHost(r))
+		writeError(w, http.StatusUnauthorized, "those credentials were not accepted")
+		return
+	}
 	pending := s.pending().take(req.State, req.LoginSecret)
-	if pending == nil || req.Code == "" {
+	if pending == nil {
 		s.m().authAttempts.With("oidc", "refused").Inc()
 		s.warn("an OIDC callback matched no login in progress", "remote", remoteHost(r))
 		writeError(w, http.StatusUnauthorized, "those credentials were not accepted")
