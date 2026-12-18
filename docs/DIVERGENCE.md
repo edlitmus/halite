@@ -67337,6 +67337,38 @@ refused with 401, even inside the window. A sender whose clock is
 behind the API's has its deliveries refused for that long after each
 restart.
 
+### 5.973 The LDAP login backoff took each spelling of a name as a new name (2026-12-17)
+
+Finding 120 of the 2026-12-10 audit.
+
+**The defect.** A failed LDAP login starts a backoff for that name
+from that source. The backoff doubles up to fifteen minutes. It was
+keyed on the bytes the caller typed. A directory matches `uid` with
+`caseIgnoreMatch`, which ignores case and leading, trailing and
+repeated spaces. So `ED`, `Ed`, ` ed ` and `ed` each had a backoff of
+their own, but all of them bound as the same account. Guessing at one
+account was bounded only by the per-source budget.
+
+**Fixed.** The backoff is keyed on the name as the directory matches
+it: in lower case, with the spaces collapsed. Only the key changes.
+The name sent to the directory is the one the caller typed.
+
+**Beside 5.907.** 5.907, which landed first, already keyed the backoff
+on the name in lower case with the outer spaces trimmed, because it made
+the principal canonical. That left repeated spaces inside a name, which
+the directory also ignores: `e d` and `e  d` still had a backoff each.
+This collapses them too, and the test now also fails a login as `e d`
+and expects `e  d` to get 429; with 5.907's key it got 401.
+
+**Tests.** `TestAnLDAPNameSpelledAnotherWaySharesItsBackoff` makes one
+failed login as `ed`. Four other spellings inside the window then get
+429. Keyed on the typed name, they got 401.
+
+**Not covered.** The folding is Go's `strings.ToLower`, not the full
+Unicode string preparation of RFC 4518. Two names that a directory
+equates only through other normalisation still have separate
+backoffs.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
