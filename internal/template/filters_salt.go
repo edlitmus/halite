@@ -737,9 +737,24 @@ func combinatoric(ordered bool) FilterFunc {
 				out = append(out, append([]any{}, cur...))
 				return nil
 			}
+			// The deadline is checked at each step, as at each
+			// statement (finding 55 of the 2026-12-10 audit). The step
+			// count needs no limit of its own: with the pruning below,
+			// every step leads to a result, and each result is charged
+			// r items, so the materialise budget bounds the steps too.
+			if err := fc.r.budget.tick(fc.Pos); err != nil {
+				return err
+			}
 			for i := 0; i < len(items); i++ {
 				if !ordered && i < start {
 					continue
+				}
+				// A combination takes items in order, so one that has
+				// fewer items left than it still needs cannot finish.
+				// Without this, r = 58 of 60 items explored every
+				// subset, 2^60 steps, for 1,770 results.
+				if !ordered && int64(len(items)-i) < r-int64(len(cur)) {
+					break
 				}
 				if ordered && used[i] {
 					continue
