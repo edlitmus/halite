@@ -67038,6 +67038,45 @@ signal was believed.
 leg's systemd tests after merge. If systemd restarts during a job, its
 unique name changes, and the job waits until its deadline.
 
+### 5.963.1 The sender check run against a real systemd (2026-12-18)
+
+5.963 left the `GetNameOwner` call and the sender comparison unrun on a
+real bus. On 2026-12-18 they were run as root on an Ubuntu 24.04.5 host
+with systemd 255 (255.4-1ubuntu8.19), from `main` at a093411d,
+cross-compiled for linux/amd64.
+
+**What passed.** The live systemd tests, with `HALITE_SYSTEM_LIVE=1`:
+- the D-Bus start, stop, restart, enable, disable, mask, unmask and
+  list tests;
+- the start that waits past ninety seconds, which took 98 seconds;
+- the start that ends at the caller's deadline;
+- the `systemctl` fallback;
+- the refusal of a restart of the test's own unit, which ran inside a
+  `systemd-run` unit and logged the refusal.
+
+Each start, stop and restart over D-Bus returns only once the provider
+has accepted a `JobRemoved`. So systemd's own signal carried the unique
+name that `GetNameOwner` returned, and the comparison accepted it.
+
+**Broken on purpose.** A second binary compared the sender with the
+owner's name plus a suffix. On the same host its first `service.start`
+never returned. The test timed out at ten minutes on
+`live_service_test.go:162`. So the real run depended on the comparison,
+and a sender check that rejected systemd's signal would hang a job
+rather than fail it. The timeout skipped the test's cleanup, so the
+probe unit stayed installed and running until it was removed by hand.
+A broken binary like this one is better run with a short
+`-test.timeout`.
+
+**Not run.**
+- A forged `JobRemoved` sent to the agent's unique name on a real bus.
+  The unit test `TestAJobRemovedFromAnotherSenderIsNotBelieved` holds
+  that filter; nothing has sent one on the system bus.
+- systemd re-executing during a job, which changes its unique name.
+  5.963 says the job then waits until its deadline. That has not been
+  seen.
+- Any distribution but Ubuntu, and any systemd but 255.
+
 ### 5.964 An agentless return could carry a forged frame (2026-12-17)
 
 Finding 136 of the 2026-12-10 audit.
