@@ -140,3 +140,27 @@ func TestLDAPAttemptsAreCounted(t *testing.T) {
 		}
 	}
 }
+
+// An LDAP bind takes one of the password-check slots a local login
+// takes. It took none, so a burst of requests all passed the backoff
+// before the first failure was recorded, and one source guessed as fast
+// as the directory answered (finding 29 of the 2026-12-10 audit,
+// DIVERGENCE 5.905).
+func TestAnLDAPLoginWaitsForAPasswordCheckSlot(t *testing.T) {
+	l := ldapLab(t, nil)
+	held := 0
+	for l.server.logins().acquire() {
+		held++
+	}
+	res, body := l.post(t, PathLogin, `{"username":"ed","password":"hunter2","eauth":"ldap"}`, "")
+	if res.StatusCode != http.StatusServiceUnavailable {
+		t.Errorf("with all %d slots held, an LDAP login answered %d: %s", held, res.StatusCode, body)
+	}
+	for ; held > 0; held-- {
+		l.server.logins().release()
+	}
+	res, body = l.post(t, PathLogin, `{"username":"ed","password":"hunter2","eauth":"ldap"}`, "")
+	if res.StatusCode != http.StatusOK {
+		t.Errorf("with the slots free, an LDAP login answered %d: %s", res.StatusCode, body)
+	}
+}

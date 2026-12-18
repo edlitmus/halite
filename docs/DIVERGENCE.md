@@ -64654,6 +64654,36 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
+
+Finding 29 of the 2026-12-10 audit.
+
+**The defect.** The login backoff is charged when a check fails.
+Requests sent at once all pass `loginThrottled` before the first
+failure is recorded. A local login also takes one of the
+password-check slots (`loginLimit.acquire`, NumCPU/2 of them) before
+it checks, so a burst gets at most that many checks before the backoff
+applies. An LDAP login took no slot. One source could send thousands
+of binds for one name in each wave, as fast as the directory answered.
+That also let a caller push the directory's own lockout onto the
+account's owner.
+
+**Fixed.** An LDAP login takes a slot for the bind and releases it when
+the bind returns. With none free, it is refused with 503, as a local
+login is. The slots are shared, so a slow directory can hold them and
+refuse local logins for a moment. That is the same bound the local path
+has always had.
+
+**Not fixed.** A burst still gets as many binds as there are slots
+before the first failure counts. The audit's other suggestion, charging
+the backoff when a check starts and refunding it on success, would make
+it one. That is a change to the local path as well, and it is left for
+its own entry.
+
+**Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
+and expects 503, then frees them and expects a token. On the old code,
+the login with every slot held was answered 200.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
