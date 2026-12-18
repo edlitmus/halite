@@ -64719,6 +64719,42 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.933 Root opened its logs in the halite account's directory (2026-12-17)
+
+Findings 118 and 119 of the 2026-12-10 audit, and the same defect in
+two scripts the audit did not name.
+
+**The defect.** `/var/log/halite` belongs to the halite account, which
+the hub and the API run as. Several scripts run as root and opened
+their logs inside it:
+- the OpenRC and sysvinit node scripts (the two findings);
+- FreeBSD's `rc.d/halite_node`, whose `daemon -o` runs as
+  `halite_node_user`, which is root by default;
+- FreeBSD's `rc.d/halite_highstate`, which appends with a shell
+  redirection;
+- the cron line in `docs/operations.md`.
+
+Root opening a file there follows whatever link the account has put in
+its place. So the halite account could make root create, or append
+node output to, any file at each start: a step from the service
+account toward root. On a host that runs both a hub and a node,
+`node.log` sat root-owned inside the halite-owned directory.
+
+**Fixed.** The root-written logs move to `/var/log`, which root owns:
+`/var/log/halite-node.log` and `/var/log/halite-highstate.log`. The
+node scripts no longer create `/var/log/halite`, because they no longer
+write there. Handbook chapter 31 and the operations cron line name the
+new paths. An existing `node.log` is not moved. It stays where it was,
+and the new log starts beside nothing.
+
+**Tests.** `TestNoRootScriptLogsInTheHaliteAccountsDirectory` reads
+the four scripts and fails on any line of code that names a file under
+`/var/log/halite/`. On the old scripts it named six lines.
+
+**Not run.** The scripts were syntax-checked with `sh -n`. They were
+not run under OpenRC, sysvinit or rc.subr. The FreeBSD scripts were not
+run on beastie, whose node they would change.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

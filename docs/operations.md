@@ -317,7 +317,7 @@ For a periodic run, cron is the honest answer on FreeBSD:
 
 ```
 # /etc/cron.d/halite  — spread the fleet with a random delay
-*/30 * * * * root sleep `jot -r 1 0 600`; /usr/local/bin/halite-node state apply --local >> /var/log/halite/highstate.log 2>&1
+*/30 * * * * root sleep `jot -r 1 0 600`; /usr/local/bin/halite-node state apply --local >> /var/log/halite-highstate.log 2>&1
 ```
 
 `jot`, not `$RANDOM`: cron runs the line with `/bin/sh`, which on
