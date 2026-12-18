@@ -67021,6 +67021,28 @@ either check removed, the test failed.
 **Not covered.** A node can still create up to the family's limit of
 well-shaped beacon names. The hub does not know which beacons a node
 is configured with.
+### 5.966 An unclean request path became an API route label (2026-12-17)
+
+Finding 121 of the 2026-12-10 audit.
+
+**The defect.** The API counts requests by route, and `routeOf` keeps
+the tail after a known prefix, such as `/v1/nodes/{id}/state`. The fix
+in 5.509 labels a path the mux has no route for as unmatched. It asked
+the mux which pattern matched, and only the catch-all counted as
+unmatched. A path that is not in its canonical form, such as
+`/v1/jobs/a/<random>/../../x`, is answered by the mux's redirect
+instead, so it kept its tail as the label. Without a token, a caller
+could make a new series for each request, fill each family's bound of
+512, and send real routes to the overflow label.
+
+**Fixed.** A path that the mux would redirect to its canonical form is
+labelled unmatched. `canonicalPath` repeats net/http's cleaning, which
+keeps a trailing slash.
+
+**Tests.** `TestAnUncleanPathIsNotARouteLabel` requests ten `..` paths
+under the job and node prefixes without a token. None of them appears
+as a label, and they are counted as unmatched. Without the check, the
+random segments became labels.
 
 ## 6. Everything else not started
 
