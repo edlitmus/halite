@@ -144,6 +144,19 @@ func handle(call ext.Call) (any, error) {
 		}
 		return map[string]any{"started": started, "error": firstErr}, nil
 
+	case "orphan":
+		// Starts one child and leaves it running, for the test that the
+		// host's kill reaches what the extension started.
+		self, err := os.Executable()
+		if err != nil {
+			return nil, err
+		}
+		child := exec.Command(self, "--halite-idle")
+		if err := child.Start(); err != nil {
+			return nil, err
+		}
+		return map[string]any{"pid": child.Process.Pid}, nil
+
 	case "garbage":
 		// Writes something that is not a frame, to prove the host
 		// treats a protocol violation as fatal to the process.

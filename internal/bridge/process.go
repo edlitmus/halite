@@ -436,6 +436,13 @@ func (p *Process) Kill(reason string) {
 		return
 	}
 	_ = p.cmd.Process.Signal(syscall.SIGTERM)
+	// And everything the extension started. The sandbox puts it in a group
+	// of its own so that a kill could reach its children, and the kill was
+	// sent to the extension alone: every timed-out extension that had
+	// forked left its children running, outside the pool's bound, as its
+	// account or as root, holding the stderr pipe (finding 101 of the
+	// 2026-12-10 audit, DIVERGENCE 5.941).
+	signalGroup(p.cmd.Process, syscall.SIGTERM)
 
 	exited := make(chan struct{})
 	go func() { _, _ = p.cmd.Process.Wait(); close(exited) }()
@@ -445,6 +452,9 @@ func (p *Process) Kill(reason string) {
 		_ = p.cmd.Process.Kill()
 		<-exited
 	}
+	// A child that outlived the extension's own exit gets no grace of
+	// its own: the caller has waited once already.
+	signalGroup(p.cmd.Process, syscall.SIGKILL)
 	if p.releaseSandbox != nil {
 		p.releaseSandbox()
 		p.releaseSandbox = nil

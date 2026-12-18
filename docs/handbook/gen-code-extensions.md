@@ -78,7 +78,7 @@ An extension never runs in the agent's address space. The agent (or the hub) own
 
 The wire format and the author's half of the protocol are in package ext, which is public; the verification that an extension speaks it correctly is package extconform; the signing, pinning and distribution of bundles is package extension.
 
-**Files:** `doc.go`, `pool.go`, `process.go`, `sandbox.go`, `sandbox_other.go`, `sandbox_unix.go`, `sandbox_windows.go`; with tests.
+**Files:** `doc.go`, `group_other.go`, `group_unix.go`, `pool.go`, `process.go`, `sandbox.go`, `sandbox_other.go`, `sandbox_unix.go`, `sandbox_windows.go`; with tests.
 
 **Exports.**
 
