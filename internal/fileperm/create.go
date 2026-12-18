@@ -99,6 +99,10 @@ func OpenFile(path string, flag int, mode os.FileMode) (*os.File, error) {
 	return f, nil
 }
 
+// beforeWriteForTest, when set, is called between the open and the write,
+// so a test can see what the file is like at the moment data reaches it.
+var beforeWriteForTest func(path string)
+
 // WriteFile writes a file and restricts it if anything beyond its owner can
 // reach it.
 //
@@ -107,17 +111,28 @@ func OpenFile(path string, flag int, mode os.FileMode) (*os.File, error) {
 // entry nothing has been told about yet, a probe written and immediately
 // removed -- with the permission carried out on both platforms.
 //
-// The restriction is applied after the write rather than before, because
-// `os.WriteFile` opens the path itself. A caller that cannot tolerate the
-// window between the two wants `atomicfile.Write`, which restricts a temporary
-// file before it has the final name.
+// The restriction is applied to the open handle before a byte is written,
+// through OpenFile. It was applied after `os.WriteFile`, so for that window the
+// data sat in a file with its parent's inherited list on Windows, or with the
+// wide mode of a file that was already there on unix, readable by whoever
+// that let in: private keys, spool bodies (finding 130 of the 2026-12-10
+// audit, DIVERGENCE 5.975). What is left is a handle somebody opened on the
+// empty file in that window, which a caller that cannot tolerate wants
+// `atomicfile.Write` for: it restricts a temporary file before it has the
+// final name.
 func WriteFile(path string, data []byte, mode os.FileMode) error {
-	_, statErr := os.Stat(path)
-	existed := statErr == nil
-	if err := os.WriteFile(path, data, mode); err != nil {
+	f, err := OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, mode)
+	if err != nil {
 		return err
 	}
-	return restrict(path, mode, existed)
+	if beforeWriteForTest != nil {
+		beforeWriteForTest(path)
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // restrict applies the mode, unless the path was already there and already

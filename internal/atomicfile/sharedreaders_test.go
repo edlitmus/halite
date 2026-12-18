@@ -108,6 +108,18 @@ func sharedReadExemptions() map[string]string {
 		"internal/job/signedreplay.go:append": "an append, not a read, and the " +
 			"replace it shares the file with is rewrite, which append itself calls " +
 			"with the same lock held, so within one SignedReplay the two cannot meet",
+		// Writes, not reads: fileperm.WriteFile opens the file through
+		// os.OpenFile since 5.975, which this audit counts as a read. It
+		// opened it through os.WriteFile before, just as unshared on
+		// Windows and not a sink here, so nothing about either changed.
+		// Each writes a signer key of its own, which matches the node
+		// pairs keys.go replaces only by its ".key" suffix.
+		"cmd/halite-hub/keys.go:runKeysSigner": "writes a signer key in place " +
+			"through fileperm.WriteFile, as it did through os.WriteFile before " +
+			"DIVERGENCE 5.975; not a read, and not a file atomicfile replaces",
+		"tools/simfleet/main.go:writePair": "writes a simulated node's key in " +
+			"place through fileperm.WriteFile, as it did through os.WriteFile " +
+			"before DIVERGENCE 5.975; not a read",
 	}
 }
 
