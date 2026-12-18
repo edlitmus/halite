@@ -66697,6 +66697,34 @@ the hub's revoke, renew, delete and reconcile tests pass.
 **Not tested.** The race itself, a revoke landing between the reconcile
 loop's read and its walk, is not reproduced. The test calls the
 decision directly with a stale snapshot.
+### 5.951 A node could name any chain for its events (2026-12-17)
+
+Finding 113 of the 2026-12-10 audit.
+
+**The defect.** An event a node posts may carry a correlation: the
+chain it belongs to. The reactor uses that chain for two things. It
+counts each chain's reactions against `max_causality_depth`, and it
+chooses the worker that handles the event. The hub took the node's
+correlation as given. So a node could name a chain it did not start,
+such as the offset of a hub event or a webhook event. It could then
+post into that chain until the chain went over the depth, after which
+the chain's legitimate reactions were dropped as a loop. A node could
+also choose which worker its events went to.
+
+**Fixed.** The hub files a node's correlation under the node, as
+`<node>:<chain>`, as it already does the node's tag. A correlation
+already in the node's own namespace is kept as it is, so a loop
+through one node still counts as one chain. Handbook chapter 18 says
+so.
+
+**Tests.** `TestANodeNamesChainsOnlyInsideItsOwnNamespace` posts
+through the real handler. Both a bare chain and one already under the
+node land as `web1.example:1042`. Taken as given, the bare one landed
+as `1042`. The hub's event and reactor tests pass.
+
+**Not changed.** Inside its own namespace a node still chooses the
+chain name, and so it still chooses which worker its events hash to.
+The per-node event rate bounds how much it can send there.
 
 ## 6. Everything else not started
 
