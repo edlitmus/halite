@@ -64653,6 +64653,37 @@ difference, the empty path, and that is fixed above.
 `TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
+
+### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
+
+Finding 29 of the 2026-12-10 audit.
+
+**The defect.** The login backoff is charged when a check fails.
+Requests sent at once all pass `loginThrottled` before the first
+failure is recorded. A local login also takes one of the
+password-check slots (`loginLimit.acquire`, NumCPU/2 of them) before
+it checks, so a burst gets at most that many checks before the backoff
+applies. An LDAP login took no slot. One source could send thousands
+of binds for one name in each wave, as fast as the directory answered.
+That also let a caller push the directory's own lockout onto the
+account's owner.
+
+**Fixed.** An LDAP login takes a slot for the bind and releases it when
+the bind returns. With none free, it is refused with 503, as a local
+login is. The slots are shared, so a slow directory can hold them and
+refuse local logins for a moment. That is the same bound the local path
+has always had.
+
+**Not fixed.** A burst still gets as many binds as there are slots
+before the first failure counts. The audit's other suggestion, charging
+the backoff when a check starts and refunding it on success, would make
+it one. That is a change to the local path as well, and it is left for
+its own entry.
+
+**Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
+and expects 503, then frees them and expects a token. On the old code,
+the login with every slot held was answered 200.
+
 ### 5.914 allow_env and deny_env did not judge a job's pillarenv (2026-12-17)
 
 Finding 51 of the 2026-12-10 audit.
@@ -64685,9 +64716,6 @@ gives. `pillar.show_pillar` takes `env` and `pillarenv`, but it reads
 pillar rather than dispatching a job, and no environment list has ever
 judged it. That is left as it was.
 
-**The estate.** The live policy on this hub names neither list, so
-nothing there changes.
-
 **Tests.** `TestAllowEnvJudgesTheJobsPillarEnvironment` checks five
 refusals:
 - another pillar environment, with and without an environment named;
@@ -64698,36 +64726,6 @@ refusals:
 It also checks four cases that are still allowed. With the check
 disabled, all five refusals fail. With only the early return restored,
 the four cases that name no environment fail.
-
-### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
-
-Finding 29 of the 2026-12-10 audit.
-
-**The defect.** The login backoff is charged when a check fails.
-Requests sent at once all pass `loginThrottled` before the first
-failure is recorded. A local login also takes one of the
-password-check slots (`loginLimit.acquire`, NumCPU/2 of them) before
-it checks, so a burst gets at most that many checks before the backoff
-applies. An LDAP login took no slot. One source could send thousands
-of binds for one name in each wave, as fast as the directory answered.
-That also let a caller push the directory's own lockout onto the
-account's owner.
-
-**Fixed.** An LDAP login takes a slot for the bind and releases it when
-the bind returns. With none free, it is refused with 503, as a local
-login is. The slots are shared, so a slow directory can hold them and
-refuse local logins for a moment. That is the same bound the local path
-has always had.
-
-**Not fixed.** A burst still gets as many binds as there are slots
-before the first failure counts. The audit's other suggestion, charging
-the backoff when a check starts and refunding it on success, would make
-it one. That is a change to the local path as well, and it is left for
-its own entry.
-
-**Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
-and expects 503, then frees them and expects a token. On the old code,
-the login with every slot held was answered 200.
 
 ## 6. Everything else not started
 
