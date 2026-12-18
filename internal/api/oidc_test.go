@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -347,9 +348,13 @@ func TestOIDCLoginsInFlightAreBounded(t *testing.T) {
 	now := time.Now()
 	l.server.Now = func() time.Time { return now }
 
+	// Filled from as many sources as it takes, since one source may hold
+	// only maxPendingPerSource of them (DIVERGENCE 5.894).
 	for i := 0; i < maxPendingLogins; i++ {
-		if res, body := l.post(t, PathLoginOIDC, `{}`, ""); res.StatusCode != http.StatusOK {
-			t.Fatalf("login %d of %d was refused: %d %s", i+1, maxPendingLogins, res.StatusCode, body)
+		source := fmt.Sprintf("198.51.%d.%d", i/maxPendingPerSource, i%maxPendingPerSource)
+		if err := l.server.pending().put(&oidc.AuthRequest{State: fmt.Sprint("filler-", i), Created: time.Now()},
+			"secret", source); err != nil {
+			t.Fatalf("login %d of %d was refused: %v", i+1, maxPendingLogins, err)
 		}
 	}
 	res, body := l.post(t, PathLoginOIDC, `{}`, "")
@@ -379,7 +384,7 @@ func TestThePendingSweepStopsAtTheFirstLiveLogin(t *testing.T) {
 	p := newPendingAuth(func() time.Time { return now })
 	put := func(state string, at time.Time) {
 		t.Helper()
-		if err := p.put(&oidc.AuthRequest{State: state, Created: at}, "secret"); err != nil {
+		if err := p.put(&oidc.AuthRequest{State: state, Created: at}, "secret", "192.0.2.1"); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -404,5 +409,43 @@ func TestThePendingSweepStopsAtTheFirstLiveLogin(t *testing.T) {
 	// order as the sweep passes it, and the sweep stops at "live".
 	if len(p.order) != 1 || p.order[0] != "live" {
 		t.Errorf("order = %v, want only the live login left", p.order)
+	}
+}
+
+// One source may have maxPendingPerSource logins in flight, and no more:
+// the table is shared, and one address used to be able to fill all of it
+// and refuse every operator's login (finding 30 of the 2026-12-10 audit).
+// Past its share a source is told 429, before the provider is asked, and
+// another source still starts a login.
+func TestOneSourceCannotHoldMoreThanItsShareOfPendingLogins(t *testing.T) {
+	l, _ := oidcLab(t, nil)
+	for i := 0; i < maxPendingPerSource; i++ {
+		if res, body := l.post(t, PathLoginOIDC, `{}`, ""); res.StatusCode != http.StatusOK {
+			t.Fatalf("login %d of %d from one source was refused: %d %s", i+1, maxPendingPerSource, res.StatusCode, body)
+		}
+	}
+	res, body := l.post(t, PathLoginOIDC, `{}`, "")
+	if res.StatusCode != http.StatusTooManyRequests || !strings.Contains(body, "from this address") {
+		t.Errorf("login %d from one source answered %d: %s", maxPendingPerSource+1, res.StatusCode, body)
+	}
+	if got := len(l.server.pending().byKey); got != maxPendingPerSource {
+		t.Errorf("%d logins pending, want %d: the refused one was held anyway", got, maxPendingPerSource)
+	}
+	if err := l.server.pending().allows("203.0.113.9"); err != nil {
+		t.Errorf("another source was refused: %v", err)
+	}
+
+	// A login taken gives its source the room back.
+	p := l.server.pending()
+	var state string
+	for k := range p.byKey {
+		state = k
+		break
+	}
+	p.mu.Lock()
+	p.forget(state)
+	p.mu.Unlock()
+	if res, body := l.post(t, PathLoginOIDC, `{}`, ""); res.StatusCode != http.StatusOK {
+		t.Errorf("a source below its share again was refused: %d %s", res.StatusCode, body)
 	}
 }
