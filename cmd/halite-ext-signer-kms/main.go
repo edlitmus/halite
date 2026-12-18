@@ -84,7 +84,11 @@ import (
 //
 // 2.2.0: HALITE_EXT_SIGNER_KMS_PQ_KEY and `sign_mu`, the ML-DSA-87 half
 // (DIVERGENCE 5.806). Minor: without the variable it behaves as 2.1.0.
-const Version = "2.2.0"
+// 2.2.1: on Windows a key directory or file owned by an account other than
+// SYSTEM, Administrators or this one is taken over before it is restricted,
+// or refused (DIVERGENCE 5.926). A patch: nothing changes where the owner
+// was already trusted.
+const Version = "2.2.1"
 
 // callTimeout bounds one call to KMS. A `run` waits on it, so a service
 // that does not answer should fail the submission in seconds rather

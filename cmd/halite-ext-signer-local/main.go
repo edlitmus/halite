@@ -65,7 +65,11 @@ import (
 // minor rather than a major because nothing a 2.0.1 caller sent changes
 // meaning; a hub older than 5.806 ignores the second key and never calls
 // `sign_mu`.
-const Version = "2.1.0"
+// 2.1.1: on Windows a key directory or file owned by an account other than
+// SYSTEM, Administrators or this one is taken over before it is restricted,
+// or refused (DIVERGENCE 5.926). A patch: nothing changes where the owner
+// was already trusted.
+const Version = "2.1.1"
 
 func main() {
 	// SPEC 24.3's self-applied limits, the way every extension in this
