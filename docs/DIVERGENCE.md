@@ -64719,6 +64719,45 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.934 A queued job was delivered without asking the policy again (2026-12-17)
+
+Finding 112 of the 2026-12-10 audit.
+
+**The defect.** A job with the `queue` offline policy waits on the hub
+for nodes that are away, up to a TTL that its submitter chooses. It
+was authorized once, when it was submitted, and delivered with nobody
+asking again. Suppose a principal's grant was withdrawn: the role was
+taken out of `policy.yaml`, or the binding was removed. That principal
+still ran what it had queued, on every node it had queued it for,
+across hub restarts. `resume` asks the policy again, and refuses
+exactly this.
+
+**Fixed.** Before a queued job is sent, `queuedStillAuthorized` asks
+the policy about its recorded `Submitter`, with the request that
+`resume` builds: target, kind, function, arguments, test and
+environment. If the answer is no:
+- the job is taken off the queue of every node it was about to reach;
+- the hub logs a warning;
+- it emits `halite/job/<jid>/withdrawn` with the principal and the
+  reason.
+
+A job with no recorded submitter cannot be asked about, and is
+refused. Every path that queues a job records its submitter: the
+submit handler, and `dispatchFor` for runners, the reactor and
+orchestration. Handbook chapters 15, 18 and 45 list the new event.
+
+**Tests.** In `TestAQueuedJobWhoseSubmitterLostTheGrantIsNotDelivered`,
+a job queued by a principal that the policy does not bind is not sent,
+leaves the queue, and emits one `withdrawn` event per node. The same
+job from a bound principal is still delivered. With the check disabled,
+the first job was sent. Two older tests delivered queued jobs that had
+no submitter, on a hub with no policy. They now carry both.
+
+**Not done.** The finding also suggests a hub setting that caps a
+queued job's TTL. That is not built. Asking again at delivery covers a
+withdrawn grant whatever the TTL. It does not cover a credential that
+is revoked while its policy binding stays in place.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
