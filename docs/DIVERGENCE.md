@@ -66430,6 +66430,36 @@ call with a 1 MiB argument to a `sleep` process, which never reads its
 input. The call ends with `ErrTimeout` at its 1-second deadline. With
 an unbounded write, it was still writing 20 seconds later. The test is
 Unix-only, because it needs `sleep`.
+### 5.941 Killing an extension left its children running (2026-12-17)
+
+Finding 101 of the 2026-12-10 audit.
+
+**The defect.** On Unix, the sandbox puts each extension in a process
+group of its own, so that a kill can reach whatever the extension
+starts (`sandbox_unix.go`, Setpgid). `Process.Kill` sent SIGTERM, and
+then SIGKILL, to the extension's own pid only. Every timed-out or
+replaced extension that had forked therefore left its children
+running:
+- outside the pool's bound on processes;
+- as the extension's account, or as root for a `root` extension;
+- holding the stderr pipe, so that `saidAfterExit` waited out its
+  grace period on each one.
+
+They piled up across replacements.
+
+**Fixed.** `Kill` also signals the group: SIGTERM with the extension,
+then SIGKILL once the extension has exited, for any child that
+outlived it. An extension started without a group leads none, and the
+group signal then reaches nothing. On Windows nothing changes, because
+the job object already ends the extension's children with it.
+
+**Tests.** `TestKillingAnExtensionEndsTheChildrenItStarted` starts the
+test extension under the default sandbox. The new `orphan` function
+starts a child and leaves it running. The test kills the extension and
+checks that the child is gone. Without the group signal, the child was
+still running ten seconds later. The test was run both as a native
+FreeBSD binary and under the Linux compatibility layer on beastie, and
+it passed on both.
 
 ## 6. Everything else not started
 
