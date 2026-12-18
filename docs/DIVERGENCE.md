@@ -66380,6 +66380,32 @@ request is refused, naming the bound, and that a read of the full bound
 past a file's end answers with what is there. Without the first bound,
 the 1 TiB request was not refused. It was answered safely, because the
 second bound clamped it to the file's size.
+### 5.939 The extension pool lost a process handed to a waiter that had given up (2026-12-17)
+
+Finding 99 of the 2026-12-10 audit.
+
+**The defect.** When every process in an extension pool is busy, a
+caller waits on a channel that holds one process. `release` took the
+first waiter off the queue under the lock, unlocked, and then sent the
+process. Suppose the waiter's timer or context fired between those two
+steps. Its `forget` found nothing to remove, so it returned an error
+and left the process in its channel. The pool lost a running process
+and one of its slots, of which there are four by default. Once every
+slot had gone that way, every call to the extension timed out until
+the agent or hub restarted.
+
+**Fixed.** `release` sends while it holds the lock. The channel holds
+one process and has one sender, so the send cannot block. A waiter
+that gives up now calls `abandon`, which runs `forget` and then a
+receive that does not block. Once `forget` has the lock, one of two
+things is true. Either the waiter was still queued and nothing was
+sent, or the send is already in the channel. A process found there
+goes back through `release`.
+
+**Tests.** `TestAProcessHandedToAWaiterThatGaveUpReturnsToThePool`
+builds the losing order: `release` hands a waiter the process, and the
+waiter abandons it afterwards. The process ends up idle in the pool.
+Without the receive, it was lost and the slot stayed counted as live.
 
 ## 6. Everything else not started
 
