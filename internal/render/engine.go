@@ -86,11 +86,14 @@ func SplitPipeline(stages []string) (head, tail []string) {
 // ApplyDataStages runs the data stages of a pipeline over an
 // already-serialized value. It is the tail the sandbox leaves to the
 // privileged parent.
-func ApplyDataStages(v any, stages []string, opts Options) (any, error) {
+//
+// source is the body the head rendered, so that gpg decrypts only what
+// the file itself holds (5.922).
+func ApplyDataStages(v any, source string, stages []string, opts Options) (any, error) {
 	for _, stage := range stages {
 		switch stage {
 		case "gpg":
-			out, err := decryptGPG(v, opts)
+			out, err := decryptGPG(v, source, opts)
 			if err != nil {
 				return nil, err
 			}
