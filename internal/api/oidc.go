@@ -130,8 +130,33 @@ func (p *pendingAuth) put(req *oidc.AuthRequest, secret, source string) error {
 	}
 	p.byKey[req.State] = pendingLogin{req: req, secret: sha256.Sum256([]byte(secret)), source: source}
 	p.bySource[source]++
+	if len(p.order) >= 2*maxPendingLogins {
+		p.compact()
+	}
 	p.order = append(p.order, req.State)
 	return nil
+}
+
+// compact drops from order every state no longer pending. The caller
+// holds the lock.
+//
+// take removes a login from the map and leaves its place in order for
+// sweep, and sweep stops at the first login still live. So one live login
+// at the head, and a start and a callback repeated behind it, grew order
+// by one each time without bound, under the cap on the map, and the sweep
+// that finally reached them walked them all holding the lock every login
+// shares (finding 98 of the 2026-12-10 audit, DIVERGENCE 5.971). Compacting
+// at twice the cap leaves order at most that long, and each compaction is
+// paid for by the maxPendingLogins appends since the last.
+func (p *pendingAuth) compact() {
+	kept := p.order[:0]
+	for _, state := range p.order {
+		if _, ok := p.byKey[state]; ok {
+			kept = append(kept, state)
+		}
+	}
+	clear(p.order[len(kept):])
+	p.order = kept
 }
 
 // take returns a pending login and removes it, so a state is good once,
