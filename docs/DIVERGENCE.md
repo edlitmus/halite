@@ -66725,6 +66725,26 @@ as `1042`. The hub's event and reactor tests pass.
 **Not changed.** Inside its own namespace a node still chooses the
 chain name, and so it still chooses which worker its events hash to.
 The per-node event rate bounds how much it can send there.
+### 5.952 A relay could claim a node whose key record could not be read (2026-12-17)
+
+Finding 114 of the 2026-12-10 audit.
+
+**The defect.** A relay may claim a node only if the node is not
+enrolled with the hub directly. `relayMayNotClaim` refused the claim
+only when the node's key record could be read. A record that existed
+but could not be read let the claim through. Such a record could be a
+root-written file with the wrong owner, or a damaged file. A relay
+whose `relay_subordinates` matched the name could then claim the node,
+and the hub routed the node's jobs by way of that relay.
+
+**Fixed.** Only a record that is not there lets a relay claim the
+name. Any other read failure refuses the claim, and the refusal names
+the error.
+
+**Tests.** `TestARelayCannotClaimANodeWhoseRecordCannotBeRead` puts a
+record file that will not parse in the store. The claim on that node
+is refused, and a claim on a name with no record is still allowed.
+With the old check, the unreadable record's claim was allowed.
 
 ## 6. Everything else not started
 

@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/edlitmus/halite/internal/keystore"
 	"github.com/edlitmus/halite/internal/policy"
 	"github.com/edlitmus/halite/internal/target"
 	"github.com/edlitmus/halite/internal/transport"
@@ -251,8 +252,17 @@ func (s *Server) relayMayNotClaim(relayID, nodeID string) string {
 		return fmt.Sprintf("%s matches none of %s's relay_subordinates %v", nodeID, relayID, globs)
 	}
 	if s.Authority != nil && s.Authority.Store != nil {
-		if _, err := s.Authority.Store.Get(nodeID); err == nil {
+		// Only a record that is not there lets a relay claim the name.
+		// One that cannot be read -- a root-written file with the wrong
+		// owner, say -- let the claim through, and the node's jobs went
+		// by way of the relay (finding 114 of the 2026-12-10 audit,
+		// DIVERGENCE 5.952).
+		_, err := s.Authority.Store.Get(nodeID)
+		if err == nil {
 			return fmt.Sprintf("%s is enrolled with this hub directly", nodeID)
+		}
+		if !errors.Is(err, keystore.ErrNotFound) {
+			return fmt.Sprintf("%s's key record cannot be read, so it is not known not to be enrolled directly: %v", nodeID, err)
 		}
 	}
 	return ""
