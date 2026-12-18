@@ -64718,6 +64718,30 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+### 5.931 The macOS home guard before `rm -rf` took `..` (2026-12-17)
+
+Finding 127 of the 2026-12-10 audit.
+
+**The defect.** `mac_user.delete` with the home removed runs `rm -rf`
+as root on the account's `NFSHomeDirectory`, once `macSafeHome` agrees.
+That guard was a prefix test. It passed `/Users/../Library` and
+`/var/../etc`. So a caller granted only the account functions, the
+ones that set a home and remove an account, could delete any directory
+tree on the node. That caller had no grant for `cmd.*`.
+
+**Fixed.** `macSafeHome` refuses a home that is not already a clean
+path, so `..`, `.` and doubled slashes fail. The delete also resolves
+the home's links. It asks the guard again of the directory they lead
+to, and removes that directory, not the link. A home that does not
+resolve is not removed.
+
+**Tests.** `TestMacSafeHomeGuardsTheDelete` gained five paths that a
+prefix test passed. Without the clean-path check, all five were
+accepted.
+
+**Not run.** This was not run on a Mac. The link-resolution half is
+not tested: that would need a directory under `/Users`, and the
+machines where the tests ran have none.
 
 ## 6. Everything else not started
 

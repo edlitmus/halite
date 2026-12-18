@@ -422,6 +422,12 @@ func TestMacSafeHomeGuardsTheDelete(t *testing.T) {
 		{"", false},
 		{"/etc", false},
 		{"/Users/", false},
+		// Finding 127, DIVERGENCE 5.931: a prefix is not a place.
+		{"/Users/../Library", false},
+		{"/var/../etc", false},
+		{"/Users/alice/../../etc", false},
+		{"/Users/./alice", false},
+		{"/Users//alice", false},
 	} {
 		if got := macSafeHome(tc.home); got != tc.ok {
 			t.Errorf("macSafeHome(%q) = %v, want %v", tc.home, got, tc.ok)
