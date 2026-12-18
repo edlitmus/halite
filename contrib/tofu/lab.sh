@@ -59,6 +59,7 @@ usage: lab.sh <command> [distro ...]
   test      ship the tree to each instance and run build, unit and live suites
   ssh       open a shell on one instance (exactly one distro required)
   untaint   clear taint left by a failed post-create read (see lab-repair)
+  detach-volumes  detach this state's block volumes, which lab-down needs first
 
 With no distro names, every instance in the state is used.
 EOF
@@ -391,6 +392,43 @@ test)
     [ -z "$failed" ]
     ;;
 
+detach-volumes)
+    # `tofu destroy` deletes a volume before the instance it is attached
+    # to, and Vultr answers "Cannot remove block subscription while it is
+    # attached to a VPS": the first lab-down of the UFS row stopped there
+    # with the instance and the volume both still billing. The IDs come
+    # from the state, as the hosts do. vultr-cli reads VULTR_API_KEY,
+    # which lab-down has already loaded.
+    # Asked of the state first: `output -raw` on a state with no outputs
+    # prints a warning to stdout and exits 0 (see targets), and its words
+    # would be taken for IDs.
+    # lab-down names its own tofu and state directory (LAB_TOFU,
+    # LAB_TOFU_DIR), so this asks the state the destroy after it acts on.
+    lab_tofu="${LAB_TOFU:-tofu}"
+    lab_dir="${LAB_TOFU_DIR:-$TOFU_DIR}"
+    "$lab_tofu" -chdir="$lab_dir" state list 2>/dev/null | grep -q "^vultr_block_storage\\.ufs" || exit 0
+    ids="$("$lab_tofu" -chdir="$lab_dir" output -raw -no-color ufs_volume_ids)"
+    command -v vultr-cli >/dev/null || {
+        echo "this state has block volumes, and vultr-cli is not installed to detach them;" >&2
+        echo "  detach them in the Vultr console, then run make lab-down again: $ids" >&2
+        exit 1
+    }
+    for id in $ids; do
+        # A volume already detached refuses the call; the wait below is
+        # what decides.
+        vultr-cli block-storage detach "$id" --live >/dev/null 2>&1 || true
+        waited=0
+        until vultr-cli block-storage get "$id" -o json 2>/dev/null | grep -Eq '"attached_to_instance": *""'; do
+            if [ "$waited" -ge 300 ]; then
+                echo "volume $id is still attached after ${waited}s; lab-down would fail on it" >&2
+                exit 1
+            fi
+            sleep 5
+            waited=$((waited + 5))
+        done
+        echo "detached volume $id after ${waited}s"
+    done
+    ;;
 untaint)
     # Vultr's API 404s on `GET /instances/<id>/backup-schedule` for an
     # instance it has created but not finished registering, and the

@@ -204,6 +204,13 @@ bootstrap host.
 eight of nine instances with `Cannot add instance plan is not available in
 the selected region` and created the ninth. `TF_VAR_region=ord` worked.
 
+`make lab-down` detaches the lab's block volumes before it destroys
+anything (`lab.sh detach-volumes`, with `vultr-cli`). `tofu destroy`
+deletes a volume before the instance it is attached to, and Vultr
+refuses: the first `lab-down` of `freebsd15ufs`, on 2026-12-18, stopped
+with `Cannot remove block subscription while it is attached to a VPS`
+and left the instance and the volume billing.
+
 `make lab-down` takes `LAB_DISTROS` too, but a subset destroy is not
 supported: `tofu destroy` destroys everything in the state, whichever rows
 the variable names, so it takes the whole lab down. That is tofu's destroy
@@ -211,7 +218,9 @@ semantics, not something this lab has run to check.
 
 ## Cost
 
-Ten `vc2-1c-2gb` instances. Vultr bills hourly against a monthly cap,
+Eleven `vc2-1c-2gb` instances, and the 40 GB block volume of
+`freebsd15ufs`, which bills on its own and is not in
+`monthly_cost_if_left_running`. Vultr bills hourly against a monthly cap,
 so a sweep that raises them, runs the suite and destroys them costs a
 few cents; leaving them all running costs the sum of their monthly caps.
 `vultr-cli plans list` has the current numbers, and
@@ -266,6 +275,28 @@ so is the CI leg, so neither could ever have found it — and note that
 `freebsd15` here reports 15.1, the same release CI emulates, and passes.
 The row that earned its keep was the one running the version nothing
 else in the estate runs.
+
+### `freebsd15ufs`: a hub on UFS
+
+The SPEC 30 harness rows measured on UFS ran on AWS's FreeBSD UFS image,
+and issue 1054 lists the UFS rows nothing has run since. This row is
+`freebsd15` with a 40 GB block volume. The bootstrap formats it with
+soft updates (`newfs -U`) and mounts it at `/var/db/halite`, the hub's
+state directory, so a hub's job cache and node files are on UFS on a
+volume of their own, as they were on AWS. A row with `ufs_journal =
+true` adds soft-update journaling (`-j`). The bootstrap waits up to 15
+minutes for the volume, formats it only if exactly one blank disk is
+present, and records what it did as `ufs_volume_*` facts.
+
+First raised 2026-12-18 (FreeBSD 15.1-RELEASE-p8): the volume was
+already attached when the bootstrap reached it, as `vtbd1`, and
+`tunefs -p` reported soft updates enabled and journaling disabled.
+
+Every FreeBSD row now records `root_fs`. On that run it was `ufs`:
+**Vultr's FreeBSD 15 image is UFS**, so `freebsd15` was a UFS machine all
+along and nothing had written it down. The volume is still the
+difference: it holds the hub's state apart from the system, and it is
+where `ufs_journal` applies.
 
 Both rows carry almost no package list, which is the point rather than
 an omission: `pf`, `jail`, `zfs`, `sysrc`, the rc.d scripts, UFS quotas,

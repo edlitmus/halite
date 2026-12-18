@@ -1512,6 +1512,7 @@ lab-cidr:
 lab-down:
 	@set -e; \
 	$(LAB_LOAD_KEY); \
+	LAB_TOFU="$(TOFU)" LAB_TOFU_DIR="$(TOFU_DIR)" sh contrib/tofu/lab.sh detach-volumes; \
 	$(TOFU) -chdir=$(TOFU_DIR) destroy -input=false -auto-approve \
 		-var "allowed_ssh_cidrs=[\"203.0.113.1/32\"]" \
 		-var 'distros=$(LAB_DISTROS)'; \

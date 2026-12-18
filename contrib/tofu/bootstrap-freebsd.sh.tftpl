@@ -80,6 +80,9 @@ fact freebsd_version_userland "$(freebsd-version -u 2>/dev/null || echo unknown)
 fact freebsd_version_kernel "$(freebsd-version -k 2>/dev/null || echo unknown)"
 fact kernel "$(uname -r)"
 fact arch "$(uname -m)"
+# What the image's own root is, which nothing in this lab chooses and,
+# until this fact, nothing recorded.
+fact root_fs "$(mount -p | awk '$2 == "/" { print $3; exit }')"
 
 # ---- packages ----
 #
@@ -208,6 +211,61 @@ else
     fact password_auth "LEFT ENABLED: /root/.ssh/authorized_keys is empty or absent"
 fi
 
+%{ if ufs_volume ~}
+# ---- the UFS volume (freebsd15ufs) ----
+#
+# Vultr attaches the volume after the instance exists, so it may not be
+# there yet: wait for it, bounded, rather than formatting whatever disk
+# is present. The candidate is a disk in kern.disks that is not a CD and
+# has no partition table; the root disk has one. Exactly one, or
+# nothing is formatted.
+UFS_MOUNT=/var/db/halite
+ufs_disk=""
+waited=0
+while [ "$waited" -lt 900 ]; do
+    candidates=""
+    for d in $(sysctl -n kern.disks); do
+        case "$d" in cd*) continue ;; esac
+        gpart show "$d" >/dev/null 2>&1 && continue
+        candidates="$candidates $d"
+    done
+    set -- $candidates
+    if [ "$#" -eq 1 ]; then
+        ufs_disk="$1"
+        break
+    fi
+    if [ "$#" -gt 1 ]; then
+        echo "more than one blank disk ($candidates); formatting none" >&2
+        fact ufs_volume "refused: more than one blank disk:$candidates"
+        exit 1
+    fi
+    sleep 10
+    waited=$((waited + 10))
+done
+if [ -z "$ufs_disk" ]; then
+    echo "no blank disk appeared in $${waited}s; the UFS volume is not attached" >&2
+    fact ufs_volume "none appeared in $${waited}s"
+    exit 1
+fi
+fact ufs_volume_waited_seconds "$waited"
+fact ufs_volume_device "$ufs_disk"
+fact ufs_volume_bytes "$(diskinfo "$ufs_disk" | awk '{ print $3 }')"
+
+# -U is soft updates, what FreeBSD's installer gives a UFS root and what
+# the AWS image had; -j adds journaling to it.
+newfs_flags="-U"
+%{ if ufs_journal ~}
+newfs_flags="-U -j"
+%{ endif ~}
+echo "--- newfs $newfs_flags /dev/$ufs_disk"
+newfs $newfs_flags "/dev/$ufs_disk"
+mkdir -p "$UFS_MOUNT"
+printf '/dev/%s\t%s\tufs\trw\t2\t2\n' "$ufs_disk" "$UFS_MOUNT" >>/etc/fstab
+mount "$UFS_MOUNT"
+fact ufs_volume_mount "$(mount -p | awk -v m="$UFS_MOUNT" '$2 == m { print $1, $3, $4; exit }')"
+fact ufs_volume_tunefs "$(tunefs -p "/dev/$ufs_disk" 2>&1 | grep 'soft update' | tr -s ' \t' ' ' | paste -sd ';' -)"
+
+%{ endif ~}
 # ---- ready ----
 #
 # Written last. Its presence is the only thing that means this machine

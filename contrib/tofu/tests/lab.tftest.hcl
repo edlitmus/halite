@@ -130,3 +130,28 @@ run "user_data_file_replaces_the_bootstrap" {
     error_message = "naming one row's user-data changed another row's boot"
   }
 }
+
+# The UFS row gets a volume of its own, attached to its own instance, and
+# its bootstrap formats it; a row that asked for none gets neither. That
+# Vultr attaches it and FreeBSD sees it is shown only by raising the row
+# (make lab-up LAB_DISTROS='["freebsd15ufs"]'), and its facts say so.
+run "only_the_ufs_row_gets_a_volume" {
+  command = apply
+
+  variables {
+    distros = ["freebsd15", "freebsd15ufs"]
+  }
+
+  assert {
+    condition     = keys(vultr_block_storage.ufs) == ["freebsd15ufs"]
+    error_message = "the UFS volume went to a row other than freebsd15ufs, or to none"
+  }
+  assert {
+    condition     = vultr_block_storage.ufs["freebsd15ufs"].attached_to_instance == vultr_instance.node["freebsd15ufs"].id
+    error_message = "the UFS volume is not attached to its own row's instance"
+  }
+  assert {
+    condition     = strcontains(local.bootstrap["freebsd15ufs"], "newfs $newfs_flags") && !strcontains(local.bootstrap["freebsd15"], "newfs")
+    error_message = "the volume step is in the wrong row's bootstrap"
+  }
+}
