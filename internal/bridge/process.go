@@ -296,15 +296,15 @@ func (p *Process) Call(ctx context.Context, function string, args, kwargs any, c
 	if err != nil {
 		return nil, err
 	}
-	if err := ext.WriteFrame(p.stdin, ext.Frame{
+	deadline := time.Now().Add(timeout)
+	if err := p.writeWithin(ctx, time.Until(deadline), ext.Frame{
 		Kind: ext.FrameCall, ID: id, Function: function,
 		Args: encodedArgs, Kwargs: encodedKwargs, Context: callCtx,
 	}); err != nil {
-		p.Kill("the call could not be written")
-		return nil, err
+		p.Kill(fmt.Sprintf("%s: the call could not be written: %v", function, err))
+		return nil, fmt.Errorf("%s: %w", function, err)
 	}
 
-	deadline := time.Now().Add(timeout)
 	for {
 		frame, err := p.readWithin(ctx, time.Until(deadline))
 		if err != nil {
@@ -344,6 +344,35 @@ func (p *Process) Call(ctx context.Context, function string, args, kwargs any, c
 			return nil, fmt.Errorf("%s sent a %q frame while answering a call",
 				p.opts.Path, frame.Kind)
 		}
+	}
+}
+
+// writeWithin writes one frame, bounded by the same deadline and context
+// as the reads that follow it.
+//
+// The write was not bounded at all. An extension that stopped reading its
+// standard input -- wedged, or busy -- let the pipe fill, and a call frame
+// larger than the pipe then blocked the caller, a job on the root agent or
+// a path in the hub, with no end, holding its pool slot; a few such calls
+// stopped every later call to the extension (finding 100 of the 2026-12-10
+// audit, DIVERGENCE 5.940). As with a read, a pipe write cannot be
+// cancelled: the caller stops waiting, and its Kill, which closes stdin,
+// is what ends the write.
+func (p *Process) writeWithin(ctx context.Context, timeout time.Duration, frame ext.Frame) error {
+	if timeout <= 0 {
+		return ErrTimeout
+	}
+	done := make(chan error, 1)
+	go func() { done <- ext.WriteFrame(p.stdin, frame) }()
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case err := <-done:
+		return err
+	case <-timer.C:
+		return fmt.Errorf("%w: the extension did not read the call within %s", ErrTimeout, timeout)
+	case <-ctx.Done():
+		return ctx.Err()
 	}
 }
 
