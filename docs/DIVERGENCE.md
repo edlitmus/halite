@@ -65787,6 +65787,27 @@ can no longer file its returns, that the node is not targetable through
 the relay, and that a message does not go down the relay's stream. On
 the old code all six checks failed. Each node checks one of the two
 call sites.
+### 5.917 A revoked node's mine entries were still served (2026-12-17)
+
+Finding 47 of the 2026-12-10 audit.
+
+**The defect.** A mine entry outlives its node's key. `MineGet` served
+every publisher whose cached data matched the target, and it never
+asked whether the publisher was still enrolled. A node the operator had
+revoked kept its published data in every answer. For example, its
+`network.ip_addrs` stayed in a load balancer's backend list, so traffic
+still went to the revoked host. This lasted until somebody ran
+`cache.clear_mine` or deleted the record by hand.
+
+**Fixed.** `MineGet` keeps only the publishers that `targetableAmong`
+returns. This is the same test a job uses: a key that is accepted now,
+or a node a relay speaks for. It covers both the node route and the
+`mine.get` runner. The entry itself is kept, not deleted, so a node
+that is accepted again is served again.
+
+**Tests.** In `TestARevokedNodesMineIsNotServed`, two web nodes
+publish and the balancer reads both. web2 is then revoked, and the
+balancer reads web1 alone. On the old code it still read web2.
 
 ## 6. Everything else not started
 
