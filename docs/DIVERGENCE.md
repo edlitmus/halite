@@ -64567,6 +64567,31 @@ times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
 **Not verified.** The nine-million-row expression at the default limits
 on a real hub.
 
+### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
+
+Finding 41 of the 2026-12-10 audit.
+
+**The defect.** `matchSegments` matched a glob that holds `**` by
+recursion. At each `**` it tried every split of the rest of the tag. A
+glob alternating `**` with a segment the tag never matches tried every
+combination of splits. A few hundred bytes cost about 10^12 calls per
+event. The caller chooses the glob: an operator with `event.listen`,
+through `tag` on `GET /v1/events` or the hub's event route. The hub
+paid that cost for every event in every follow loop the caller opened.
+
+**Fixed.** The matcher is a table over (pattern segment, tag segment),
+two rows at a time. Each pair is decided once, so a match costs at most
+pattern segments × tag segments calls of `path.Match`. The answers are
+the same, including a malformed segment that never matches.
+
+**Tests.** `TestGlobMatchingAgreesWithTheRecursionItReplaced` keeps the
+old recursion in the test file. It compares the two on 50,000 random
+patterns and tags, which include `**`, `*`, character classes, a
+malformed `[` and empty segments. `TestAGlobOfManyDoubleStarsIsFast`
+matches sixty `**/x` segments against a tag that fails at its last
+segment, within its one-second bound. With the old recursion put back, it
+ran until the 60-second test timeout.
+
 ### 5.903 A grain or pillar target walked its whole path again for every candidate split (2026-12-17)
 
 Finding 89 of the 2026-12-10 audit.
