@@ -54,12 +54,15 @@ func TestLiveNFTablesSaveConvergesWithACounter(t *testing.T) {
 	traffic()
 
 	path := filepath.Join(t.TempDir(), "nftables.conf")
-	if !changed(call("nftables.save", "path", path)) {
+	was := NFTablesSavePath
+	NFTablesSavePath = path
+	t.Cleanup(func() { NFTablesSavePath = was })
+	if !changed(call("nftables.save")) {
 		t.Fatal("the first save changed nothing")
 	}
 	first, _ := os.ReadFile(path)
 	traffic()
-	if changed(call("nftables.save", "path", path)) {
+	if changed(call("nftables.save")) {
 		second, _ := os.ReadFile(path)
 		t.Errorf("a save after traffic through a counter reported a change\nfirst:\n%s\nsecond:\n%s", first, second)
 	}

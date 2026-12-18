@@ -173,7 +173,10 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 
 	// save writes a restore file that flushes first.
 	path := filepath.Join(t.TempDir(), "nftables.conf")
-	call("nftables.save", "path", path)
+	was := NFTablesSavePath
+	NFTablesSavePath = path
+	t.Cleanup(func() { NFTablesSavePath = was })
+	call("nftables.save")
 	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("save wrote nothing readable: %v", err)
@@ -181,7 +184,7 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 	if !strings.HasPrefix(string(body), "#!/usr/sbin/nft -f") || !strings.Contains(string(body), "flush ruleset") {
 		t.Errorf("the saved file is not a self-contained restore script:\n%s", body)
 	}
-	if changed(call("nftables.save", "path", path)) {
+	if changed(call("nftables.save")) {
 		t.Error("a second save reported a change")
 	}
 

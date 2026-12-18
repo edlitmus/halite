@@ -6162,7 +6162,7 @@ nftables.save(path: path = )
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `path` | path | `` | Where to write. Empty uses /etc/nftables.conf. |
+| `path` | path | `` | Where to write: /etc/nftables.conf, the default, or /etc/sysconfig/nftables.conf. No other file is accepted. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 

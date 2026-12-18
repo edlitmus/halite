@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security: `nftables.save` writes only `/etc/nftables.conf` or `/etc/sysconfig/nftables.conf`.** It wrote the ruleset, comments and all, to any `path` as root. (5.932)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)

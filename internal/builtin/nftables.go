@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"unicode"
@@ -239,7 +240,7 @@ func registerNFTables(r *Registries) {
 				Module: "nftables", Function: "save",
 				Doc: "Write the running ruleset to the file the boot-time restore reads.",
 				Params: []signature.Param{
-					opt("path", signature.Path, "", "Where to write. Empty uses /etc/nftables.conf."),
+					opt("path", signature.Path, "", "Where to write: /etc/nftables.conf, the default, or /etc/sysconfig/nftables.conf. No other file is accepted."),
 				},
 				Mutates:    true,
 				TestMode:   signature.TestReliable,
@@ -1287,6 +1288,21 @@ func nftRulesetRuleCount(rs *nftRuleset) int { return len(rs.Rules) }
 // redirect it.
 var NFTablesSavePath = "/etc/nftables.conf"
 
+// nftSavePathAllowed reports whether save may write to path: the file a
+// distribution's boot-time restore reads, and no other.
+//
+// It took any path, and wrote there as root a listing whose rule comments
+// the caller had chosen, so a grant of nftables.* -- which carries no
+// arbitrary-code mark -- replaced a cron table or a sudoers drop-in
+// (finding 103 of the 2026-12-10 audit, DIVERGENCE 5.932).
+func nftSavePathAllowed(path string) bool {
+	switch filepath.Clean(path) {
+	case filepath.Clean(NFTablesSavePath), "/etc/nftables.conf", "/etc/sysconfig/nftables.conf":
+		return true
+	}
+	return false
+}
+
 func nftSaveFn(c *exec.Context, args *value.Map) (any, error) {
 	if err := nftToolPresent(c); err != nil {
 		return nil, err
@@ -1294,6 +1310,10 @@ func nftSaveFn(c *exec.Context, args *value.Map) (any, error) {
 	path := strings.TrimSpace(states.Str(args, "path", ""))
 	if path == "" {
 		path = NFTablesSavePath
+	}
+	if !nftSavePathAllowed(path) {
+		return nil, fmt.Errorf("path %q is not a file the boot-time restore reads (%s, /etc/nftables.conf or "+
+			"/etc/sysconfig/nftables.conf); save writes no other", path, NFTablesSavePath)
 	}
 	// Stateless, `-s`: a rule with `counter` lists as `counter packets 2
 	// bytes 168`, and those numbers move with every packet, so comparing
