@@ -1575,6 +1575,14 @@ The CA bundle that issues the certificates `auth: mtls` hook senders present.
 
 A PEM bundle of the CAs that issue the certificates senders to `auth: mtls` hooks present. When it is set the API asks every client for a certificate and verifies one that is offered; a client that offers none is let through, because operators authenticate with tokens, so a certificate admits nobody to anything but an mtls hook whose `client` it names. An mtls hook without this set stops the service. Read at startup: to rotate, add the new CA beside the old, restart, reissue the senders, then remove the old one and restart. Not usable behind a proxy that ends TLS, which would not pass the certificate on.
 
+### `hook_client_revoked`
+
+*`halite-api` · no default · SPEC section 22.2*
+
+A file of SHA-256 fingerprints of `auth: mtls` hook sender certificates that are no longer admitted.
+
+A file of the SHA-256 fingerprints of `auth: mtls` hook sender certificates the API no longer admits, one to a line, in hex with or without colons or a `sha256:` prefix; blank lines and `#` comments are skipped. It is read again whenever it changes, so revoking a sender needs no restart. A file that will not parse stops the service at startup, and after startup refuses every mtls delivery until it is put right, rather than admitting senders on a list nobody can read. `openssl x509 -noout -fingerprint -sha256 -in sender.pem` prints a line it accepts.
+
 ### `hooks`
 
 *`halite-api` · no default · SPEC section 22.2*
@@ -2247,6 +2255,7 @@ Every setting, and which programs read it.
 | `grains_refresh_interval` | `halite-node` | `30m` | Grains and the mine |
 | `hash_type` | all three programs | `sha256` | Filesystem layout |
 | `hook_client_ca` | `halite-api` | — | The API service |
+| `hook_client_revoked` | `halite-api` | — | The API service |
 | `hooks` | `halite-api` | — | The API service |
 | `hub` | `halite-node`, `halite-api` | — | Identity and connection |
 | `hub_alive_interval` | `halite-hub` | `30s` | Identity and connection |

@@ -737,7 +737,7 @@ Package api is the HTTP API of SPEC section 22.
 
 It is a client of the hub, not a component of it. In Salt the API process loads the control plane's own configuration and calls into its internals, so a flaw in the API is a flaw in the control plane. Here it holds an operator certificate like any other caller, and its worst case is bounded by the RBAC policy that certificate is bound to. \<!-- lexicon:allow -->
 
-**Files:** `account_settle.go`, `auth.go`, `authorize.go`, `events.go`, `execute.go`, `hook.go`, `ldap.go`, `loginlimit.go`, `metrics.go`, `metrics_families.go`, `nodes.go`, `oidc.go`, `runnerwait.go`, `server.go`, `wsevents.go`; with tests.
+**Files:** `account_settle.go`, `auth.go`, `authorize.go`, `events.go`, `execute.go`, `hook.go`, `hook_revoked.go`, `ldap.go`, `loginlimit.go`, `metrics.go`, `metrics_families.go`, `nodes.go`, `oidc.go`, `runnerwait.go`, `server.go`, `wsevents.go`; with tests.
 
 **Exports.**
 
@@ -752,8 +752,10 @@ It is a client of the hub, not a component of it. In Salt the API process loads 
 - `LoginResponse` (type): LoginResponse is the token and what it can do.
 - `NewHooks` (func): NewHooks prepares a set.
 - `OIDCCallbackRequest` (type): OIDCCallbackRequest is what the client posts after the provider sends the operator back.
+- `OpenRevokedSenders` (func): OpenRevokedSenders reads the list once, so that a file that is wrong at startup stops the service rather than refusing deliveries later.
 - `OrchRequest` (type): OrchRequest is what `POST /v1/orch` takes.
 - `ParseHooks` (func): ParseHooks reads the `hooks` configuration.
+- `RevokedSenders` (type): RevokedSenders is `hook_client_revoked`: the SHA-256 fingerprints of mtls hook sender certificates that are no longer admitted, one to a line.
 - `RunRequest` (type): RunRequest is what `/v1/run` and `POST /v1/jobs` take.
 - `RunResponse` (type): RunResponse is a synchronous run: what each node said.
 - `Server` (type): Server is the API service.
