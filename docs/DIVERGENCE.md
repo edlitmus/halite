@@ -64629,6 +64629,31 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.940 Writing a call to an extension was not bounded (2026-12-17)
+
+Finding 100 of the 2026-12-10 audit.
+
+**The defect.** `Process.Call` bounded each read of an extension's
+answer by the call's timeout and context, but not the write of the
+call itself. Suppose an extension stopped reading its standard input,
+because it was wedged or busy. Its pipe filled, and a call frame
+larger than the pipe blocked the caller with no end. The caller was a
+job on the root agent, or a path in the hub, and it held its pool slot
+while it waited. A few such calls filled the pool, and every later
+call to the extension then waited too.
+
+**Fixed.** The call's deadline is taken before the write. The write
+runs under that deadline and the context, as each read does
+(`writeWithin`). If either ends first, the caller stops waiting and
+kills the process. Kill closes stdin, which is what ends the write. A
+pipe write cannot be cancelled any other way.
+
+**Tests.** `TestACallTheExtensionDoesNotReadEndsAtItsDeadline` sends a
+call with a 1 MiB argument to a `sleep` process, which never reads its
+input. The call ends with `ErrTimeout` at its 1-second deadline. With
+an unbounded write, it was still writing 20 seconds later. The test is
+Unix-only, because it needs `sleep`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
