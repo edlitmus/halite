@@ -466,6 +466,12 @@ func (s *Server) kill(w http.ResponseWriter, r *http.Request, principal string) 
 			fmt.Errorf("%s", decision.Reason))
 		return
 	}
+	if s.runnerCallHidden(j, principal, func() bool { return sameCaller(j.Submitter, j.OnBehalfOf, principal, ob) }) {
+		s.warn("kill refused: another caller's runner call",
+			"principal", principal, "on_behalf_of", actingFor(ob), "jid", string(id))
+		transport.WriteError(w, http.StatusNotFound, transport.CodeRefused, job.ErrNoJob)
+		return
+	}
 	by := principal
 	if ob != nil {
 		by += " for " + ob.Principal
@@ -577,6 +583,16 @@ func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request, principal str
 			fmt.Errorf("%s", decision.Reason))
 		return
 	}
+	// A runner call is the caller's own, as jobs.lookup_jid has it. This
+	// route carries no delegation, so it is the submitter that must
+	// match: the API polling a call it made for an operator is the
+	// submitter. See runnerCallHidden.
+	if s.runnerCallHidden(j, principal, func() bool { return j.Submitter == principal }) {
+		s.warn("job read refused: another caller's runner call",
+			"principal", principal, "jid", string(id))
+		transport.WriteError(w, http.StatusNotFound, transport.CodeRefused, job.ErrNoJob)
+		return
+	}
 	returns, err := s.Jobs.Returns(id)
 	if err != nil {
 		transport.WriteError(w, http.StatusInternalServerError, transport.CodeInternal, err)
@@ -606,6 +622,28 @@ func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request, principal str
 		Missing:   missing,
 		Returns:   encoded,
 	})
+}
+
+// runnerCallHidden reports whether a runner call is another caller's,
+// which a caller whose scope for that runner is narrower than everything
+// may neither read nor stop. It is answered as a job that does not exist,
+// so that asking is not a way to learn which calls there are.
+//
+// A runner call goes to the hub, which is no node in anybody's scope, and
+// its arguments and return are about whatever it named: a caller granted
+// pillar.show_pillar against `web*` read another operator's
+// `pillar.show_pillar db1` and its return through this route, where
+// jobs.lookup_jid and jobs.list_job hold it to its caller (finding 80 of
+// the 2026-12-10 audit, DIVERGENCE 5.911). own says whether the caller is
+// the job's.
+func (s *Server) runnerCallHidden(j *job.Job, principal string, own func() bool) bool {
+	if j.Target != RunnerTarget {
+		return false
+	}
+	if s.Policy != nil && s.Policy.RunnerScope(principal, j.Fun).Everything() {
+		return false
+	}
+	return !own()
 }
 
 // requestForJob is the authorization request for acting on a job that is
