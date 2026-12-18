@@ -63835,6 +63835,24 @@ The item 5.863 left open (`cmd/halite-node/metrics.go`).
 - **Linux and macOS.** The unit test ran on macOS; the lab ran on FreeBSD. It is Go's TLS and HTTP stack, the same on each.
 - **Prometheus releases other than 2.55.1.**
 
+#### 5.863.2 The retired-CA scraper test raced on whether a closed body freed its connection (2026-12-17)
+
+`TestAScraperFromARetiredCAIsRefusedOnItsOpenConnection/HTTP/1.1`
+failed in CI on two unrelated pull requests. Once it was "the second
+scrape did not use the open connection", once "reused false". It
+passed 300 runs out of 300 here.
+
+The test's `scrape` closed each response without reading it. Go's
+client puts an HTTP/1.1 connection back for reuse only when its body is
+read to the end. The metrics page is chunked, so whether the connection
+was reused depended on how much of the body had arrived when it was
+closed. On an idle machine all of it had. Eight copies of the test at
+once, each on one CPU, failed 3 runs in 1,200, with both of CI's
+messages. `scrape` now reads the body to the end before closing it.
+The same load then failed 0 runs in 2,400; the old rate predicts about
+six. The test asserts what it did before, and the node code is
+unchanged.
+
 ### 5.864 A hub whose ca.crt held the ML-DSA-87 CA could not begin a rotation (2026-12-16)
 
 Issue 1037, the question 5.804.1 left open (`internal/pki/carotation.go`; `cmd/halite-hub/serve.go`, `rotateca.go`).
