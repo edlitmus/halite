@@ -64684,6 +64684,36 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.918 A kill did not stop a batch in progress (2026-12-17)
+
+Finding 42 of the 2026-12-10 audit.
+
+**The defect.** `runBatches` delivers a batched job one slice at a
+time, from its own copy of the job. A kill writes the job's record: the
+state `aborted`, and an expiry in the past. The loop never read the
+record again. So a killed rollout went on slice by slice to every node
+not yet reached, until it finished or its original expiry passed.
+Meanwhile the record said the job had been stopped. Every node reached
+after the kill ran the job as root. That makes the stop control an
+operator uses to limit a broken `state.apply` useless for batched jobs.
+
+**Fixed.** `batchStillWanted` reads the record before each slice:
+- `aborted` stops the batch.
+- Otherwise the record's expiry is taken into the loop's copy, so the
+  existing expiry check sees any change to it.
+- A record that cannot be read also stops the batch. A rollout that
+  nobody can confirm is still wanted should not keep sending.
+
+**Not changed.** A slice already sent when the kill lands is not
+recalled, and its wait is not cut short. The loop stops at the next
+slice, not mid-wait.
+
+**Tests.** In `TestAKilledBatchSendsNoFurtherSlice`, six nodes never
+answer, so each slice waits out a one-second timeout. The job is killed
+once the first slice has reached two nodes. On the old code all six ran
+it. The assertion allows one slice that was already on its way when the
+kill landed, so a slow runner does not make the test flake.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

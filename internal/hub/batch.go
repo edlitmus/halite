@@ -72,6 +72,9 @@ func (s *Server) runBatches(ctx context.Context, j *job.Job, msg transport.Messa
 			s.info("batch stopped with the hub", "jid", string(j.JID))
 			return
 		}
+		if !s.batchStillWanted(j) {
+			return
+		}
 		remaining := j.Remaining()
 		if len(remaining) == 0 {
 			break
@@ -158,6 +161,32 @@ func (s *Server) runBatches(ctx context.Context, j *job.Job, msg transport.Messa
 		s.warn("could not record a finished batch as dispatched", "jid", string(j.JID), "error", err.Error())
 	}
 	s.completeIfDone(j.JID)
+}
+
+// batchStillWanted reads the job's record before a slice is sent, and
+// reports whether the batch should go on. It takes the record's expiry
+// into j, which is what the loop's expiry check reads.
+//
+// The loop works from its own copy of the job, and a kill writes the
+// record: `aborted`, with an expiry in the past. Nothing read either
+// back, so a killed rollout went on slice by slice to every node not
+// yet reached, each of which ran the job as root, while the record said
+// it had been stopped (finding 42 of the 2026-12-10 audit, DIVERGENCE
+// 5.918). A record that cannot be read stops the batch too: a rollout
+// nobody can confirm is still wanted is not one to keep sending.
+func (s *Server) batchStillWanted(j *job.Job) bool {
+	cur, err := s.Jobs.Get(j.JID)
+	if err != nil {
+		s.warn("batch stopped: its job record cannot be read", "jid", string(j.JID), "error", err.Error())
+		return false
+	}
+	if cur.State == job.Aborted {
+		s.warn("batch stopped: the job was killed",
+			"jid", string(j.JID), "undelivered", len(j.Remaining()))
+		return false
+	}
+	j.Expires = cur.Expires
+	return true
 }
 
 // DefaultBatchTimeout is how long a slice waits for its returns when the
