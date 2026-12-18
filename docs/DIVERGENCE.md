@@ -64684,6 +64684,41 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.921 mac_defaults took any plist path as a domain and read it as root (2026-12-17)
+
+Finding 71 of the 2026-12-10 audit.
+
+**The defect.** defaults(1) reads any plist given as a path in place of
+a domain, and halite runs it as root. The local accounts' records are
+plists under `/var/db/dslocal/nodes/Default/users`, with the password
+hashes in `ShadowHashData`. So a caller granted only `mac_defaults.read`
+or `read_type`, neither of which mutates, could read every local
+account's hash and crack it offline. A domain beginning with `-` was
+passed to defaults as an option.
+
+**Fixed.** `macDefaultsDomainValid` runs first in each of the four
+helpers that call defaults: export, read-type, write and delete. It
+takes:
+- a domain name with no `/`, which defaults resolves itself;
+- `-g` or `-globalDomain`, defaults' own names for `NSGlobalDomain`;
+- an absolute path, once cleaned, whose file sits directly in a
+  `Library/Preferences` directory.
+
+The third case is kept because a tree writes a machine-wide setting as
+`/Library/Preferences/com.apple.x`. Every other path is refused, and so
+is every other domain beginning with `-`.
+
+**Tests.** `TestAMacDefaultsDomainIsAPreferencesDomainOnly` checks six
+domains that are taken and seven that are refused. The refused ones
+include a dslocal record, the same record reached through `..`, and
+`-currentHost`. Without the check all seven were taken.
+
+**Not run.** This was not run on a Mac. `mac_defaults` is at Hardware
+evidence. The live root test writes
+`/Library/Preferences/com.halite.selftest.system.N`, which the rule
+takes, and the other live tests use domain names. The fleet's macOS leg
+is where this runs next.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
