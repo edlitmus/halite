@@ -391,6 +391,23 @@ func TestTheFreeBSDCancelMechanismWorksAgainstARealProcess(t *testing.T) {
 		_ = cmd.Wait()
 	})
 
+	// Since 5.953 only root's shutdown is a pending reboot, so under any
+	// other account the stand-in is this account's and must not be seen:
+	// that is the half of the fix this account can check. Cancelling needs
+	// a root-owned process, which only a root run can make.
+	if os.Geteuid() != 0 {
+		time.Sleep(300 * time.Millisecond)
+		pending, err := rebootPending(c)
+		if err != nil {
+			t.Fatalf("rebootPending: %v", err)
+		}
+		if pending.found && pending.pid == int64(cmd.Process.Pid) {
+			t.Fatalf("an unprivileged account's process named shutdown (pid %d) was taken for a pending reboot",
+				cmd.Process.Pid)
+		}
+		t.Skip("the cancel half needs a shutdown owned by root; run as root to cover it")
+	}
+
 	// It has to be visible to the module's own reader, through the real
 	// `ps`, before anything is asserted about cancelling it.
 	var pending rebootPendingShutdown
