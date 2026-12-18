@@ -105,6 +105,7 @@ func TestAJobTooLongForANodeIsRefusedAndOneThatFitsArrives(t *testing.T) {
 // again. Now it gets a stand-in naming the event, and the next event.
 func TestAnEventTooLongForTheStreamIsSentAsAStandIn(t *testing.T) {
 	l := newLab(t).withEvents(t)
+	l.server.Policy = runnerScopePolicy(t)
 	node := l.enrolled(t, "web1.example")
 	data, _ := json.Marshal(map[string]any{"blob": strings.Repeat("y", transport.MaxGrainsPayload-64)})
 	if _, err := node.SendEvent(context.Background(), transport.EventRequest{Tag: "big", Data: data}); err != nil {

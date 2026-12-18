@@ -327,6 +327,26 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 			errors.New("this hub keeps no event bus"))
 		return
 	}
+	// The stream is event.listen, and is held to it as the runner is.
+	// It was open to every operator certificate, and handed over every
+	// event: a caller bound to `web*`, or holding no event grant at all,
+	// read every node's events and the arguments of every job and runner
+	// call, which event.replay and the API's stream withhold from the
+	// same principal (finding 43 of the 2026-12-10 audit, DIVERGENCE
+	// 5.910).
+	decision := s.authorizeFor(policyRequestFor(principal, "event.listen", "", "", nil, nil, true), nil)
+	if !decision.Allowed {
+		s.warn("event stream refused by policy", "principal", principal, "reason", decision.Reason)
+		transport.WriteError(w, http.StatusForbidden, transport.CodeRefused,
+			fmt.Errorf("the event stream is event.listen, and %s", decision.Reason))
+		return
+	}
+	visible := (&RunnerContext{
+		Server:    s,
+		Principal: principal,
+		Scope:     s.Policy.RunnerScope(principal, "event.listen"),
+	}).visibleEvents
+
 	query := r.URL.Query()
 	tags := query["tag"]
 	from := query.Get("from")
@@ -407,7 +427,7 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 			return
 		}
 		next = after
-		for _, e := range events {
+		for _, e := range visible(events) {
 			if err := enc.Encode(s.streamable(e)); err != nil {
 				return
 			}
