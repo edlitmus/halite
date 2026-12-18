@@ -66544,6 +66544,47 @@ start in two places, and it restores the flag it saved there too.
 `TestALongLineOfTabsInAFlowCollectionParsesQuickly` bounds it at 2
 seconds. On the old scan the test failed at 51 seconds. The whole YAML
 package suite passes unchanged.
+### 5.946 The root agent decoded any signal a local process sent it (2026-12-17)
+
+Finding 129 of the 2026-12-10 audit.
+
+**The defect.** While a service job runs, the systemd provider reads
+messages from its system-bus connection until systemd reports that the
+job has finished. Any local process can send a signal to that
+connection's unique name, and it chooses the body and the signature.
+The decoder boxes every array element into a 16-byte interface value.
+A 128 MiB `ay`, the most the decoder accepts, therefore became about
+two gigabytes in the root agent. Signals that the provider would then
+ignore were decoded too.
+
+**Fixed.** A connection can now be given `KeepSignal`. The decoder asks
+it about each signal once the header is read. If it refuses the
+signal, the body is read past without being decoded, and the signal is
+returned with no body. The systemd provider keeps only the one signal
+that it reads, `JobRemoved` from `org.freedesktop.systemd1.Manager`,
+and only if its signature holds no array. A signature has at most 255
+types, so such a body decodes to at most 255 values, whatever its
+size. With no `KeepSignal`, decoding is as before.
+
+**Tests.** `TestARefusedSignalIsSkippedUndecoded` covers two signals:
+- A refused signal with a 64 KiB `ay` body comes back with no body.
+  With the skip disabled, it came back with its body decoded.
+- The next message on the stream is still read correctly.
+
+**Why not the exact signature.** The provider could keep only the
+signature `uoss`. But that signature comes from systemd's documentation,
+not from a capture made here, and `runJob` waits for `JobRemoved`. If
+the signature were wrong, every service job would hang until its
+deadline. The no-array rule refuses exactly the shape that inflates,
+and it does not depend on that guess.
+
+**Not verified.** No systemd host was used for this change. The
+provider's live test, `live_service_test.go`, runs on the Linux fleet
+leg after the change reaches `main`.
+
+**Not changed.** A local process can still send a `JobRemoved` signal
+in the right shape, with a made-up result. Nothing checks which sender
+a signal came from.
 
 ## 6. Everything else not started
 

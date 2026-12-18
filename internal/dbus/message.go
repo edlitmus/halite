@@ -424,7 +424,11 @@ func (d *dec) getValue(sig string) (any, error) {
 }
 
 // decode reads one whole message from r.
-func decode(r io.Reader) (*Message, error) {
+func decode(r io.Reader) (*Message, error) { return decodeKeeping(r, nil) }
+
+// decodeKeeping reads one whole message from r, skipping the body of a
+// signal that keep, when not nil, refuses. See Conn.KeepSignal.
+func decodeKeeping(r io.Reader, keep func(*Message) bool) (*Message, error) {
 	var head [16]byte
 	if _, err := io.ReadFull(r, head[:]); err != nil {
 		return nil, err
@@ -486,6 +490,12 @@ func decode(r io.Reader) (*Message, error) {
 		}
 	}
 
+	if bodyLen > 0 && m.Type == TypeSignal && keep != nil && !keep(m) {
+		if _, err := io.CopyN(io.Discard, r, int64(bodyLen)); err != nil {
+			return nil, err
+		}
+		return m, nil
+	}
 	if bodyLen > 0 {
 		body := make([]byte, bodyLen)
 		if _, err := io.ReadFull(r, body); err != nil {
