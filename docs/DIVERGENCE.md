@@ -64957,6 +64957,43 @@ routes need a configured provider to reach their decode, and they share
 the wrapper.
 
 **Not verified.** Memory under a real flood.
+### 5.890 lvm passed a device or volume name beginning with "-" to LVM as an option (2026-12-17)
+
+Finding 70 of the 2026-12-10 audit.
+
+**The defect.** Every lvm function and state puts its device, volume
+group, logical volume or report filter into the argv as written, after
+the tool's own options. A value beginning with `-` was read as an
+option. A principal granted only the read-only `lvm.vgs` could pass
+`--config` as the name. That can point LVM's log at any file with
+overwrite, so root rewrote a root-owned file. It can also change device
+filtering and locking.
+
+**Fixed.** A value of `device`, `devices`, `name` or `vgname` that
+begins with `-` is refused before anything runs. These are the four
+arguments whose values become operands. The check is the first thing in
+every lvm function and state, and the test walks the registry, so a
+function added without it fails. A wrapper put round each `Fn` at
+registration was tried first. It hid the functions from
+`TestEveryMutatingFunctionReachesTheTestFlag`, which follows a
+registered function's own body, and eight of them failed it. LVM itself refuses a volume
+group or volume name that begins with `-`, and no device path does, so
+nothing real is refused.
+
+Sizes are not checked. They follow `-L` or `-V` as that option's value,
+where `-1G` is a legal relative size, and getopt takes the next word as
+the value whatever it says. `--` before the operands was not added.
+LVM's own argument parser has not been run here to show that it honours
+`--`.
+
+**Tests.** `TestNoLVMFunctionOrStatePassesAnOptionShapedOperand` walks
+the registry. It calls each function with each operand argument it
+takes, and each state with an option-shaped `name`: 22 calls, each
+refused with nothing run. Removing the check fails 34 assertions, and
+removing it from `lvm.vgremove` alone fails that function's case.
+
+**Not verified.** On a host with LVM, which the fleet workflow's Linux
+leg has.
 
 ### 5.895 zip, slicing, list concatenation and append built copies the render never charged (2026-12-17)
 
