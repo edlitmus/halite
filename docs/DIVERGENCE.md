@@ -64601,6 +64601,27 @@ times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
 **Not verified.** The nine-million-row expression at the default limits
 on a real hub.
 
+### 5.898 A zero-padded grouped format width was a quadratic loop past the render deadline (2026-12-17)
+
+Finding 58 of the 2026-12-10 audit.
+
+**The defect.** `format(1234, "0N,")` pads with zeros and groups the
+zeros too, as Python does. `groupZeroPadded` added one zero, grouped the
+whole string again, and repeated until the result was wide enough. That
+is quadratic in the width, and the template chooses the width. A width
+of millions held a hub CPU for hours, and no deadline check was in the
+loop.
+
+**Fixed.** It works out the digit count that reaches the width, adds
+the zeros once and groups once.
+
+**Tests.** `TestZeroPaddedGroupingMatchesTheLoopItReplaced` holds the new
+code to the old loop's answers. It covers widths 0 to 40, groups of 3
+and 4, and separators `,`, `_` and none: 984 cases.
+`TestAWideZeroPaddedGroupingIsLinear` formats to a width of two
+million. It takes milliseconds; with the old loop put back, it ran
+until `go test`'s two-minute timeout.
+
 ### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
 
 Finding 41 of the 2026-12-10 audit.
