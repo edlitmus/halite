@@ -65408,6 +65408,7 @@ procedure is the control until then.
 **Not verified.** This was read from the code, not run. `serve.go` calls
 `policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
 removes a binding from a running API.
+
 ### 5.932 nftables.save wrote to any path (2026-12-17)
 
 Finding 103 of the 2026-12-10 audit.

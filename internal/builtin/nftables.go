@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"path/filepath"
+	"path"
 	"strconv"
 	"strings"
 	"unicode"
@@ -1295,9 +1295,11 @@ var NFTablesSavePath = "/etc/nftables.conf"
 // the caller had chosen, so a grant of nftables.* -- which carries no
 // arbitrary-code mark -- replaced a cron table or a sudoers drop-in
 // (finding 103 of the 2026-12-10 audit, DIVERGENCE 5.932).
-func nftSavePathAllowed(path string) bool {
-	switch filepath.Clean(path) {
-	case filepath.Clean(NFTablesSavePath), "/etc/nftables.conf", "/etc/sysconfig/nftables.conf":
+func nftSavePathAllowed(file string) bool {
+	// path, not filepath: these are Linux paths wherever this is compiled,
+	// and filepath.Clean rewrote them with backslashes on Windows.
+	switch path.Clean(file) {
+	case path.Clean(NFTablesSavePath), "/etc/nftables.conf", "/etc/sysconfig/nftables.conf":
 		return true
 	}
 	return false
