@@ -93,11 +93,30 @@ type nodeAnchors struct {
 	loaded bool
 	top    *nodeevidence.Anchor
 
+	// heads is every accepted head by number, built the first time the
+	// node reports one behind its top and kept up after, so that the
+	// conflict path reads the file once rather than once a report.
+	heads map[uint64]string
+	// lastConflict is the conflict last written, and conflicts how many
+	// have been written since the file was loaded. See maxAnchorConflicts.
+	lastConflict *nodeevidence.Anchor
+	conflicts    int
+
 	// The node's token bucket, under its own lock so that a refused
 	// report never waits behind another report's fsync.
 	rateMu sync.Mutex
 	bucket ratelimit.Bucket
 }
+
+// maxAnchorConflicts is how many conflicting reports one node's file takes
+// from one hub process. A conflict is the record that a node's chain was
+// rewritten, and the first few say so; a node that goes on reporting them
+// is answered every time and recorded no further. Without a bound a
+// compromised node, which chooses the number and the hash it reports,
+// wrote a line a report for as long as its rate allowed, and each one
+// re-read the whole file to name the head it contradicted (finding 108 of
+// the 2026-12-10 audit, DIVERGENCE 5.942).
+const maxAnchorConflicts = 1000
 
 // DefaultAnchorRate and DefaultAnchorBurst are the bucket a node gets
 // unless `evidence_anchor_rate` and `evidence_anchor_burst` say
@@ -226,6 +245,7 @@ func (a *AnchorStore) Record(nodeID string, seq uint64, hash string, now time.Ti
 	if n.loaded {
 		if _, err := os.Stat(path); errors.Is(err, os.ErrNotExist) {
 			n.loaded, n.top = false, nil
+			n.heads, n.lastConflict, n.conflicts = nil, nil, 0
 		}
 	}
 	if !n.loaded {
@@ -261,19 +281,36 @@ func (a *AnchorStore) Record(nodeID string, seq uint64, hash string, now time.Ti
 			// The hash the hub accepted at this number, if it accepted
 			// one, is the contradiction worth naming: "record 40 was X
 			// and is now Y" says more than "you were at 90". The file is
-			// read again for it because this is the rare path, and
-			// keeping every head of every node in memory to make it
-			// cheap would make the common one expensive.
-			anchors, err := readAnchorFile(path)
-			if err != nil {
-				return nil, err
-			}
-			for _, prior := range anchors {
-				if prior.Result == nodeevidence.AnchorAccepted && prior.Seq == seq {
-					line.PriorSeq, line.PriorHash = prior.Seq, prior.Hash
-					break
+			// read for it once, on the node's first conflict, and the
+			// heads kept from then on: only a node that has conflicted
+			// pays for the memory, and the common path none.
+			if n.heads == nil {
+				anchors, err := readAnchorFile(path)
+				if err != nil {
+					return nil, err
+				}
+				n.heads = map[uint64]string{}
+				for _, prior := range anchors {
+					if prior.Result == nodeevidence.AnchorAccepted {
+						if _, seen := n.heads[prior.Seq]; !seen {
+							n.heads[prior.Seq] = prior.Hash
+						}
+					}
 				}
 			}
+			if prior, ok := n.heads[seq]; ok {
+				line.PriorSeq, line.PriorHash = seq, prior
+			}
+		}
+		// The same contradiction again is answered from the line that
+		// recorded it, and past the bound none is recorded at all.
+		if last := n.lastConflict; last != nil && last.Seq == line.Seq && last.Hash == line.Hash &&
+			last.PriorSeq == line.PriorSeq && last.PriorHash == line.PriorHash {
+			repeat := *last
+			return &repeat, nil
+		}
+		if n.conflicts >= maxAnchorConflicts {
+			return &line, nil
 		}
 
 	default:
@@ -298,6 +335,13 @@ func (a *AnchorStore) Record(nodeID string, seq uint64, hash string, now time.Ti
 	if line.Result == nodeevidence.AnchorAccepted {
 		accepted := line
 		n.top = &accepted
+		if n.heads != nil {
+			n.heads[line.Seq] = line.Hash
+		}
+	} else {
+		conflict := line
+		n.lastConflict = &conflict
+		n.conflicts++
 	}
 	return &line, nil
 }
