@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/edlitmus/halite/internal/apitoken"
@@ -37,8 +38,18 @@ func runToken(args *cli.Args) int {
 			cli.Usagef("token show needs a token identifier")
 		}
 	case "revoke":
-		if len(args.Positional) < 2 && args.Flag("principal", "") == "" {
-			cli.Usagef("token revoke needs an identifier, or --principal <name>")
+		principal := args.Flag("principal", "")
+		if len(args.Positional) < 2 && principal == "" {
+			cli.Usagef("token revoke needs an identifier, or --principal <method:name>")
+		}
+		// Tokens are held by `local:alice`, `ldap:alice`, `oidc:...`:
+		// the method is part of the principal. A bare `alice` matched
+		// none of them and reported "revoked 0 token(s)", which is what
+		// the handbook told an operator to type to end an account's
+		// access (finding 22 of the 2026-12-10 audit, DIVERGENCE 5.908).
+		if principal != "" && !strings.Contains(principal, ":") {
+			cli.Usagef("token revoke --principal takes the principal with its method, such as local:%s or ldap:%s; "+
+				"%q is held by no token", principal, principal, principal)
 		}
 	case "prune":
 	default:

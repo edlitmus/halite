@@ -104,7 +104,7 @@ signing key.*
 
 | Credential | Contain | Then |
 |---|---|---|
-| **API token** | `halite-api token revoke <id>` or `--principal <name>` to withdraw everything an identity holds | Find what it did: `halite-api token show <id>`; the job cache's `on_behalf_of` field |
+| **API token** | `halite-api token revoke <id>` or `--principal <method:name>` (`local:alice`) to withdraw everything an identity holds | Find what it did: `halite-api token show <id>`; the job cache's `on_behalf_of` field |
 | **A person's API password** | Set `disabled: true` on the account in `accounts.yaml`, or remove it. The API reads the file when it changes: her tokens are refused and revoked at their next use, and she cannot log in. No restart is needed | Rotate the password; check for `halite_auth_attempts_total{result="accepted"}` from odd sources |
 | **LDAP/OIDC identity** | Disable it in the directory or provider; `token revoke --principal` | Review role mappings |
 | **An operator certificate** | Remove its binding from `policy.yaml` and restart hub **and** API: the certificate is still valid but is bound to nothing and can do nothing. There is no certificate revocation list for operators; it expires (30 days by default) | Issue a new one under a new name |

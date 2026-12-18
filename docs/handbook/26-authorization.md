@@ -98,7 +98,7 @@ SHA-256 digest, with an absolute expiry, an idle expiry, the roles it was
 **issued** with, and optionally a source network. It appears in the
 `Authorization: Bearer` header and nowhere else: never in a log, an event, an
 error or a URL. It can be revoked singly or by principal
-(`halite-api token revoke --principal alice`), which is what disabling an
+(`halite-api token revoke --principal local:alice`), which is what disabling an
 account means for the tokens already issued.
 
 ## The policy file

@@ -64719,6 +64719,29 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.908 `token revoke --principal alice`, as the handbook gave it, revoked nothing (2026-12-17)
+
+Finding 22 of the 2026-12-10 audit.
+
+**The defect.** A token is held by its principal with the method in
+front of it: `local:alice`, `ldap:alice`, `oidc:…`. `RevokePrincipal`
+compares exactly. Chapters 26 and 32 of the handbook gave the command
+to end an account's access as `halite-api token revoke --principal
+alice`. That matched no token, printed "revoked 0 token(s) held by
+alice" and exited 0. An operator who followed it during an incident or
+an offboarding left every token live until it expired, and was told it
+had worked.
+
+**Fixed.** `--principal` without a `:` is a usage error (exit 64). The
+message names the forms it takes, `local:alice` or `ldap:alice`. The
+handbook's commands now give the method, and so do chapter 40, the
+command reference and the usage text.
+
+**Tests.** A case was added to
+`TestMissingOperandsAndMalformedNumbersAreUsageErrors`. Without the
+check, the command went on to open the token store. With it, the
+command stops with 64 before the store is touched.
+
 ### 5.909 Taking a role away in policy.yaml did not reach a new login until the API restarted (2026-12-17)
 
 Finding 28 of the 2026-12-10 audit.
