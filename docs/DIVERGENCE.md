@@ -66355,6 +66355,31 @@ nothing there (`fileid_other.go`). Windows is one such platform.
 each request, and there is still no per-node limit on listing
 requests. What is removed is the hashing, which was most of the cost.
 That is per 5.785's profile. It was not measured again for listings.
+### 5.938 file.seek_read allocated the size it was asked for (2026-12-17)
+
+Finding 123 of the 2026-12-10 audit.
+
+**The defect.** `file.seek_read` made a buffer of the caller's `size`
+before it read a byte. A size of many GiB either panicked or ran the
+Go runtime out of memory, which nothing can recover from. So the root
+agent stopped, on every node targeted, through a function that only
+reads.
+
+**Fixed.** There are two bounds:
+- A read larger than 16 MiB is refused before anything is allocated.
+  The answer travels in a job return, so a larger read had nowhere to
+  go anyway.
+- For a regular file, the buffer is no larger than what the file holds
+  past `offset`.
+
+The second bound alone would not protect a device such as `/dev/zero`,
+which reports no size. That is what the first bound is for.
+
+**Tests.** `TestSeekReadRefusesASizeAboveItsBound` checks that a 1 TiB
+request is refused, naming the bound, and that a read of the full bound
+past a file's end answers with what is there. Without the first bound,
+the 1 TiB request was not refused. It was answered safely, because the
+second bound clamped it to the file's size.
 
 ## 6. Everything else not started
 

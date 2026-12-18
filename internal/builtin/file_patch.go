@@ -423,20 +423,37 @@ func replaceFirst(re *regexp.Regexp, line, with string) string {
 
 // ---- seek ----
 
+// seekReadMax bounds one file.seek_read.
+const seekReadMax = 16 << 20
+
 func fileSeekReadFn(c *exec.Context, args *value.Map) (any, error) {
 	path := filepath.Clean(states.Str(args, "path", ""))
 	size := states.Int(args, "size", 0)
 	if size <= 0 {
 		return nil, fmt.Errorf("file.seek_read needs a size above zero")
 	}
+	// The buffer was the size asked for, allocated before a byte was read:
+	// a size of many GiB panicked, or ran the runtime out of memory, which
+	// nothing recovers from, and so stopped the root agent through a
+	// function that only reads (finding 123 of the 2026-12-10 audit,
+	// DIVERGENCE 5.938). The answer goes back in a job return, so a read
+	// larger than this has nowhere to go anyway.
+	if size > seekReadMax {
+		return nil, fmt.Errorf("file.seek_read reads at most %d bytes at once, and was asked for %d", seekReadMax, size)
+	}
+	offset := states.Int(args, "offset", 0)
 	f, err := os.Open(path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
+	// And no more than the file holds past offset, where the file says.
+	if info, err := f.Stat(); err == nil && info.Mode().IsRegular() && offset >= 0 {
+		size = min(size, max(info.Size()-offset, 0))
+	}
 
 	buf := make([]byte, size)
-	n, err := f.ReadAt(buf, states.Int(args, "offset", 0))
+	n, err := f.ReadAt(buf, offset)
 	// A short read at the end of the file is the answer rather than an
 	// error: asking for 4 KiB from 100 bytes before the end means "give
 	// me what is there".
