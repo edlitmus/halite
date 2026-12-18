@@ -163,6 +163,23 @@ locals {
       packages = "bash curl git rsync sudo"
       closes   = "FreeBSD 15 on real hardware rather than beastie or CI's emulated VM; SPEC 27.1 tier 1"
     }
+
+    # A FreeBSD hub whose state directory is UFS, for the SPEC 30 rows
+    # that were only ever measured on AWS's UFS image (issue 1054). The
+    # root filesystem of Vultr's image is not chosen by anything here,
+    # and nothing had recorded what it is, so the UFS is a block volume
+    # of its own: newfs'd at first boot, with soft updates, and mounted
+    # at /var/db/halite, which is where a hub keeps its job cache and
+    # node files. That is also the layout the AWS runs had, a data volume
+    # separate from the image. `ufs_journal` adds soft-updates
+    # journaling, the variant issue 1054 lists as never run.
+    freebsd15ufs = {
+      os_name       = "FreeBSD 15 x64"
+      family        = "freebsd"
+      packages      = "bash curl git rsync sudo"
+      closes        = "a FreeBSD 15 hub on UFS with soft updates; issue 1054"
+      ufs_volume_gb = 40
+    }
   }
 
   # An empty `distros` means all of them; naming a subset builds only
@@ -174,7 +191,7 @@ locals {
   # that simply omitted the field would be a planning error rather than
   # a default.
   catalog = {
-    for name, d in local.distro_catalog : name => merge({ convert_init = "" }, d)
+    for name, d in local.distro_catalog : name => merge({ convert_init = "", ufs_volume_gb = 0, ufs_journal = false }, d)
   }
 
   selected = length(var.distros) == 0 ? local.catalog : {

@@ -151,6 +151,8 @@ locals {
         packages     = d.packages
         closes       = d.closes
         convert_init = d.convert_init
+        ufs_volume   = d.ufs_volume_gb > 0
+        ufs_journal  = d.ufs_journal
         go_version   = var.go_version
         # Same toolchain, different tarball, so a different checksum.
         # Pinning one and downloading the other is how a lab silently
@@ -175,4 +177,20 @@ resource "terraform_data" "bootstrap" {
   for_each = local.selected
 
   input = local.first_boot[each.key]
+}
+
+# The UFS volume of a row that asks for one (freebsd15ufs). Vultr attaches
+# it after the instance exists, so it can arrive while the bootstrap is
+# already running; the bootstrap waits for it, bounded, and records what
+# it found. `live` attaches it without restarting the instance: a
+# restart part-way through the first boot would cut the bootstrap off.
+resource "vultr_block_storage" "ufs" {
+  for_each = { for name, d in local.selected : name => d if d.ufs_volume_gb > 0 }
+
+  label                = "${var.label_prefix}-${each.key}-ufs"
+  region               = var.region
+  size_gb              = each.value.ufs_volume_gb
+  block_type           = var.ufs_block_type
+  attached_to_instance = vultr_instance.node[each.key].id
+  live                 = true
 }

@@ -178,3 +178,14 @@ variable "user_data_files" {
     error_message = "user_data_files names a row that is not in distros.tf, or a FreeBSD row, whose image does not run cloud-init."
   }
 }
+
+variable "ufs_block_type" {
+  description = "Vultr block storage type for a row's UFS volume: high_perf (NVMe) or storage_opt (HDD). Not every region has both; `vultr-cli regions list` says which."
+  type        = string
+  default     = "high_perf"
+
+  validation {
+    condition     = contains(["high_perf", "storage_opt"], var.ufs_block_type)
+    error_message = "ufs_block_type is high_perf or storage_opt."
+  }
+}
