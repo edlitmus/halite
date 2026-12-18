@@ -1,6 +1,7 @@
 package config
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -422,5 +423,46 @@ func TestASaltConfigFileReadsItsDropInsAndAHaliteOneKeepsTheRoots(t *testing.T) 
 	}
 	if got := cfg.String("node_id", ""); got != "from-root" {
 		t.Errorf("a halite file's drop-ins came from somewhere other than the root: node_id = %q", got)
+	}
+}
+
+// Redaction reaches into lists, and removes a URL's credentials. ext_pillar
+// and gitfs_remotes are lists, and an inline token in one of their
+// elements reached every pillar template as `opts` (finding 75 of the
+// 2026-12-10 audit, DIVERGENCE 5.924).
+func TestRedactedReachesIntoListsAndURLs(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "hub.yaml"), `listen: ":4510"
+ext_pillar:
+  - vault:
+      url: https://vault.example
+      token: s.verysecret
+gitfs_remotes:
+  - https://deploy:ghp_secret@git.example/tree.git
+  - - nested: {password: hunter2}
+`)
+	cfg, err := Load(Hub, LoadOptions{Root: root})
+	if err != nil {
+		t.Fatal(err)
+	}
+	red := cfg.Redacted()
+	b, err := json.Marshal(red)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for _, secret := range []string{"s.verysecret", "ghp_secret", "deploy:", "hunter2"} {
+		if strings.Contains(text, secret) {
+			t.Errorf("opts still holds %q: %s", secret, text)
+		}
+	}
+	for _, kept := range []string{"https://vault.example", "git.example/tree.git"} {
+		if !strings.Contains(text, kept) {
+			t.Errorf("opts lost %q: %s", kept, text)
+		}
+	}
+	remotes, _ := cfg.Get("gitfs_remotes")
+	if list, _ := remotes.([]any); len(list) == 0 || list[0] != "https://deploy:ghp_secret@git.example/tree.git" {
+		t.Errorf("Redacted mutated the configuration: %#v", remotes)
 	}
 }

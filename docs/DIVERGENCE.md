@@ -66037,6 +66037,31 @@ is to restrict by node ID, or to add the grain to
 node that claims `role: db` cannot read an entry kept for `G@role:db`.
 On the old code it could. An entry kept for `G@os:FreeBSD`, a trusted
 grain, still reaches the FreeBSD node and not the Linux one.
+### 5.924 Config redaction skipped lists, and URL credentials (2026-12-17)
+
+Finding 75 of the 2026-12-10 audit.
+
+**The defect.** A pillar template sees the hub's configuration as
+`opts`. SPEC 10.2.7 requires that the secrets be gone from it first.
+`redact` replaced each value under a secret-named key, but it recursed
+into mappings only. `ext_pillar` and `gitfs_remotes` are lists. So an
+extension's inline `token` inside a list element reached every pillar
+template, and from there any node the tree's author chose to send it
+to. A git remote holds its credential in the value, as in
+`https://user:token@host/repo`, and no key name marks it at all.
+
+**Fixed.** Redaction now recurses into lists at any depth. It also
+replaces the user information of any URL-shaped string, wherever the
+string appears, with `<redacted>`. The scheme, host and path are kept,
+because a template that reads the URL is usually reading where it
+points, not who it logs in as. The loaded configuration is untouched:
+`Redacted` works on a deep copy, and lists are copied too.
+
+**Tests.** `TestRedactedReachesIntoListsAndURLs` loads a hub.yaml with
+a token in an `ext_pillar` list element, a credentialed git remote and
+a password two lists deep. None of the three reaches `opts`, the URLs'
+hosts do, and the live configuration still holds the remote as
+written. Without list recursion all four checks failed.
 
 ## 6. Everything else not started
 
