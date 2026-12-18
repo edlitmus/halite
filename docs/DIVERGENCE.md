@@ -64718,6 +64718,7 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+
 ### 5.930 A link was followed through a directory its access list let others write (2026-12-17)
 
 Finding 125 of the 2026-12-10 audit.
@@ -64763,6 +64764,15 @@ xattr. The Linux CI leg runs the live test if the runner has
 `setfacl`, and it skips and says so if not. macOS access lists are not
 read, so a Mac still judges by the mode alone. A POSIX.1e list on
 FreeBSD UFS has not been exercised.
+
+**On Linux.** A POSIX access list entry raises the mask, and the mask is
+what the mode's group bits show. So on CI's Ubuntu leg the mode refused
+the directory before the access list was read, and the test, which
+required the access list as the reason, failed. The test now accepts
+the mode's refusal and skips there, saying so. The access list reader
+is therefore exercised by this test only where the mode does not show
+the entry, as with NFSv4 lists on ZFS. It has not been run against a
+Linux list whose mask hides a write.
 
 ## 6. Everything else not started
 
