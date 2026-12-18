@@ -275,7 +275,9 @@ func renderOrch(raw []byte, success bool, message string, timeline bool, format 
 		// point: the operator's next command is `orch resume --from`,
 		// and they need the step name to pass it.
 		if decodeErr == nil {
-			printTimeline(decoded)
+			// A step's comment and its function are a node's words, as a
+			// return is (DIVERGENCE 5.962).
+			printTimeline(cli.VisibleValue(decoded))
 		}
 		if !success {
 			fmt.Fprintf(os.Stderr, "%s\n", message)

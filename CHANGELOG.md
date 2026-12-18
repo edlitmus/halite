@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security: the CLI's `nested` and `txt` output, `halite-hub run`'s highstate output and the orchestration timeline show a node's control characters as text instead of sending them to the terminal.** A compromised node could overwrite other nodes' rows or set the clipboard. (5.962)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)

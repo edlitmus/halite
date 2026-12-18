@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"sync/atomic"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/edlitmus/halite/internal/value"
 	"github.com/edlitmus/halite/internal/yaml"
@@ -289,7 +291,7 @@ func writeTxt(w io.Writer, v any) error {
 		return err
 	}
 	for _, e := range m.Entries() {
-		if _, err := fmt.Fprintf(w, "%s: %s\n", value.KeyString(e.Key), txtValue(e.Val)); err != nil {
+		if _, err := fmt.Fprintf(w, "%s: %s\n", Visible(value.KeyString(e.Key)), txtValue(e.Val)); err != nil {
 			return err
 		}
 	}
@@ -321,7 +323,7 @@ func writeNested(w io.Writer, v any, depth int) error {
 	switch t := v.(type) {
 	case *value.Map:
 		for _, e := range t.Entries() {
-			key := value.KeyString(e.Key)
+			key := Visible(value.KeyString(e.Key))
 			switch sub := e.Val.(type) {
 			case *value.Map:
 				if sub.Len() == 0 {
@@ -373,12 +375,68 @@ func renderScalar(v any) string {
 		}
 		return "False"
 	case string:
+		t = Visible(t)
 		if strings.Contains(t, "\n") {
 			return "|\n        " + strings.ReplaceAll(strings.TrimRight(t, "\n"), "\n", "\n        ")
 		}
 		return t
 	}
-	return value.KeyString(v)
+	return Visible(value.KeyString(v))
+}
+
+// Visible spells out every control character but a newline and a tab, as
+// Go quotes one: an escape is printed as \x1b rather than sent.
+//
+// What these formats print is mostly what nodes returned, and a node
+// chooses its strings and its map keys. Sent to the terminal as they
+// were, a compromised node's cursor movements and carriage returns could
+// overwrite the rows printed for other nodes -- a failure made to look
+// like a success -- and an OSC sequence could set the window title or,
+// where the terminal allows it, the clipboard, with a command for the
+// operator to paste (finding 106 of the 2026-12-10 audit, DIVERGENCE
+// 5.962). Always, not only on a terminal: output piped to `less -R` or
+// a log that is later cat'd reaches one anyway.
+func Visible(s string) string {
+	if !strings.ContainsFunc(s, needsEscape) {
+		return s
+	}
+	var b strings.Builder
+	for _, r := range s {
+		if !needsEscape(r) {
+			b.WriteRune(r)
+			continue
+		}
+		quoted := strconv.QuoteRune(r)
+		b.WriteString(quoted[1 : len(quoted)-1])
+	}
+	return b.String()
+}
+
+// VisibleValue is v with Visible applied to every string in it, keys
+// included, for a printer that formats a tree itself rather than through
+// Write.
+func VisibleValue(v any) any {
+	switch t := v.(type) {
+	case string:
+		return Visible(t)
+	case []any:
+		out := make([]any, len(t))
+		for i, item := range t {
+			out[i] = VisibleValue(item)
+		}
+		return out
+	case *value.Map:
+		out := value.NewMap(t.Len())
+		for _, e := range t.Entries() {
+			out.Set(VisibleValue(e.Key), VisibleValue(e.Val))
+		}
+		return out
+	}
+	return v
+}
+
+func needsEscape(r rune) bool {
+	return r != '\n' && r != '\t' && (unicode.IsControl(r) || r == utf8.RuneError)
 }
 
 // Redact scrubs secrets out of a fatal message. SPEC 26.1 puts the

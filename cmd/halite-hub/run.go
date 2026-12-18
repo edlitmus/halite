@@ -463,7 +463,10 @@ func printReturn(r *job.Return, header bool) {
 	// is reading the same thing, and what Salt would print. The host
 	// line is part of that output. DIVERGENCE 5.245.
 	if m, ok := decoded.(*value.Map); ok && r.Out == "highstate" {
-		fmt.Print(runner.Highstate(r.NodeID, m, nil))
+		// Through cli.Visible, as the other formats are: the highstate
+		// output is a node's strings, and it is printed colourless, so
+		// every escape in it came from the node (DIVERGENCE 5.962).
+		fmt.Print(cli.Visible(runner.Highstate(r.NodeID, m, nil)))
 		return
 	}
 	if header {
