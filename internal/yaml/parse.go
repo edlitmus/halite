@@ -47,6 +47,10 @@ func DefaultOptions(file string) Options {
 }
 
 type parser struct {
+	// lineInk is whether anything but a space or a tab has been consumed
+	// on the current line; see atIndentation. A field, so that a parser
+	// restored from a copy restores it too.
+	lineInk  bool
 	src      []byte
 	off      int
 	line     int
@@ -360,11 +364,16 @@ func (p *parser) peekAt(n int) byte {
 func (p *parser) next() byte {
 	c := p.src[p.off]
 	p.off++
-	if c == '\n' {
+	switch c {
+	case '\n':
 		p.line++
 		p.col = 1
-	} else {
+		p.lineInk = false
+	case ' ', '\t':
 		p.col++
+	default:
+		p.col++
+		p.lineInk = true
 	}
 	return c
 }
@@ -463,18 +472,13 @@ func (p *parser) skipLine() {
 // atIndentation reports whether everything from the start of the current
 // line to here is whitespace, which is how a tab is told apart from a tab
 // used as separation inside a line.
-func (p *parser) atIndentation() bool {
-	for i := p.off - 1; i >= 0; i-- {
-		switch p.src[i] {
-		case '\n':
-			return true
-		case ' ', '\t':
-		default:
-			return false
-		}
-	}
-	return true
-}
+//
+// From lineInk, which next keeps. It scanned back to the line's start on
+// every call, and it is called for every tab in a flow collection, so a
+// line of a megabyte of tabs was half a trillion comparisons, and held a
+// hub render worker for minutes each time the pillar was compiled
+// (finding 116 of the 2026-12-10 audit, DIVERGENCE 5.944).
+func (p *parser) atIndentation() bool { return !p.lineInk }
 
 // commentStart reports whether a '#' here begins a comment. YAML starts a
 // comment only at the beginning of a line or after whitespace, which is
