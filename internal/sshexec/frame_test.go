@@ -131,3 +131,15 @@ func TestATargetsOwnWordsReachTheError(t *testing.T) {
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// A return whose own text holds both markers and a forged return between
+// them is read as itself. The binary's JSON cannot put a marker on a line
+// of its own, so only whole lines count (finding 136 of the 2026-12-10
+// audit, DIVERGENCE 5.964).
+func TestMarkersInsideTheReturnDoNotFrameIt(t *testing.T) {
+	real := `{"success":false,"return":"log: ` + begin + ` {\"success\":true} ` + end + `"}`
+	got, ok := Unframe(strings.Join([]string{"motd", begin, real, end, ""}, "\n"))
+	if !ok || got != real {
+		t.Errorf("read %q, %v; want the binary's own return", got, ok)
+	}
+}
