@@ -58,7 +58,7 @@ func (n *node) startBeacons(ctx context.Context) {
 			// for a week against the set this process started with is
 			// reading a node that no longer exists, but compiling it
 			// afresh on every poll was a request to the hub for each.
-			return n.context(pillar.get())
+			return n.pinnedContext(pillar.get())
 		},
 		// Through the node rather than the sender it holds now: the
 		// client is rebuilt on every reconnect, and a captured method

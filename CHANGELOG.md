@@ -36,6 +36,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: the mount module's `config` must name the mount table.** `mount.set_fstab` wrote a caller's line to any file named by `config`, as root. (5.928)
 - **Security, macOS: removing an account's home refuses a home path that holds `..`, and resolves its links before the delete.** `/Users/../Library` passed the guard in front of `rm -rf`. (5.931)
 - **Security: `nftables.save` writes only `/etc/nftables.conf` or `/etc/sysconfig/nftables.conf`.** It wrote the ruleset, comments and all, to any `path` as root. (5.932)
+- **Security: beacon polls and mine updates follow the newest signed state revision.** They stayed on the first one the agent accepted, past its expiry and behind any newer revision. (5.935)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)
