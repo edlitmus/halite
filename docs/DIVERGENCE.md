@@ -64629,6 +64629,31 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.950 The LDAP login backoff took each spelling of a name as a new name (2026-12-17)
+
+Finding 120 of the 2026-12-10 audit.
+
+**The defect.** A failed LDAP login starts a backoff for that name
+from that source. The backoff doubles up to fifteen minutes. It was
+keyed on the bytes the caller typed. A directory matches `uid` with
+`caseIgnoreMatch`, which ignores case and leading, trailing and
+repeated spaces. So `ED`, `Ed`, ` ed ` and `ed` each had a backoff of
+their own, but all of them bound as the same account. Guessing at one
+account was bounded only by the per-source budget.
+
+**Fixed.** The backoff is keyed on the name as the directory matches
+it: in lower case, with the spaces collapsed. Only the key changes.
+The name sent to the directory is the one the caller typed.
+
+**Tests.** `TestAnLDAPNameSpelledAnotherWaySharesItsBackoff` makes one
+failed login as `ed`. Four other spellings inside the window then get
+429. Keyed on the typed name, they got 401.
+
+**Not covered.** The folding is Go's `strings.ToLower`, not the full
+Unicode string preparation of RFC 4518. Two names that a directory
+equates only through other normalisation still have separate
+backoffs.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -135,3 +135,20 @@ func TestAnLDAPLoginBacksOffItsName(t *testing.T) {
 		t.Errorf("a retry inside the window answered %d", res.StatusCode)
 	}
 }
+
+// Another spelling of the same name is the same name's backoff: the
+// directory matches uid ignoring case and spaces, and each spelling had a
+// window of its own (finding 120 of the 2026-12-10 audit, DIVERGENCE
+// 5.950).
+func TestAnLDAPNameSpelledAnotherWaySharesItsBackoff(t *testing.T) {
+	l := ldapLab(t, nil)
+	if res, _ := l.post(t, PathLogin, `{"username":"ed","password":"wrong","eauth":"ldap"}`, ""); res.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("the first failure answered %d", res.StatusCode)
+	}
+	for _, spelling := range []string{"ED", "Ed", " ed ", "eD"} {
+		body := `{"username":"` + spelling + `","password":"wrong","eauth":"ldap"}`
+		if res, _ := l.post(t, PathLogin, body, ""); res.StatusCode != http.StatusTooManyRequests {
+			t.Errorf("%q inside the window answered %d, want 429", spelling, res.StatusCode)
+		}
+	}
+}

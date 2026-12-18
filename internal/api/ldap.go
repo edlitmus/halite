@@ -25,7 +25,7 @@ func (s *Server) ldapLogin(w http.ResponseWriter, r *http.Request, req LoginRequ
 	// Keyed by source and name, and charged to the source's budget, for
 	// the reasons the local login is: see loginLimit.
 	source := loginSource(r)
-	key := loginKey("ldap", source, req.Username)
+	key := loginKey("ldap", source, ldapNameKey(req.Username))
 	if s.loginThrottled(w, "ldap", source, key) {
 		return
 	}
@@ -100,4 +100,15 @@ func describeGroups(groups []string) string {
 		return strings.Join(groups, ", ")
 	}
 	return strings.Join(groups[:most], ", ") + " and more"
+}
+
+// ldapNameKey is the name as the directory matches it, for keying the
+// backoff: folded to lower case, with leading, trailing and repeated
+// spaces gone, which is what caseIgnoreMatch on uid does. Keyed on the
+// bytes typed, ALICE, Alice and alice each had a backoff of their own and
+// all bound as one account, so guessing at it was bounded only by the
+// per-source budget (finding 120 of the 2026-12-10 audit, DIVERGENCE
+// 5.950). Only the key: the name the directory is asked for is unchanged.
+func ldapNameKey(name string) string {
+	return strings.ToLower(strings.Join(strings.Fields(name), " "))
 }
