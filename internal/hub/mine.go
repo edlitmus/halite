@@ -353,6 +353,18 @@ func (s *Server) MineGet(reader, tgt, kind, function string) (map[string]json.Ra
 	if err != nil {
 		return nil, err
 	}
+	// Only a publisher a job could reach now: one whose key is accepted,
+	// or one a relay speaks for, as targetableAmong decides for a job. A
+	// mine entry outlives its node's key, so a revoked node's
+	// `network.ip_addrs` stayed in every load balancer's backend list
+	// built from the mine until somebody cleared it by hand (finding 47
+	// of the 2026-12-10 audit, DIVERGENCE 5.917). The entry is kept, not
+	// deleted: a node accepted again is served again.
+	if s.Authority != nil && s.Authority.Store != nil {
+		if nodes, err = s.targetableAmong(nodes); err != nil {
+			return nil, err
+		}
+	}
 
 	out := map[string]json.RawMessage{}
 	// The reader's pillar, compiled at most once for this read however
