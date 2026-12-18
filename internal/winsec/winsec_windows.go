@@ -64,7 +64,7 @@ func owner(path string) (*windows.SID, error) {
 // would otherwise contribute — which is how a file under a
 // world-readable directory becomes world-readable — do not apply.
 func Restrict(path string) error {
-	own, err := owner(path)
+	own, err := trustedOwner(path)
 	if err != nil {
 		return err
 	}
@@ -117,11 +117,21 @@ func Others(path string) ([]string, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading the owner of %s: %w", path, err)
 	}
-	allowed, err := wellKnown()
+	allowed, err := trustedOwners()
 	if err != nil {
 		return nil, err
 	}
-	allowed = append(allowed, own)
+	var out []string
+	seen := map[string]bool{}
+	if isAnyOf(own, allowed) {
+		allowed = append(allowed, own)
+	} else {
+		// An owner can change the list whatever it says, so an owner
+		// that is not trusted is another account with full control.
+		name := describe(own)
+		seen[name] = true
+		out = append(out, name)
+	}
 
 	dacl, _, err := sd.DACL()
 	if err != nil {
@@ -140,8 +150,6 @@ func Others(path string) ([]string, error) {
 	// what every file later created inside will be given, which is what
 	// a directory called private makes a promise about (DIVERGENCE
 	// 5.621, TestNTFSDoesNotKeepAnInheritOnlyEntryOnAFile).
-	var out []string
-	seen := map[string]bool{}
 	for i := uint32(0); i < uint32(dacl.AceCount); i++ {
 		var raw *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, i, &raw); err != nil {
@@ -178,6 +186,53 @@ func Others(path string) ([]string, error) {
 
 // isAnyOf reports whether sid is one of the SIDs a private file may
 // grant.
+// trustedOwner is the owner of path once it is one of trustedOwners: an
+// owner may always rewrite the list, so granting the rest of the world
+// nothing leaves a squatter's control intact, and the path is taken over
+// first, or refused.
+func trustedOwner(path string) (*windows.SID, error) {
+	own, err := owner(path)
+	if err != nil {
+		return nil, err
+	}
+	trusted, err := trustedOwners()
+	if err != nil {
+		return nil, err
+	}
+	if isAnyOf(own, trusted) {
+		return own, nil
+	}
+	me := trusted[len(trusted)-1]
+	if err := windows.SetNamedSecurityInfo(path, windows.SE_FILE_OBJECT,
+		windows.OWNER_SECURITY_INFORMATION, me, nil, nil, nil); err != nil {
+		return nil, fmt.Errorf("%s is owned by %s, which is neither this account, SYSTEM nor Administrators, "+
+			"and taking it over failed; remove it, or give it to Administrators, and start again: %w",
+			path, describe(own), err)
+	}
+	return me, nil
+}
+
+// trustedOwners are the accounts a private path may be owned by: SYSTEM,
+// Administrators, and the account this process runs as, last.
+//
+// Restrict granted full control to whoever owned the path, and Others
+// took the owner as allowed. %PROGRAMDATA%\Halite does not exist until
+// halite first runs, and a standard user may create it, so one that did
+// kept full control of the node's key, the CA and cached pillar through
+// every restriction (finding 93 of the 2026-12-10 audit, DIVERGENCE
+// 5.968).
+func trustedOwners() ([]*windows.SID, error) {
+	out, err := wellKnown()
+	if err != nil {
+		return nil, err
+	}
+	user, err := windows.GetCurrentProcessToken().GetTokenUser()
+	if err != nil {
+		return nil, fmt.Errorf("looking up this process's account: %w", err)
+	}
+	return append(out, user.User.Sid), nil
+}
+
 func isAnyOf(sid *windows.SID, allowed []*windows.SID) bool {
 	for _, a := range allowed {
 		if sid.Equals(a) {
@@ -227,7 +282,7 @@ func Owner(path string) (string, error) {
 // private", and it is the one that matters for a cache of extension
 // binaries or a key store.
 func RestrictDir(path string) error {
-	own, err := owner(path)
+	own, err := trustedOwner(path)
 	if err != nil {
 		return err
 	}

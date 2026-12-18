@@ -67133,6 +67133,48 @@ in each of the three files fails it.
 **Not verified.** A planted CA being trusted on a real node. That was
 traced, not run.
 
+### 5.968 A squatting owner kept control of a Windows private directory (2026-12-17)
+
+Finding 93 of the 2026-12-10 audit.
+
+**The defect.** `%PROGRAMDATA%\Halite` does not exist until halite
+first runs, and a standard user may create it. `winsec.Restrict` writes
+a protected access list granting full control to SYSTEM, to
+Administrators and to the path's *owner*, whoever that is. `Others`
+likewise counted the owner as allowed. An owner may always rewrite the
+list, whatever the list says. So a user who created the directory, or
+its key directory, kept full control through every restriction. They
+could read or replace the node's private key, the CA material and
+cached pillar.
+
+**Fixed.** `trustedOwners` lists SYSTEM, Administrators and the account
+this process runs as.
+- `Restrict` and `RestrictDir` take over a path owned by any other
+  account before they write the list. `RestrictDir` is the call that
+  guards `%PROGRAMDATA%\Halite` itself. If the takeover fails, either one refuses, and the
+  error says to remove the path or give it to Administrators.
+- `Others` names an untrusted owner as another account with access.
+
+Both signer extensions restrict their key files through `fileperm`, so on
+Windows they now behave differently. `halite-ext-signer-kms` moves to 2.2.1
+and `halite-ext-signer-local` to 2.1.1. These are patches, because nothing
+changes where the owner was already trusted.
+
+**Tests.** `TestASquattedDirectoryIsTakenOver` checks `RestrictDir` the
+same way on a directory. `TestASquattedOwnerIsNamedAndTakenOver` gives a file to
+`Users`. It checks that `Others` names Users, and that after `Restrict`
+the owner is no longer Users and no other account remains. If the
+account running the test may not give a file away, the test skips and
+says why.
+
+**Not run.** This was built and vetted for Windows here. It has not
+been run. The Windows CI leg runs it, and whether it ran or skipped
+there is the evidence. Two questions remain open. One is whether
+LocalSystem holds the privilege to take ownership without enabling it
+first. The other is whether an install whose directory a non-elevated
+administrator created, and so owns, now refuses to start. Both need a
+Windows machine.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
