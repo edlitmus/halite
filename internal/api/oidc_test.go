@@ -7,6 +7,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -404,5 +405,32 @@ func TestThePendingSweepStopsAtTheFirstLiveLogin(t *testing.T) {
 	// order as the sweep passes it, and the sweep stops at "live".
 	if len(p.order) != 1 || p.order[0] != "live" {
 		t.Errorf("order = %v, want only the live login left", p.order)
+	}
+}
+
+// One live login at the head, and logins started and finished behind it,
+// leave the order list bounded. It grew by one a cycle, since take left
+// each state in it for a sweep that stopped at the live head (finding 98
+// of the 2026-12-10 audit, DIVERGENCE 5.945).
+func TestStartedAndFinishedLoginsDoNotGrowThePendingOrder(t *testing.T) {
+	now := time.Now()
+	p := newPendingAuth(func() time.Time { return now })
+	if err := p.put(&oidc.AuthRequest{State: "live", Created: now}, "secret"); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i < 10*maxPendingLogins; i++ {
+		state := fmt.Sprintf("cycle-%d", i)
+		if err := p.put(&oidc.AuthRequest{State: state, Created: now}, "secret"); err != nil {
+			t.Fatal(err)
+		}
+		if p.take(state, "secret") == nil {
+			t.Fatalf("login %d could not be taken", i)
+		}
+	}
+	if n := len(p.order); n > 2*maxPendingLogins {
+		t.Errorf("after %d finished logins the order holds %d states, over twice the cap", 10*maxPendingLogins, n)
+	}
+	if p.take("live", "secret") == nil {
+		t.Error("the live login at the head was lost to the compaction")
 	}
 }
