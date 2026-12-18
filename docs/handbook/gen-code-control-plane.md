@@ -85,6 +85,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `Subordinate` (type): Subordinate is one node behind a relay.
 - `SubscribeRequest` (type): SubscribeRequest is the body a node opens the stream with: its initial state, per SPEC 6.2.
 - `Unreachable` (func): Unreachable reports whether a request failed because no hub answered.
+- `UnverifiedAlertError` (type): UnverifiedAlertError is a TLS alert from a peer that had not proved it was the hub when it sent it: one sent before the handshake completed, which anything answering at the hub's address can send in plaintext.
 - `WaitsForRunner` (func): WaitsForRunner reports whether a caller should start this call `async` and wait for its job, and sets `async` in kwargs when it should.
 - `WriteError` (func): WriteError sends a failure in the one shape.
 - `WriteJSON` (func): WriteJSON sends a value with the canonical settings of SPEC 6.4: HTML escaping off, because this is not a browser and a `&` in a command line should survive.
