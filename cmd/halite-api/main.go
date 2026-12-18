@@ -57,8 +57,8 @@ serve flags:
 
 token flags:
   --limit <n>          how many tokens to list, default 20
-  --principal <name>   revoke every token this principal holds, instead
-                       of naming one token
+  --principal <who>    revoke every token this principal holds, instead
+                       of naming one token: local:alice, ldap:alice
 
 account flags:
   --iterations <n>     PBKDF2 cost for a new hash
