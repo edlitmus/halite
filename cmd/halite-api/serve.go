@@ -80,10 +80,12 @@ func runServe(args *cli.Args) int {
 	}
 
 	hooks := loadHooks(s)
+	hookSet := api.NewHooks(hooks)
+	hookSet.Started = time.Now()
 
 	server := &api.Server{
 		Accounts:      accounts,
-		Hooks:         api.NewHooks(hooks),
+		Hooks:         hookSet,
 		Tokens:        tokens,
 		Policy:        loaded,
 		Hub:           hub,

@@ -64629,6 +64629,41 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.949 A captured hook delivery was accepted again after an API restart (2026-12-17)
+
+Finding 96 of the 2026-12-10 audit.
+
+**The defect.** A signed (`auth: hmac`) delivery carries a timestamp,
+and the API accepts it only inside the hook's replay window, five
+minutes by default. Inside the window, a record of the deliveries
+already accepted stops a second copy. That record was kept only in
+memory. So somebody who captured one delivery, from a sender's log, a
+proxy or a CI trace, could send it again after any restart of the API.
+That put a duplicate `halite/hook/{path}` event on the bus, and a
+reactor can turn the event into jobs on nodes.
+
+**Fixed.** The service records when it started. A signed delivery
+whose timestamp is earlier than that moment is refused. Such a
+delivery may have reached the process before the restart, and nothing
+in this process could tell. The comparison is to the second, because a
+timestamp is usually written to the second. Without that, an honest
+delivery signed in the same second as the start would read as earlier.
+
+The nonces are not stored on disk, because the window is minutes long.
+A sender whose delivery was in flight across a restart is told to sign
+and send it again. An honest sender can do that, and a replay cannot.
+
+**Tests.** `TestADeliveryFromBeforeARestartIsNotAcceptedAgain` delivers
+a delivery signed two minutes earlier and then starts a fresh set of
+hooks, as a restart does. The same delivery is refused, and a newly
+signed one is accepted. With the check disabled, the replay was
+accepted.
+
+**For operators.** A delivery signed before the API started is now
+refused with 401, even inside the window. A sender whose clock is
+behind the API's has its deliveries refused for that long after each
+restart.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
