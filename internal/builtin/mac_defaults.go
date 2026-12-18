@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"path"
 	"sort"
 	"strconv"
 	"strings"
@@ -217,6 +218,39 @@ var macDefaultsTypeParam = choice("vtype", "string",
 		"`boolean`; `array` and `dict` take a list or a mapping and are written as a plist.",
 	"string", "int", "integer", "float", "bool", "boolean", "array", "dict", "plist")
 
+// macDefaultsDomainValid refuses a domain defaults(1) would read as
+// something other than a preferences domain.
+//
+// defaults takes a path as a domain and reads that plist, as root here.
+// The local accounts' records are plists under /var/db/dslocal, with the
+// password hashes in them, so a caller granted only mac_defaults.read
+// read every account's ShadowHashData (finding 71 of the 2026-12-10
+// audit, DIVERGENCE 5.921). A path is still taken inside a
+// Library/Preferences directory -- /Library/Preferences/com.apple.x is
+// how a tree writes a machine-wide setting -- and nowhere else; a name
+// with no slash is a domain, which is what defaults resolves itself.
+// One beginning `-` would be read as an option, `-g` and
+// `-globalDomain` aside, which are defaults' own names for
+// NSGlobalDomain.
+func macDefaultsDomainValid(domain string) error {
+	switch {
+	case domain == "":
+		return fmt.Errorf("mac_defaults: a domain is required")
+	case domain == "-g" || domain == "-globalDomain":
+		return nil
+	case strings.HasPrefix(domain, "-"):
+		return fmt.Errorf("mac_defaults: domain %q would be read by defaults as an option", domain)
+	case !strings.Contains(domain, "/"):
+		return nil
+	}
+	clean := path.Clean(domain)
+	if path.IsAbs(clean) && path.Base(path.Dir(clean)) == "Preferences" && path.Base(path.Dir(path.Dir(clean))) == "Library" {
+		return nil
+	}
+	return fmt.Errorf("mac_defaults: domain %q is a path outside a Library/Preferences directory; "+
+		"defaults would read that file as root", domain)
+}
+
 // macDefaultsBin is the path to `defaults`, or "" when it is not here.
 func macDefaultsBin(c *exec.Context) string { return c.Which("defaults") }
 
@@ -232,6 +266,9 @@ func macDefaultsRequire(c *exec.Context) error {
 // every caller is asking "what is set here" and "nothing" is an answer.
 func macDefaultsExport(c *exec.Context, domain, user string) (*value.Map, error) {
 	if err := macDefaultsRequire(c); err != nil {
+		return nil, err
+	}
+	if err := macDefaultsDomainValid(domain); err != nil {
 		return nil, err
 	}
 	res, err := c.Run(exec.Command{
@@ -260,6 +297,9 @@ func macDefaultsReadType(c *exec.Context, domain, key, user string) (string, err
 	if err := macDefaultsRequire(c); err != nil {
 		return "", err
 	}
+	if err := macDefaultsDomainValid(domain); err != nil {
+		return "", err
+	}
 	res, err := c.Run(exec.Command{
 		Argv:           []string{"defaults", "read-type", domain, key},
 		RunAs:          user,
@@ -279,6 +319,9 @@ func macDefaultsWrite(c *exec.Context, domain, key, vtype string, v any, user st
 	if err := macDefaultsRequire(c); err != nil {
 		return err
 	}
+	if err := macDefaultsDomainValid(domain); err != nil {
+		return err
+	}
 	argv, err := macDefaultsWriteArgv(domain, key, vtype, v)
 	if err != nil {
 		return err
@@ -294,6 +337,9 @@ func macDefaultsWrite(c *exec.Context, domain, key, vtype string, v any, user st
 }
 
 func macDefaultsDelete(c *exec.Context, domain, key, user string) error {
+	if err := macDefaultsDomainValid(domain); err != nil {
+		return err
+	}
 	if err := macDefaultsRequire(c); err != nil {
 		return err
 	}
