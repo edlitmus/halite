@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -271,7 +272,13 @@ func (s *Server) logged(mux *http.ServeMux) http.Handler {
 		// bound, and the in-flight gauge kept a series for every one. The
 		// mux is asked rather than read off the request afterwards, because
 		// the route is needed before the handler runs. DIVERGENCE 5.509.
-		if _, pattern := mux.Handler(r); pattern == "/" {
+		//
+		// A path that is not in its canonical form is answered by the
+		// mux's redirect, whatever route the prefix suggests, and routeOf
+		// kept its tail: `/v1/jobs/a/<random>/../../x` was a new series
+		// per request, without a token (finding 121 of the 2026-12-10
+		// audit, DIVERGENCE 5.966).
+		if _, pattern := mux.Handler(r); pattern == "/" || !canonicalPath(r.URL.Path) {
 			route = unmatchedRoute
 		}
 		s.m().requestsInFlight.With(route).Add(1)
@@ -307,6 +314,16 @@ func (s *Server) logged(mux *http.ServeMux) http.Handler {
 // unmatchedRoute is the route label of every request for a path the API does
 // not serve.
 const unmatchedRoute = "(unmatched)"
+
+// canonicalPath reports whether the mux would serve p as it is rather
+// than redirect it: net/http's cleanPath, which keeps a trailing slash.
+func canonicalPath(p string) bool {
+	clean := path.Clean(p)
+	if strings.HasSuffix(p, "/") && clean != "/" {
+		clean += "/"
+	}
+	return clean == p
+}
 
 // routeOf names the route a request matched, with the variable segments
 // removed.
