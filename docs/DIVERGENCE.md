@@ -65353,6 +65353,7 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+
 ### 5.931 The macOS home guard before `rm -rf` took `..` (2026-12-17)
 
 Finding 127 of the 2026-12-10 audit.
@@ -66200,6 +66201,10 @@ empty in a build.
 paths are refused, including `/etc/fstab/../crontab` and a relative
 path, and that `/etc/./fstab` resolves to the table. Without the
 check, all four were taken. The existing mount tests pass unchanged.
+**On Windows.** The first version compared the home with
+`filepath.Clean`, which writes backslashes on Windows, so CI's Windows
+leg refused every home, `/Users/alice` included. The comparison uses
+`path.Clean`: a macOS home is a slash path wherever the check runs.
 
 ## 6. Everything else not started
 
