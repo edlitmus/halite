@@ -65276,6 +65276,30 @@ difference, the empty path, and that is fixed above.
 `TestALongGrainPathIsWalkedOncePerNode` matches the 1 MiB target
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
+### 5.900 A mapping could be a block key through an alias (2026-12-17)
+
+Finding 94 of the 2026-12-10 audit.
+
+**The defect.** SPEC 10.1.2 refuses a mapping or a sequence as a key.
+`? ` and flow keys check it where the key is written. A block key
+written as an alias was not checked, so `*m : v` with `&m` on a mapping
+used the whole mapping as the key. The key was formatted to a string on
+each use, which copies the mapping. The node budget counted the alias
+as one node. A few hundred kilobytes of document could make tens of
+thousands of small maps, each with a key the size of a large mapping:
+tens of gigabytes on the hub.
+
+**Fixed.** A block key read through an alias that names a mapping or a
+sequence is refused, with the same message as the other forms. A
+sequence was already refused on the old code, later in the parse; the
+mapping was not. PyYAML 6.0.4 (Python 3.12.16, on beastie) refuses both
+documents with a `ConstructorError`, so the dialect SPEC 10.1 follows
+agrees.
+
+**Tests.** Two cases were added to the key tests in `parse_test.go`.
+The mapping case fails on the old parser, and the sequence case passed
+there already. The audit's second suggestion, to count key subtrees in
+`countNodes`, is not needed, because a key can no longer have one.
 
 ### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
 
