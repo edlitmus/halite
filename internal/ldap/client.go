@@ -100,6 +100,15 @@ func New(cfg Config) (*Client, error) {
 		return nil, fmt.Errorf("an LDAP directory needs either a group filter or a memberOf attribute; " +
 			"without one an operator is in no groups and can be granted nothing")
 	}
+	if cfg.MemberOfAttribute != "" && cfg.GroupBaseDN == "" {
+		// memberOf lists every group the directory puts the user in,
+		// wherever it sits, and the role map keys on the group's bare
+		// name. Without a base to hold them to, a user who may create a
+		// group anywhere in the tree names it after a mapped one.
+		return nil, fmt.Errorf("reading groups from %s needs ldap_group_base_dn: only groups under it "+
+			"are mapped to roles, so set it to the subtree that holds the groups the role map names",
+			cfg.MemberOfAttribute)
+	}
 	if cfg.GroupAttribute == "" {
 		cfg.GroupAttribute = "cn"
 	}
@@ -251,9 +260,22 @@ func (c *Client) resolveGroups(conn *Conn, entry Entry) ([]string, error) {
 		names = append(names, name)
 	}
 
-	// `memberOf` holds DNs; the name is the first RDN's value.
+	// `memberOf` holds DNs; the name is the first RDN's value. Only a
+	// group under the group base counts.
+	//
+	// It used to be every DN, and the role map keys on the bare name, so
+	// a user allowed to create a group anywhere in the directory (a
+	// delegated OU in Active Directory, say) named one after a mapped
+	// group, joined it, and had that group's roles: job dispatch as root,
+	// if the operator mapped one that grants it. Finding 83 of the
+	// 2026-12-10 audit. The group search was already confined to the base
+	// by its own scope; this holds memberOf to the same subtree, so a
+	// group outside it is neither a name here nor followed for nesting.
 	frontier := []string{}
 	for _, dn := range entry.Values(c.cfg.MemberOfAttribute) {
+		if !dnUnder(dn, c.cfg.GroupBaseDN) {
+			continue
+		}
 		add(groupName(dn))
 		frontier = append(frontier, dn)
 	}
@@ -324,6 +346,64 @@ func (c *Client) searchGroups(conn *Conn, memberDN string) ([]groupEntry, error)
 		out = append(out, groupEntry{dn: e.DN, name: name})
 	}
 	return out, nil
+}
+
+// dnUnder reports whether dn names an entry below base: base's RDNs are
+// the last of dn's, and dn has at least one more. RDNs are compared as a
+// directory does for the common attribute types: the type and the value
+// without case, and without the spaces around `,` and `=` that some
+// directories write and others do not. An escaped `,` is part of its
+// value, not a separator.
+//
+// An entry that is the base itself is not under it: a group base names
+// the container, not a group.
+func dnUnder(dn, base string) bool {
+	d, b := rdns(dn), rdns(base)
+	if len(b) == 0 || len(d) <= len(b) {
+		return false
+	}
+	offset := len(d) - len(b)
+	for i := range b {
+		if d[offset+i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+// rdns splits a DN into its RDNs, each normalised for dnUnder. An empty
+// DN has none.
+func rdns(dn string) []string {
+	if strings.TrimSpace(dn) == "" {
+		return nil
+	}
+	var out []string
+	var cur strings.Builder
+	escaped := false
+	for _, r := range dn {
+		switch {
+		case escaped:
+			cur.WriteRune(r)
+			escaped = false
+		case r == '\\':
+			cur.WriteRune(r)
+			escaped = true
+		case r == ',':
+			out = append(out, normalRDN(cur.String()))
+			cur.Reset()
+		default:
+			cur.WriteRune(r)
+		}
+	}
+	return append(out, normalRDN(cur.String()))
+}
+
+func normalRDN(rdn string) string {
+	attr, value, ok := strings.Cut(rdn, "=")
+	if !ok {
+		return strings.ToLower(strings.TrimSpace(rdn))
+	}
+	return strings.ToLower(strings.TrimSpace(attr)) + "=" + strings.ToLower(strings.TrimSpace(value))
 }
 
 // groupName reads the value of a DN's first RDN, which is a group's

@@ -309,7 +309,7 @@ var Keys = []Key{
 	{"ldap_user_base_dn", apiOnly, "", "Where operators are looked for.", "23.3"},
 	{"ldap_user_filter", apiOnly, "(uid=%s)", "How they are looked for; %s is the escaped username.", "23.3"},
 	{"ldap_member_of_attribute", apiOnly, "memberOf", "Attribute on a user entry listing their groups.", "23.3"},
-	{"ldap_group_base_dn", apiOnly, "", "Where groups are searched for.", "23.3"},
+	{"ldap_group_base_dn", apiOnly, "", "The subtree holding the groups the role map names; required.", "23.3"},
 	{"ldap_group_filter", apiOnly, "", "Group search; %s is the escaped user DN.", "23.3"},
 	{"ldap_group_attribute", apiOnly, "cn", "Attribute on a group entry holding its name.", "23.3"},
 	{"ldap_nested_depth", apiOnly, "0", "How far to follow a group's own memberships.", "23.3"},

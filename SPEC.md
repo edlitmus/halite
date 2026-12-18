@@ -2330,6 +2330,8 @@ plain LDAP without TLS is refused, and referral chasing is not implemented.
 
 Group membership resolution supports both the `memberOf` attribute and a group search with
 `member` matching, including nested groups to a configured depth, which Active Directory needs.
+Both are held to a configured group base: a `memberOf` group outside it grants nothing, because
+the role map names groups by their bare names and a group can be created elsewhere in the tree.
 
 ### 23.4 OIDC and JWT
 
