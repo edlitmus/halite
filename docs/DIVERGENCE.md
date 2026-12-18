@@ -64629,6 +64629,44 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.948 Reconcile took a serial off the denylist from a stale snapshot (2026-12-17)
+
+Finding 134 of the 2026-12-10 audit.
+
+**The defect.** Each tick, the hub's reconcile loop reads every key
+record and then walks them. For an accepted record, it took that
+record's serial off the handshake denylist, so that a node revoked and
+then accepted again can connect. But a revoke, a delete or a renewal
+made in this process between the read and the walk had already denied
+the serial. Reconcile then allowed the serial again from a record that
+no longer said so. That gave the withdrawn certificate up to one tick
+to connect, subscribe, fetch pillar and publish as the node. A stream
+it opened in that tick was not ended by the next denial.
+
+**Fixed.** `Authority.AllowAccepted` decides again under the store's
+lock. It allows the serial only if, at that moment:
+- the node's record is accepted and holds that serial;
+- the record does not list the serial as superseded;
+- the serial is not a deleted certificate.
+
+Revoke, delete and renewal all deny while they hold the same lock, so
+a decision made under it sees all of such a change or none of it.
+Reconcile calls `AllowAccepted` only for a serial that is denied, which
+is rare, so a tick does not take the lock once for each node.
+
+**Tests.** `TestASerialIsAllowedOnlyWhileItsRecordStillHoldsItAccepted`
+covers three cases:
+- A stale denial of an accepted record is lifted.
+- A record revoked since the snapshot keeps its serial denied.
+- A record deleted since the snapshot keeps its serial denied.
+
+With the check bypassed, the last two failed. The keystore suite and
+the hub's revoke, renew, delete and reconcile tests pass.
+
+**Not tested.** The race itself, a revoke landing between the reconcile
+loop's read and its walk, is not reproduced. The test calls the
+decision directly with a stale snapshot.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -4,6 +4,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"os"
 	"sort"
 	"sync"
 	"time"
@@ -883,6 +884,48 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 // ReasonSuperseded is the denylist's reason for a serial a renewal
 // replaced.
 const ReasonSuperseded = "superseded by a renewal"
+
+// AllowAccepted takes serial off the denylist if nodeID's record, read
+// now and under the store's lock, is accepted and holds that serial, and
+// the serial is neither superseded in it nor a deleted certificate.
+//
+// For a caller deciding from a snapshot. Reconcile reads every record and
+// then walks them, and a revoke, delete or renewal made in this process
+// between the read and the walk had denied the serial already, under this
+// lock; allowing it from the snapshot undid that for a tick, during which
+// the withdrawn certificate could connect, and a stream it opened then
+// was not ended by the next denial (finding 134 of the 2026-12-10 audit,
+// DIVERGENCE 5.948). Every one of those denies while holding this lock,
+// so a decision made under it sees either none of a change or all of it.
+func (a *Authority) AllowAccepted(nodeID, serial string) error {
+	if a.Revoker == nil || serial == "" {
+		return nil
+	}
+	return a.Store.locked(func() error {
+		rec, err := a.Store.get(nodeID)
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if rec.State != Accepted || rec.Serial != serial {
+			return nil
+		}
+		for _, sup := range rec.Superseded {
+			if sup.Serial == serial {
+				return nil
+			}
+		}
+		if path, err := a.Store.deletedPath(serial); err == nil {
+			if _, err := os.Stat(path); err == nil {
+				return nil
+			}
+		}
+		a.Revoker.Allow(serial)
+		return nil
+	})
+}
 
 // LoadDenylist puts every revoked serial on the handshake denylist, and
 // every superseded or deleted one whose certificate has not yet expired.
