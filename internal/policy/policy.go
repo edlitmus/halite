@@ -1187,13 +1187,53 @@ func checkEnv(constraint ArgRule, req Request) string {
 		return reason
 	}
 	if !judged {
-		return ""
+		return checkPillarEnv(constraint, req)
 	}
 	if matchAny(constraint.DenyEnv, env) {
 		return fmt.Sprintf("%s may not be run in the environment %q by this role", req.Fun, env)
 	}
 	if len(constraint.AllowEnv) > 0 && !matchAny(constraint.AllowEnv, env) {
 		return fmt.Sprintf("%s may not be run in the environment %q by this role, which allows %s",
+			req.Fun, env, strings.Join(constraint.AllowEnv, ", "))
+	}
+	return checkPillarEnv(constraint, req)
+}
+
+// checkPillarEnv applies allow_env and deny_env to a job's `pillarenv`
+// keyword, the environment whose pillar the node is sent.
+//
+// Judging only the job's environment left the pillar's free: a role
+// allowed `base` alone ran `state.apply pillarenv=prod` and rendered its
+// states with prod's pillar, secrets included, on every node it could
+// target, which only the node's env_allowlist stopped (finding 51 of the
+// 2026-12-10 audit, DIVERGENCE 5.914). An orchestration step that names
+// `pillarenv` sends it as this keyword, and its job is asked here as
+// every job is.
+//
+// Runners are not judged: requestEnv's reasoning holds, none takes a
+// pillarenv that dispatches a job. A value that is not a string cannot be
+// judged and is refused, as requestEnv refuses an `env` that is not one.
+func checkPillarEnv(constraint ArgRule, req Request) string {
+	if req.Runner {
+		return ""
+	}
+	raw, ok := req.Kwarg["pillarenv"]
+	if !ok || raw == nil {
+		return ""
+	}
+	env, isString := raw.(string)
+	if !isString {
+		return fmt.Sprintf("%s was given `pillarenv` as %T, which this policy cannot check; give it as a string",
+			req.Fun, raw)
+	}
+	if env == "" {
+		return ""
+	}
+	if matchAny(constraint.DenyEnv, env) {
+		return fmt.Sprintf("%s may not be given the pillar environment %q by this role", req.Fun, env)
+	}
+	if len(constraint.AllowEnv) > 0 && !matchAny(constraint.AllowEnv, env) {
+		return fmt.Sprintf("%s may not be given the pillar environment %q by this role, which allows %s",
 			req.Fun, env, strings.Join(constraint.AllowEnv, ", "))
 	}
 	return ""
