@@ -124,11 +124,21 @@ func registerPkgRepo(r *Registries) {
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
+				// The name becomes a file name, so it is held to what one
+				// may be, as del_repo and the states hold it: unchecked, a
+				// principal granted only this read had the root agent read
+				// and parse any .list or .repo file on the node through
+				// `../` (finding 104 of the 2026-12-10 audit, DIVERGENCE
+				// 5.960).
+				name, err := repoKey(states.Str(args, "name", ""))
+				if err != nil {
+					return nil, err
+				}
 				p, err := pickRepoProvider(c)
 				if err != nil {
 					return nil, err
 				}
-				got, err := p.Get(c, states.Str(args, "name", ""))
+				got, err := p.Get(c, name)
 				if err != nil {
 					return nil, err
 				}

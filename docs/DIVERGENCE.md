@@ -64654,6 +64654,31 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.960 `pkgrepo.get_repo` read a file named by an unchecked path (2026-12-17)
+
+Finding 104 of the 2026-12-10 audit.
+
+**The defect.** A repository's name becomes the name of its file:
+`<name>.list` under apt's directory, or `<name>.repo` under yum's.
+`del_repo` and the `pkgrepo` states check the name with `repoKey`
+first. `get_repo` passed the name on as given. So a principal granted
+only that read function could ask for `../../../root/x`. The root
+agent then read any file ending in `.list` or `.repo` anywhere on the
+node and returned its parsed fields.
+
+**Fixed.** `get_repo` checks the name with `repoKey`, as `del_repo`
+does, before it looks for a provider or reads anything. A name that
+holds a path, `..` or a leading dot is refused.
+
+**Tests.** `TestGetRepoRefusesANameThatHoldsAPath` asks for three such
+names, and the refusal names each one as not a repository name. With
+the check removed, the request reached the provider lookup, which on
+this host has no provider to give.
+
+**Not run.** The provider's own read with a traversing name was not
+run on an apt or yum host. The check runs before any provider is
+chosen, so that read is no longer reached.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
