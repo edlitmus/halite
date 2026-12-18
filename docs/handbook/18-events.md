@@ -64,6 +64,7 @@ Others you will see in practice:
 |---|---|---|
 | `halite/job/<jid>/queued/<node>` | A held job is delivered to a node that came back | `fun`, `jid` |
 | `halite/job/<jid>/expired` | A held job expired before its node connected | `jid`, `fun`, `expires`, `reason` |
+| `halite/job/<jid>/withdrawn` | A held job was not delivered: the policy no longer lets its submitter run it | `jid`, `fun`, `principal`, `reason` |
 | `halite/job/<jid>/kill` | An operator killed the job | `jid`, `principal`, `told`, `unqueued` |
 | `halite/run/<jid>/new`, `halite/run/<jid>/ret` | A runner (a hub-side function) starts and finishes | `fun`, `principal`, `success`, `error` |
 | `halite/run/<jid>/orch/new`, `halite/run/<jid>/orch/step/<step>`, `halite/run/<jid>/orch/ret` | An orchestration starts, dispatches a step, and finishes ([chapter 21](21-orchestration.md)) | see [chapter 45](45-event-reference.md) |

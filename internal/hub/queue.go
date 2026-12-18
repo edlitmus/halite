@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/job"
+	"github.com/edlitmus/halite/internal/policy"
 )
 
 // QueuedTTL is SPEC 9.5's default lifetime for a queued job.
@@ -149,6 +150,9 @@ func (s *Server) deliverQueuedJob(id job.ID, nodes []string, now time.Time) {
 		}
 		return
 	}
+	if !s.queuedStillAuthorized(j, due) {
+		return
+	}
 	// A node it could not be sent to stays queued, for the next time its
 	// stream or its relay's opens.
 	sent, _ := s.fleet().SendMany(due, messageFor(j))
@@ -175,6 +179,54 @@ func (s *Server) deliverQueuedJob(id job.ID, nodes []string, now time.Time) {
 			"jid": string(j.JID), "fun": j.Fun,
 		})
 	}
+}
+
+// queuedStillAuthorized asks the policy again about a queued job before it
+// is delivered, as resume does, and takes it off the queue of every node in
+// due when the answer is no.
+//
+// A queued job was authorized once, when it was submitted, and delivered
+// up to its TTL later -- a TTL its submitter chose -- with nobody asking
+// again. A principal whose grant was withdrawn in the meantime still ran
+// what it had queued, on every node it had queued it for, across hub
+// restarts; resume refuses exactly that (finding 112 of the 2026-12-10
+// audit, DIVERGENCE 5.934). A job with no recorded submitter cannot be
+// asked about, and is refused.
+func (s *Server) queuedStillAuthorized(j *job.Job, due []string) bool {
+	reason := "the job records no submitter to authorize"
+	if j.Submitter != "" {
+		decision := s.Policy.Authorize(policy.Request{
+			Principal:  j.Submitter,
+			Target:     j.Target,
+			TargetKind: j.TargetKind,
+			Fun:        j.Fun,
+			Arg:        j.Arg,
+			Kwarg:      j.Kwarg,
+			Test:       j.Test,
+			Env:        j.Env,
+		})
+		s.countDecision(decision)
+		if decision.Allowed {
+			return true
+		}
+		reason = decision.Reason
+	}
+	for _, node := range due {
+		s.warn("a queued job is no longer authorized, and was not delivered",
+			"jid", string(j.JID), "node_id", node, "principal", j.Submitter, "reason", reason)
+		s.emit("halite/job/"+string(j.JID)+"/withdrawn", node, map[string]any{
+			"jid": string(j.JID), "fun": j.Fun, "principal": j.Submitter, "reason": reason,
+		})
+	}
+	if err := s.dequeue(j.JID, due); err != nil {
+		s.warn("could not clear a withdrawn queue entry",
+			"jid", string(j.JID), "nodes", len(due), "error", err.Error())
+		return false
+	}
+	for _, node := range due {
+		s.queued.drop(node, j.JID)
+	}
+	return false
 }
 
 // dequeue takes nodes off a job's queue in one write.
