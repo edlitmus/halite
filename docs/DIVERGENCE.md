@@ -66893,6 +66893,37 @@ this host has no provider to give.
 **Not run.** The provider's own read with a traversing name was not
 run on an apt or yum host. The check runs before any provider is
 chosen, so that read is no longer reached.
+### 5.961 URL redaction missed passwords holding `/`, `?`, `#` or `@` (2026-12-17)
+
+Finding 135 of the 2026-12-10 audit.
+
+**The defect.** `redact.URLCredentials` removes the user and password
+from URLs in diagnostics, job returns and logs. Its pattern ended the
+userinfo at the first `/`, `?`, `#`, `@` or whitespace (5.103). A
+password holding one of those characters, not percent-encoded, ended
+the match early. So `https://u:pa/ss@host` matched nothing, and the
+password stayed in the text whole. `https://u:pa@ss@host` lost only
+the part before the first `@`.
+
+**Fixed.** The match is bounded by whitespace instead. Within one
+unbroken token, the userinfo runs to the last `@` that is followed by
+something shaped like a host and then the end of the authority. The
+host, the port and the path after it are kept. Two URLs separated by a
+space are still two matches, which is the case 5.103 protects.
+
+**The price.** A URL with an `@` in its path or query loses everything
+before that `@`. Nothing in the text tells that URL apart from a
+password that holds a `/`. That makes a diagnostic shorter. The
+alternative is printing a credential.
+
+**Tests.**
+- `TestAURLPasswordWithReservedCharactersIsRedactedWhole` uses a
+  password holding each of the four characters. The password is gone,
+  and the host, port and path remain. With the old pattern, all four
+  passwords survived.
+- `TestAnAtInAURLPathShortensOnlyThatURL` records the price.
+- The existing redaction tests pass unchanged, including the 5.103
+  lines.
 
 ## 6. Everything else not started
 
