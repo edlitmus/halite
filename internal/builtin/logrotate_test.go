@@ -474,3 +474,21 @@ func TestTheDefaultConfigurationFollowsThePlatform(t *testing.T) {
 		t.Error("taboo list does not match what logrotate 3.22.0 skipped")
 	}
 }
+
+// logrotate.set is arbitrary_code in both registries (finding 36 of the
+// 2026-12-10 audit). logrotate runs as root, and its `compresscmd`,
+// `uncompresscmd`, `su` and `olddir` decide what it runs, as whom and
+// where it moves files; refusing the script directives by name left
+// those. The state matters as much as the execution function: the
+// state is what a tree uses, and the node's signature requirement
+// reads the execution registry.
+func TestLogrotateSetIsArbitraryCodeAsAFunctionAndAsAState(t *testing.T) {
+	r := New()
+	if sig, ok := r.Exec.Signatures().Lookup("logrotate.set"); !ok || !sig.ArbitraryCode {
+		t.Errorf("the execution function logrotate.set (found %v) does not declare arbitrary_code", ok)
+	}
+	mod, ok := r.States.Lookup("logrotate.set")
+	if !ok || !mod.Sig.ArbitraryCode {
+		t.Errorf("the state logrotate.set (found %v) does not declare arbitrary_code", ok)
+	}
+}

@@ -1237,6 +1237,15 @@ func logrotateExecModules() []exec.Module {
 				},
 				Mutates: true, TestMode: signature.TestReliable,
 				Privileges: []string{"root"}, Platforms: logrotatePlatforms, Section: "15.2",
+				// arbitrary_code, in both registries. logrotate runs as
+				// root from cron, and several of its directives decide what
+				// it runs and where it writes: `compresscmd` and
+				// `uncompresscmd` name the program, `su` the account,
+				// `olddir` a directory rotated logs are moved into, which
+				// can be /etc/cron.d. Refusing those by name left the
+				// next one; the function is code by any other route
+				// (finding 36 of the 2026-12-10 audit).
+				ArbitraryCode: true,
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				setting, given := args.Get("setting")
@@ -1268,6 +1277,8 @@ func logrotateStateModules() []states.Module {
 				},
 				Mutates: true, TestMode: signature.TestReliable, Privileges: []string{"root"},
 				Platforms: logrotatePlatforms, Section: "15.5",
+				// As the execution function above.
+				ArbitraryCode: true,
 			},
 			Fn: logrotateSetState,
 		},
