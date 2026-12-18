@@ -213,6 +213,7 @@ func (f *Fleet) attachLimited(nodeID string, now time.Time, max int) (*stream, b
 		old.close()
 	}
 	f.streams[nodeID] = st
+	f.forgetRelayedLocked(nodeID)
 	// A relay's announcement that arrived before this stream does, which is
 	// the order the protocol allows, is applied now -- if it is still fresh.
 	if p, ok := f.pending[nodeID]; ok {
@@ -222,6 +223,31 @@ func (f *Fleet) attachLimited(nodeID string, now time.Time, max int) (*stream, b
 		}
 	}
 	return st, true
+}
+
+// ForgetRelayed drops whatever route a relay holds to a node: a
+// subordinate it named, one held absent for it, and one restored from
+// before the start. A node that connects or enrolls here directly is
+// spoken for by its own key from then on.
+//
+// A relay's claim was checked against the key store only when it was
+// made (relayMayNotClaim). A relay that named X before X enrolled kept
+// the route afterwards: it filed returns for X that X never ran, took
+// X's jobs while X was offline, and kept a revoked X targetable
+// (finding 44 of the 2026-12-10 audit, DIVERGENCE 5.916). Dropping the
+// route where the hub learns of X is cheaper than asking the key store
+// on every send, which a dispatch to 25,000 relayed nodes would do
+// 25,000 times under the fleet's one lock.
+func (f *Fleet) ForgetRelayed(nodeID string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.forgetRelayedLocked(nodeID)
+}
+
+func (f *Fleet) forgetRelayedLocked(nodeID string) {
+	delete(f.via, nodeID)
+	delete(f.lost, nodeID)
+	delete(f.restored, nodeID)
 }
 
 // detach removes a stream, unless it has already been replaced by a

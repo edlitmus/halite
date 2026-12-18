@@ -65741,6 +65741,52 @@ both, and on nothing else.
 
 **Not covered.** The three prose copies are not loaded by the test.
 They were changed by hand to match the files.
+### 5.916 A relay kept its route to a node after the node enrolled directly (2026-12-17)
+
+Finding 44 of the 2026-12-10 audit.
+
+**The defect.** `relayMayNotClaim` refuses a relay's claim to a name
+that has a record in this hub's key store. It is checked only when the
+claim is made. Suppose a relay names `x1` before `x1` enrolls. The
+relay's route then outlived the enrollment. While the route stood, the
+relay could:
+- file returns for `x1` (`relayMayReturn` asks only the route), so a
+  job looked as if it had succeeded on a machine the relay never
+  reached;
+- take `x1`'s jobs while `x1` was offline;
+- keep a revoked `x1` targetable.
+
+That is the takeover issue 321's M-15 was meant to close.
+
+**Fixed.** `Fleet.ForgetRelayed` drops the relay's route to a node,
+including a node held absent or restored from before the start. It is
+called in two places:
+- in the enrollment handler, once `Authority.Enroll` has answered with
+  a record for the name, pending or issued;
+- when a node attaches a stream directly.
+
+After that, the claim-time check refuses the relay if it names the node
+again.
+
+**Why not check the store on each send.** The audit also suggested
+asking the key store in `Send`, `SendMany`, `Targetable` and
+`relayMayReturn`. Each of those runs under the fleet's one lock, once
+per relayed node, so a job to 25,000 relayed nodes would read 25,000
+records. Dropping the route at the point where the hub learns of the
+node costs nothing on that path.
+
+**Not covered.** A record written while the hub runs, other than
+through its enrollment route, is not seen until the node connects.
+`halite-hub keys accept` acts on a record that enrollment already made,
+so this does not apply to it.
+
+**Tests.** In `TestARelaysRouteEndsWhenItsNodeEnrollsOrConnectsDirectly`,
+the relay names `x1` and `y1`. `x1` then enrolls over HTTP, and `y1`
+attaches and detaches. For each node, the test checks that the relay
+can no longer file its returns, that the node is not targetable through
+the relay, and that a message does not go down the relay's stream. On
+the old code all six checks failed. Each node checks one of the two
+call sites.
 
 ## 6. Everything else not started
 
