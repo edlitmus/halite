@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security: `fileperm.WriteFile` restricts a file before it writes the data.** It wrote first and restricted after, so a secret was readable to others in between. (5.957)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)
 - **Security, breaking: `environ.setval`, `environ.setenv` and the `environ.setenv` state are `arbitrary_code`, and a wildcard no longer grants them.** They set the root agent's `PATH` and loader variables, which decide what later modules run as root. A role must name them. (5.881)

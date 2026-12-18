@@ -64654,6 +64654,50 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.957 `fileperm.WriteFile` wrote the data before it restricted the file (2026-12-17)
+
+Finding 130 of the 2026-12-10 audit.
+
+**The defect.** `fileperm.WriteFile` exists to write a file that only
+its owner can read. It called `os.WriteFile` first and restricted the
+file after. In between, the data sat in a file that others could read:
+- on Windows, a new file had its parent's inherited access list;
+- on Unix, a file that already existed kept its wide mode.
+
+Its callers write private keys, spool bodies and return data.
+
+**Fixed.** `WriteFile` opens the file through `fileperm.OpenFile`,
+which restricts the open handle, and only then writes the data. The
+file is private, and empty, when the first byte reaches it.
+
+**Tests.** `TestWriteFileRestrictsBeforeTheDataArrives` starts from an
+existing file with mode 0644. A test hook between the open and the
+write sees the file at mode 0600 with nothing in it. When the open
+skipped the restriction, the hook saw 0644. The package passed under
+the Linux layer and as a native FreeBSD binary.
+
+**Extensions.** Both signers import `fileperm`, so their digests moved,
+and the new digests are recorded. Neither signer, nor any package it
+imports, calls `WriteFile` outside a test, so neither signer's
+behaviour changed, and both keep their versions.
+
+**Not covered.**
+- A handle that another account opened on the empty file during the
+  window keeps its access on both platforms. A caller that cannot
+  accept that should use `atomicfile.Write`, which restricts a
+  temporary file before it has the final name.
+- Creating the file with its descriptor already set on Windows, which
+  would close the window there entirely, is not done.
+- This was not run on Windows.
+
+**An audit exemption.** The shared-readers audit in `internal/atomicfile`
+counts `os.OpenFile` as a read, and now follows `fileperm.WriteFile`
+into one. It flagged the two callers that write a `.key` file through it
+(`runKeysSigner`, and `simfleet`'s `writePair`). They are writes, and
+they opened the file the same way through `os.WriteFile` before. That
+call is not something the audit traces. Both are exempted, with that
+reason.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
