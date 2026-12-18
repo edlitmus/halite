@@ -64684,6 +64684,39 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.923 A mine reader met allow_tgt with grains it reported itself (2026-12-17)
+
+Finding 46 of the 2026-12-10 audit.
+
+**The defect.** `allow_tgt` is the publisher's own limit on which
+nodes may read a mine entry. `mineAllows` matched it against every
+grain the reading node had reported, and a node reports any grain it
+likes. So a node granted `mine.get` that claimed `role: db` could read
+what a database host had published under `allow_tgt: G@role:db`. Such
+an entry can be credentials meant for its peers. Pillar top files met
+the same problem long ago, and SPEC 12.4 answers it with
+`pillar_trusted_grains`. The mine had no such answer.
+
+**Fixed.** `allow_tgt` judges the reader as a pillar top expression
+judges a node. It sees the node ID, pillar compiled by the hub, and the
+trusted grains only. `allowTgtIsDecidable` refuses these terms:
+- a grain term on a grain the trusted list does not name;
+- an address term;
+- any term kind it does not list.
+
+A refused term withholds the entry, and the hub logs why. The reader's
+grains are reduced to the trusted subset before matching.
+
+**What it costs.** An entry restricted on an untrusted grain is now
+withheld from every node, including the ones it was meant for. The fix
+is to restrict by node ID, or to add the grain to
+`pillar_trusted_grains` as a recorded decision. Chapter 22 says so.
+
+**Tests.** In `TestAllowTgtIsNotMetByAGrainTheReaderClaims`, a Linux
+node that claims `role: db` cannot read an entry kept for `G@role:db`.
+On the old code it could. An entry kept for `G@os:FreeBSD`, a trusted
+grain, still reaches the FreeBSD node and not the Linux one.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

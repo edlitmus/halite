@@ -14,6 +14,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/edlitmus/halite/internal/pillar"
 	"github.com/edlitmus/halite/internal/target"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/value"
@@ -432,6 +433,10 @@ func (s *Server) mineAllows(entry *MineEntry, reader string, readerPillar *pilla
 	if err != nil {
 		return false, err
 	}
+	trusted := s.trustedGrains()
+	if err := allowTgtIsDecidable(matcher, trusted); err != nil {
+		return false, err
+	}
 	loader, err := s.targetPillar(matcher, "")
 	if err != nil {
 		return false, err
@@ -440,6 +445,7 @@ func (s *Server) mineAllows(entry *MineEntry, reader string, readerPillar *pilla
 	if err != nil {
 		return false, err
 	}
+	node.Grains = trustedSubset(node.Grains, trusted)
 	var failed error
 	if loader != nil {
 		load := loader(reader, node, &readerPillar.err)
@@ -457,6 +463,64 @@ func (s *Server) mineAllows(entry *MineEntry, reader string, readerPillar *pilla
 		return false, failed
 	}
 	return hit, nil
+}
+
+// trustedGrains is the hub's pillar_trusted_grains, or SPEC 12.4's
+// default when it names none.
+func (s *Server) trustedGrains() []string {
+	if s.Pillar != nil && len(s.Pillar.TrustedGrains) > 0 {
+		return s.Pillar.TrustedGrains
+	}
+	return pillar.TrustedGrains
+}
+
+// trustedSubset is grains with only the trusted names kept.
+func trustedSubset(grains *value.Map, trusted []string) *value.Map {
+	out := value.NewMap(len(trusted))
+	if grains == nil {
+		return out
+	}
+	for _, name := range trusted {
+		if v, ok := grains.Get(name); ok {
+			out.Set(name, v)
+		}
+	}
+	return out
+}
+
+// allowTgtIsDecidable refuses an allow_tgt that reads what the reading
+// node reports about itself, which the reader controls.
+//
+// allow_tgt was matched against all of the reader's grains. A node can
+// report any grain it likes, so `allow_tgt: G@role:db` let any node that
+// claimed `role: db` read what a database host published for its peers
+// (finding 46 of the 2026-12-10 audit, DIVERGENCE 5.923). It is judged
+// now as a pillar top expression is (SPEC 12.4): the node ID, pillar the
+// hub compiles, and the trusted grains alone, so a term on any other
+// grain, or on an address, cannot be decided -- and an undecided
+// restriction withholds the entry, which is what mineAllows' caller does
+// with an error.
+func allowTgtIsDecidable(matcher *target.Matcher, trusted []string) error {
+	isTrusted := map[string]bool{}
+	for _, g := range trusted {
+		isTrusted[g] = true
+	}
+	for _, term := range matcher.Terms() {
+		switch term.Kind {
+		case target.Glob, target.List, target.Regex, target.Pillar, target.PillarRegex:
+		case target.Grain, target.GrainRegex:
+			if !isTrusted[term.Key] {
+				return fmt.Errorf("allow_tgt %q reads the grain %s, which the reading node reports itself and "+
+					"pillar_trusted_grains does not name", matcher.Expr(), term.Key)
+			}
+		case target.Subnet:
+			return fmt.Errorf("allow_tgt %q reads an address, which the reading node reports itself", matcher.Expr())
+		default:
+			return fmt.Errorf("allow_tgt %q uses a term of kind %s, which is not known to be safe to judge a reader by",
+				matcher.Expr(), term.Kind)
+		}
+	}
+	return nil
 }
 
 // errReaderTargetsPillar is a node's mine read refused for what its
