@@ -64684,6 +64684,40 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.912 event.send let a scoped caller publish events about nodes outside its scope (2026-12-17)
+
+Finding 81 of the 2026-12-10 audit.
+
+**The defect.** `event.send` checked that the tag was well formed, and
+refused a webhook tag sent through the API (issue 649). It did not ask
+what the tag was about. A caller granted `event.send` against `web*`
+could send any of these:
+- `halite/node/db1/start`;
+- `halite/key/db1/revoked`;
+- `halite/job/<jid>/ret/db1`.
+
+Every reader of the bus takes a tag as fact. A reaction that matched it
+ran with the reactor's principal against db1, outside the scope the
+caller was given.
+
+**Fixed.** For a caller whose `event.send` scope is not everything:
+- A tag about a node outside the scope is refused. The node is read by
+  `eventbus.NodeOf`, which the stream filters also use. It covers node,
+  beacon, key and mine tags, job returns and progress, and state
+  results.
+- Tags in the namespaces only the hub writes are refused: `halite/job/`,
+  `halite/run/` and `halite/hook/`. They name no node, so no scope can
+  be asked of them.
+
+A caller whose scope is everything may still send any tag. Through the
+API, the scope is the operator's within the API's, as for every runner.
+
+**Tests.** In `TestEventSendIsHeldToTheCallersScope`, a caller bound to
+`web*` cannot send four tags: db1's node, key and job-return tags, and
+a job lifecycle tag. On the old code it sent all four. An administrator
+still sends them. The scoped caller still sends a tag about web1 and a
+custom tag.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
