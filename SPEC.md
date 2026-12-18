@@ -2375,7 +2375,8 @@ roles:
 
   readonly:
     - target: '*'
-      functions: ['test.ping', 'grains.*', 'sys.*', 'state.show_*']
+      functions: ['test.ping', 'grains.items', 'grains.item', 'grains.get', 'grains.has_value', 'grains.equals', 'grains.filter_by',
+                  'sys.*', 'state.show_*']
 
   deployer:
     - runners: ['state.orchestrate']

@@ -65713,6 +65713,34 @@ the arguments. The text is not exact, but it refuses the right call.
   Without the hub's change, carol read db1's pillar with `pillarenv`.
   The same call without the keyword reaches db1, and with the keyword
   reaches web1.
+### 5.915 The example `readonly` role granted grains.set (2026-12-17)
+
+Finding 26 of the 2026-12-10 audit.
+
+**The defect.** The `readonly` role in `contrib/examples/policy.yaml`
+granted `grains.*`. So did the role in the handbook's security example,
+SPEC 23.5's example, chapter 26 and `docs/operations.md`. That pattern
+matches `grains.set`, which writes a saved grain. A grain can be one the
+hub trusts for pillar targeting, such as the example `hub.yaml`'s
+`os_family`. So a principal the example calls read-only could move
+which pillar, and which secrets, the hub compiled for a node.
+
+The role is an example, but it is the one an operator copies, and its
+name says what it is for.
+
+**Fixed.** All five copies name the grains functions that read:
+`grains.items`, `grains.item`, `grains.get`, `grains.has_value`,
+`grains.equals` and `grains.filter_by`.
+
+**Tests.** `TestTheExampleReadonlyRoleGrantsNothingThatChangesANode`
+loads both example files. It asks the role about every shipped
+execution function, and refuses any granted function whose signature
+`Mutates`. It also fails if the role grants nothing, so it cannot pass
+by checking nothing. On the old files it failed on `grains.set` in
+both, and on nothing else.
+
+**Not covered.** The three prose copies are not loaded by the test.
+They were changed by hand to match the files.
 
 ## 6. Everything else not started
 
