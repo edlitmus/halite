@@ -160,6 +160,14 @@ func addSequenceFilters(f map[string]FilterFunc) {
 			k := key(item)
 			dup := false
 			for _, seen := range out {
+				// Quadratic, so it answers to the render deadline at
+				// each comparison (finding 56 of the 2026-12-10 audit,
+				// DIVERGENCE 5.897). A hash of a canonical form would be
+				// linear, and would have to reproduce equalValues
+				// exactly: 1 == 1.0, and lists compare deep.
+				if err := fc.r.budget.tick(fc.Pos); err != nil {
+					return nil, err
+				}
 				if equalValues(key(seen), k) {
 					dup = true
 					break
@@ -572,16 +580,17 @@ func setOp(name string, keepInA, keepInBoth, keepInB bool) FilterFunc {
 		if err != nil {
 			return nil, err
 		}
-		inB := func(x any) bool {
-			for _, y := range b {
-				if equalValues(x, y) {
-					return true
+		// Every membership test is a scan, so each comparison answers
+		// to the render deadline, as unique's do (DIVERGENCE 5.897).
+		var late error
+		contains := func(list []any, x any) bool {
+			for _, y := range list {
+				if late == nil {
+					late = fc.r.budget.tick(fc.Pos)
 				}
-			}
-			return false
-		}
-		inA := func(x any) bool {
-			for _, y := range a {
+				if late != nil {
+					return false
+				}
 				if equalValues(x, y) {
 					return true
 				}
@@ -590,14 +599,16 @@ func setOp(name string, keepInA, keepInBoth, keepInB bool) FilterFunc {
 		}
 		out := []any{}
 		appendUnique := func(x any) {
-			for _, y := range out {
-				if equalValues(x, y) {
-					return
-				}
+			if !contains(out, x) && late == nil {
+				out = append(out, x)
 			}
-			out = append(out, x)
 		}
+		inB := func(x any) bool { return contains(b, x) }
+		inA := func(x any) bool { return contains(a, x) }
 		for _, x := range a {
+			if late != nil {
+				return nil, late
+			}
 			if inB(x) {
 				if keepInBoth {
 					appendUnique(x)
@@ -614,6 +625,9 @@ func setOp(name string, keepInA, keepInBoth, keepInB bool) FilterFunc {
 					appendUnique(x)
 				}
 			}
+		}
+		if late != nil {
+			return nil, late
 		}
 		return out, nil
 	}
