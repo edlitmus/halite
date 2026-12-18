@@ -138,6 +138,9 @@ func (b *Backend) Update(ctx context.Context) error {
 	// names its mirror. A remote that fails is not left out of what is
 	// served: its last good roots are carried forward, below.
 	perRemote := map[string][]servedRef{}
+	// What is left of MaxServedBytes for the trees this update serves,
+	// across every remote.
+	servedLeft := int64(MaxServedBytes)
 
 	for _, remote := range b.opts.Remotes {
 		result := RemoteState{Remote: remote, Refused: map[string]string{}}
@@ -169,7 +172,14 @@ func (b *Backend) Update(ctx context.Context) error {
 				continue
 			}
 			target := filepath.Join(b.opts.CacheDir, remote.mirrorDir(), "trees", ref.Commit)
-			if err := b.opts.materialise(ctx, mirror, target, remote, ref); err != nil {
+			size, err := b.opts.materialise(ctx, mirror, target, remote, ref, min(MaxArchiveBytes, servedLeft))
+			if err != nil && size > servedLeft {
+				err = fmt.Errorf("%w: the trees served from every remote may hold %d bytes in all", err, MaxServedBytes)
+			}
+			if err == nil {
+				servedLeft -= size
+			}
+			if err != nil {
 				result.refuse(ref.Name, RefusedMaterialise, err)
 				b.opts.log("warn", "a gitfs ref could not be materialised",
 					"remote", remote.label(), "ref", ref.Name, "error", err.Error())

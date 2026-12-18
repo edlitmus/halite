@@ -65324,6 +65324,38 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.904 gitfs bounded each ref's tree and not the trees together (2026-12-17)
+
+Finding 76 of the 2026-12-10 audit.
+
+**The defect.** 5.356 bounds what one ref may unpack to
+(`MaxArchiveBytes`, 2 GiB). Every branch of a gitfs remote is an
+environment, and nothing bounded the trees together. A party who could
+push branches could push N branches of a few megabytes of compressed
+zeros each. The hub then held N × 2 GiB of unpacked trees, on the disk
+that the CA, the job store and the event bus share.
+
+**Fixed.** `MaxServedBytes` (8 GiB, four refs at the per-ref limit)
+bounds every tree one update serves, across all remotes. A tree already
+unpacked by an earlier update counts as much as a new one, because it
+stays on disk while it is served. It is measured by walking it. Each
+ref may unpack only what is left. A ref past the total is refused for
+materialise, as an oversized tree already was, and its log line names
+the total.
+
+**Not fixed.** Refs are taken in the order git lists them, which is by
+name. A pusher's large branches listed before `base` can still use up
+the total and have `base` refused. The remote keeps its previous trees
+only if it serves nothing at all. The disk is protected, and one
+environment can still be denied. Giving `base` precedence, or a limit
+on refs per remote, is the next step, and it is left open.
+
+**Tests.** `TestTheTreesServedTogetherAreBounded` serves four refs of
+about 1 KB each under a total of 2,500 bytes, over two updates. Each
+update serves two and refuses two. Without the charge, all four are
+served. When a cached tree counts as nothing, the second update serves
+all four.
+
 ### 5.905 An LDAP login took no password-check slot, so a burst of guesses all passed the backoff (2026-12-17)
 
 Finding 29 of the 2026-12-10 audit.
