@@ -2,6 +2,7 @@ package builtin
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -358,7 +359,13 @@ func macUserDelete(c *exec.Context, name string, removeHome bool) error {
 		return err
 	}
 	if removeHome && macSafeHome(home) {
-		res, err := dsRun(c, "rm", "-rf", home)
+		// The guard is lexical, so it is asked again of the directory the
+		// links lead to: /Users/alice may be a link to /Library.
+		real, err := filepath.EvalSymlinks(home)
+		if err != nil || !macSafeHome(real) {
+			return nil
+		}
+		res, err := dsRun(c, "rm", "-rf", real)
 		if err != nil {
 			return err
 		}
@@ -371,9 +378,14 @@ func macUserDelete(c *exec.Context, name string, removeHome bool) error {
 
 // macSafeHome guards the recursive delete: a home directory is under
 // /Users or /private/var and is not one of those roots itself.
+//
+// It is held to a clean, absolute path. A prefix test passed
+// /Users/../Library, and the delete then took /Library as root, for a
+// caller granted only the account functions that set and remove a home
+// (finding 127 of the 2026-12-10 audit, DIVERGENCE 5.931).
 func macSafeHome(home string) bool {
 	home = strings.TrimRight(home, "/")
-	if home == "" {
+	if home == "" || home != filepath.Clean(home) {
 		return false
 	}
 	for _, root := range []string{"/Users", "/private/var", "/var"} {
