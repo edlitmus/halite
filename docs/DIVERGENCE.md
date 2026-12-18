@@ -64636,6 +64636,32 @@ times, not nine: 2+4+…+512 is 1,022, which is past the test budget.
 **Not verified.** The nine-million-row expression at the default limits
 on a real hub.
 
+### 5.896 combinations walked every subset to find a few results, past the render deadline (2026-12-17)
+
+Finding 55 of the 2026-12-10 audit.
+
+**The defect.** The `combinations` filter walked the subsets of its
+input in order and kept the ones of length `r`. It never gave up on a
+branch that had too few items left to reach `r`. `range(60) |
+combinations(58)` has 1,770 results, and the walk took about 2^60 steps
+to find them. Nothing in the walk read the clock. So the 60-second
+render deadline did not stop it, and a pillar compile that rendered the
+template held a hub CPU for good.
+
+**Fixed.** The walk stops a branch when fewer items are left than it
+still needs. It checks the render deadline at each step, as a statement
+does. With the pruning, every step leads to a result, and each result
+is charged `r` items to the materialise budget (5.460). So that budget
+bounds the steps too, and the walk needs no step limit of its own.
+`permutations` cannot meet a dead branch, and is unchanged but for the
+deadline check.
+
+**Tests.** `TestCombinationsNearTheFullLengthAnswerPromptly` renders the
+example and expects 1770 within five seconds; it takes milliseconds.
+With the pruning removed, the deadline check stops the same render at
+60 seconds with "template rendering exceeded its deadline". Before
+this change nothing stopped it.
+
 ### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
 
 Finding 41 of the 2026-12-10 audit.
