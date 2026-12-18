@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
+	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/jobsign"
 	"github.com/edlitmus/halite/internal/treesign"
@@ -104,6 +105,22 @@ func pinTreeForRun(files stateTree) stateTree {
 		return t.ForRun()
 	}
 	return files
+}
+
+// pinnedContext is a context for one run the agent starts itself, a beacon
+// poll or a mine update, with revision pins of its own as a job has.
+//
+// They used the agent's own tree, whose reads with no run fall back to the
+// one pin a process keeps for a one-shot command: the first revision the
+// agent accepted answered every poll for the life of the process, past its
+// expiry, past `state_signature_max_age`, and behind every newer revision
+// jobs had since moved the high-water mark to -- and a refusal cached in
+// an early outage refused them all until a restart (finding 132 of the
+// 2026-12-10 audit, DIVERGENCE 5.935).
+func (n *node) pinnedContext(p *value.Map) *exec.Context {
+	run := n.forJob()
+	run.files = pinTreeForRun(run.files)
+	return run.context(p)
 }
 
 // treeSignatureSummary is what the agent logs at startup.

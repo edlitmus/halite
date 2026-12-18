@@ -64684,6 +64684,36 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.935 Beacon and mine runs read under the process's revision pin (2026-12-17)
+
+Finding 132 of the 2026-12-10 audit.
+
+**The defect.** Under `require_state_signature`, every run reads an
+environment from the one signed revision it accepted first. A job gets
+a pin of its own from `pinTreeForRun`. A beacon poll and a mine update
+built their context from the agent's own tree instead. That tree's
+reads, having no run, fall back to the single pin a process keeps for
+a one-shot command. So the first revision the agent accepted answered
+every poll and update for the life of the process. This applied:
+- past that revision's expiry and past `state_signature_max_age`;
+- behind every newer revision that jobs had since moved the
+  high-water mark to.
+
+A newer revision, signed to withdraw a bad state, was refused for them
+as a changed file. The reverse also held: a refusal cached during an
+early outage refused every poll until the agent restarted.
+
+**Fixed.** `pinnedContext` gives each beacon poll and each mine update
+a copy of the node with pins of its own, as `executeJob` does. The
+process pin is now used only by one-shot commands, which is what it
+was for.
+
+**Tests.** `TestEachPollReadsTheRevisionSignedNow` signs a tree, reads
+it through one poll's context, then changes a state and signs again.
+The next poll reads the new revision. With the agent's own tree in
+place of the per-run copy, the second poll was refused with the
+changed file's hash.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
