@@ -466,7 +466,16 @@ func (s *Server) kill(w http.ResponseWriter, r *http.Request, principal string) 
 			fmt.Errorf("%s", decision.Reason))
 		return
 	}
-	if s.runnerCallHidden(j, principal, func() bool { return sameCaller(j.Submitter, j.OnBehalfOf, principal, ob) }) {
+	// A runner call is the caller's own, as reading one is (runnerCallHidden,
+	// 5.911): the grant for the runner is a grant to call it, not to rewrite
+	// who else's call was cut short. Any holder of it could mark another
+	// operator's call aborted, "cancelled by" them, and learn from the answer
+	// which JIDs exist (finding 109 of the 2026-12-10 audit, DIVERGENCE
+	// 5.974). Stopping any call needs a scope of '*' for the caller and for
+	// the operator it acts for. Not found, as a lookup answers a job it may
+	// not show.
+	if j.Target == RunnerTarget && !s.killsAnyRunnerCall(principal, j.Fun, ob) &&
+		!sameCaller(j.Submitter, j.OnBehalfOf, principal, ob) {
 		s.warn("kill refused: another caller's runner call",
 			"principal", principal, "on_behalf_of", actingFor(ob), "jid", string(id))
 		transport.WriteError(w, http.StatusNotFound, transport.CodeRefused, job.ErrNoJob)
@@ -644,6 +653,17 @@ func (s *Server) runnerCallHidden(j *job.Job, principal string, own func() bool)
 		return false
 	}
 	return !own()
+}
+
+// killsAnyRunnerCall reports whether the caller, and the operator it acts
+// for, both have a runner scope of '*' for fun: what lets a runner caller
+// see every call, and so stop any. With no policy nobody has that scope,
+// as runnerCallHidden reads it.
+func (s *Server) killsAnyRunnerCall(principal, fun string, ob *transport.Delegation) bool {
+	if s.Policy == nil || !s.Policy.RunnerScope(principal, fun).Everything() {
+		return false
+	}
+	return ob == nil || s.Policy.RunnerScopeFor(ob.Roles, fun).Everything()
 }
 
 // requestForJob is the authorization request for acting on a job that is
