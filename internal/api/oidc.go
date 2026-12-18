@@ -332,7 +332,21 @@ func (s *Server) issueForIdentity(w http.ResponseWriter, r *http.Request, identi
 	// that expires a token in ten minutes has said something about how
 	// long it trusts the operator, and this service does not extend it.
 	if !identity.Expiry.IsZero() {
-		if until := identity.Expiry.Sub(s.now()); until > 0 && until < lifetime {
+		until := identity.Expiry.Sub(s.now())
+		if until <= 0 {
+			// Past its expiry and still inside the verifier's clock
+			// skew. That allowance is for clocks that disagree, not a
+			// session: this took the whole TokenLifetime, so a token a
+			// provider let expire became twelve hours here (finding 31
+			// of the 2026-12-10 audit, DIVERGENCE 5.906).
+			s.m().authAttempts.With("oidc", "refused").Inc()
+			s.warn("an OIDC assertion was refused: it has expired",
+				"principal", identity.Principal, "expired", identity.Expiry.UTC().Format(time.RFC3339),
+				"remote", remoteHost(r))
+			writeError(w, http.StatusUnauthorized, "that token was not accepted")
+			return
+		}
+		if until < lifetime {
 			lifetime = until
 		}
 	}

@@ -64719,6 +64719,27 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.906 An OIDC token past its expiry, inside the clock skew, got a full session (2026-12-17)
+
+Finding 31 of the 2026-12-10 audit.
+
+**The defect.** The OIDC verifier accepts a token up to its clock skew
+past `exp`: 60 seconds by default, at most five minutes. That allowance
+is for clocks that disagree. `issueForIdentity` holds a session to the
+time the assertion has left, but only when some time is left. For a
+token already past `exp`, that time was not positive, the clamp did not
+apply, and the session got the whole `TokenLifetime`. A short-lived
+token presented just after it expired became a twelve-hour session.
+
+**Fixed.** An assertion with no time left is refused with the one
+message every refused token gets. The reason and the expiry go to the
+log. This applies to both the token endpoint and the browser callback,
+which share `issueForIdentity`.
+
+**Tests.** `TestAnExpiredAssertionInsideTheSkewIsRefused` presents a
+token that expired ten seconds earlier, under a 12-hour lifetime. It
+gets 401. On the old code it got 200 and a token.
+
 ### 5.909 Taking a role away in policy.yaml did not reach a new login until the API restarted (2026-12-17)
 
 Finding 28 of the 2026-12-10 audit.

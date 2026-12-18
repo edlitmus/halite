@@ -294,6 +294,21 @@ func TestASessionDoesNotOutliveTheAssertion(t *testing.T) {
 	}
 }
 
+// A token past its expiry, and inside the verifier's clock skew, is
+// refused here. It was issued a session of the full TokenLifetime,
+// because the clamp to the assertion applied only to time still left
+// (finding 31 of the 2026-12-10 audit, DIVERGENCE 5.906).
+func TestAnExpiredAssertionInsideTheSkewIsRefused(t *testing.T) {
+	l, idp := oidcLab(t, nil)
+	l.server.TokenLifetime = 12 * time.Hour
+	idp.expiry = time.Now().Add(-10 * time.Second)
+
+	res, body := l.post(t, PathLoginOIDCToken, `{"token":"`+idp.mint(t)+`"}`, "")
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("a token expired ten seconds ago answered %d: %s", res.StatusCode, body)
+	}
+}
+
 // A service with no provider says so, rather than 500ing or accepting.
 func TestOIDCEndpointsSayWhenThereIsNoProvider(t *testing.T) {
 	l := newLab(t)
