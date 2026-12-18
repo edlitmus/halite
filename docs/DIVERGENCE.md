@@ -64684,6 +64684,43 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.910 The hub's event stream was open to every operator certificate (2026-12-17)
+
+Finding 43 of the 2026-12-10 audit.
+
+**The defect.** The hub's `GET /v1/events` asked nothing of the policy.
+Any operator certificate could read every event:
+- a caller bound to `web*`;
+- a caller holding no event grant at all.
+
+That covered every node's events, hook payloads, and the arguments of
+every job, runner call and orchestration. `event.replay` (5.525) and the
+API's own stream withhold the same data from the same principal. So did
+5.513's rule that reading follows the policy that governed running.
+
+**Fixed.** The stream is authorized as the runner `event.listen` for
+the caller, and is refused with 403 when that is denied. Each event
+then passes the filter `event.replay` uses (`visibleEvents`):
+- An event about a node outside the caller's `event.listen` scope is
+  dropped.
+- A job's or a run's event is judged by what it is about.
+
+**Upgrade.** The API reads this stream with its own certificate and
+filters it for each user. So the API service's role needs
+`event.listen` against `*`, or the API's event stream is refused.
+Chapter 32's `api-service` role already has it. The example tree's role
+did not, and now does. A policy written from neither must add it.
+
+**Tests.** `TestTheHubEventStreamIsHeldToEventListenAndItsScope` checks
+both halves:
+- A caller with no grant is refused. Without the check, it read the
+  stream.
+- A caller bound to `web*` sees only web1's event. Without the filter,
+  it saw db1's.
+
+Two older stream tests ran a hub with no policy, which now refuses the
+stream as it refuses every runner. They now use the lab's policy.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

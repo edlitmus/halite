@@ -55,6 +55,10 @@ halite:
             runners: ['pillar.show_pillar']
         api-service:
           - runners: ['metrics.show']
+          # The API reads the hub's event stream as itself and filters it
+          # for each user; the hub holds that read to event.listen.
+          - target: '*'
+            runners: ['event.listen']
       bindings:
         - principal: 'cert:CN=ed'
           roles: [admin]

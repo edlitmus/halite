@@ -338,6 +338,7 @@ func TestABeaconEventLandsUnderTheBeaconNamespace(t *testing.T) {
 // names, so it has to be the end of the log and not `latest` again.
 func TestTheEventStreamSaysWhereItBegan(t *testing.T) {
 	l := newLab(t).withEvents(t)
+	l.server.Policy = runnerScopePolicy(t)
 	op := l.operator(t, "ed")
 	if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halite/error/one", Stamp: time.Now()}); err != nil {
 		t.Fatal(err)
