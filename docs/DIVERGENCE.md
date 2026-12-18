@@ -65967,6 +65967,44 @@ evidence. The live root test writes
 `/Library/Preferences/com.halite.selftest.system.N`, which the rule
 takes, and the other live tests use domain names. The fleet's macOS leg
 is where this runs next.
+### 5.922 The gpg stage decrypted any PGP message a template put in the value (2026-12-17)
+
+Finding 86 of the 2026-12-10 audit.
+
+**The defect.** The gpg stage replaced every PGP message in the
+rendered value with its plaintext. In `jinja|yaml|gpg`, the default
+pipeline, the value holds what the template wrote. A pillar template's
+context includes the node's grains, and the node reports its grains
+itself. A node could set a grain to a message encrypted to the hub's
+pillar key, for example another node's secret taken from the
+repository, a backup or a log. If a template wrote that grain into the
+pillar, the node got the plaintext back. The hub was a decryption
+oracle for any enrolled node. Salt's gpg renderer behaves the same way,
+so here halite deliberately does not follow Salt.
+
+**Fixed.** The gpg stage decrypts a message only if the same message,
+with whitespace removed, is written in the file's own source. The
+comparison ignores whitespace because YAML strips a block scalar's
+indentation before the stage sees it. Any other message fails the
+render. The error names the key path, and nothing of the content. Both
+the in-process pipeline and the render sandbox's parent pass the
+source.
+
+**What it costs.** A tree that builds ciphertext in a template, or that
+brings a message in through `import_yaml`, can no longer decrypt it. No
+other stage reads ciphertext, so the fix for such a tree is to write
+the message in the file.
+
+**Tests.** In `TestGPGDecryptsOnlyWhatTheFileItselfHolds`, a
+`jinja|yaml|gpg` file with its own indented message still decrypts. A
+file that writes a grain holding another message is refused, and the
+refusal does not quote the plaintext. With the check disabled, the
+grain's message came back decrypted.
+
+**Not run.** No real pillar was rendered with this change. A count of
+the shapes in one existing tree found literal block scalars only, with
+no imports, which this rule takes. That is a pattern count, not a
+render.
 
 ## 6. Everything else not started
 

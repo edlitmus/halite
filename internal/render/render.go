@@ -338,7 +338,7 @@ func RunStages(body string, stages []string, opts Options) (Result, error) {
 			res.Value, serialized = current, true
 
 		case "gpg":
-			v, err := decryptGPG(res.Value, opts)
+			v, err := decryptGPG(res.Value, body, opts)
 			if err != nil {
 				return res, fmt.Errorf("%s: %w", opts.File, err)
 			}
