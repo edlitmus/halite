@@ -347,6 +347,15 @@ func debconfSetState(c *exec.Context, args *value.Map) (states.Result, error) {
 			continue
 		}
 		pending = append(pending, s)
+		if s.Type == "password" {
+			// Shown as the user state shows one. Job returns, ret events
+			// and returner exports reach principals with no right to the
+			// pillar the answer came from, and a test run or an answer
+			// debconf has not marked seen repeated it on every run
+			// (finding 122 of the 2026-12-10 audit, DIVERGENCE 5.955).
+			changes.Set(s.Question, states.Change("(unchanged)", "(set)"))
+			continue
+		}
 		changes.Set(s.Question, states.Change(current, s.Value))
 	}
 
