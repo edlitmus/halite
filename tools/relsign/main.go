@@ -516,7 +516,8 @@ func (k *verifyKeys) check(dist, name string, sum384 awskms.Digest, message []by
 // release carries (publishedPatterns), each present, matching its line,
 // and signed. The bare binaries are in the manifest and not in a
 // release, so their absence is not a problem; an archive's or an SBOM's
-// is. A file in dist that the manifest does not list is a problem too: a
+// is, and so is a bare binary's presence, since it is not checked. A file
+// in dist that the manifest does not list is a problem too: a
 // release carrying something nobody summed is not the release that was
 // built.
 //
@@ -570,7 +571,17 @@ func verifyPublished(dist, pubFile, pqPubFile string, out io.Writer) error {
 		if name == f.Name() {
 			name = strings.TrimSuffix(f.Name(), ".sig")
 		}
-		if name == manifestName || listed[name] {
+		if name == manifestName || (listed[name] && published(name)) {
+			continue
+		}
+		if listed[name] {
+			// A bare binary, or its signature: summed, but not a file a
+			// release carries, and so never checked above. Passing it
+			// over let a tampered binary be published under a summed
+			// name beside a correctly signed set (finding 60 of the
+			// 2026-12-10 audit).
+			problems = append(problems, fmt.Sprintf("%s: in the manifest but not a file a release carries (%s); "+
+				"it was not checked, so it may not be published", f.Name(), strings.Join(publishedPatterns, ", ")))
 			continue
 		}
 		problems = append(problems, fmt.Sprintf("%s: in the release and not in the manifest", f.Name()))

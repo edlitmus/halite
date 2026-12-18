@@ -528,6 +528,17 @@ func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 		"an unsigned manifest": func(t *testing.T, dist string) {
 			os.Remove(filepath.Join(dist, manifestName+".sig"))
 		},
+		// The manifest lists the bare binaries, which a release does not
+		// carry, and -published skips them because they are not
+		// published. A file under such a name was then neither checked
+		// nor refused: a tampered binary published beside a correctly
+		// signed set passed the gate (finding 60 of the 2026-12-10 audit).
+		"a tampered bare binary": func(t *testing.T, dist string) {
+			os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64"), []byte("tampered"), 0o755)
+		},
+		"a bare binary's signature alone": func(t *testing.T, dist string) {
+			os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64.sig"), []byte("sig"), 0o644)
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			dist, pub, _ := release(t)
