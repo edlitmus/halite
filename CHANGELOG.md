@@ -58,6 +58,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 - **Security: on a filesystem that folds case, `file_ignore_glob` and `file_ignore_regex` match without regard to case.** A node could fetch a hidden file by asking for it in other letters. (5.958)
 - **Security: an orchestration's `wait_for_event` step matches only events its caller may see.** It read the bus unfiltered and recorded what it matched, so a scoped operator could read other nodes' job returns. (5.959)
 - **Security: `pkgrepo.get_repo` refuses a repository name that holds a path, as `del_repo` does.** It could be made to read a `.list` or `.repo` file anywhere on the node. (5.960)
+- **Security: a URL password holding an unencoded `/`, `?`, `#` or `@` is redacted whole.** Redaction stopped at the first such character and left the password in logs and job returns. A URL with an `@` in its path now loses the part before it. (5.961)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Docs: to take a role away, remove the binding, restart the API, then revoke the tokens.** The API reads `policy.yaml` only at start, so revoking first let a new login get the removed role. Handbook chapter 32 now gives the order. (5.909)

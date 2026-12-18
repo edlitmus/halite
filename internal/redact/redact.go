@@ -54,7 +54,17 @@ const URLPlaceholder = "<redacted>"
 // diagnostic with it. Excluding "/", "?", "#", whitespace and a second
 // "@" bounds the match to the authority component, where userinfo is
 // the only thing that can live. See DIVERGENCE 5.103.
-var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*)://[^/?#\s@]*@`)
+//
+// That class also ended the match at a "/", "?", "#" or "@" inside a
+// password that was not percent-encoded, so `https://u:p/ss@host` matched
+// nothing and the password stayed in the diagnostic (finding 135 of
+// the 2026-12-10 audit, DIVERGENCE 5.961). Bounded by whitespace instead:
+// the userinfo runs, within one unbroken token, to the last "@" followed
+// by something shaped like a host and then the end of the authority. The
+// price is that a URL with an "@" in its path or query loses the part
+// before it, which is a diagnostic made shorter rather than a credential
+// printed; two URLs separated by a space, the 5.103 case, are still two.
+var urlCredentials = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*)://\S*@([A-Za-z0-9.\-\[\]:]*[A-Za-z0-9\]])([/?#\s]|$)`)
 
 // URLCredentials removes the user and password from every URL in text.
 //
@@ -73,7 +83,7 @@ func URLCredentials(text string) string {
 	if !strings.Contains(text, "@") {
 		return text
 	}
-	return urlCredentials.ReplaceAllString(text, "${1}://"+URLPlaceholder+"@")
+	return urlCredentials.ReplaceAllString(text, "${1}://"+URLPlaceholder+"@${2}${3}")
 }
 
 // Set is a collection of secret values, safe for concurrent use: values
