@@ -303,6 +303,15 @@ whether or not she uses them again, so putting her back afterwards does
 not bring them back. A file you saved with a mistake in it refuses every
 local account until it is fixed, and the log says why.
 
+To **take a role away** while leaving the account enabled, the file to
+change is `policy.yaml`, and the API reads that only at start. Until it
+restarts, a login still gets the role the policy bound when the API
+started, so remove the binding, **restart the API**, and then revoke
+the tokens already issued: `halite-api token revoke --principal
+local:alice`. In the other order, a login between the revoke and the
+restart gets the old role again, for a whole `token_lifetime`
+(DIVERGENCE 5.909).
+
 **Save the file whole**: write a copy beside it and `mv` the copy into
 place. An editor that saves in place, or `cat >`, leaves the file
 part-written for a moment. If the API reads it while it is empty, or only
