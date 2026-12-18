@@ -22,6 +22,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 ## Unreleased
 
 - **Security: an OIDC callback with no `code` is refused without spending the login it names.** It used to end the login, so its starter had to begin again. (5.976)
+- **Security: the hub answers a repeated file listing from memory for two seconds.** One node asking for a listing over and over made the hub walk the whole environment each time. A file added or removed can be missing from, or still in, a listing for up to two seconds. (5.978)
 - **Security: a relay's route to a node ends when that node enrolls or connects to the hub directly.** A relay that named a node before it enrolled could still file its returns and take its jobs. (5.916)
 - **Security: the mine serves only publishers whose key is accepted now, or that a relay speaks for.** A revoked node's published data stayed in other nodes' mine reads. (5.917)
 - **Security: `jobs kill` stops a batched job.** The batch loop never re-read the job's record, so a killed rollout kept sending slices to every node not yet reached. (5.918)

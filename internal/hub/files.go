@@ -89,7 +89,10 @@ func (s *Server) servesEnv(env string) bool {
 // manifest answers with the path list, hashes, and sizes.
 func (s *Server) manifest(w http.ResponseWriter, r *http.Request, env string) {
 	prefix := r.URL.Query().Get("prefix")
-	m, err := s.Files.ManifestCached(env, prefix, s.HashType, &s.digests)
+	key := listingKey{roots: s.Files, env: env, prefix: prefix, hashT: s.HashType}
+	m, err := s.listings.get(s.now(), key, func() (*fileserver.Manifest, error) {
+		return s.Files.ManifestCached(env, prefix, s.HashType, &s.digests)
+	})
 	if errors.Is(err, fileserver.ErrOutsideRoot) {
 		s.warn("a file listing tried to leave the root", "env", env, "prefix", prefix)
 		transport.WriteError(w, http.StatusForbidden, transport.CodeRefused, err)
