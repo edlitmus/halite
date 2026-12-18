@@ -64629,6 +64629,43 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.954 Any holder of a runner could stop another operator's runner call (2026-12-17)
+
+Finding 109 of the 2026-12-10 audit.
+
+**The defect.** A runner call is recorded as a job against the
+pseudo-target `hub`. Since 5.516, `kill` authorizes stopping one as the
+runner itself, so the grant to call the runner was also the grant to
+stop the call. It did not check whose call it was. So any operator
+holding the runner could:
+- mark another operator's call aborted, "cancelled by" them, even after
+  the call had finished;
+- learn from the answer which JIDs exist.
+
+The `jobs` runner's own listing already shows a runner call only to its
+caller, or to a scope of `*` (issue 618).
+
+**Fixed.** `kill` on a runner call now also requires one of these:
+- the caller is the call's own caller, with the same delegation;
+- the caller's runner scope for that function is `*`, and so is the
+  scope of the operator it acts for.
+
+Anybody else gets 404, as a lookup answers for a job it may not show.
+
+**Tests.** `TestOnlyItsCallerOrAFullScopeStopsARunnerCall` covers three
+cases:
+- A holder scoped to `web*` cannot stop another operator's call, and
+  the call stays unaborted.
+- That holder can stop their own call.
+- A holder with a scope of `*` can stop anyone's call.
+
+With the check disabled, the first case marked the other operator's
+call aborted. The hub's other kill tests pass.
+
+**Not changed.** `GET /v1/jobs/{jid}` still shows a runner call to any
+holder of the runner, as `TestJobStatusIsAuthorizedLikeTheJobWas` expects. That is
+recorded here, and left for a decision.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -466,6 +466,18 @@ func (s *Server) kill(w http.ResponseWriter, r *http.Request, principal string) 
 			fmt.Errorf("%s", decision.Reason))
 		return
 	}
+	// A runner call is the caller's own, as reading one is (jobVisible):
+	// the grant for the runner is a grant to call it, not to rewrite who
+	// else's call was cut short. Any holder of it could mark another
+	// operator's finished-or-running call aborted, "cancelled by" them, and
+	// learn from the answer which JIDs exist (finding 109 of the 2026-12-10
+	// audit, DIVERGENCE 5.954). Not found, as a lookup answers a job it may
+	// not show.
+	if j.Target == RunnerTarget && !s.killsAnyRunnerCall(principal, j.Fun, ob) &&
+		!sameCaller(j.Submitter, j.OnBehalfOf, principal, ob) {
+		transport.WriteError(w, http.StatusNotFound, transport.CodeRefused, job.ErrNoJob)
+		return
+	}
 	by := principal
 	if ob != nil {
 		by += " for " + ob.Principal
@@ -606,6 +618,16 @@ func (s *Server) jobStatus(w http.ResponseWriter, r *http.Request, principal str
 		Missing:   missing,
 		Returns:   encoded,
 	})
+}
+
+// killsAnyRunnerCall reports whether the caller, and the operator it acts
+// for, both have a runner scope of '*' for fun: what lets a runner caller
+// see every call, and so stop any.
+func (s *Server) killsAnyRunnerCall(principal, fun string, ob *transport.Delegation) bool {
+	if !s.Policy.RunnerScope(principal, fun).Everything() {
+		return false
+	}
+	return ob == nil || s.Policy.RunnerScopeFor(ob.Roles, fun).Everything()
 }
 
 // requestForJob is the authorization request for acting on a job that is
