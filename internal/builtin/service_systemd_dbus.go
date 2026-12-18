@@ -120,6 +120,18 @@ func withServiceSuffix(name string) string {
 
 func dialSystemd(ctx context.Context) (systemdBackend, error) {
 	conn, err := dbus.DialSystemBus()
+	if err == nil {
+		// The one signal runJob reads, and only with no array in it:
+		// any local process may send this connection a signal, and an
+		// array is what decoding inflates. A signature is at most 255
+		// types, so without one the decoded body is that many values
+		// whatever its size. Not the exact signature, which is from
+		// systemd's documentation rather than a capture, and a wrong one
+		// would hang every job (DIVERGENCE 5.946).
+		conn.KeepSignal = func(m *dbus.Message) bool {
+			return m.Interface == sdManager && m.Member == "JobRemoved" && !strings.Contains(m.Signature, "a")
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
