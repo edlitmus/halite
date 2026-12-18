@@ -29,7 +29,21 @@ func (s *Server) ldapLogin(w http.ResponseWriter, r *http.Request, req LoginRequ
 	if s.loginThrottled(w, "ldap", source, key) {
 		return
 	}
+	// A slot, as a local login takes one. The backoff is charged when a
+	// bind fails, so requests sent at once all passed loginThrottled
+	// before the first failure was recorded, and one source guessed as
+	// fast as the directory answered binds (finding 29 of the 2026-12-10
+	// audit, DIVERGENCE 5.905). Held for the bind only.
+	if !s.logins().acquire() {
+		s.m().authAttempts.With("ldap", "busy").Inc()
+		s.warn("a login was refused: too many password checks are running",
+			"remote", remoteHost(r))
+		writeError(w, http.StatusServiceUnavailable,
+			"too many logins are being checked; try again in a moment")
+		return
+	}
 	identity, err := s.LDAP.Authenticate(req.Username, req.Password)
+	s.logins().release()
 	if err != nil {
 		s.loginFailed(source, key)
 		s.m().authAttempts.With("ldap", "refused").Inc()

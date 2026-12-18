@@ -22,6 +22,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 ## Unreleased
 
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
+- **Security: an LDAP login takes a password-check slot, as a local login does,** and answers 503 when none is free. A burst of LDAP guesses all got past the login backoff. (5.905)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)
 - **Security, breaking: `environ.setval`, `environ.setenv` and the `environ.setenv` state are `arbitrary_code`, and a wildcard no longer grants them.** They set the root agent's `PATH` and loader variables, which decide what later modules run as root. A role must name them. (5.881)
 - **A node no longer drops its stream while a large job is still arriving.** The silence check added in 5.869 counted whole lines, so a job line that took more than 5 s to arrive ended the stream part-way and was sent again on reconnect. Any bytes now count. (5.869.1)
