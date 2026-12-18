@@ -64671,6 +64671,37 @@ leg after the change reaches `main`.
 in the right shape, with a made-up result. Nothing checks which sender
 a signal came from.
 
+### 5.963 A service job believed any sender's JobRemoved (2026-12-17)
+
+Finding 128 of the 2026-12-10 audit.
+
+**The defect.** The systemd provider waits for systemd's `JobRemoved`
+signal to learn how a start, stop, restart or reload ended. It took
+that signal from any sender. The match rule names systemd as the
+sender, but a match rule only chooses which broadcasts the bus routes
+to the connection. A signal sent directly to the agent's own bus name
+arrives without one. So any local account that can reach the system bus
+could send a `JobRemoved` naming the job, with any result. A failed
+start was reported done, or a good one failed. Every signal was also
+kept in a map for the whole wait, whatever job it named.
+
+**Fixed.** After `Hello`, the provider asks the bus which unique name
+owns `org.freedesktop.systemd1` (`GetNameOwner`). Only a `JobRemoved`
+whose sender is that name, on the Manager interface, is read. The bus
+stamps the sender, and no client can set it. Once the job's path is
+known, only that job's result is kept. The 5.946 rule that skips other
+signals' bodies now uses the same check.
+
+**Tests.** `TestAJobRemovedFromAnotherSenderIsNotBelieved` checks the
+filter: systemd's own signal is accepted, one from another connection
+or another interface is not. Without the sender check, the forged
+signal was believed.
+
+**Not run.** No real systemd or system bus has run this. The extra
+`GetNameOwner` call and the sender comparison need the Linux fleet
+leg's systemd tests after merge. If systemd restarts during a job, its
+unique name changes, and the job waits until its deadline.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

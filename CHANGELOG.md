@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Security: the systemd provider believes only a `JobRemoved` signal sent by systemd itself.** Any local account could send one to the agent and change how a service job was reported. (5.963)
 - **Security: the systemd provider no longer decodes signals it does not read.** Any local process could send the root agent a signal with a large array body, and decoding it used about sixteen times its size in memory. (5.946)
 - **Security: a grain or pillar target walks its path once per node.** A long path followed by many colons was read again for each colon, for every node: about a minute of hub CPU per hundred nodes. (5.903)
 - **Security: `zip`, `zip_longest`, slices, list `+`, `append`, `extend` and `insert` are charged to a render's budgets.** One `zip_longest` expression could allocate gigabytes and kill the hub; copies made by the others were not counted. A list grown one `append` at a time now counts every copy, which under the default limit allows about 4,400 items built that way in one render. (5.895)
