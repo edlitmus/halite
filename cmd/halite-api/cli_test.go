@@ -166,6 +166,9 @@ func TestMissingOperandsAndMalformedNumbersAreUsageErrors(t *testing.T) {
 	}{
 		{[]string{"token", "show"}, "token show needs a token identifier"},
 		{[]string{"token", "revoke"}, "token revoke needs an identifier"},
+		// The method is part of the principal; `alice` is held by no
+		// token, and reported revoking none (DIVERGENCE 5.908).
+		{[]string{"token", "revoke", "--principal", "alice"}, "such as local:alice"},
 		{[]string{"token", "list", "--limit", "many"}, "--limit"},
 		{[]string{"token", "list", "--limit=-1"}, "--limit"},
 	} {

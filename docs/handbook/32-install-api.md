@@ -326,7 +326,8 @@ is refused.
 
 For an LDAP or OIDC
 identity, or to end tokens at once without touching the file, use
-`halite-api token revoke --principal alice`. To see who holds tokens:
+`halite-api token revoke --principal ldap:alice` (or `local:alice`, `oidc:…`: the
+method is part of the principal). To see who holds tokens:
 `halite-api token list`.
 
 ## Key ideas

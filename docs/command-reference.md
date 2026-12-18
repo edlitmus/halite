@@ -1464,7 +1464,7 @@ appears in a log, an event, an error, or a URL — so it goes in the
 `Authorization: Bearer` header and nowhere else.
 
 `halite-api token list|show|revoke|prune` is the operator's side of it.
-`revoke --principal <name>` withdraws every token an identity holds,
+`revoke --principal <method:name>`, such as `local:alice`, withdraws every token an identity holds,
 which is what disabling an account means for the tokens already issued.
 
 `halite-api account hash` produces the verifier to paste into the
