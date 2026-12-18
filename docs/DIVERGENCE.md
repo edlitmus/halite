@@ -65151,6 +65151,33 @@ example and expects 1770 within five seconds; it takes milliseconds.
 With the pruning removed, the deadline check stops the same render at
 60 seconds with "template rendering exceeded its deadline". Before
 this change nothing stopped it.
+### 5.897 unique and the set filters compared every pair past the render deadline (2026-12-17)
+
+Finding 56 of the 2026-12-10 audit.
+
+**The defect.** `unique`, `union`, `intersect`, `difference` and
+`symmetric_difference` compare every item with every other. Nothing in
+those loops read the clock. A hundred thousand distinct items is five
+billion comparisons, and the 60-second render deadline did not stop
+them. `sortPrefixes`, which orders the network filters' prefixes, was
+an insertion sort, quadratic in a list the template chooses.
+
+**Fixed.** Each comparison in `unique` and the set filters checks the
+render deadline, as a statement does. `sortPrefixes` is a stable library
+sort with the same order: by address, then by prefix length, ties kept
+in place. The audit also proposed hashing a canonical form, to make
+`unique` and the set filters linear. That is not done here. The hash
+would have to agree with `equalValues` exactly: `1` equals `1.0`, and
+lists compare deep. A wrong hash changes what a template renders. The
+deadline bounds the time, which is what the finding is about.
+
+**Tests.** `TestQuadraticFiltersStopAtTheRenderDeadline` runs `unique`,
+`union` and `difference` on 100,000 items under a 300 ms deadline, and
+expects the deadline error within five seconds. On the old code the
+test ran until `go test` killed it at five minutes.
+
+**Not verified.** The `sortPrefixes` change has no test of its own.
+The existing `cidr_merge` cases pass.
 
 ### 5.902 A tag glob of many `**` cost exponential time per event (2026-12-17)
 
