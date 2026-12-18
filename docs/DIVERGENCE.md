@@ -64684,6 +64684,32 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.928 mount's `config` wrote to any file (2026-12-17)
+
+Finding 102 of the 2026-12-10 audit.
+
+**The defect.** `mount.set_fstab`, `mount.rm_fstab`, `mount.fstab` and
+the `mount.mounted` and `mount.unmounted` states take `config`, the
+table to edit. It took any path. `set_fstab` writes a line of the
+caller's choosing to it as root, and `rm_fstab` deletes matching lines
+from it. So a wildcard grant of `mount.*` could write a line into a
+cron table or a profile script. Invariant I7 says no wildcard grant
+reaches code execution.
+
+**Fixed.** `config` must name the mount table, `/etc/fstab`, after the
+path is cleaned. Any other path is refused before anything is read or
+written. The functions return an error, and the states return a
+failed result. Salt's `config` exists for tables such as Solaris's
+vfstab, which this module does not parse, so the mount table is the
+only table the option has a reason to name. The tests name a table
+under the temporary directory through a test-only variable that is
+empty in a build.
+
+**Tests.** `TestMountConfigIsTheMountTableOnly` checks that four other
+paths are refused, including `/etc/fstab/../crontab` and a relative
+path, and that `/etc/./fstab` resolves to the table. Without the
+check, all four were taken. The existing mount tests pass unchanged.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
