@@ -14,7 +14,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/edlitmus/halite/internal/cli"
-	"github.com/edlitmus/halite/internal/fileserver"
 	"github.com/edlitmus/halite/internal/hub"
 	"github.com/edlitmus/halite/internal/job"
 	"github.com/edlitmus/halite/internal/roster"
@@ -390,7 +389,10 @@ func inlineTree(h *hubContext, args *cli.Args) (map[string]string, map[string]st
 		return nil, nil, fmt.Errorf("agentless state runs send the tree with the job, and this hub " +
 			"serves none; set file_roots")
 	}
-	tree := fileserver.NewRoots(roots)
+	tree, err := servedRoots(h, roots)
+	if err != nil {
+		return nil, nil, err
+	}
 	env := args.Flag("env", h.cfg.String("env", "base"))
 	manifest, err := tree.Manifest(env, "", "sha256")
 	if err != nil {

@@ -66124,6 +66124,33 @@ published.
 **Not captured.** The test's metadata listing uses the path names in
 AWS's documentation. It was not captured from a live instance, so a
 signature path AWS adds later is not covered.
+### 5.927 An agentless state run sent files the hub hides from every node (2026-12-17)
+
+Finding 23 of the 2026-12-10 audit.
+
+**The defect.** `halite-hub ssh` sends the state tree with each
+agentless `state.*` job, up to 4 MiB, to every target. `inlineTree`
+built that tree from `file_roots` alone. It applied neither
+`file_ignore_glob` nor `file_ignore_regex`, neither the symlink policy
+nor the check that the roots do not hold the hub's own files. Serve
+applies all four. So a secret beside a state, or `.git` metadata, that
+the operator had hidden from every node went to every agentless target
+as root. That is two paths that must agree and did not: serve's tree
+and the agentless tree.
+
+**Fixed.** `servedRoots` is the one place file_roots become a served
+tree: the hub-files check, then `fileserver_follow_symlinks`, then both
+hiding settings. Serve and the agentless tree both use it.
+
+**Tests.** `TestAnAgentlessRunSendsNoFileTheHubHides` builds a tree
+with a file hidden by a glob and one hidden by a regex. It checks that
+the agentless job carries the visible file and neither hidden one. On
+the old code both hidden files were sent.
+
+**Not changed.** `treecmd.go`, `doctor.go` and the gitfs-only branch
+of serve still set the same fields inline. They already apply the
+hiding settings, so they agree today, but nothing holds them to the
+helper.
 
 ## 6. Everything else not started
 
