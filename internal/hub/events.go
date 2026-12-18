@@ -398,6 +398,18 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 	// idle stream added a channel to the bus every 25 seconds that only
 	// an append would free.
 	var wait <-chan struct{}
+	// A followed stream ends when the certificate that opened it does.
+	// The handshake is the only place the hub judged it, so a stream
+	// opened a minute before its certificate expired went on for as long
+	// as the connection lasted: a former operator, or a stolen key used
+	// once in time, read the bus indefinitely (finding 79 of the
+	// 2026-12-10 audit, DIVERGENCE 5.919).
+	var lapsed <-chan time.Time
+	if follow && r.TLS != nil && len(r.TLS.PeerCertificates) > 0 {
+		timer := time.NewTimer(r.TLS.PeerCertificates[0].NotAfter.Sub(time.Now()))
+		defer timer.Stop()
+		lapsed = timer.C
+	}
 	for {
 		if follow && wait == nil {
 			wait = s.Events.Wait()
@@ -427,9 +439,18 @@ func (s *Server) eventStream(w http.ResponseWriter, r *http.Request, principal s
 		select {
 		case <-r.Context().Done():
 			return
+		case <-lapsed:
+			s.info("event stream ended: the caller's certificate expired", "principal", principal)
+			return
 		case <-wait:
 			wait = nil
 		case <-time.After(s.heartbeat()):
+			// And when the CA that issued it is retired, which is
+			// judged per request (5.863) and this is one long request.
+			if s.Authority != nil && s.fromRetiredCA(r) {
+				s.info("event stream ended: the caller's CA was retired", "principal", principal)
+				return
+			}
 			// A comment line keeps a proxy from closing an idle
 			// stream, and tells a reader the hub is still there.
 			if _, err := w.Write([]byte("\n")); err != nil {

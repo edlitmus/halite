@@ -64684,6 +64684,36 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.919 A followed event stream outlived the certificate that opened it (2026-12-17)
+
+Finding 79 of the 2026-12-10 audit.
+
+**The defect.** The hub judges a caller's certificate at the TLS
+handshake. `GET /v1/events?follow=true` is one request that can last
+as long as its connection. So a stream opened just before its
+certificate expired went on after it, for as long as the connection
+stayed up. A former operator, or a stolen key used once inside its
+validity, could read the whole bus with no end.
+
+**Fixed.** A followed stream starts a timer at the peer certificate's
+`NotAfter`, and ends the stream when it fires. Each heartbeat also asks
+the retired-CA question (5.863), which is otherwise asked once per
+request. So a stream from a CA that `keys rotate-ca` has retired ends
+within one heartbeat.
+
+**Not covered.** Revocation is not rechecked on an open stream.
+Revocation is enforced by the denylist at the handshake, and this
+handler has no handle on that denylist. A revoked operator's stream
+lasts until its connection drops or its certificate expires.
+
+**Tests.** `TestAFollowedEventStreamEndsWhenItsCertificateExpires`
+opens a stream with a two-second operator certificate. With the fix,
+the stream ended at 1.8 s (`NotAfter` is truncated to the second). On
+the old code it was still open 13 s after expiry, when the test gave
+up. The lab grants `event.listen`, and the test fails if the stream
+ends within a second. This stops it from passing on a stream that was
+refused.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
