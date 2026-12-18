@@ -85,7 +85,11 @@ locals {
     }
 
     alpine = {
-      os_name = "Alpine Linux x64"
+      # Vultr versions its Alpine images, and the unversioned name this row
+      # used stopped resolving by 2026-12-18, which failed every lab-up and
+      # every lab-down that named no rows. 3.24 is the release the OpenRC
+      # provider was driven on (evidence.go); 3.25 is also offered.
+      os_name = "Alpine Linux 3.24 x64"
       family  = "alpine"
       # musl and OpenRC. `quota-tools` rather than `quota`, which is one
       # of the reasons the bootstrap installs package by package and
