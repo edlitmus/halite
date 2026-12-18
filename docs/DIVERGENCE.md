@@ -67271,6 +67271,37 @@ is therefore exercised by this test only where the mode does not show
 the entry, as with NFSv4 lists on ZFS. It has not been run against a
 Linux list whose mask hides a write.
 
+### 5.971 The pending OIDC logins' order list grew without bound (2026-12-17)
+
+Finding 98 of the 2026-12-10 audit.
+
+**The defect.** The API holds each OIDC login in progress in a map
+capped at 1,024 (5.230). It also keeps the logins' states in a list,
+in the order they started, so that `sweep` can stop at the first
+login still live. `take` removes a finished login from the map but
+leaves its state in the list for `sweep` to reach. Suppose one live
+login sits at the head of the list, and logins are started and
+finished behind it. Each cycle then added one entry to the list, and
+the map's cap never applied. `POST /v1/login/oidc` needs no
+authentication, so anybody could run that cycle.
+
+The list grew with the request rate for ten minutes, the life of the
+live login. Then one sweep walked all of it while holding the lock
+that every login needs.
+
+**Fixed.** `put` compacts the list once it reaches twice the cap. It
+keeps only states that are still pending, so the list never holds more
+than 2,048 entries. Each compaction is paid for by the 1,024 appends
+since the last one, so the cost stays constant per login on average.
+
+**Tests.** `TestStartedAndFinishedLoginsDoNotGrowThePendingOrder` puts
+a live login at the head, then starts and finishes 10,240 logins
+behind it. The list stays within twice the cap, and the live login can
+still be taken. Without the compaction, the list held 10,241 states.
+
+**Not changed.** The audit also suggests checking for an empty `code`
+before a callback takes the login. That is not done here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
