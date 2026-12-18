@@ -574,6 +574,11 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 
 	res, err := s.Authority.Enroll(kreq)
+	if res != nil && res.NodeID != "" {
+		// The name has a record here now, in whatever state, and a relay
+		// may not speak for it (Fleet.ForgetRelayed).
+		s.fleet().ForgetRelayed(res.NodeID)
+	}
 	if notAdmitted != nil && errors.Is(err, notAdmitted) {
 		refuse(notAdmitted.wait)
 		return
