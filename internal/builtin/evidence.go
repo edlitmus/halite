@@ -383,7 +383,9 @@ var moduleEvidence = map[string]exec.Evidence{
 		"systemd 255 on an Ubuntu 24.04 host over its own D-Bus API: a unit started, " +
 		"stopped, restarted, enabled, disabled, masked and unmasked, each checked against " +
 		"`systemctl` directly rather than the module's own read-back, and the `JobRemoved` " +
-		"wait shown to be awaited (DIVERGENCE 5.39). The `systemctl` fallback was driven " +
+		"wait shown to be awaited (DIVERGENCE 5.39). On 2026-12-18 the same tests ran on " +
+		"systemd 255 with the `JobRemoved` sender check of 5.963, which a start waits on, and " +
+		"a binary with that check broken hung its first start (DIVERGENCE 5.963.1). The `systemctl` fallback was driven " +
 		"against the same unit. That unit's name had no dot, and a dotted name such as " +
 		"`php8.2-fpm` was sent to D-Bus without `.service` and refused there until " +
 		"DIVERGENCE 5.309; that fix is held by a recording backend and has not been run " +
