@@ -14,8 +14,10 @@ import (
 // handshake, which is how a revoked or deleted node hears about it when it was
 // not connected at the moment of revocation.
 //
-// TLS 1.3 sends that alert after the hub has proved its identity, so a party
-// who cannot pass verification cannot produce this from a verified handshake.
+// TLS 1.3 sends that alert after the hub has proved its identity. An alert
+// sent before that -- in plaintext, by anything at the hub's address -- used
+// to read the same, and is now an UnverifiedAlertError, which this does not
+// see (alertRecovering.RoundTrip, DIVERGENCE 5.893).
 func Rejected(err error) bool {
 	var op *net.OpError
 	if !errors.As(err, &op) || op.Op != "remote error" {
@@ -53,8 +55,11 @@ func Rejected(err error) bool {
 // this node refusing the hub, and it is not here either. Nor is an outage: a
 // refused dial, a reset, a timeout.
 //
-// TLS 1.3 sends the alert after the hub has proved its identity, so only a
-// hub this node trusts can make it exit.
+// TLS 1.3 sends the alert after the hub has proved its identity, and an
+// alert that arrives before -- which needs no key to send -- is turned into an
+// UnverifiedAlertError on the way out of the transport, so only a hub this
+// node trusts can make it exit. That was claimed here before it was true: an
+// alert in answer to the ClientHello read the same (DIVERGENCE 5.893).
 func CertificateRefused(err error) bool {
 	var op *net.OpError
 	if !errors.As(err, &op) || op.Op != "remote error" {
@@ -65,6 +70,18 @@ func CertificateRefused(err error) bool {
 		return true
 	}
 	return false
+}
+
+// UnverifiedAlertError is a TLS alert from a peer that had not proved it
+// was the hub when it sent it: one sent before the handshake completed,
+// which anything answering at the hub's address can send in plaintext. It
+// deliberately does not wrap the alert, so that neither Rejected nor
+// CertificateRefused can read it, and Unreachable takes it for an outage.
+// See alertRecovering.RoundTrip.
+type UnverifiedAlertError struct{ Alert string }
+
+func (e *UnverifiedAlertError) Error() string {
+	return "a peer that never proved it was the hub sent a TLS alert, which is not taken as the hub's answer: " + e.Alert
 }
 
 // Unreachable reports whether a request failed because no hub answered.
@@ -84,6 +101,10 @@ func Unreachable(err error) bool {
 	var refused *RefusedError
 	if errors.As(err, &refused) {
 		return false
+	}
+	var unverified *UnverifiedAlertError
+	if errors.As(err, &unverified) {
+		return true
 	}
 	var status *StatusError
 	if errors.As(err, &status) {
