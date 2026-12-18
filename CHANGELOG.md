@@ -22,6 +22,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 ## Unreleased
 
 - **Stopping a Windows service that has just finished starting no longer fails.** A stop sent during a start is refused. If the start finished before halite read the state again, halite reported that the service refuses a stop. It now sends the stop once more. (5.980)
+- **Breaking: halite refuses a TLS key exchange that is X25519 or P-256 alone, on connections to LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP and AWS too.** A server offering only those now fails its handshake (`tls: handshake failure`). Give it P-384 or a post-quantum group, or start halite with `GODEBUG=tlskex=all`. (5.981)
 - **halite-api reads `policy.yaml` again when it changes, with no restart.** A change is used once the file has stayed the same for a second. While the file does not load, every request and local login is answered `503`, rather than judged by an old copy. The hub still reads the policy only at start. (5.979)
 - **Security: an OIDC callback with no `code` is refused without spending the login it names.** It used to end the login, so its starter had to begin again. (5.976)
 - **Security: the hub answers a repeated file listing from memory for two seconds.** One node asking for a listing over and over made the hub walk the whole environment each time. A file added or removed can be missing from, or still in, a listing for up to two seconds. (5.978)
