@@ -64654,6 +64654,37 @@ difference, the empty path, and that is fixed above.
 against 100 nodes. That took 62 s with the old matcher and takes
 0.28 s now.
 
+### 5.959 An orchestration's `wait_for_event` read events its caller may not see (2026-12-17)
+
+Finding 133 of the 2026-12-10 audit.
+
+**The defect.** The `salt.wait_for_event` step reads the event bus
+until an event matches its tag. It records the matched event, with its
+data, in the run's changes. It read the bus unfiltered. The caller
+chooses the orchestration and the tag. So an operator bound to `web*`
+and allowed to orchestrate could wait for, and read, events their scope
+hides:
+- job returns and other events for nodes outside the scope;
+- other principals' job and run events, with their arguments
+  (issue 886);
+- hook bodies.
+
+**Fixed.** The step reads through `readVisible`, the filter that
+`event.replay` uses. The caller is judged by their runner scope for
+`state.orchestrate`. When the caller acts for an operator, that scope
+is narrowed to the operator's, as `CallRunner` does. An event the
+caller may not see is passed over, not matched.
+
+**Tests.** In `TestAWaitForEventStepSeesOnlyWhatItsCallerMay`, a caller
+bound to `web*` waits on a tag. Events from `db1` and `web1` are sent
+in that order, again and again. The step matches `web1`'s event. With
+the unfiltered read, it matched `db1`'s. The hub's orchestration tests
+pass.
+
+**For operators.** An orchestration that waited for an event about a
+node outside its caller's `state.orchestrate` scope now waits until its
+timeout.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
