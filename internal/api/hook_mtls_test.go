@@ -20,6 +20,7 @@ type mtlsLab struct {
 	url     string
 	servers *x509.CertPool
 	stub    *stubHub
+	server  *Server
 }
 
 func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
@@ -52,7 +53,7 @@ func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
 	t.Cleanup(func() { srv.Close() })
 	servers := x509.NewCertPool()
 	servers.AddCert(serverCA.Cert)
-	return &mtlsLab{url: "https://" + ln.Addr().String(), servers: servers, stub: hub}
+	return &mtlsLab{url: "https://" + ln.Addr().String(), servers: servers, stub: hub, server: l.server}
 }
 
 // sender is a certificate a sender would present: issued by ca to name.
