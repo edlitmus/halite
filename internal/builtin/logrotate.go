@@ -1146,12 +1146,38 @@ func applyPlan(c *exec.Context, confPath string, p lrPlan) error {
 	return nil
 }
 
-func logrotateConfArg(args *value.Map) string {
-	if p := strings.TrimSpace(states.Str(args, "conf_file", "")); p != "" {
-		return p
+// logrotateConfArg is the configuration file a call names: the
+// platform's logrotate.conf, or a file directly inside the logrotate.d
+// beside it, and nothing else.
+//
+// It took any path. logrotate's grammar reads `key value` lines, and
+// show_conf and get hand back what they read, so `conf_file:
+// /root/.aws/credentials` returned the secret access key to a caller
+// granted only logrotate's reads, which are not file.read (finding 37 of
+// the 2026-12-10 audit, DIVERGENCE 5.920). As dnsutil's hostsfile is held
+// to the hosts file (5.845). The files a configuration includes are
+// still followed: they are named by the root-owned file, not the caller.
+func logrotateConfArg(args *value.Map) (string, error) {
+	def := logrotateDefaultConf(runtime.GOOS)
+	p := strings.TrimSpace(states.Str(args, "conf_file", ""))
+	if p == "" {
+		return def, nil
 	}
-	return logrotateDefaultConf(runtime.GOOS)
+	clean := filepath.Clean(p)
+	for _, conf := range append([]string{def}, logrotateExtraConfs...) {
+		dropIns := filepath.Join(filepath.Dir(conf), "logrotate.d")
+		if clean == conf || filepath.Dir(clean) == dropIns {
+			return clean, nil
+		}
+	}
+	return "", fmt.Errorf("conf_file %q is refused: logrotate's functions read %s or a file in %s only, "+
+		"because what they parse they return", p, def, filepath.Join(filepath.Dir(def), "logrotate.d"))
 }
+
+// logrotateExtraConfs are further configuration files taken as the
+// platform's, with the logrotate.d beside each. Tests only: a test's
+// configuration lives in a directory of its own.
+var logrotateExtraConfs []string
 
 // logrotateSet is Salt's `set`: the plan, then -- outside test mode --
 // the checked write and a read back of what logrotate's own grammar now
@@ -1179,7 +1205,7 @@ func logrotateSet(c *exec.Context, confPath, key string, val, setting any, setti
 }
 
 func logrotateExecModules() []exec.Module {
-	conf := opt("conf_file", signature.Path, "", "The logrotate configuration file. Defaults to /etc/logrotate.conf, "+
+	conf := opt("conf_file", signature.Path, "", "The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, "+
 		"and to /usr/local/etc/logrotate.conf on FreeBSD, where logrotate is a port.")
 	return []exec.Module{
 		exec.Module{
@@ -1192,7 +1218,11 @@ func logrotateExecModules() []exec.Module {
 				TestMode: signature.TestNotApplicable, Platforms: logrotatePlatforms, Section: "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				cfg, err := loadLogrotate(logrotateConfArg(args))
+				conf, err := logrotateConfArg(args)
+				if err != nil {
+					return nil, err
+				}
+				cfg, err := loadLogrotate(conf)
 				if err != nil {
 					return nil, err
 				}
@@ -1212,7 +1242,11 @@ func logrotateExecModules() []exec.Module {
 				TestMode: signature.TestNotApplicable, Platforms: logrotatePlatforms, Section: "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				cfg, err := loadLogrotate(logrotateConfArg(args))
+				conf, err := logrotateConfArg(args)
+				if err != nil {
+					return nil, err
+				}
+				cfg, err := loadLogrotate(conf)
 				if err != nil {
 					return nil, err
 				}
@@ -1251,7 +1285,11 @@ func logrotateExecModules() []exec.Module {
 				setting, given := args.Get("setting")
 				given = given && setting != nil
 				val, _ := args.Get("value")
-				if _, err := logrotateSet(c, logrotateConfArg(args), states.Str(args, "key", ""), val, setting, given); err != nil {
+				conf, err := logrotateConfArg(args)
+				if err != nil {
+					return nil, err
+				}
+				if _, err := logrotateSet(c, conf, states.Str(args, "key", ""), val, setting, given); err != nil {
 					return nil, err
 				}
 				return true, nil
@@ -1272,7 +1310,7 @@ func logrotateStateModules() []states.Module {
 					req("key", signature.String, "A global directive, or a stanza's log file name."),
 					req("value", signature.Any, "The global directive's value, or the directive inside the stanza."),
 					opt("setting", signature.Any, nil, "The value of the directive inside the stanza."),
-					opt("conf_file", signature.Path, "", "The logrotate configuration file. Defaults to /etc/logrotate.conf, "+
+					opt("conf_file", signature.Path, "", "The logrotate configuration file: the platform's, or a file in the logrotate.d beside it, and no other. Defaults to /etc/logrotate.conf, "+
 						"and to /usr/local/etc/logrotate.conf on FreeBSD."),
 				},
 				Mutates: true, TestMode: signature.TestReliable, Privileges: []string{"root"},
@@ -1290,7 +1328,10 @@ func logrotateSetState(c *exec.Context, args *value.Map) (states.Result, error) 
 	val, _ := args.Get("value")
 	setting, given := args.Get("setting")
 	given = given && setting != nil
-	confPath := logrotateConfArg(args)
+	confPath, err := logrotateConfArg(args)
+	if err != nil {
+		return states.False(err.Error()), nil
+	}
 
 	cfg, err := loadLogrotate(confPath)
 	if err != nil {

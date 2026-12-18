@@ -25,6 +25,10 @@ func logrotateConformanceCases() []liveCase {
 	conf := filepath.Join(logrotateConformanceDir, "logrotate.conf")
 	incDir := filepath.Join(logrotateConformanceDir, "logrotate.d")
 	dropIn := filepath.Join(incDir, "halitecf")
+	// Its own configuration, outside the system's, which logrotateConfArg
+	// takes only when told to (5.920). Set for the life of the test
+	// binary: the cases run long after this function returns.
+	logrotateExtraConfs = append(logrotateExtraConfs, conf)
 	mainText := "# halite conformance\nweekly\nrotate 4\ninclude " + incDir + "\n"
 	dropText := logrotateConformanceDir + "/logs/a.log {\n\tmissingok\n\trotate 2\n}\n"
 	setup := func() error {

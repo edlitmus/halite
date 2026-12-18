@@ -265,6 +265,7 @@ func TestLiveLogrotateDrivesAConfigurationOfItsOwn(t *testing.T) {
 		}
 	}
 	conf := filepath.Join(dir, "logrotate.conf")
+	allowLogrotateConf(t, conf)
 	if err := os.WriteFile(conf, []byte("# a test configuration\nweekly\nrotate 4\ninclude "+incDir+"\n\n"+
 		logA+" {\n    missingok\n}\n"), 0o644); err != nil {
 		t.Fatal(err)
