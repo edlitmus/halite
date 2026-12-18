@@ -34,6 +34,9 @@ import (
 
 // Server holds what the endpoints need.
 type Server struct {
+	// QueueMaxTTL is queue_max_ttl, the longest a queued job may wait;
+	// zero is DefaultQueueMaxTTL.
+	QueueMaxTTL time.Duration
 	// EnrollReadTimeout bounds reading an enrollment request; zero is
 	// transport.HandshakeTimeout.
 	EnrollReadTimeout time.Duration

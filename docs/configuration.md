@@ -1526,6 +1526,14 @@ Named compound target expressions.
 
 Named compound expressions, so `halite-hub run webservers state.apply` means whatever the estate decided it means. A name is easier to review in a policy than the expression it stands for.
 
+### `queue_max_ttl`
+
+*`halite-hub` · `168h` · SPEC section 9.5*
+
+The longest a queued job may wait for its node.
+
+The longest a job submitted with the `queue` offline policy may wait for a node that is away, counted from submission. A job asking for longer, by `--ttl` or a signed expiry, is refused when it is submitted rather than shortened. Delivery is authorized again when the node returns, so a submitter who has lost access runs nothing; this bounds how stale a queued instruction can be when it arrives.
+
 ## Authorization
 
 Who may ask for what. Deny by default, in one file.
@@ -2337,6 +2345,7 @@ Every setting, and which programs read it.
 | `pillarenv` | `halite-node`, `halite-hub` | — | The tree: states and pillar |
 | `pki_dir` | all three programs | `<config root>/pki` | Filesystem layout |
 | `policy` | `halite-hub`, `halite-api` | `<config root>/policy.yaml` | Authorization |
+| `queue_max_ttl` | `halite-hub` | `168h` | Targeting and the job cache |
 | `quiesce` | `halite-node` | `false` | Node execution controls |
 | `quiesce_allowlist` | `halite-node` | — | Node execution controls |
 | `random_seed` | `halite-node`, `halite-hub` | `deterministic` | Rendering and templates |

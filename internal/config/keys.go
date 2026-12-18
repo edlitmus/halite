@@ -234,6 +234,7 @@ var Keys = []Key{
 	{"job_cache", hubOnly, "local", "Job cache backend.", "9.4"},
 	{"job_cache_retention", hubOnly, "720h", "Job cache retention by age.", "9.4"},
 	{"job_cache_max_size", hubOnly, "10GiB", "Job cache retention by total size.", "9.4"},
+	{"queue_max_ttl", hubOnly, "168h", "The longest a queued job may wait for its node.", "9.5"},
 	{"policy", hubAPI, DefaultPolicy, "The RBAC policy file. Deny by default.", "23.5"},
 
 	// The HTTP API.

@@ -598,6 +598,7 @@ func runServe(args *cli.Args) int {
 	// it -- rather than leaving a goroutine delivering into a store
 	// that is being shut down. `jobs resume` picks it up afterwards.
 	server.Context = ctx
+	server.QueueMaxTTL = h.cfg.Duration("queue_max_ttl", hub.DefaultQueueMaxTTL)
 	// The loops started beside the API, each of which writes to disk:
 	// the certificate, the key store's events, the job cache, the
 	// reactor's reactions and offset, the event returner's offset. A bare
