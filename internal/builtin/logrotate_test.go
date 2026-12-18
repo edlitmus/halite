@@ -508,6 +508,12 @@ func allowLogrotateConf(t *testing.T, conf string) {
 // caller granted logrotate's reads read /root/.aws/credentials (finding
 // 37 of the 2026-12-10 audit, DIVERGENCE 5.920).
 func TestLogrotateReadsOnlyTheSystemsConfiguration(t *testing.T) {
+	// logrotate runs on Linux and FreeBSD only: elsewhere every function
+	// is refused for the platform before conf_file is read, and the paths
+	// this checks are not that platform's.
+	if runtime.GOOS != "linux" && runtime.GOOS != "freebsd" {
+		t.Skipf("logrotate does not run on %s", runtime.GOOS)
+	}
 	secret := filepath.Join(t.TempDir(), "credentials")
 	if err := os.WriteFile(secret, []byte("aws_secret_access_key = hunter2\n"), 0o600); err != nil {
 		t.Fatal(err)
