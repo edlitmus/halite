@@ -76,8 +76,28 @@ func (p *Policy) RunnerScope(principal, fun string) Scope {
 }
 
 // RunnerScopeFor is RunnerScope for a set of roles already resolved, as
-// an API token carries them.
+// an API token carries them. It knows the runner and not the call, so a
+// rule whose argument limits would refuse the call still adds its target:
+// the hub, which has the call, asks RunnerCallScope.
 func (p *Policy) RunnerScopeFor(roles []string, fun string) Scope {
+	return p.runnerScope(roles, fun, nil)
+}
+
+// RunnerCallScope is the scope of one runner call: the targets of the
+// rules that grant the runner and whose argument limits accept the call's
+// arguments. A rule that refuses them did not grant this call, so its
+// target is not the call's to reach.
+//
+// RunnerScopeFor unioned every rule granting the runner. A role holding
+// pillar.show_pillar against db* with deny_kwargs, and against web* with
+// none, was authorized by the web* rule and then scoped by both, so a
+// call with the denied keyword read db1's pillar (finding 52 of the
+// 2026-12-10 audit, DIVERGENCE 5.913).
+func (p *Policy) RunnerCallScope(roles []string, req Request) Scope {
+	return p.runnerScope(roles, req.Fun, &req)
+}
+
+func (p *Policy) runnerScope(roles []string, fun string, call *Request) Scope {
 	neverWildcard := ReadsPillar(fun, true)
 	if p == nil {
 		return Scope{}
@@ -93,6 +113,9 @@ func (p *Policy) RunnerScopeFor(roles []string, fun string) Scope {
 				continue
 			}
 			if rule.Target == "" || seen[rule.Target] {
+				continue
+			}
+			if call != nil && checkArgs(rule, *call) != "" {
 				continue
 			}
 			seen[rule.Target] = true

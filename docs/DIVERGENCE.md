@@ -64719,6 +64719,45 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.913 A runner call was scoped by rules whose argument limits refused it (2026-12-17)
+
+Finding 52 of the 2026-12-10 audit.
+
+**The defect.** A runner call is authorized by one rule that accepts it,
+arguments included (`checkArgs`). Its scope was then the union of the
+targets of every rule granting the runner (5.563), and that union
+ignored the arguments. Take a role that grants `pillar.show_pillar`
+twice:
+- against `db*`, with `deny_kwargs: ['pillarenv']`;
+- against `web*`, with no argument limits.
+
+A call naming db1 with `pillarenv` was authorized by the `web*` rule.
+The scope then took `db*` from the other rule, so the call read db1's
+pillar with the keyword that role forbids on db nodes.
+
+**Fixed.** `policy.RunnerCallScope` is the scope of one call. It takes
+the targets of the rules that grant the runner and whose argument
+limits accept the call. The hub uses it for the caller's scope, and for
+the operator's scope when the caller acts for one.
+`RunnerScopeFor`, which knows the runner but not the call, is kept for
+two places that have no call to judge:
+- the API's `Narrow`, which the hub now judges again with the
+  arguments;
+- `halite-hub policy test`'s "it reaches" line.
+
+**Not changed.** The refusal still says "no rule granting it has a
+target that covers that node". A rule does cover db1, but it refuses
+the arguments. The text is not exact, but it refuses the right call.
+
+**Tests.**
+- `TestARunnerCallIsScopedByTheRulesThatAcceptItsArguments` (policy).
+  Without the argument check, a call with the denied keyword reached
+  `[db* web*]`.
+- `TestARunnerCallReachesOnlyWhatTheRulesAcceptingItCover` (hub).
+  Without the hub's change, carol read db1's pillar with `pillarenv`.
+  The same call without the keyword reaches db1, and with the keyword
+  reaches web1.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
