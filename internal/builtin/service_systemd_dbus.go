@@ -120,24 +120,27 @@ func withServiceSuffix(name string) string {
 
 func dialSystemd(ctx context.Context) (systemdBackend, error) {
 	conn, err := dbus.DialSystemBus()
-	if err == nil {
-		// The one signal runJob reads, and only with no array in it:
-		// any local process may send this connection a signal, and an
-		// array is what decoding inflates. A signature is at most 255
-		// types, so without one the decoded body is that many values
-		// whatever its size. Not the exact signature, which is from
-		// systemd's documentation rather than a capture, and a wrong one
-		// would hang every job (DIVERGENCE 5.946).
-		conn.KeepSignal = func(m *dbus.Message) bool {
-			return m.Interface == sdManager && m.Member == "JobRemoved" && !strings.Contains(m.Signature, "a")
-		}
-	}
 	if err != nil {
 		return nil, err
 	}
 	if _, err := conn.Hello(); err != nil {
 		conn.Close()
 		return nil, err
+	}
+	owner, err := systemdOwner(conn)
+	if err != nil {
+		conn.Close()
+		return nil, err
+	}
+	// The one signal runJob reads, from systemd, and only with no array
+	// in it: any local process may send this connection a signal, and an
+	// array is what decoding inflates. A signature is at most 255 types,
+	// so without one the decoded body is that many values whatever its
+	// size. Not the exact signature, which is from systemd's
+	// documentation rather than a capture, and a wrong one would hang
+	// every job (DIVERGENCE 5.946).
+	conn.KeepSignal = func(m *dbus.Message) bool {
+		return fromSystemd(m, owner) && !strings.Contains(m.Signature, "a")
 	}
 	// Subscribe makes systemd emit per-job signals; the match rule makes
 	// the bus route them here. Both are needed before the first job.
@@ -149,7 +152,7 @@ func dialSystemd(ctx context.Context) (systemdBackend, error) {
 		conn.Close()
 		return nil, err
 	}
-	d := &sdConn{conn: conn, deadline: time.Now().Add(90 * time.Second)}
+	d := &sdConn{conn: conn, owner: owner, deadline: time.Now().Add(90 * time.Second)}
 	if dl, ok := ctx.Deadline(); ok {
 		d.deadline = dl
 		d.jobDeadline = dl
@@ -172,7 +175,10 @@ func dialSystemd(ctx context.Context) (systemdBackend, error) {
 // waits for the job, and so does this now: only a deadline the caller set
 // -- a state's `timeout`, a job's -- ends the wait early.
 type sdConn struct {
-	conn        *dbus.Conn
+	conn *dbus.Conn
+	// owner is systemd's unique name on the bus, the only sender whose
+	// JobRemoved is believed; see fromSystemd.
+	owner       string
 	deadline    time.Time // for method calls
 	jobDeadline time.Time // for a job; zero waits as long as systemd does
 }
@@ -212,10 +218,13 @@ func (d *sdConn) runJob(verb, unit string) error {
 			}
 			jobPath, _ = m.Body[0].(string)
 			haveJob = true
-		case m.Type == dbus.TypeSignal && m.Member == "JobRemoved" && len(m.Body) >= 4:
+		case m.Type == dbus.TypeSignal && fromSystemd(m, d.owner) && len(m.Body) >= 4:
 			jp, _ := m.Body[1].(string)
 			res, _ := m.Body[3].(string)
-			results[jp] = res
+			// Once the job is known, only its own result is kept.
+			if !haveJob || jp == jobPath {
+				results[jp] = res
+			}
 		}
 		if haveJob {
 			if res, ok := results[jobPath]; ok {
@@ -226,6 +235,42 @@ func (d *sdConn) runJob(verb, unit string) error {
 			}
 		}
 	}
+}
+
+// fromSystemd reports whether m is a JobRemoved that systemd itself sent.
+//
+// The bus stamps a signal's sender with the unique name of the connection
+// that sent it, and nothing else can set it. The match rule names systemd
+// as the sender, but a match rule chooses which broadcasts are routed
+// here, and a unicast signal to this connection's own name arrives
+// without one: any local account could send a JobRemoved naming this
+// call's job with the result it liked, and a start that failed reported
+// done, or one that worked reported failed (finding 128 of the
+// 2026-12-10 audit, DIVERGENCE 5.963).
+func fromSystemd(m *dbus.Message, owner string) bool {
+	return m.Sender == owner && m.Interface == sdManager && m.Member == "JobRemoved"
+}
+
+// systemdOwner asks the bus which unique name holds systemd's well-known
+// one, which is what a signal from systemd carries as its sender.
+func systemdOwner(conn *dbus.Conn) (string, error) {
+	out, err := conn.Call("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus",
+		"GetNameOwner", "s", sdDest)
+	if err != nil {
+		return "", err
+	}
+	owner, _ := firstValue(out).(string)
+	if owner == "" {
+		return "", fmt.Errorf("the bus named no owner for %s", sdDest)
+	}
+	return owner, nil
+}
+
+func firstValue(out []any) any {
+	if len(out) == 0 {
+		return nil
+	}
+	return out[0]
 }
 
 func (d *sdConn) enable(unit string) error {
