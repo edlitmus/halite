@@ -64684,6 +64684,47 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.929 Windows followed any symbolic link, whoever made it (2026-12-17)
+
+Finding 124 of the 2026-12-10 audit.
+
+**The defect.** On Unix, `resolveTrusted` follows a link only if its
+owner is trusted (`followlink_unix.go`). On Windows it called
+`filepath.EvalSymlinks` and asked nobody. Making a symbolic link needs
+`SeCreateSymbolicLinkPrivilege`, and Developer Mode gives that to every
+account. So a standard user who could write to a directory that a file
+state writes into could point a link anywhere. The node then wrote the
+state's contents to that place as SYSTEM.
+
+**Fixed.** `resolveTrusted` now resolves a path one link at a time. It
+refuses a link whose owner is not SYSTEM, Administrators,
+TrustedInstaller or the account the process runs as. A link reached
+through another link's target is checked too. `winsec.LinkOwnerUntrusted`
+opens the link itself as a reparse point and reads the link's owner.
+`GetNamedSecurityInfo` on the path follows the link and answers for
+the target, which is the wrong object. Windows normalises `..`
+lexically before it reads any link, so joining a target to the rest of
+the path and cleaning the result gives the same resolution that
+Windows makes.
+
+**Tests, and what was not run.** This was built and vetted for Windows
+here, and it has not been run. The Windows CI leg runs two tests.
+- `TestALinkOwnedByUsersIsNamedAndItsTargetIsNotAsked` gives a link
+  to `Users` through the link's own handle. It checks that the link's
+  owner is named and that the target's owner did not change.
+- `TestResolveTrustedFollowsLinksThisAccountMade` follows a relative
+  link through a directory link.
+
+Both skip, and say why, on an account that cannot make a link or give
+one away.
+
+The signer extensions import `winsec`, so their recorded digests moved.
+Their versions did not. They never call `LinkOwnerUntrusted`, and
+nothing else in `winsec` changed, so their behaviour cannot have
+changed. Whether they ran or skipped on the CI leg is the evidence.
+The fix was not broken on purpose and run, because no Windows machine
+was available.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

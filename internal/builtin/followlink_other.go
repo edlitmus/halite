@@ -6,23 +6,78 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
-// resolveTrusted, where there is no Unix ownership to judge a link by,
-// resolves it as before and does not check who made it. On Windows a
-// symbolic link needs SeCreateSymbolicLinkPrivilege, which an ordinary
-// account does not hold unless Developer Mode is on; that is a narrower
-// hole than the Unix one, but it is not checked, and nothing here has
-// been run against it. The Unix rule is followlink_unix.go's.
+// resolveTrusted resolves the links in path one at a time, and refuses a
+// link whose owner is not trusted to say where this process writes.
+//
+// It called filepath.EvalSymlinks and asked nobody. A symbolic link needs
+// SeCreateSymbolicLinkPrivilege, which Developer Mode gives every account,
+// so a standard user who could write to a directory a file state writes
+// into pointed a link anywhere, and the node wrote the state's contents
+// there as SYSTEM (finding 124 of the 2026-12-10 audit, DIVERGENCE 5.929).
+// The Unix rule, followlink_unix.go's, judges a link by its owner too.
+//
+// Windows normalises `..` in a path lexically, before any link is read,
+// so joining a link's target with the rest of the path and cleaning it is
+// the resolution Windows itself would make.
 func resolveTrusted(path string) (string, error) {
-	real, err := filepath.EvalSymlinks(path)
+	abs, err := filepath.Abs(path)
 	if err != nil {
-		to, _ := os.Readlink(path)
-		return "", fmt.Errorf("%s is a symbolic link to %s, which does not resolve: %w", path, to, err)
+		return "", err
 	}
-	return real, nil
+	for hops := 0; ; hops++ {
+		link, rest, err := firstLink(abs)
+		if err != nil {
+			to, _ := os.Readlink(path)
+			return "", fmt.Errorf("%s is a symbolic link to %s, which does not resolve: %w", path, to, err)
+		}
+		if link == "" {
+			return abs, nil
+		}
+		if hops >= 255 {
+			return "", fmt.Errorf("%s: more than 255 symbolic links", path)
+		}
+		owner, err := linkOwnerUntrusted(link)
+		if err != nil {
+			return "", err
+		}
+		if owner != "" {
+			return "", fmt.Errorf("%s passes through the symbolic link %s, which %s made; a link must "+
+				"be made by SYSTEM, Administrators or this account to say where this process writes",
+				path, link, owner)
+		}
+		to, err := os.Readlink(link)
+		if err != nil {
+			return "", fmt.Errorf("reading the symbolic link %s: %w", link, err)
+		}
+		if !filepath.IsAbs(to) {
+			to = filepath.Join(filepath.Dir(link), to)
+		}
+		abs = filepath.Join(to, rest)
+	}
+}
+
+// firstLink is the first component of the absolute path abs that is a
+// symbolic link, and what follows it; or "" when none is.
+func firstLink(abs string) (link, rest string, err error) {
+	volume := filepath.VolumeName(abs)
+	parts := strings.FieldsFunc(abs[len(volume):], func(r rune) bool { return os.IsPathSeparator(uint8(r)) })
+	cur := volume + string(filepath.Separator)
+	for i, part := range parts {
+		cur = filepath.Join(cur, part)
+		info, err := os.Lstat(cur)
+		if err != nil {
+			return "", "", err
+		}
+		if info.Mode()&os.ModeSymlink != 0 {
+			return cur, filepath.Join(parts[i+1:]...), nil
+		}
+	}
+	return "", "", nil
 }
 
 // openDirTrusted, without Unix ownership to judge a link by, opens dir as
