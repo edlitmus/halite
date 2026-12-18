@@ -1332,11 +1332,22 @@ func (r *renderer) evalSlice(t *SliceExpr) (any, error) {
 		for i, ok := start, true; ok && ((step > 0 && i < stop) || (step < 0 && i > stop)); i, ok = sliceNext(i, step) {
 			b.WriteRune(runes[i])
 		}
-		return b.String(), nil
+		// A slice is a copy the render may keep, so it is charged as
+		// any built string or list is; thousands of copies of a 60 MB
+		// string were not (finding 53 of the 2026-12-10 audit,
+		// DIVERGENCE 5.895). A slice equal to its input is not charged.
+		out := b.String()
+		if err := r.chargeResult(out, []any{obj}, "slice", t.Pos()); err != nil {
+			return nil, err
+		}
+		return out, nil
 	}
 	out := []any{}
 	for i, ok := start, true; ok && ((step > 0 && i < stop) || (step < 0 && i > stop)); i, ok = sliceNext(i, step) {
 		out = append(out, items[i])
+	}
+	if err := r.chargeList(int64(len(out)), "slice", t.Pos()); err != nil {
+		return nil, err
 	}
 	return out, nil
 }

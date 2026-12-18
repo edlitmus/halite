@@ -33,9 +33,12 @@ type listMutator func(r *renderer, pos Pos, l []any, args []any, kwargs map[stri
 func mutatingListMethod(name string) (listMutator, bool) {
 	switch name {
 	case "append":
-		return func(_ *renderer, _ Pos, l []any, args []any, _ map[string]any) ([]any, any, error) {
+		return func(r *renderer, pos Pos, l []any, args []any, _ map[string]any) ([]any, any, error) {
 			if len(args) != 1 {
 				return l, nil, fmt.Errorf("append() takes one argument")
+			}
+			if err := r.chargeList(int64(len(l))+1, "append()", pos); err != nil {
+				return l, nil, err
 			}
 			return append(append([]any{}, l...), args[0]), nil, nil
 		}, true
@@ -51,13 +54,19 @@ func mutatingListMethod(name string) (listMutator, bool) {
 			if err != nil {
 				return l, nil, fmt.Errorf("extend() takes a sequence, found %s", typeName(args[0]))
 			}
+			if err := r.chargeList(int64(len(l))+int64(len(items)), "extend()", pos); err != nil {
+				return l, nil, err
+			}
 			return append(append([]any{}, l...), items...), nil, nil
 		}, true
 
 	case "insert":
-		return func(_ *renderer, _ Pos, l []any, args []any, _ map[string]any) ([]any, any, error) {
+		return func(r *renderer, pos Pos, l []any, args []any, _ map[string]any) ([]any, any, error) {
 			if len(args) != 2 {
 				return l, nil, fmt.Errorf("insert() takes an index and a value")
+			}
+			if err := r.chargeList(int64(len(l))+1, "insert()", pos); err != nil {
+				return l, nil, err
 			}
 			i, err := intArg(args[0], "insert")
 			if err != nil {
