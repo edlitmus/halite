@@ -882,6 +882,17 @@ func (r *renderer) renderDataImport(t *DataImportNode) error {
 			}
 			return errorf(t.Pos(), "%s %q: %v", "import_"+t.Format, name, err)
 		}
+		// Each import parses the file afresh and the value is kept, so
+		// a loop of imports held a copy per pass that no budget saw
+		// (finding 90 of the 2026-12-10 audit, DIVERGENCE 5.901). The
+		// source size is charged to the render as a built string is: a
+		// lower bound on what the parsed copy holds. Not cached instead,
+		// because the value is the import's own and a mapping is
+		// mutable: a cached one would carry one import's update() into
+		// the next.
+		if err := r.budget.build(int64(len(src))); err != nil {
+			return errorf(t.Pos(), "%s %q: %v", "import_"+t.Format, name, err)
+		}
 		v, err := parseData(src, t.Format, name)
 		if err != nil {
 			return errorf(t.Pos(), "%s %q: %v", "import_"+t.Format, name, err)

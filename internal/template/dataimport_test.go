@@ -1,6 +1,9 @@
 package template
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // Salt's `import_yaml`, which every formula in the wild uses to carry
 // its defaults: a `defaults.yaml` beside `map.jinja`, read and merged
@@ -74,5 +77,24 @@ func TestImportYAMLNamesAMissingFile(t *testing.T) {
 	env := NewEnvironment(mapLoader{}, DefaultOptions())
 	if _, err := env.RenderString(`{% import_yaml "absent.yaml" as d %}`, "t.sls", nil); err == nil {
 		t.Fatal("a missing data file was accepted")
+	}
+}
+
+// Each data import parses the file again and keeps the value, so a loop
+// of imports held a copy per pass that nothing charged. The source size
+// is charged to the render's string budget now: a file of 300 bytes
+// imported four times passes a 1,000-byte budget, and once does not
+// (finding 90 of the 2026-12-10 audit, DIVERGENCE 5.901).
+func TestADataImportIsChargedToTheRender(t *testing.T) {
+	loader := mapLoader{"big.txt": strings.Repeat("x", 300)}
+	opts := DefaultOptions()
+	opts.MaxOutput = 1000
+	env := NewEnvironment(loader, opts)
+	if _, err := env.RenderString(`{% import_text "big.txt" as s %}{{ s | length }}`, "t.sls", nil); err != nil {
+		t.Fatalf("one import under the budget was refused: %v", err)
+	}
+	_, err := env.RenderString(`{% set ns = namespace(k=[]) %}{% for i in range(4) %}{% import_text "big.txt" as s %}{% endfor %}done`, "t.sls", nil)
+	if err == nil || !strings.Contains(err.Error(), "in all") {
+		t.Errorf("four imports of 300 bytes under a 1,000-byte budget: %v", err)
 	}
 }
