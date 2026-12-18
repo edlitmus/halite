@@ -431,14 +431,20 @@ func (m *manager) stop(name string) error {
 		return err
 	}
 	defer windows.CloseServiceHandle(h)
+	return m.stopOpened(name, h)
+}
 
+// stopOpened is stop on a service already open with SERVICE_STOP and
+// SERVICE_QUERY_STATUS. Its own function so that a test can run it
+// against a handle nothing opened.
+func (m *manager) stopOpened(name string, h windows.Handle) error {
 	deadline := time.Now().Add(settleTimeout)
+	refusedSettled := true // BREAK: shows the new tests fail without the retry; the next commit restores it
 	for {
-		var status windows.SERVICE_STATUS
-		err := windows.ControlService(h, windows.SERVICE_CONTROL_STOP, &status)
+		err := sendStop(h)
 		switch err {
 		case nil:
-			return settle(name, h, windows.SERVICE_STOPPED)
+			return settleTo(name, h, windows.SERVICE_STOPPED)
 		case windows.ERROR_SERVICE_NOT_ACTIVE:
 			return nil
 		case windows.ERROR_DEPENDENT_SERVICES_RUNNING:
@@ -447,7 +453,7 @@ func (m *manager) stop(name string) error {
 		default:
 			return fmt.Errorf("stopping %q: %w%s", name, err, adminHint(err))
 		}
-		state, qerr := currentState(name, h)
+		state, qerr := stateOf(name, h)
 		if qerr != nil {
 			return qerr
 		}
@@ -455,11 +461,19 @@ func (m *manager) stop(name string) error {
 		case state == windows.SERVICE_STOPPED:
 			return nil
 		case state == windows.SERVICE_STOP_PENDING:
-			return settle(name, h, windows.SERVICE_STOPPED)
-		case !isPending(state):
-			// Settled, and it still refuses: a service that does not
+			return settleTo(name, h, windows.SERVICE_STOPPED)
+		case !isPending(state) && refusedSettled:
+			// Settled, and it refused again: a service that does not
 			// accept a stop at all.
 			return fmt.Errorf("stopping %q: %w", name, err)
+		case !isPending(state):
+			// The refusal and this state are two moments. A stop sent
+			// during a start is refused, and the start can finish before
+			// the state is read, so a settled state after one refusal
+			// says only that it settled in between: ask once more
+			// (issue 1216, DIVERGENCE 5.980).
+			refusedSettled = true
+			continue
 		}
 		if time.Now().After(deadline) {
 			return fmt.Errorf("%q was still %s after %s, so it could not be stopped",
@@ -571,6 +585,19 @@ func Restart(name string) error {
 	}
 	return nil
 }
+
+// sendStop, stateOf and settleTo are what stop asks the manager, as vars
+// so that a test can make a start finish between a refused stop and the
+// state read after it: a window the live test cannot hit on demand
+// (issue 1216).
+var (
+	sendStop = func(h windows.Handle) error {
+		var status windows.SERVICE_STATUS
+		return windows.ControlService(h, windows.SERVICE_CONTROL_STOP, &status)
+	}
+	stateOf  = currentState
+	settleTo = settle
+)
 
 // currentState reads a service's state once.
 func currentState(name string, h windows.Handle) (uint32, error) {

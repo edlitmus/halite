@@ -67723,6 +67723,39 @@ records modification times in whole seconds can miss an edit that keeps
 the size and lands in the same second as the last one. The account
 file has the same limit.
 
+### 5.980 Stop called a service that had just finished starting one that refuses a stop (2026-12-18)
+
+Issue 1216. `TestLiveStopWaitsOutAStartInProgress` failed once on the
+Fleet workflow's Windows leg (run 50292604345, attempt 1):
+`stopping "...": The requested control is not valid for this service.`
+
+**The defect.** 5.747 taught `Stop` to wait out a start: a stop sent
+while a service is `START_PENDING` is refused, so `Stop` reads the
+state, waits while it is pending, and sends the stop again. A refusal
+followed by a settled state other than `STOPPED` was taken as a service
+that does not accept a stop at all. But the refusal and the state read
+after it are two moments. A start that finished between them reads as
+`RUNNING`, which is settled, and `Stop` returned the refusal for a
+service that would have stopped if asked again. Only that branch writes
+the message the run logged, without the "still ... after" of the
+timeout.
+
+**Fixed.** A settled state after a refusal sends the stop once more. A
+refusal while settled the second time still stands, so a service that
+really does not accept a stop is reported as before, after one extra
+`ControlService` call.
+
+**Tests.** The window cannot be hit on demand against a real service:
+the SCM refuses a stop during a start without telling the service. So
+the stop call, the state read and the wait are package variables, as
+`queryConfig` already was, and the loop is `stopOpened`, which takes a
+handle already open.
+- `TestAStopRefusedDuringAStartThatThenFinishesIsSentAgain`: refused,
+  then `RUNNING`, then accepted. The stop is sent twice and the wait
+  for `STOPPED` runs.
+- `TestAServiceThatRefusesAStopWhileRunningIsReported`: refused twice
+  while `RUNNING`. The refusal is returned after two stops.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
