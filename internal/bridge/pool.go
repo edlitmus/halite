@@ -128,10 +128,10 @@ func (p *Pool) acquire(ctx context.Context) (*Process, error) {
 		}
 		return proc, nil
 	case <-timer.C:
-		p.forget(wait)
+		p.abandon(wait)
 		return nil, fmt.Errorf("%w: every %s process was busy for %s", ErrTimeout, p.opts.Path, timeout)
 	case <-ctx.Done():
-		p.forget(wait)
+		p.abandon(wait)
 		return nil, ctx.Err()
 	}
 }
@@ -158,8 +158,10 @@ func (p *Pool) release(proc *Process) {
 	if len(p.waiters) > 0 {
 		wait := p.waiters[0]
 		p.waiters = p.waiters[1:]
-		p.mu.Unlock()
+		// Sent under the lock, which abandon relies on; the channel holds
+		// one and has one sender, so this does not block.
 		wait <- proc
+		p.mu.Unlock()
 		return
 	}
 	p.idle = append(p.idle, proc)
@@ -180,6 +182,28 @@ func (p *Pool) wake(proc *Process) {
 	// one; closing the channel would look like a closed pool.
 	select {
 	case wait <- proc:
+	default:
+	}
+}
+
+// abandon is a waiter giving up: it leaves the queue, and a process
+// handed to it in the meantime goes back to the pool.
+//
+// release took the waiter off the queue and then sent, so a waiter whose
+// timer fired between the two found nothing to forget, returned, and left
+// the process in its channel: a running process and one of the pool's few
+// slots gone for good, and once every slot had gone that way every call
+// to the extension timed out until a restart (finding 99 of the
+// 2026-12-10 audit, DIVERGENCE 5.939). release now sends under the lock,
+// so once forget has taken it, either the waiter was still queued and
+// nothing was sent, or the send is already in the channel.
+func (p *Pool) abandon(wait chan *Process) {
+	p.forget(wait)
+	select {
+	case proc := <-wait:
+		if proc != nil {
+			p.release(proc)
+		}
 	default:
 	}
 }
