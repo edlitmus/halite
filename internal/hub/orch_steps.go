@@ -515,6 +515,7 @@ func (o *orchRunner) waitForEvent(c *exec.Context, args *value.Map) (states.Resu
 
 	bus := o.server.Events
 	globs := tagGlobs(tag)
+	reader := o.eventReader()
 	deadline := time.NewTimer(stepTimeout(c))
 	defer deadline.Stop()
 
@@ -523,7 +524,7 @@ func (o *orchRunner) waitForEvent(c *exec.Context, args *value.Map) (states.Resu
 	from := "latest"
 	for {
 		wake := bus.Wait()
-		events, next, err := bus.Read(from, globs, 1)
+		events, next, err := reader.readVisible(bus, from, globs, 1)
 		if err != nil {
 			return states.False(err.Error()), nil
 		}
@@ -548,6 +549,25 @@ func (o *orchRunner) waitForEvent(c *exec.Context, args *value.Map) (states.Resu
 			return states.False("The run was stopped while waiting for an event."), nil
 		}
 	}
+}
+
+// eventReader is the run's caller as an event reader: its scope for
+// state.orchestrate, inside the operator's when it acts for one, as
+// CallRunner builds a runner's.
+//
+// The step read the bus unfiltered and recorded the event it matched in the
+// run's changes, so an operator bound to web* who may orchestrate chose a
+// tag and read job returns for db1, other principals' job and run events
+// with their arguments, and hook bodies (finding 133 of the 2026-12-10
+// audit, DIVERGENCE 5.959). Through readVisible, the filter event.replay
+// uses, an event the caller may not see is passed over rather than matched.
+func (o *orchRunner) eventReader() *RunnerContext {
+	const fun = "state.orchestrate"
+	scope := o.server.Policy.RunnerScope(o.principal, fun)
+	if o.onBehalfOf != nil {
+		scope = scope.Within(o.server.Policy.RunnerScopeFor(o.onBehalfOf.Roles, fun))
+	}
+	return &RunnerContext{Server: o.server, Principal: o.principal, OnBehalfOf: o.onBehalfOf, Scope: scope}
 }
 
 func eventSummary(e eventbus.Event) *value.Map {
