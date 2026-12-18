@@ -64718,6 +64718,37 @@ its own entry.
 **Tests.** `TestAnLDAPLoginWaitsForAPasswordCheckSlot` holds every slot
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
+
+### 5.909 Taking a role away in policy.yaml did not reach a new login until the API restarted (2026-12-17)
+
+Finding 28 of the 2026-12-10 audit.
+
+**The defect.** A login freezes into its token the account's roles and
+whatever the policy binds to the principal (`rolesFor`). The API reads
+`policy.yaml` once, at start. 5.842 made the API read `accounts.yaml`
+again when it changes, and chapter 32's procedure "disable a person
+immediately" covers that file. Nothing covered taking away a role that
+the policy binds, while leaving the account enabled. An operator who
+removed the binding and revoked the account's tokens, as the procedure
+suggests, left a login that issued a new token with the removed role.
+That token lasts a whole `token_lifetime`, 12 hours by default, and it
+outlives the next restart, because its roles are frozen.
+
+**Changed.** Chapter 32 now gives the order that works: remove the
+binding, restart the API, then revoke. It also says why the other order
+does not work. The troubleshooting table already said that a policy
+change needs the hub and the API restarted.
+
+**Not fixed.** The API still reads the policy only at start. Reading it
+again when it changes, as it does for accounts, would also change how
+every request is authorized, not only what a login is given. That is a
+decision about the hub and the API together, and it is left open. The
+procedure is the control until then.
+
+**Not verified.** This was read from the code, not run. `serve.go` calls
+`policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
+removes a binding from a running API.
+
 ### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
 
 Finding 37 of the 2026-12-10 audit.
@@ -64754,36 +64785,6 @@ configuration of their own, unit and live, register it through
 evidence comes from, was not run here. It registers its `/tmp`
 configuration the same way, in-process, and runs on the fleet's Linux
 leg.
-
-### 5.909 Taking a role away in policy.yaml did not reach a new login until the API restarted (2026-12-17)
-
-Finding 28 of the 2026-12-10 audit.
-
-**The defect.** A login freezes into its token the account's roles and
-whatever the policy binds to the principal (`rolesFor`). The API reads
-`policy.yaml` once, at start. 5.842 made the API read `accounts.yaml`
-again when it changes, and chapter 32's procedure "disable a person
-immediately" covers that file. Nothing covered taking away a role that
-the policy binds, while leaving the account enabled. An operator who
-removed the binding and revoked the account's tokens, as the procedure
-suggests, left a login that issued a new token with the removed role.
-That token lasts a whole `token_lifetime`, 12 hours by default, and it
-outlives the next restart, because its roles are frozen.
-
-**Changed.** Chapter 32 now gives the order that works: remove the
-binding, restart the API, then revoke. It also says why the other order
-does not work. The troubleshooting table already said that a policy
-change needs the hub and the API restarted.
-
-**Not fixed.** The API still reads the policy only at start. Reading it
-again when it changes, as it does for accounts, would also change how
-every request is authorized, not only what a login is given. That is a
-decision about the hub and the API together, and it is left open. The
-procedure is the control until then.
-
-**Not verified.** This was read from the code, not run. `serve.go` calls
-`policy.Load` once, and `rolesFor` reads `Server.Policy`. No test
-removes a binding from a running API.
 
 ## 6. Everything else not started
 
