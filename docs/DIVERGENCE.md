@@ -67369,6 +67369,51 @@ Unicode string preparation of RFC 4518. Two names that a directory
 equates only through other normalisation still have separate
 backoffs.
 
+### 5.974 Any holder of a runner could stop another operator's runner call (2026-12-17)
+
+Finding 109 of the 2026-12-10 audit.
+
+**The defect.** A runner call is recorded as a job against the
+pseudo-target `hub`. Since 5.516, `kill` authorizes stopping one as the
+runner itself, so the grant to call the runner was also the grant to
+stop the call. It did not check whose call it was. So any operator
+holding the runner could:
+- mark another operator's call aborted, "cancelled by" them, even after
+  the call had finished;
+- learn from the answer which JIDs exist.
+
+The `jobs` runner's own listing already shows a runner call only to its
+caller, or to a scope of `*` (issue 618).
+
+**Fixed.** `kill` on a runner call now also requires one of these:
+- the caller is the call's own caller, with the same delegation;
+- the caller's runner scope for that function is `*`, and so is the
+  scope of the operator it acts for.
+
+Anybody else gets 404, as a lookup answers for a job it may not show.
+
+**Tests.** `TestOnlyItsCallerOrAFullScopeStopsARunnerCall` covers four
+cases:
+- A holder scoped to `web*` cannot stop another operator's call, and
+  the call stays unaborted.
+- That holder can stop their own call.
+- The API, with a scope of `*`, acting for an operator scoped to
+  `web*`, cannot stop another operator's call.
+- A holder with a scope of `*` can stop anyone's call.
+
+With the check disabled, the first case marked the other operator's
+call aborted. With the delegated operator's scope left out of it, the
+third case stopped the call. The hub's other kill tests pass.
+
+**Beside 5.911.** 5.911 landed first. It hides another caller's runner
+call from `GET /v1/jobs/{jid}` and from `kill`, unless the caller's own
+runner scope is `*`. It did not look at the operator a caller acts for,
+so the API, whose scope is `*`, could stop any call while acting for an
+operator scoped to `web*`. `kill` now uses this entry's check, which
+asks both; the read in `GET /v1/jobs/{jid}` keeps 5.911's, and so still
+lets the API read any call on a narrower operator's behalf. That is
+left as it is, and recorded here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
