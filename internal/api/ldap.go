@@ -25,7 +25,10 @@ func (s *Server) ldapLogin(w http.ResponseWriter, r *http.Request, req LoginRequ
 	// Keyed by source and name, and charged to the source's budget, for
 	// the reasons the local login is: see loginLimit.
 	source := loginSource(r)
-	key := loginKey("ldap", source, req.Username)
+	// The directory matches the name without regard to case or the
+	// space around it, so the backoff does too: `ED` and ` ed` are
+	// guesses at the same account (DIVERGENCE 5.907).
+	key := loginKey("ldap", source, strings.ToLower(strings.TrimSpace(req.Username)))
 	if s.loginThrottled(w, "ldap", source, key) {
 		return
 	}

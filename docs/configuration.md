@@ -1719,9 +1719,9 @@ How far to follow a group's own memberships. Nested groups are how an estate's r
 
 *`halite-api` · no default · SPEC section 23.3*
 
-Attribute naming the operator; empty uses the username.
+Attribute naming the operator; empty uses the entry's spelling of the username.
 
-The attribute naming the operator in the audit trail. Empty uses the username they typed.
+The attribute naming the operator in the audit trail. Empty uses the directory entry's value of the attribute the user filter matches, `uid` for `(uid=%s)`, so `ED` and `ed` are one principal; when the filter names no such attribute, the username as typed.
 
 ### `ldap_role_map`
 

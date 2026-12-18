@@ -64684,6 +64684,49 @@ its own entry.
 and expects 503, then frees them and expects a token. On the old code,
 the login with every slot held was answered 200.
 
+### 5.907 An LDAP principal was the username as typed, so `ED` escaped a revoke of `ldap:ed` (2026-12-17)
+
+Finding 84 of the 2026-12-10 audit.
+
+**The defect.** With `ldap_principal_attribute` empty, which is the
+default, the principal was `ldap:` and the username as typed. A
+directory compares `uid` without regard to case or the space around
+it. So `ED`, ` ed` and `ed` bound as the same entry and were issued
+tokens for three principals. `halite-api token revoke --principal
+ldap:ed`, the documented step when an operator leaves, revoked one of
+them. The others kept their roles until they expired: 12 hours by
+default, if used within the 4-hour idle limit. Each spelling also had
+its own login backoff.
+
+**Fixed.**
+- The principal is the entry's own value of the attribute the user
+  filter matches: `uid` for the default `(uid=%s)`, found inside a
+  compound filter too. If the entry has several values, the one that
+  matches what was typed, ignoring case and space, is taken. A filter
+  that names no such attribute keeps the name as typed. A set
+  `ldap_principal_attribute` still wins.
+- The LDAP backoff key is the name in lower case with the space
+  trimmed.
+- The documentation for `ldap_principal_attribute` says so.
+
+**Behaviour change.** A binding written for a spelling other than the
+directory's, `ldap:Ed` for the entry `ed`, no longer matches.
+
+**Tests.**
+- `TestAnLDAPPrincipalIsTheDirectorysSpellingOfTheName` logs in as
+  `ED`, ` ed` and `Ed ` and expects `ldap:ed` for each. On the old
+  client they were `ldap:ED`, `ldap: ed` and `ldap:Ed `.
+- `TestAnLDAPNamesSpellingsShareOneBackoff` fails as `ED`, then
+  retries as ` ed`, and expects 429. On the old code it got 401.
+- The test directory compared values exactly, so it could not show the
+  defect. It now compares as a real directory compares `uid`: case
+  folded and surrounding space ignored (RFC 4519, RFC 4518). It does
+  not fold space inside a value.
+
+**Not verified.** No real directory was used. The behaviour depends on
+the directory matching as RFC 4519 says `uid` does. A directory with a
+case-sensitive user attribute would refuse `ED`, which is safe.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

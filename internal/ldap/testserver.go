@@ -333,8 +333,14 @@ func entryMatches(e Entry, filter string) bool {
 	if equalFold(attr, "dn") {
 		return e.DN == value
 	}
+	// Case-insensitive, as uid, cn and mail are in a real directory:
+	// their equality rules are caseIgnoreMatch and caseIgnoreIA5Match
+	// (RFC 4519), and space around a value is insignificant to them
+	// (RFC 4518; the space inside, which they also fold, is not modelled).
+	// A server that compared exactly could not show that `ED` and ` ed`
+	// log in as `ed` (DIVERGENCE 5.907).
 	for _, v := range e.Values(attr) {
-		if v == value {
+		if strings.EqualFold(strings.TrimSpace(v), strings.TrimSpace(value)) {
 			return true
 		}
 	}
