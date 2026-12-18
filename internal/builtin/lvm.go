@@ -83,6 +83,9 @@ func registerLVM(r *Registries) {
 				Section:    "15.3",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
+				if err := lvmOptionShaped(args); err != nil {
+					return nil, err
+				}
 				return lvmReportValue(c, "pv", strings.TrimSpace(states.Str(args, "device", "")))
 			},
 		},
@@ -99,6 +102,9 @@ func registerLVM(r *Registries) {
 				Section:    "15.3",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
+				if err := lvmOptionShaped(args); err != nil {
+					return nil, err
+				}
 				return lvmReportValue(c, "vg", strings.TrimSpace(states.Str(args, "name", "")))
 			},
 		},
@@ -115,6 +121,9 @@ func registerLVM(r *Registries) {
 				Section:    "15.3",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
+				if err := lvmOptionShaped(args); err != nil {
+					return nil, err
+				}
 				return lvmReportValue(c, "lv", strings.TrimSpace(states.Str(args, "name", "")))
 			},
 		},
@@ -388,6 +397,36 @@ var (
 // lvmToolFor maps the singular report noun to the command that produces
 // it. The noun is also the JSON key LVM nests the rows under.
 var lvmToolFor = map[string]string{"pv": "pvs", "vg": "vgs", "lv": "lvs"}
+
+// lvmOperandArgs are the arguments whose values LVM's tools take as
+// operands -- a device, a volume group, a logical volume or a report's
+// filter. Each goes into the argv as written, after the tool's own
+// options, so a value beginning with "-" was read as an option: a
+// principal granted only lvm.vgs could pass `--config` and point LVM's log
+// at any file, which root then rewrote (finding 70 of the 2026-12-10
+// audit, DIVERGENCE 5.890). LVM refuses such a name itself, so nothing
+// real is lost. Checked first thing in every function and state, and
+// TestNoLVMFunctionOrStatePassesAnOptionShapedOperand walks the registry,
+// so a function added without the check fails it. (A wrapper put round
+// each Fn at registration hid the functions from the static dry-run
+// audit, which follows a registered function's own body.)
+var lvmOperandArgs = []string{"device", "devices", "name", "vgname"}
+
+func lvmOptionShaped(args *value.Map) error {
+	for _, key := range lvmOperandArgs {
+		values := []string{states.Str(args, key, "")}
+		if key == "devices" {
+			values = states.Strings(args, key)
+		}
+		for _, v := range values {
+			if strings.HasPrefix(strings.TrimSpace(v), "-") {
+				return fmt.Errorf("%s %q begins with \"-\", which LVM would read as an option; "+
+					"no device, volume group or volume is named that way", key, v)
+			}
+		}
+	}
+	return nil
+}
 
 func lvmFieldsFor(kind string) []string {
 	switch kind {
@@ -964,6 +1003,9 @@ func lvmRun(c *exec.Context, argv []string) error {
 }
 
 func lvmPVCreate(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	devices, err := lvmDevices(args)
 	if err != nil {
 		return nil, err
@@ -1002,6 +1044,9 @@ func lvmPVCreate(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func lvmPVRemove(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	devices, err := lvmDevices(args)
 	if err != nil {
 		return nil, err
@@ -1047,6 +1092,9 @@ func lvmPVRemove(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func lvmVGCreate(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(states.Str(args, "name", ""))
 	if name == "" {
 		return nil, errors.New("A volume group must be named")
@@ -1109,6 +1157,9 @@ func lvmDevicesFreeFor(c *exec.Context, vg string, devices []string) error {
 }
 
 func lvmVGExtend(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(states.Str(args, "name", ""))
 	if name == "" {
 		return nil, errors.New("A volume group must be named")
@@ -1164,6 +1215,9 @@ func lvmVGExtend(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func lvmVGRemove(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	name := strings.TrimSpace(states.Str(args, "name", ""))
 	if name == "" {
 		return nil, errors.New("A volume group must be named")
@@ -1209,6 +1263,9 @@ func lvmVGRemove(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func lvmLVCreate(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	opts := lvmLVCreateOpts{
 		Name:           strings.TrimSpace(states.Str(args, "name", "")),
 		Group:          strings.TrimSpace(states.Str(args, "vgname", "")),
@@ -1261,6 +1318,9 @@ func firstNonEmpty(a, b string) string {
 }
 
 func lvmLVResize(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	vg, lv, ref, err := lvmLVRef(states.Str(args, "name", ""), states.Str(args, "vgname", ""))
 	if err != nil {
 		return nil, err
@@ -1314,6 +1374,9 @@ func lvmLVResize(c *exec.Context, args *value.Map) (any, error) {
 }
 
 func lvmLVRemove(c *exec.Context, args *value.Map) (any, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return nil, err
+	}
 	vg, lv, ref, err := lvmLVRef(states.Str(args, "name", ""), states.Str(args, "vgname", ""))
 	if err != nil {
 		return nil, err
@@ -1347,6 +1410,9 @@ func lvmStateName(args *value.Map) string {
 }
 
 func lvmPVPresentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	device := lvmStateName(args)
 	if device == "" {
 		return states.False("A block device must be named"), nil
@@ -1373,6 +1439,9 @@ func lvmPVPresentState(c *exec.Context, args *value.Map) (states.Result, error) 
 }
 
 func lvmPVAbsentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	device := lvmStateName(args)
 	if device == "" {
 		return states.False("A block device must be named"), nil
@@ -1404,6 +1473,9 @@ func lvmPVAbsentState(c *exec.Context, args *value.Map) (states.Result, error) {
 }
 
 func lvmVGPresentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	name := lvmStateName(args)
 	if name == "" {
 		return states.False("A volume group must be named"), nil
@@ -1483,6 +1555,9 @@ func lvmVGPresentState(c *exec.Context, args *value.Map) (states.Result, error) 
 }
 
 func lvmVGAbsentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	name := lvmStateName(args)
 	if name == "" {
 		return states.False("A volume group must be named"), nil
@@ -1527,6 +1602,9 @@ func lvmVGAbsentState(c *exec.Context, args *value.Map) (states.Result, error) {
 }
 
 func lvmLVPresentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	lvName := lvmStateName(args)
 	vg := strings.TrimSpace(states.Str(args, "vgname", ""))
 	if lvName == "" || vg == "" {
@@ -1610,6 +1688,9 @@ func lvmLVPresentState(c *exec.Context, args *value.Map) (states.Result, error) 
 }
 
 func lvmLVAbsentState(c *exec.Context, args *value.Map) (states.Result, error) {
+	if err := lvmOptionShaped(args); err != nil {
+		return states.False(err.Error()), nil
+	}
 	lvName := lvmStateName(args)
 	vg := strings.TrimSpace(states.Str(args, "vgname", ""))
 	if lvName == "" || vg == "" {
