@@ -67784,9 +67784,14 @@ service was left behind.
 
 No behaviour changed here, only the test and a comment.
 
-**Not covered.** Windows Server, which the fleet `windows` leg is there to
-run. One run of each, not a stress run. A real service that accepts no stop:
-that half of 5.980 is held by its unit test alone.
+The fleet `windows` leg then ran the new test on this branch's PR (1221, run
+50444535273, 2026-12-19) on a GitHub-hosted Windows Server 2022 Datacenter
+runner, and it passed rather than skipped. That run was of the fixed code
+only; the failure without the retry was watched on the Windows 11 host alone.
+
+**Not covered.** One run of each on each host, not a stress run. A real
+service that accepts no stop: that half of 5.980 is held by its unit test
+alone.
 
 ### 5.981 The default build reached a server over X25519 or P-256 alone (2026-12-18)
 
