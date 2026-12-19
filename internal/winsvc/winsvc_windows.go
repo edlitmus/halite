@@ -588,8 +588,9 @@ func Restart(name string) error {
 
 // sendStop, stateOf and settleTo are what stop asks the manager, as vars
 // so that a test can make a start finish between a refused stop and the
-// state read after it: a window the live test cannot hit on demand
-// (issue 1216).
+// state read after it. No service can time itself to that window, because
+// a refused stop is never delivered to it; a live test hits it by holding
+// stateOf (issue 1216, DIVERGENCE 5.980.1).
 var (
 	sendStop = func(h windows.Handle) error {
 		var status windows.SERVICE_STATUS

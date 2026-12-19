@@ -67765,6 +67765,34 @@ second sent one stop, not two.
 hit the race once in many runs, has not been run with the fix, and a
 pass there would not show much: the window is narrow.
 
+### 5.980.1 The same race, hit every time against the real service manager (2026-12-18)
+
+5.980 says the window cannot be hit on demand against a real service. A
+service cannot time itself to it, but a test can: it holds the state read,
+after the manager's real refusal, until the service is really running.
+`TestLiveStopSurvivesAStartThatFinishesAfterTheRefusal` in
+`internal/winsvc/live_windows_test.go` does that. Only the moment of the
+read is arranged. The refusal, the state and the second stop are the
+manager's own.
+
+**Shown.** On Windows 11 Pro, build 26320.10270, go 1.27.5, elevated, on
+the code of `main` at `2b6d07d2`. With the retry switched off the test
+failed with the message the Fleet run logged, `The requested control is not
+valid for this service.` With the retry it passed, and so did the six live
+tests of 5.747, `TestLiveStopWaitsOutAStartInProgress` among them. No test
+service was left behind.
+
+No behaviour changed here, only the test and a comment.
+
+The fleet `windows` leg then ran the new test on this branch's PR (1221, run
+50444535273, 2026-12-19) on a GitHub-hosted Windows Server 2022 Datacenter
+runner, and it passed rather than skipped. That run was of the fixed code
+only; the failure without the retry was watched on the Windows 11 host alone.
+
+**Not covered.** One run of each on each host, not a stress run. A real
+service that accepts no stop: that half of 5.980 is held by its unit test
+alone.
+
 ### 5.981 The default build reached a server over X25519 or P-256 alone (2026-12-18)
 
 Issue 1207, from the Go post of 2026-12-17 on 256-bit ECC and

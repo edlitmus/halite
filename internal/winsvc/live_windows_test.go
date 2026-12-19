@@ -652,6 +652,40 @@ func TestLiveStopWaitsOutAStartInProgress(t *testing.T) {
 	}
 }
 
+// Stopping a service that finishes starting between the manager's refusal
+// and the state read stops it.
+//
+// TestLiveStopWaitsOutAStartInProgress above met this by chance, once
+// (issue 1216). Here the state read is held until the service is running,
+// so the gap is always hit; the refusal before it and the stop after it
+// are the manager's own.
+func TestLiveStopSurvivesAStartThatFinishesAfterTheRefusal(t *testing.T) {
+	requireLive(t)
+	name := createService(t, testService{startDelay: pendingFor})
+	rawStart(t, name)
+	if got := rawState(t, name); got != windows.SERVICE_START_PENDING {
+		t.Fatalf("the fixture is %s, not starting; the test proves nothing", stateName(got))
+	}
+	was := stateOf
+	t.Cleanup(func() { stateOf = was })
+	reads := 0
+	stateOf = func(n string, h windows.Handle) (uint32, error) {
+		if reads++; reads == 1 {
+			waitRaw(t, name, windows.SERVICE_RUNNING)
+		}
+		return was(n, h)
+	}
+	if err := Stop(name); err != nil {
+		t.Fatalf("Stop: %v", err)
+	}
+	if reads == 0 {
+		t.Fatal("the manager refused no stop; the test proves nothing")
+	}
+	if got := rawState(t, name); got != windows.SERVICE_STOPPED {
+		t.Errorf("Stop returned while the service was %s", stateName(got))
+	}
+}
+
 // Stopping a service that is already stopping waits for it to stop.
 func TestLiveStopWaitsForAStopInProgress(t *testing.T) {
 	requireLive(t)
