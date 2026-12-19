@@ -62394,6 +62394,43 @@ say. The reading covers `ci.yml` only, and the logs of failed and
 cancelled jobs: a passing job prints no timings, so how often a replace
 there needed its retry is not known. One cancelled job had no log.
 
+### 5.833.1 Two guesses at the 2026-12-01 runner, tested and both wrong (2026-12-19)
+
+Issue 799. 5.833 left one failure unexplained: on one windows-2022 runner a
+replace of a file held open was refused for the whole retry.
+
+**A clue 5.833 did not record.** In the same job (run 46724114759, race leg)
+`TestGrantAndRevokeChangeWhatTheListSays` in `internal/winsec` failed too,
+because its temporary file inherited an `Everyone: read_execute` entry from
+the directory above it. So the permissions of that machine's scratch volume
+were unusual, as well as what it let the account do with symlinks.
+
+**The permissions, tested.** On Ed-PC (Windows 11 Pro, build 26320.10270),
+without elevation, the two packages' tests ran in directories that pass
+`Everyone: read_execute` down, with the account holding full control, modify,
+or its rights to files through `CREATOR OWNER`. The `winsec` failure came
+back in all three, with the three lines it logged on the runner. The replace
+was never refused. So that entry alone does not explain it.
+
+**The filesystem, tested.** A volume without POSIX renames would send every
+replace to `MoveFileEx`, which is refused while the file is open. On the same
+host, elevated, a throwaway virtual disk was formatted as NTFS and then as
+ReFS, which Windows here allowed only as a Dev Drive. The replace tests
+passed on both, and `fsutil` lists `Supports POSIX-style Unlink and Rename`
+for both. Neither format put an entry for `Everyone` on the volume's root.
+
+**The change.** `.github/run-as-standard-user.ps1` now prints, before the
+suite, the scratch volume's filesystem and features, the filter drivers on
+it, the account's privileges and the scratch directory's permissions. With
+5.833's suffix, a repeat says which rename refused and on what. Nothing in
+halite changed.
+
+**Not covered.** The cause is still not known. ReFS as Windows Server 2022
+has it, which is older, was not tried, and the log does not say what that
+volume was. Neither guess would have explained the symlinks. `ci.yml`'s 19
+failed Windows jobs from 2026-12-13 to 2026-12-19 were searched for a failed
+replace and had none; the passing ones were not read.
+
 ### 5.834 `keys rotate-ca` run as root left the CA files root-owned (issue 997, item 1)
 
 5.285 made the key store hand what a root command writes to the account that

@@ -96,6 +96,23 @@ foreach ($dir in @($PWD.Path, $work)) {
 $go = (Get-Command go).Source
 icacls (Split-Path -Parent (Split-Path -Parent $go)) /grant "${user}:(OI)(CI)RX" /T /Q | Out-Null
 
+# What this machine is, for the failure nobody can reproduce.
+#
+# One runner in some hundreds refused a replace that every other allowed,
+# and refused symlinks, and gave the scratch tree an entry for Everyone
+# the others did not have (issue 799, DIVERGENCE 5.833.1). Its log named
+# neither the filesystem nor the filter drivers nor the account's
+# privileges, so there was nothing to compare with a runner that worked.
+#
+# These two need an administrator; the rest are asked by the account
+# itself, below. Through cmd, because under 'Stop' Windows PowerShell
+# turns a native command's stderr into an exception, and a diagnostic
+# must not be able to fail the leg.
+$volume = Split-Path -Qualifier $work
+Write-Host '::group::the volume and account the suite runs on'
+cmd /c "fsutil fsinfo volumeinfo $volume 2>&1"
+cmd /c "fltmc instances -v $volume 2>&1"
+
 # A batch file rather than a long command line: Start-Process with
 # -Credential starts a fresh logon that inherits none of this session's
 # environment, so the variables have to be set on the other side, and
@@ -111,7 +128,12 @@ set TMP=$work\tmp
 set TEMP=$work\tmp
 set GOTOOLCHAIN=$env:GOTOOLCHAIN
 set CGO_ENABLED=$env:CGO_ENABLED
-"$go" $($Command -join ' ') > "$out" 2>&1
+(
+whoami /priv
+icacls "$work\tmp"
+echo ::endgroup::
+) > "$out" 2>&1
+"$go" $($Command -join ' ') >> "$out" 2>&1
 exit /b %ERRORLEVEL%
 "@ | Set-Content -Path $script -Encoding ASCII
 
