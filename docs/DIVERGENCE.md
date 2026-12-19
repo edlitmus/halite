@@ -62421,9 +62421,25 @@ for both. Neither format put an entry for `Everyone` on the volume's root.
 
 **The change.** `.github/run-as-standard-user.ps1` now prints, before the
 suite, the scratch volume's filesystem and features, the filter drivers on
-it, the account's privileges and the scratch directory's permissions. With
-5.833's suffix, a repeat says which rename refused and on what. Nothing in
-halite changed.
+it, the account's privileges, the Developer Mode setting and the scratch
+directory's permissions. With 5.833's suffix, a repeat says which rename
+refused and on what. Nothing in halite changed.
+
+**What a working runner prints**, for a repeat to be compared with. Both
+windows-2022 legs of PR 1222 (run 50527406953, 2026-12-19): `D:` is NTFS
+with `Supports POSIX-style Unlink and Rename`, `WdFilter` is the only filter
+on it, and the scratch directory has no entry for `Everyone`. The account
+holds `SeChangeNotifyPrivilege` and `SeIncreaseWorkingSetPrivilege` and
+nothing else.
+
+So it does not hold `SeCreateSymbolicLinkPrivilege` there either, and the
+symlink tests pass. Windows allows that only with Developer Mode on, which
+Go's `os.Symlink` asks to use. The 2026-12-01 runner therefore probably had
+it off, and with its odd permissions that looks like a machine whose setup
+did not finish. That is inferred: no log of that run shows the setting, and
+the setting was added to the output after the run above. It would not explain
+the replace: Ed-PC has no such value in its registry, and replaces a held
+file.
 
 **Not covered.** The cause is still not known. ReFS as Windows Server 2022
 has it, which is older, was not tried, and the log does not say what that

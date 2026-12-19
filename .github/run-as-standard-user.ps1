@@ -108,6 +108,10 @@ icacls (Split-Path -Parent (Split-Path -Parent $go)) /grant "${user}:(OI)(CI)RX"
 # itself, below. Through cmd, because under 'Stop' Windows PowerShell
 # turns a native command's stderr into an exception, and a diagnostic
 # must not be able to fail the leg.
+#
+# The registry value the account asks for is Developer Mode. The account
+# does not hold the symlink privilege on a runner that works either, so
+# its symlinks depend on that setting and not on whoami's list.
 $volume = Split-Path -Qualifier $work
 Write-Host '::group::the volume and account the suite runs on'
 cmd /c "fsutil fsinfo volumeinfo $volume 2>&1"
@@ -130,6 +134,7 @@ set GOTOOLCHAIN=$env:GOTOOLCHAIN
 set CGO_ENABLED=$env:CGO_ENABLED
 (
 whoami /priv
+reg query HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\AppModelUnlock /v AllowDevelopmentWithoutDevLicense
 icacls "$work\tmp"
 echo ::endgroup::
 ) > "$out" 2>&1
