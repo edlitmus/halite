@@ -86,7 +86,16 @@ func TestPresentAppliesOnceAndThenFindsItInPlace(t *testing.T) {
 
 // recurse covers every path beneath, asks each one, skips the symlink,
 // and changes only the paths that need it.
+//
+// It holds the name branch, which recorded getfacl answers can drive; on
+// an NFSv4 tree FreeBSD takes the descriptor branch, which reads the
+// real ACL, so the branch is pinned here. acl_fd_freebsd_test.go covers
+// the other.
 func TestPresentRecursesPathByPathAndSkipsSymlinks(t *testing.T) {
+	aclStateByDescriptor = func(*exec.Context, *os.Root, string, string, aclStateRequest, *value.Map) (bool, error) {
+		return false, nil
+	}
+	t.Cleanup(func() { aclStateByDescriptor = aclStateApplyByDescriptor })
 	root := aclTree(t)
 	c := aclContext(map[string]exec.Result{
 		"getfacl " + root:                         {Stdout: aclCapture(t, "debian13", "default-dir")},
@@ -202,5 +211,20 @@ func TestPresentOnAnNFSv4PathSetsAnAllowEntry(t *testing.T) {
 	}
 	if cmds := aclSetfaclCommands(c); len(cmds) != 1 || cmds[0] != "setfacl -m user:games:rwx::allow "+path {
 		t.Errorf("setfacl calls = %v", cmds)
+	}
+}
+
+// recurse on a lone file covers that file. The descriptor branch opens
+// the state's path as a tree, which a file is not, and once made the
+// state fail on it instead.
+func TestRecurseOnALoneFileManagesThatFile(t *testing.T) {
+	file := filepath.Join(aclTree(t), "f")
+	c := aclContext(map[string]exec.Result{
+		"getfacl " + file: {Stdout: aclCapture(t, "debian13", "trivial-file")},
+	})
+	res := aclStateCall(t, c, "acl.present",
+		aclArgs("name", file, "acl_type", "user", "acl_name", "nobody", "perms", "rwx", "recurse", true))
+	if !res.Succeeded() || res.Changes.Len() != 1 {
+		t.Fatalf("recurse on a file = %+v, want that one path changed", res)
 	}
 }

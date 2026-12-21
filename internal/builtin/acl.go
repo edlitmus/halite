@@ -787,48 +787,15 @@ func aclSetFn(c *exec.Context, args *value.Map) (any, error) {
 		return nil, errors.New("this path's ACL is NFSv4, which has no default ACL: " +
 			"inheritance is set with flags (file_inherit, dir_inherit) instead")
 	}
-	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
-		return nil, err
-	}
-	wantPerms, err := canonicalPerms(permsRaw)
+	plan, err := planNFSv4Set(path, current, tag, qualifier, permsRaw, flagsRaw, typ)
 	if err != nil {
 		return nil, err
 	}
-	wantFlags, err := canonicalFlags(flagsRaw)
-	if err != nil {
-		return nil, err
+	if !plan.changed {
+		return aclMutateResult(c, false, plan.unchanged, nil), nil
 	}
-
-	existing := findACLEntry(current, tag, qualifier, typ)
-
-	target := tag + aclQualifierSuffix(qualifier)
-	var changed bool
-	var before string
-	switch existing {
-	case nil:
-		changed = true
-		before = "absent"
-	default:
-		// existing.permissions and existing.flags are already the exact
-		// column-ordered strings getfacl prints — the same alphabet
-		// canonicalPerms/canonicalFlags build from a caller's short form,
-		// long form or named set — so they compare directly against
-		// wantPerms/wantFlags rather than through canonicalPerms again,
-		// which would read their '-' padding as an unknown letter.
-		changed = existing.permissions != wantPerms || existing.flags != wantFlags
-		before = fmt.Sprintf("permissions %s, flags %s", existing.permissions, existing.flags)
-	}
-
-	if !changed {
-		return aclMutateResult(c, false, fmt.Sprintf("%s already has %s %s with permissions %s.", path, target, typ, permsRaw), nil), nil
-	}
-
-	after := fmt.Sprintf("permissions %s, flags %s", permsRaw, flagsRaw)
-	change := value.NewMap(1)
-	change.Set(target, states.Change(before, after))
-	comment := fmt.Sprintf("%s's %s entry for %s would be set to %s.", path, typ, target, after)
 	if c.Test {
-		return aclMutateResult(c, true, comment, change), nil
+		return aclMutateResult(c, true, plan.would, plan.change), nil
 	}
 
 	entrySpec := aclEntrySpec(tag, qualifier, permsRaw, flagsRaw, typ)
@@ -836,7 +803,7 @@ func aclSetFn(c *exec.Context, args *value.Map) (any, error) {
 	if recursive {
 		argv = append(argv, "-R")
 	}
-	if existing == nil && position >= 0 {
+	if plan.existing == nil && position >= 0 {
 		argv = append(argv, "-a", strconv.FormatInt(position, 10), entrySpec)
 	} else {
 		argv = append(argv, "-m", entrySpec)
@@ -845,7 +812,71 @@ func aclSetFn(c *exec.Context, args *value.Map) (any, error) {
 	if err := runSetfacl(c, argv, path, "change"); err != nil {
 		return nil, err
 	}
-	return aclMutateResult(c, true, fmt.Sprintf("%s's %s entry for %s was set to %s.", path, typ, target, after), change), nil
+	return aclMutateResult(c, true, plan.done, plan.change), nil
+}
+
+// aclNFSv4Plan is what set or remove decided about one NFSv4 ACL, kept
+// apart from carrying it out because it is carried out two ways: by
+// setfacl on a path, and by __acl_set_fd on a descriptor a recursive
+// state opened (finding 66). next is the whole ACL afterwards, which
+// only the descriptor path needs; setfacl works it out itself, and the
+// live test in acl_fd_freebsd_test.go holds the two to the same answer.
+type aclNFSv4Plan struct {
+	changed                bool
+	change                 *value.Map
+	unchanged, would, done string
+	existing               *aclEntry
+	next                   []aclEntry
+}
+
+func planNFSv4Set(path string, current []aclEntry, tag, qualifier, permsRaw, flagsRaw, typ string) (aclNFSv4Plan, error) {
+	var plan aclNFSv4Plan
+	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
+		return plan, err
+	}
+	wantPerms, err := canonicalPerms(permsRaw)
+	if err != nil {
+		return plan, err
+	}
+	wantFlags, err := canonicalFlags(flagsRaw)
+	if err != nil {
+		return plan, err
+	}
+
+	plan.existing = findACLEntry(current, tag, qualifier, typ)
+
+	target := tag + aclQualifierSuffix(qualifier)
+	var before string
+	switch plan.existing {
+	case nil:
+		plan.changed = true
+		before = "absent"
+		// setfacl -m puts a brand-new entry first, measured.
+		plan.next = append([]aclEntry{{tag: tag, qualifier: qualifier, permissions: wantPerms, flags: wantFlags, typ: typ}}, current...)
+	default:
+		// existing.permissions and existing.flags are already the exact
+		// column-ordered strings getfacl prints — the same alphabet
+		// canonicalPerms/canonicalFlags build from a caller's short form,
+		// long form or named set — so they compare directly against
+		// wantPerms/wantFlags rather than through canonicalPerms again,
+		// which would read their '-' padding as an unknown letter.
+		plan.changed = plan.existing.permissions != wantPerms || plan.existing.flags != wantFlags
+		before = fmt.Sprintf("permissions %s, flags %s", plan.existing.permissions, plan.existing.flags)
+		plan.next = append([]aclEntry(nil), current...)
+		for i := range plan.next {
+			if &current[i] == plan.existing {
+				plan.next[i].permissions, plan.next[i].flags = wantPerms, wantFlags
+			}
+		}
+	}
+
+	plan.unchanged = fmt.Sprintf("%s already has %s %s with permissions %s.", path, target, typ, permsRaw)
+	after := fmt.Sprintf("permissions %s, flags %s", permsRaw, flagsRaw)
+	plan.change = value.NewMap(1)
+	plan.change.Set(target, states.Change(before, after))
+	plan.would = fmt.Sprintf("%s's %s entry for %s would be set to %s.", path, typ, target, after)
+	plan.done = fmt.Sprintf("%s's %s entry for %s was set to %s.", path, typ, target, after)
+	return plan, nil
 }
 
 // aclSetPOSIX is set's POSIX.1e branch. The comparison is the same --
@@ -973,27 +1004,15 @@ func aclRemoveFn(c *exec.Context, args *value.Map) (any, error) {
 	if states.Bool(args, "default", false) {
 		return nil, errors.New("this path's ACL is NFSv4, which has no default ACL")
 	}
-	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
+	plan, positions, err := planNFSv4Remove(path, current, tag, qualifier, typ)
+	if err != nil {
 		return nil, err
 	}
-
-	var positions []int
-	for i, e := range current {
-		if e.tag == tag && e.qualifier == qualifier && (typ == "" || e.typ == typ) {
-			positions = append(positions, i)
-		}
+	if !plan.changed {
+		return aclMutateResult(c, false, plan.unchanged, nil), nil
 	}
-
-	target := tag + aclQualifierSuffix(qualifier)
-	if len(positions) == 0 {
-		return aclMutateResult(c, false, fmt.Sprintf("%s has no %s entry for %s.", path, firstNonEmpty(typ, "ACL"), target), nil), nil
-	}
-
-	change := value.NewMap(1)
-	change.Set(target, states.Change(fmt.Sprintf("%d entr%s", len(positions), aclPluralY(len(positions))), 0))
-	comment := fmt.Sprintf("%d ACL entr%s for %s would be removed from %s.", len(positions), aclPluralY(len(positions)), target, path)
 	if c.Test {
-		return aclMutateResult(c, true, comment, change), nil
+		return aclMutateResult(c, true, plan.would, plan.change), nil
 	}
 
 	// High to low: removing an earlier index shifts every later one down
@@ -1009,7 +1028,34 @@ func aclRemoveFn(c *exec.Context, args *value.Map) (any, error) {
 			return nil, err
 		}
 	}
-	return aclMutateResult(c, true, fmt.Sprintf("%d ACL entr%s for %s removed from %s.", len(positions), aclPluralY(len(positions)), target, path), change), nil
+	return aclMutateResult(c, true, plan.done, plan.change), nil
+}
+
+// planNFSv4Remove is remove's NFSv4 decision. positions are the indexes
+// setfacl -x is given, low to high; plan.next is the ACL without them.
+func planNFSv4Remove(path string, current []aclEntry, tag, qualifier, typ string) (aclNFSv4Plan, []int, error) {
+	var plan aclNFSv4Plan
+	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
+		return plan, nil, err
+	}
+
+	var positions []int
+	for i, e := range current {
+		if e.tag == tag && e.qualifier == qualifier && (typ == "" || e.typ == typ) {
+			positions = append(positions, i)
+			continue
+		}
+		plan.next = append(plan.next, e)
+	}
+
+	target := tag + aclQualifierSuffix(qualifier)
+	plan.changed = len(positions) > 0
+	plan.unchanged = fmt.Sprintf("%s has no %s entry for %s.", path, firstNonEmpty(typ, "ACL"), target)
+	plan.change = value.NewMap(1)
+	plan.change.Set(target, states.Change(fmt.Sprintf("%d entr%s", len(positions), aclPluralY(len(positions))), 0))
+	plan.would = fmt.Sprintf("%d ACL entr%s for %s would be removed from %s.", len(positions), aclPluralY(len(positions)), target, path)
+	plan.done = fmt.Sprintf("%d ACL entr%s for %s removed from %s.", len(positions), aclPluralY(len(positions)), target, path)
+	return plan, positions, nil
 }
 
 // aclRemovePOSIX is remove's POSIX.1e branch: one named user or group
