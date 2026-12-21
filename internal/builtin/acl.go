@@ -815,13 +815,13 @@ func aclSetFn(c *exec.Context, args *value.Map) (any, error) {
 	return aclMutateResult(c, true, plan.done, plan.change), nil
 }
 
-// aclNFSv4Plan is what set or remove decided about one NFSv4 ACL, kept
+// aclPlan is what set or remove decided about one ACL, kept
 // apart from carrying it out because it is carried out two ways: by
 // setfacl on a path, and by __acl_set_fd on a descriptor a recursive
 // state opened (finding 66). next is the whole ACL afterwards, which
 // only the descriptor path needs; setfacl works it out itself, and the
 // live test in acl_fd_freebsd_test.go holds the two to the same answer.
-type aclNFSv4Plan struct {
+type aclPlan struct {
 	changed                bool
 	change                 *value.Map
 	unchanged, would, done string
@@ -829,8 +829,8 @@ type aclNFSv4Plan struct {
 	next                   []aclEntry
 }
 
-func planNFSv4Set(path string, current []aclEntry, tag, qualifier, permsRaw, flagsRaw, typ string) (aclNFSv4Plan, error) {
-	var plan aclNFSv4Plan
+func planNFSv4Set(path string, current []aclEntry, tag, qualifier, permsRaw, flagsRaw, typ string) (aclPlan, error) {
+	var plan aclPlan
 	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
 		return plan, err
 	}
@@ -916,23 +916,15 @@ func aclSetPOSIX(c *exec.Context, path string, args *value.Map, access []aclEntr
 		which = "default"
 	}
 
-	target := tag + ":" + qualifier
-	existing := findACLEntry(current, tag, qualifier, "")
-	before := "absent"
-	if existing != nil {
-		if existing.permissions == want {
-			return aclMutateResult(c, false, fmt.Sprintf("%s's %s ACL already has %s:%s.", path, which, target, want), nil), nil
-		}
-		before = existing.permissions
+	plan := planPOSIXSet(path, current, access, which, tag, qualifier, want, isDefault)
+	if !plan.changed {
+		return aclMutateResult(c, false, plan.unchanged, nil), nil
 	}
-
-	change := value.NewMap(1)
-	change.Set(aclChangeKey(isDefault, target), states.Change(before, want))
 	if c.Test {
-		return aclMutateResult(c, true, fmt.Sprintf("%s's %s ACL entry %s would be set to %s.", path, which, target, want), change), nil
+		return aclMutateResult(c, true, plan.would, plan.change), nil
 	}
 
-	spec := target + ":" + want
+	spec := tag + ":" + qualifier + ":" + want
 	argv := []string{"setfacl"}
 	if recursive {
 		argv = append(argv, "-R")
@@ -947,7 +939,69 @@ func aclSetPOSIX(c *exec.Context, path string, args *value.Map, access []aclEntr
 	if err := runSetfacl(c, argv, path, "change"); err != nil {
 		return nil, err
 	}
-	return aclMutateResult(c, true, fmt.Sprintf("%s's %s ACL entry %s was set to %s.", path, which, target, want), change), nil
+	return aclMutateResult(c, true, plan.done, plan.change), nil
+}
+
+// planPOSIXSet is set's POSIX.1e decision, for current -- the access ACL,
+// or a directory's default one -- with want already in getfacl's column
+// form. plan.next is what FreeBSD's setfacl -m leaves (bin/setfacl): the
+// entry changed in place or added, a default ACL seeded first when there
+// is none, then the mask recalculated, unless the entry being set is the
+// mask itself (setfacl's have_mask). Order does not matter here;
+// encodePOSIXACL sorts as libc does.
+func planPOSIXSet(path string, current, access []aclEntry, which, tag, qualifier, want string, isDefault bool) aclPlan {
+	var plan aclPlan
+	target := tag + ":" + qualifier
+	plan.unchanged = fmt.Sprintf("%s's %s ACL already has %s:%s.", path, which, target, want)
+	plan.existing = findACLEntry(current, tag, qualifier, "")
+	before := "absent"
+	if plan.existing != nil {
+		if plan.existing.permissions == want {
+			return plan
+		}
+		before = plan.existing.permissions
+	}
+	plan.changed = true
+	plan.change = value.NewMap(1)
+	plan.change.Set(aclChangeKey(isDefault, target), states.Change(before, want))
+	plan.would = fmt.Sprintf("%s's %s ACL entry %s would be set to %s.", path, which, target, want)
+	plan.done = fmt.Sprintf("%s's %s ACL entry %s was set to %s.", path, which, target, want)
+
+	plan.next = append([]aclEntry(nil), current...)
+	if isDefault && len(current) == 0 {
+		plan.next = aclSeedDefaultEntries(access, tag, qualifier)
+	}
+	if e := findACLEntry(plan.next, tag, qualifier, ""); e != nil {
+		e.permissions = want
+	} else {
+		plan.next = append(plan.next, aclEntry{tag: tag, qualifier: qualifier, permissions: want})
+	}
+	if tag != "mask" {
+		plan.next = aclCalcMask(plan.next)
+	}
+	return plan
+}
+
+// aclCalcMask is libc's acl_calc_mask (lib/libc/posix1e/acl_calc_mask.c),
+// which setfacl runs after every -m and -x: the mask becomes the union
+// of the group class -- every named user, the owning group and every
+// named group -- and is added when there is none, named entries or not.
+func aclCalcMask(entries []aclEntry) []aclEntry {
+	union := []byte("---")
+	for _, e := range entries {
+		if (e.tag == "user" && e.qualifier != "") || e.tag == "group" {
+			for i := range union {
+				if e.permissions[i] != '-' {
+					union[i] = e.permissions[i]
+				}
+			}
+		}
+	}
+	if mask := findACLEntry(entries, "mask", "", ""); mask != nil {
+		mask.permissions = string(union)
+		return entries
+	}
+	return append(entries, aclEntry{tag: "mask", permissions: string(union)})
 }
 
 // aclSeedDefault supplies the three entries a default ACL cannot exist
@@ -959,15 +1013,23 @@ func aclSetPOSIX(c *exec.Context, path string, args *value.Map, access []aclEntr
 // named twice in one call.
 func aclSeedDefault(access []aclEntry, tag, qualifier string) string {
 	var seed strings.Builder
+	for _, e := range aclSeedDefaultEntries(access, tag, qualifier) {
+		seed.WriteString(e.tag + "::" + e.permissions + ",")
+	}
+	return seed.String()
+}
+
+func aclSeedDefaultEntries(access []aclEntry, tag, qualifier string) []aclEntry {
+	var seed []aclEntry
 	for _, base := range []string{"user", "group", "other"} {
 		if base == tag && qualifier == "" {
 			continue
 		}
 		if e := findACLEntry(access, base, "", ""); e != nil {
-			seed.WriteString(base + "::" + e.permissions + ",")
+			seed = append(seed, *e)
 		}
 	}
-	return seed.String()
+	return seed
 }
 
 func aclChangeKey(isDefault bool, target string) string {
@@ -1033,8 +1095,8 @@ func aclRemoveFn(c *exec.Context, args *value.Map) (any, error) {
 
 // planNFSv4Remove is remove's NFSv4 decision. positions are the indexes
 // setfacl -x is given, low to high; plan.next is the ACL without them.
-func planNFSv4Remove(path string, current []aclEntry, tag, qualifier, typ string) (aclNFSv4Plan, []int, error) {
-	var plan aclNFSv4Plan
+func planNFSv4Remove(path string, current []aclEntry, tag, qualifier, typ string) (aclPlan, []int, error) {
+	var plan aclPlan
 	if err := aclValidateTagQualifier(tag, qualifier); err != nil {
 		return plan, nil, err
 	}
@@ -1071,9 +1133,8 @@ func aclRemovePOSIX(c *exec.Context, path string, args *value.Map, access []aclE
 	qualifier := states.Str(args, "qualifier", "")
 	isDefault := states.Bool(args, "default", false)
 
-	if (tag != "user" && tag != "group") || qualifier == "" {
-		return nil, fmt.Errorf("on a POSIX.1e ACL only a named user or group entry can be removed; "+
-			"%s:%s is one of the entries every such ACL has", tag, qualifier)
+	if err := aclValidatePOSIXRemoval(tag, qualifier); err != nil {
+		return nil, err
 	}
 	if typ := states.Str(args, "type", ""); typ != "" && typ != "allow" {
 		return nil, errors.New("this path's ACL is POSIX.1e, which has no deny entries")
@@ -1097,17 +1158,14 @@ func aclRemovePOSIX(c *exec.Context, path string, args *value.Map, access []aclE
 		which = "default"
 	}
 
-	target := tag + ":" + qualifier
-	existing := findACLEntry(current, tag, qualifier, "")
-	if existing == nil {
-		return aclMutateResult(c, false, fmt.Sprintf("%s's %s ACL has no entry for %s.", path, which, target), nil), nil
+	plan := planPOSIXRemove(path, current, which, tag, qualifier, isDefault)
+	if !plan.changed {
+		return aclMutateResult(c, false, plan.unchanged, nil), nil
 	}
-
-	change := value.NewMap(1)
-	change.Set(aclChangeKey(isDefault, target), states.Change(existing.permissions, "absent"))
 	if c.Test {
-		return aclMutateResult(c, true, fmt.Sprintf("%s's %s ACL entry %s would be removed.", path, which, target), change), nil
+		return aclMutateResult(c, true, plan.would, plan.change), nil
 	}
+	target := tag + ":" + qualifier
 	argv := []string{"setfacl"}
 	if isDefault {
 		argv = append(argv, "-d")
@@ -1116,7 +1174,43 @@ func aclRemovePOSIX(c *exec.Context, path string, args *value.Map, access []aclE
 	if err := runSetfacl(c, argv, path, "remove "+target+" from"); err != nil {
 		return nil, err
 	}
-	return aclMutateResult(c, true, fmt.Sprintf("%s's %s ACL entry %s was removed.", path, which, target), change), nil
+	return aclMutateResult(c, true, plan.done, plan.change), nil
+}
+
+// aclValidatePOSIXRemoval refuses the owner, owning group, other and mask
+// entries; see aclRemovePOSIX.
+func aclValidatePOSIXRemoval(tag, qualifier string) error {
+	if (tag != "user" && tag != "group") || qualifier == "" {
+		return fmt.Errorf("on a POSIX.1e ACL only a named user or group entry can be removed; "+
+			"%s:%s is one of the entries every such ACL has", tag, qualifier)
+	}
+	return nil
+}
+
+// planPOSIXRemove is remove's POSIX.1e decision. plan.next is what
+// setfacl -x leaves: the entry gone and the mask recalculated, which
+// setfacl does after every -x (need_mask) and acl_calc_mask does by
+// keeping or adding a mask even with no named entry left.
+func planPOSIXRemove(path string, current []aclEntry, which, tag, qualifier string, isDefault bool) aclPlan {
+	var plan aclPlan
+	target := tag + ":" + qualifier
+	plan.unchanged = fmt.Sprintf("%s's %s ACL has no entry for %s.", path, which, target)
+	plan.existing = findACLEntry(current, tag, qualifier, "")
+	if plan.existing == nil {
+		return plan
+	}
+	plan.changed = true
+	plan.change = value.NewMap(1)
+	plan.change.Set(aclChangeKey(isDefault, target), states.Change(plan.existing.permissions, "absent"))
+	plan.would = fmt.Sprintf("%s's %s ACL entry %s would be removed.", path, which, target)
+	plan.done = fmt.Sprintf("%s's %s ACL entry %s was removed.", path, which, target)
+	for _, e := range current {
+		if e.tag != tag || e.qualifier != qualifier {
+			plan.next = append(plan.next, e)
+		}
+	}
+	plan.next = aclCalcMask(plan.next)
+	return plan
 }
 
 func aclWipeFn(c *exec.Context, args *value.Map) (any, error) {

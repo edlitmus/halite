@@ -65033,6 +65033,74 @@ they skip there.
   known only to NSS is refused when written. An id with no local name
   reads back as its number, where getfacl would print the name.
 
+#### 5.888.2 POSIX.1e trees on FreeBSD go through a descriptor too (2026-12-21)
+
+Issue #1215, second part. A recursive state on a UFS tree with
+POSIX.1e ACLs (mounted with `acls`) now works the way 5.888.1 made NFSv4
+trees work. It opens each path beneath the root, reads and sets its
+access ACL (or a directory's default ACL) with `__acl_get_fd` and
+`__acl_set_fd`, and runs no getfacl or setfacl. Linux still goes the
+5.888 way, so the issue stays open.
+
+**What setfacl does that the descriptor path now has to do.** setfacl
+does more than hand libc one entry. Its source on beastie
+(`/usr/src/bin/setfacl`, FreeBSD 15.2) and libc's
+(`lib/libc/posix1e`) show three things, all copied into the shared
+plans (`planPOSIXSet`, `planPOSIXRemove`):
+- After every `-m` and every `-x` it recalculates the mask
+  (`need_mask`), unless the entry given is the mask itself
+  (`have_mask`). `acl_calc_mask` makes the mask the union of every named
+  user, the owning group and every named group. It adds a mask when
+  there is none, even with no named entry, and keeps it when the last
+  named entry goes. `aclCalcMask` does the same.
+- An empty default ACL is seeded from the access ACL. This build already
+  did that for FreeBSD's setfacl (`aclSeedDefault`), whose own call
+  fails without it. The seed is now a list of entries that both paths
+  use.
+- libc sorts a POSIX.1e ACL by tag and then id before `acl_set_fd`
+  (`_posix1e_acl_sort`). `encodePOSIXACL` sorts the same way, so order
+  does not matter to the plans.
+
+The family is asked of `fpathconf`: `_PC_ACL_NFS4` and now also
+`_PC_ACL_EXTENDED`. A filesystem with neither (UFS without `acls`) goes
+the name way, where setfacl refuses as before. Reading a directory's
+default ACL when it has none gives zero entries, not an error
+(measured), just as `getfacl -d` prints only its header. The codec file
+is now `acl_struct.go`, since it holds both families.
+
+**Tests.** Each was run on beastie against a 64 MB UFS memory disk mounted
+with `acls` (`mdconfig -t swap`, `newfs -U`, `mount -o acls`), named by
+`HALITE_TEST_UFS_DIR`:
+- `TestADecodedPOSIXACLReadsAsGetfaclPrintedIt` and
+  `TestEncodingPOSIXEntriesInAnyOrderGivesTheKernelsBytesBack` use the
+  struct the kernel returned for a default ACL and what `getfacl -d`
+  printed for it. Removing the sort fails the second.
+- `TestThePOSIXDescriptorPathLeavesTheACLSetfaclWould` runs ten steps
+  on an access ACL and four on a default ACL, both ways. Four breaks
+  each fail it: no mask recalculation after a set, none after a remove,
+  a recalculation when the mask itself is set, and no seeding. The
+  remove break passed at first, because no step's removal changed the
+  mask. Two steps were added so that one does.
+- `TestASwapAfterTheOpenCannotMoveTheACLToTheLinksTarget` now runs for
+  each family, through the function the state calls once the file is
+  open.
+- `TestARecursiveStateRunsNoToolOnEitherFamilysTree` runs `acl.present`
+  with `recurse` on an NFSv4 tree, a POSIX.1e tree, and a POSIX.1e
+  default ACL. It asserts that no command ran and that every path has
+  the entry, read back by getfacl. Sending POSIX.1e down the name branch
+  fails both POSIX.1e cases. The other tests call the descriptor
+  functions directly, so this is the one that would see the state
+  quietly going the old way.
+
+Without `HALITE_TEST_UFS_DIR` the POSIX.1e tests use the temporary
+directory, and skip naming it unless it is UFS mounted with `acls`.
+
+**Not verified.**
+- A POSIX.1e tree on a real UFS host, rather than a memory disk.
+- Whether CI's FreeBSD leg runs the POSIX.1e tests or skips them; no
+  leg sets `HALITE_TEST_UFS_DIR`.
+- Everything 5.888.1 lists as not verified holds here too.
+
 ### 5.889 iptables.save and mdadm's config writers wrote any path as root (2026-12-17)
 
 Findings 35 and 72 of the 2026-12-10 audit.
