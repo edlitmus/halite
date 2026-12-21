@@ -2114,6 +2114,118 @@ for tier 3.**~~ ~~**Run the suite on macOS and FreeBSD.**~~ All done.
 §7.1 keeps the reasoning from the ones whose argument still earns its
 place.
 
+**Before 1.0, 2026-12-21.** This block reads SPEC 32's phase 6 row
+against the build, rather than ranking what is cheapest next. The row
+has three exit conditions: the section 30 targets are met, the review
+findings are closed, and the migration report shows no blocking items
+for the estate. None of the three is fully met. The phase also names
+two pieces of work that are not built, and SPEC 27.1's tier 1 promises
+are not kept.
+
+How this was found: SPEC 30, 31, 32 and 33, `internal/perf`'s target
+table, DIVERGENCE §7 and the 2026-12-10 audit's entries were read on
+`main` at `001da453`. The one thing run was
+`TestPendingPlatformModulesMatchTheSpec`, which logged "65 modules, 17
+pending". No scale run, soak or audit was repeated for this block.
+
+The 2026-11-17 block below is partly stale. #733, #748, #608, #613,
+#306 and #718, which its items 26 to 30 and 25 cite, are closed. The
+open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
+#937, #643, #616 and #311.
+
+33. **Close finding 66 of the 2026-12-10 audit** (#1215, DIVERGENCE
+    5.888). It is the one finding of that audit that is still open, and
+    it can give root to an account that can write inside a tree an
+    `acl` state manages with `recurse: true`. It is on hold since
+    2026-12-18. The fix sets the ACL through a descriptor. On FreeBSD
+    the syscall numbers are already in Go's `syscall` package, and the
+    work is the `struct acl` layout. Both ACL families can be tested on
+    the lab's `freebsd15ufs` row. Linux and macOS need their own check.
+    The ledger has entries for 106 of the audit's findings. That count
+    is a grep for "Finding N of the 2026-12-10 security audit", not a
+    reading of each entry or of `THREAT-MODEL.md` against them, so it
+    does not show that every other finding is closed.
+
+34. **The backtracking regex engine** (SPEC 10.4, 33.8). Phase 6 names
+    it, and nothing of it exists: `regex_engine` accepts only `re2`,
+    and `internal/regexcompat` refuses the constructs by name. This
+    estate's migration is finished, so its report may already have no
+    blocking items. But the engine is still a deliverable of the row,
+    and other estates need it. SPEC can change instead, and that is a
+    decision for the owner.
+
+35. **The SPEC 30 rows that are not met.**
+    - **Never measured:** node idle memory and node idle CPU, which
+      need a node left running and watched (a soak); and cold start to
+      first highstate, which needs SPEC 31's integration matrix.
+    - **The pillar row's cached half:** under 5 ms cached cannot be
+      measured, because no compiled-pillar cache exists. That is a
+      feature, and it would also give `halite_pillar_cache_hits_total`
+      something to count (§3.2).
+    - **A measured miss:** `test.ping` p95 on a FreeBSD hub whose state
+      is on UFS, 33 to 40 s against 10 s (DIVERGENCE 5.279).
+    - **Met on Linux only:** the reactor row. FreeBSD is not run.
+    - **Met:** nodes per hub, relays, dispatch, hub memory and the file
+      server, by recorded runs; the two compile rows by `make perf`.
+      SPEC 31 says a release does not wait on scale runs. The rest of
+      the scale work is #1054, #1055 and #1053.
+
+36. **SPEC 31's integration matrix.** A containerized hub and nodes on
+    every tier 1 platform, exercising enrollment, highstate, pillar,
+    beacons, reactors, orchestration, agentless mode and the API. It
+    does not exist, and item 35's cold-start row waits on it. Chaos and
+    upgrade testing are built. Reproducibility is met by two builders
+    from one provider, and nobody outside the project has reproduced a
+    digest.
+
+37. **Issue 321's last follow-ups** (#616, #643). The owner ruled on
+    2026-11-08 that issue 321 is SPEC 31's external review. Its upgrade
+    checklists are still open: 4 boxes of #616 and 47 of #643, most of
+    them waiting on the AWS estate's deployed configuration. #995 is
+    the same kind of list for the crypto changes. Whether the review
+    read `internal/transport` is recorded neither way.
+
+38. **Tier 1, as SPEC 27.1 promises it.**
+    - **Packages:** none is built for any tier 1 platform (`.deb`,
+      `.rpm`, `.msi`, the FreeBSD package), and no container image is
+      built. Tarballs, SBOMs, provenance and signatures ship.
+    - **CI:** none on Ubuntu 22.04 or 26.04, Debian 13, RHEL, Rocky 8,
+      Alma 9, Amazon Linux 2023, FreeBSD 14, or Windows Server 2019 or
+      2025. Every tier 1 leg is amd64.
+    - **Windows parity:** 13 of the 17 pending platform modules are
+      Windows. Eleven are to be built; `win_dsc` and `win_lgpo` are
+      meant as extensions. The `win_wua` state is missing too. The
+      other four are `debbuild`, `subscription_manager` (needs a RHEL
+      subscription), `apt_key` (not planned) and `mac_assistive` (out
+      of the build on purpose).
+
+    This fleet installs from source and has no Windows host, which is
+    why the earlier blocks demote packaging. SPEC still promises both.
+    Item 39 asks which one moves.
+
+39. **Decisions that need the owner, not a commit.**
+    - **The name** (SPEC 33.1): still provisional, with the name search
+      and trademark check SPEC requires not done.
+    - **The compatibility horizon** (SPEC 33.2): the config shim has no
+      removal date.
+    - **The scope of 1.0:** whether packages, the Windows set (SPEC
+      33.9) and the regex engine (item 34) stay 1.0 requirements, or
+      SPEC moves them after 1.0.
+    - **`tlsauth=no256ecc`** (#1209): a date for refusing P-256 and
+      Ed25519 keys in TLS.
+    - **Who may publish a release** (#311): a written decision, beside
+      the first release signed through SSO or an assumed role.
+
+40. **The documents.** The handbook and the generated pages are held to
+    the code by audits. This file is not, as its own note says, and its
+    counts drift between amendments. Re-measure §0's table and §2.3's
+    counts before the release that calls itself 1.0.
+
+Suggested order: item 33, because it is a security hole on the
+production platform; then item 39's decisions, because they decide
+how large items 34, 36 and 38 are; then a node soak for item 35, which
+needs one machine and time rather than a lab.
+
 **What is left, 2026-11-17.** Every block below this one is done,
 demoted, or waiting on something it names, so this block is the ranked
 order as it stands. The others stay for the reason §7.1 gives, and the
