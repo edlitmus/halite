@@ -65101,6 +65101,91 @@ directory, and skip naming it unless it is UFS mounted with `acls`.
   leg sets `HALITE_TEST_UFS_DIR`.
 - Everything 5.888.1 lists as not verified holds here too.
 
+#### 5.888.3 Linux trees go through a descriptor too (2026-12-21)
+
+Issue #1215, third part. A recursive state on a Linux filesystem that
+keeps POSIX.1e ACLs now works the way 5.888.1 and 5.888.2 made FreeBSD
+trees work. It opens each path beneath the root and reads and sets its
+ACL through that descriptor, with `fgetxattr` and `fsetxattr` on
+`system.posix_acl_access` or `system.posix_acl_default`. It runs no
+getfacl or setfacl. The issue planned `setfacl` on `/proc/self/fd/N`.
+Setting the attribute directly gives the same result with no tool and no
+name, so this build does that instead.
+
+**Measured on system76-pc** (Ubuntu 24.04, kernel 6.18, ext4, acl
+2.3.2), by a probe run as root and then the tests below:
+- The attribute is a little-endian version (2), then eight bytes an
+  entry: tag (u16), permissions (u16), id (u32), and 0xffffffff where
+  the entry names nobody. The tag and permission numbers are FreeBSD's
+  POSIX.1e ones. So the entry translation is now shared
+  (`posixEntriesFromRaws`, `posixRawsFromEntries`), and only the layout
+  differs (`acl_xattr.go`).
+- `fgetxattr` and `fsetxattr` on an `O_PATH` descriptor fail with
+  EBADF, as `__acl_set_fd` does on FreeBSD. Opening
+  `/proc/self/fd/N` for reading gives a descriptor with the same device
+  and inode, so that is Linux's `aclReopen`. Without `/proc` the reopen
+  fails, and the state refuses the path rather than go by name.
+- The kernel itself refuses entries out of order, and a named entry with
+  no mask (both EINVAL). The encoder sorts, and the plans already add
+  the mask.
+- A file with only the three required entries has no attribute
+  (ENODATA). Writing such an ACL removes the attribute and sets the
+  mode. A missing access attribute is read as the ACL the mode spells
+  (`posixACLFromMode`), which is what getfacl prints, and a missing
+  default attribute as no entries.
+- sysfs answers EOPNOTSUPP, so that is how `aclFamilyFD` knows a
+  filesystem that keeps no ACLs; such a tree goes by name as before.
+  ext4 and tmpfs answer ENODATA for a file without an ACL.
+
+Linux's setfacl recalculates the mask and seeds an empty default ACL as
+FreeBSD's does. That is not taken from its source: the parity test
+below runs the same fourteen steps both ways and they agree.
+
+**Tests.** The live descriptor tests moved to `acl_fd_unix_test.go` and
+run on both platforms; the two NFSv4-only ones stay in
+`acl_fd_freebsd_test.go`. Run on system76-pc as an ordinary account,
+and on beastie again (ZFS, and a UFS memory disk with `acls`):
+- `TestALinuxACLAttributeDecodesAsGetfaclPrintedIt` and
+  `TestEncodingALinuxACLInAnyOrderGivesTheKernelsBytesBack` use an
+  access attribute and a default attribute that `fgetxattr` returned,
+  with what getfacl printed for the same files. Removing the sort fails
+  the second, and on Linux every live test too.
+- `TestThePOSIXDescriptorPathLeavesTheACLSetfaclWould`,
+  `TestASwapAfterTheOpenCannotMoveTheACLToTheLinksTarget` and
+  `TestARecursiveStateRunsNoToolOnEitherFamilysTree` pass on ext4.
+  Reading a missing attribute as no entries fails all three. The
+  default-ACL step names `nogroup` now, not `wheel`, which stock Ubuntu
+  does not have.
+- `TestASwapBetweenTheOpenAndTheReopenCannotMoveTheACL` is new. It swaps
+  the name for a link between the `O_PATH` open and the reopen, at a
+  seam (`aclBeforeReopen`). A reopen by name passed every test above,
+  because they all swap after the reopen. With this test, that break
+  fails on Linux, and on FreeBSD for both families.
+- The tests decided whether to skip by asking `aclFamilyFD`, the code
+  under test. So a build whose `aclFamilyFD` never answered POSIX.1e
+  skipped the tests that should have caught it, and passed. They now
+  ask getfacl, and confirm a POSIX.1e answer by having setfacl write a
+  mask. With that, the break fails the no-tool test.
+- `TestADefaultACLRecursesOverDirectoriesOnly` drives the name branch
+  with recorded getfacl answers. On ext4 the state took the descriptor
+  branch instead and failed, so it is pinned to the name branch
+  (`pinACLStateToNames`), as `TestPresentRecursesPathByPathAndSkipsSymlinks`
+  already was.
+- `TestLiveACLStatesOnPOSIXOneACLs` and
+  `TestLiveACLWipeLeavesATrivialPOSIXOneACL` pass as root with
+  `HALITE_SYSTEM_LIVE=1`, under `/tmp` and `/var/tmp` (both ext4).
+  Their recursive cases now go through descriptors.
+
+**Not verified.**
+- Any Linux filesystem but ext4 and tmpfs: XFS, btrfs, and ZFS on Linux
+  with `acltype=posixacl`.
+- A host where `fs.protected_hardlinks` is 0. The hard-link refusal is
+  the same code as on FreeBSD, but it was not run there.
+- arm64 and other architectures. `O_PATH` is given as 0x200000
+  (010000000), its value in `asm-generic/fcntl.h` and glibc's x86_64
+  header, both read on system76-pc. This build was run on amd64 only.
+- Everything 5.888.1 and 5.888.2 list as not verified holds here too.
+
 ### 5.889 iptables.save and mdadm's config writers wrote any path as root (2026-12-17)
 
 Findings 35 and 72 of the 2026-12-10 audit.

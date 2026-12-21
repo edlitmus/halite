@@ -84,18 +84,23 @@ func TestPresentAppliesOnceAndThenFindsItInPlace(t *testing.T) {
 	}
 }
 
-// recurse covers every path beneath, asks each one, skips the symlink,
-// and changes only the paths that need it.
-//
-// It holds the name branch, which recorded getfacl answers can drive; on
-// an NFSv4 tree FreeBSD takes the descriptor branch, which reads the
-// real ACL, so the branch is pinned here. acl_fd_freebsd_test.go covers
-// the other.
-func TestPresentRecursesPathByPathAndSkipsSymlinks(t *testing.T) {
+// pinACLStateToNames holds a recursive state on the name branch, which
+// recorded getfacl answers can drive. Without it the state takes the
+// descriptor branch wherever the temporary directory keeps ACLs that
+// branch handles -- ZFS on FreeBSD, and ext4 or tmpfs on Linux -- and
+// reads the real ACL instead of the fixture. acl_fd_unix_test.go covers
+// the descriptor branch.
+func pinACLStateToNames(t *testing.T) {
 	aclStateByDescriptor = func(*exec.Context, *os.Root, string, string, aclStateRequest, *value.Map) (bool, error) {
 		return false, nil
 	}
 	t.Cleanup(func() { aclStateByDescriptor = aclStateApplyByDescriptor })
+}
+
+// recurse covers every path beneath, asks each one, skips the symlink,
+// and changes only the paths that need it.
+func TestPresentRecursesPathByPathAndSkipsSymlinks(t *testing.T) {
+	pinACLStateToNames(t)
 	root := aclTree(t)
 	c := aclContext(map[string]exec.Result{
 		"getfacl " + root:                         {Stdout: aclCapture(t, "debian13", "default-dir")},
@@ -119,6 +124,7 @@ func TestPresentRecursesPathByPathAndSkipsSymlinks(t *testing.T) {
 
 // A default ACL with recurse is managed on the directories alone.
 func TestADefaultACLRecursesOverDirectoriesOnly(t *testing.T) {
+	pinACLStateToNames(t)
 	root := aclTree(t)
 	c := aclContext(map[string]exec.Result{
 		"getfacl " + root:                          {Stdout: aclCapture(t, "freebsd15", "default-dir")},
