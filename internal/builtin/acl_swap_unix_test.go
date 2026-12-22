@@ -3,7 +3,6 @@
 package builtin
 
 import (
-	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -12,25 +11,16 @@ import (
 	"github.com/edlitmus/halite/internal/exec"
 )
 
-// swapAfterWalk runs swap once, at the first command: that is root's own
-// getfacl, after the walk, where an account that can write the tree has
-// its chance to change it.
-type swapAfterWalk struct {
-	*exec.RecordingRunner
-	swap func()
-}
-
-func (s *swapAfterWalk) Run(ctx context.Context, cmd exec.Command) (exec.Result, error) {
-	if s.swap != nil {
-		s.swap()
-		s.swap = nil
-	}
-	return s.RecordingRunner.Run(ctx, cmd)
-}
-
 // A path turned into a link after the walk is refused before getfacl or
 // setfacl reads it, whether the link is the file itself or a directory on
 // the way to it (finding 66 of the 2026-12-10 audit).
+//
+// The swap is made at aclStateWalked. It used to be made at the first
+// command the state ran, which was the same moment until FreeBSD's NFSv4
+// trees went through descriptors and ran no command at all: the swap
+// never happened there and the state rightly succeeded. Whichever branch
+// a platform takes -- names behind aclTargetUnchanged, or a descriptor
+// behind aclOpenInTree -- it now meets the swap.
 func TestARecursiveACLStateRefusesAPathSwappedForALinkAfterTheWalk(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -72,13 +62,20 @@ func TestARecursiveACLStateRefusesAPathSwappedForALinkAfterTheWalk(t *testing.T)
 				"getfacl " + filepath.Join(root, "sub"): {Stdout: aclCapture(t, "debian13", "default-dir")},
 			}
 			c := aclContext(nil)
-			c.Runner = &swapAfterWalk{RecordingRunner: rec, swap: func() {
+			c.Runner = rec
+			swapped := false
+			aclStateWalked = func() {
+				swapped = true
 				if err := tc.swap(root, victim); err != nil {
 					t.Fatal(err)
 				}
-			}}
+			}
+			t.Cleanup(func() { aclStateWalked = func() {} })
 			res := aclStateCall(t, c, "acl.present",
 				aclArgs("name", root, "acl_type", "user", "acl_name", "nobody", "perms", "rwx", "recurse", true))
+			if !swapped {
+				t.Fatal("the swap was never made, so nothing was tested")
+			}
 			if res.Succeeded() {
 				t.Errorf("the state succeeded over a swapped path: %+v", res)
 			}

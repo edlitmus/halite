@@ -64937,6 +64937,102 @@ hard-link case.
 - A race run against the remaining window.
 - On a real host.
 
+#### 5.888.1 On FreeBSD's NFSv4 trees the ACL is now set through a descriptor (2026-12-21)
+
+Issue #1215. This closes the window 5.888 narrowed, on FreeBSD
+filesystems whose ACLs are NFSv4: ZFS, which is most of the estate, and
+UFS mounted with `nfsv4acls`. POSIX.1e trees (UFS by default) and
+Linux still go the 5.888 way, so the issue stays open.
+
+**What changed.** On those filesystems a recursive state no longer runs
+getfacl or setfacl. For each walked path it:
+- opens the path beneath the state's root through `os.Root`, with
+  `O_PATH|O_NOFOLLOW`. `os.Root` refuses any step that leaves the tree
+  (measured: a link to `/etc/hosts` placed in it is refused, "path
+  escapes from parent"). A link in the last place is opened as itself
+  and refused. A link on the way that stays inside the tree is followed
+  (measured), which can only land the entry on another file the same
+  state covers;
+- refuses anything but a directory or a regular file, and a regular
+  file with more than one name, checked on the descriptor;
+- reopens that descriptor for reading with `O_EMPTY_PATH`. `O_PATH`
+  alone is not enough: `__acl_get_fd` works on one, but `__acl_set_fd`
+  fails with `EBADF` (measured). Reopening rather than opening for
+  reading straight away means a device node is never opened;
+- reads the ACL with `__acl_get_fd`, decides with the same plan
+  `acl.set` and `acl.remove` now use (`planNFSv4Set`,
+  `planNFSv4Remove`), and writes it back once with `__acl_set_fd`.
+
+Whether a path's filesystem is NFSv4 is asked of `fpathconf(_PC_ACL_NFS4)`
+(measured: ZFS answers 1, devfs 0). The first version read it from an
+`EINVAL` out of `__acl_get_fd` instead. The kernel also answers `EINVAL`
+when the buffer's `acl_maxcnt` is unset, and that version did not set
+it. So every ZFS path read as "not NFSv4" and quietly went the old way,
+and the new live tests skipped rather than failed. They found it only
+because the skip message named a ZFS directory.
+
+`struct acl` is encoded by `acl_nfsv4_struct.go`, as bytes, so that its
+translation to and from getfacl's spelling is tested on every CI
+platform. The layout (4088 bytes; tag, id and permissions as `uint32`,
+type and flags as `uint16`) was read from the kernel on beastie, not
+taken from the header alone. An entry the translation cannot spell (an
+audit or alarm entry, a successful/failed-access flag, a bit with no
+column) is refused when read, because writing the ACL back would drop it.
+
+Two NFSv4 behaviours `setfacl -m` has were measured, and the plan
+copies them. A brand-new entry goes first. An entry already there
+changes in place.
+
+**What is not closed.** An account that hard-links a root file into
+the tree before the open, and removes that name between the open and
+the link-count check, leaves a file with one name: the root file's own.
+Nothing on the descriptor tells that apart from a file of the tree's.
+The window is two system calls, where 5.888's was a whole tool run. No
+race has been run against it.
+
+**Tests.**
+- `TestADecodedKernelACLReadsAsGetfaclPrintedIt` and
+  `TestEncodingGetfaclsEntriesGivesTheKernelsBytesBack` hold the codec
+  to one captured pair: the struct the kernel returned for a directory,
+  and what getfacl printed for it. Swapping the `r` and `w` bits fails
+  both.
+- `TestEveryPermissionAndFlagLetterReadsThroughTheDescriptorAsGetfaclPrintsIt`
+  sets each of the 14 permission letters and each flag letter with
+  setfacl, and compares the descriptor's reading with getfacl's.
+- `TestTheDescriptorPathLeavesTheACLSetfaclWould` runs eight set and
+  remove steps both ways, on two files, and compares getfacl's answer
+  for both after each step.
+- `TestASwapAfterTheOpenCannotMoveTheACLToTheLinksTarget` opens a path,
+  then turns the file, or the directory on the way, into a link to a
+  file outside the tree. It writes through the descriptor and checks
+  that the link's target is unchanged and the opened file has the
+  entry. Writing by the descriptor's name instead fails both cases.
+- `TestARecursiveACLStateRefusesAPathSwappedForALinkAfterTheWalk` now
+  makes its swap at `aclStateWalked`, straight after the walk, instead
+  of at the state's first command. On ZFS the state runs no command any
+  more, so the swap was never made and the state rightly succeeded. The
+  test now also fails if the swap was not made.
+- `TestRecurseOnALoneFileManagesThatFile`: `recurse` on a regular file
+  covers that file. The first version opened every recursive state's
+  path as a tree, and `os.OpenRoot` refuses a file ("not a directory").
+  So the state failed where it used to work. Opening the tree regardless
+  fails this test.
+
+The live tests need the temporary directory on an NFSv4 filesystem,
+and skip saying so elsewhere. They ran on beastie (FreeBSD 15.2, ZFS) as
+an ordinary account, since a file's owner may set its ACL. CI's FreeBSD
+leg is a VM whose `/tmp` filesystem has not been checked. If it is UFS
+they skip there.
+
+**Not verified.**
+- A recursive state run as root by a node, rather than these tests.
+- A race against the hard-link window above.
+- Names that only NSS knows (LDAP and the like). The ids are spelled
+  with `os/user`, which in this `CGO_ENABLED=0` build reads
+  `/etc/passwd` and `/etc/group` only. getfacl asks NSS. A qualifier
+  known only to NSS is refused when written. An id with no local name
+  reads back as its number, where getfacl would print the name.
+
 ### 5.889 iptables.save and mdadm's config writers wrote any path as root (2026-12-17)
 
 Findings 35 and 72 of the 2026-12-10 audit.

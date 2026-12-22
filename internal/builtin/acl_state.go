@@ -249,13 +249,35 @@ func aclStateApply(c *exec.Context, args *value.Map, names []string, remove bool
 	if err != nil {
 		return states.False(fmt.Sprintf("The tree under %s could not be walked: %v", path, err))
 	}
+	aclStateWalked()
 
 	verb, fn := "set", aclSetFn
 	if remove {
 		verb, fn = "removed", aclRemoveFn
 	}
+	var tree *os.Root
+	// A tree only: recurse on a lone file covers that file, whose name is
+	// the operator's, and os.OpenRoot refuses one.
+	if recurse && aclIsDir(path) {
+		if tree, err = os.OpenRoot(path); err != nil {
+			return states.False(fmt.Sprintf("The tree under %s could not be opened: %v", path, err))
+		}
+		defer tree.Close()
+	}
+	req := aclStateRequest{names: names, tag: tag, perms: states.Str(args, "perms", ""), isDefault: isDefault, remove: remove}
 	changes := value.NewMap(0)
 	for _, target := range targets {
+		if tree != nil {
+			handled, err := aclStateByDescriptor(c, tree, path, target, req, changes)
+			if err != nil {
+				res := states.False(fmt.Sprintf("Not managing the ACL on %s: %v", target, err))
+				res.Changes = changes
+				return res
+			}
+			if handled {
+				continue
+			}
+		}
 		if err := aclTargetUnchanged(path, target); err != nil {
 			res := states.False(fmt.Sprintf("Not managing the ACL on %s: %v", target, err))
 			res.Changes = changes
@@ -341,3 +363,19 @@ func aclPluralS(n int) string {
 	}
 	return "s"
 }
+
+// aclStateRequest is what one ACL state asks of every path it covers.
+type aclStateRequest struct {
+	names             []string
+	tag, perms        string
+	isDefault, remove bool
+}
+
+// aclStateWalked is where an account that can write a tree gets its
+// chance against a recursive state: after the walk, before any path is
+// touched. A test replaces it to make the swap there.
+var aclStateWalked = func() {}
+
+// aclStateByDescriptor is aclStateApplyByDescriptor, held in a variable
+// so a test can pin a recursive state to the name branch.
+var aclStateByDescriptor = aclStateApplyByDescriptor
