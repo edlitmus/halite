@@ -59848,6 +59848,60 @@ The digests of `halite-ext-signer-kms` and `halite-ext-signer-local` are re-reco
 
 **Not decided here:** whether `LoadCASet` should refuse a `ca.crt` that holds a non-classical CA. Today `ReadCAs` accepts it and `keys rotate-ca status` lists it under `trusts`. **Not run:** a hub and node on real binaries with such a `ca.crt`; the test builds the set in memory.
 
+#### 5.804.2 The two chains, run on FreeBSD and Linux, and against an older node (issue 1209, 2026-12-22)
+
+5.804 was demonstrated only on darwin/arm64. Its "not run" list began
+with Linux, FreeBSD, and an older node. This entry is step 1 of issue
+1209, and it runs those before anything is built on the two chains.
+Nothing in the code changed.
+
+**FreeBSD 15.2, amd64 (beastie), go1.27.5, natively.**
+
+- All 17 tests named in 5.804 and its successors (`internal/pki`,
+  `internal/hub`, `internal/keystore`, `cmd/halite-hub`) pass with `-v`,
+  and none is skipped. That includes `TestARotationCarriesARunningNodeAcross`
+  on real binaries.
+- **OpenSSL 3.5.9** against a real `halite-hub serve` on an empty PKI
+  directory:
+  - With the token, and the two CAs or the ML-DSA CA alone as
+    `-CAfile`: `Peer signature type: mldsa87` and `Verify return code:
+    0`. Both certificates in the chain are ML-DSA-87.
+  - Without the token: `ecdsa_secp384r1_sha384`.
+  - With the token and `-sigalgs ecdsa_secp384r1_sha384`: P-384.
+- **FIPS.** A hub built with `GOFIPS140=v1.26.0-cd900eea` and run with
+  `GODEBUG=fips140=only` (its log says `fips v1.26.0`) serves `mldsa87`
+  with the token, and P-384 without it. The `internal/pki` and
+  `internal/hub` suites pass under the same settings.
+
+**Linux, Ubuntu 24.04, amd64 (system76-pc).** The tests were
+cross-compiled, because that host's Go is 1.24. The same 17 tests pass,
+and the 14 in `internal/pki` and `internal/hub` pass again as a FIPS
+build under `fips140=only`. The rotation
+test's `go build` was replaced by a shim that copies in the
+cross-compiled binaries, so its pass is the real binaries running on
+Linux. The host's OpenSSL is 3.0.13, which has no ML-DSA, so the
+OpenSSL probe was not repeated there.
+
+**An older node.** A `halite-node` was built from `4d51a860`, the
+commit before #982 added the ALPN token. It does not offer the token,
+so it gets the P-384 chain by construction; this run tests what else
+it meets. It enrolled against today's hub in manual mode. It was sent
+a `ca.crt` holding both CAs, and it kept both. It connected, and after
+a hub restart it reconnected and answered `test.ping` with `True`. So
+an ML-DSA-87 CA in its `ca.crt` does not stop an older node.
+
+One thing for step 3 showed up in the OpenSSL output. The hub's
+CertificateRequest lists `id-ml-dsa-87` in `signature_algorithms`. It
+names only the P-384 CA as acceptable, because the ML-DSA CA certifies
+no client yet.
+
+**Still not run:**
+- A FIPS binary on a FIPS-mode kernel.
+- arm64 on either platform.
+- An older node through a renewal against the two-chain hub.
+- A relay.
+- A rotation of the ML-DSA CA against a running fleet.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
