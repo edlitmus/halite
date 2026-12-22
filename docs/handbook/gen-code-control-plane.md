@@ -551,10 +551,12 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `CASet` (type): CASet is every CA the hub holds, as LoadCASet reads them.
 - `CheckCAs` (func): CheckCAs reports whether every certificate in certs is a CA: one with valid basic constraints that says so, and that may sign certificates.
 - `CheckIssuableKey` (func): CheckIssuableKey refuses a public key the hub would not have generated itself: anything but ECDSA on P-384.
+- `CheckPQBinding` (func): CheckPQBinding says whether the P-384 request vouches for the ML-DSA-87 request's key: it must carry exactly one PQKeyURI, and that one must name pq's key.
 - `DecodeCSR` (func): DecodeCSR reads a PEM certificate request, checks that its key is one this PKI issues, and checks its signature.
 - `DecodeCert` (func): DecodeCert reads a PEM certificate.
 - `DecodeCerts` (func): DecodeCerts reads every certificate in a PEM file, in order.
 - `DecodeKey` (func): DecodeKey reads a PEM private key.
+- `DecodePQCSR` (func): DecodePQCSR is DecodeCSR for the ML-DSA-87 request beside a node's P-384 one: the same parsing and signature check, and an ML-DSA-87 key in place of P-384.
 - `DueForRenewal` (func): DueForRenewal is the halfway point of SPEC 7.4: a certificate is renewed once half its life has passed, so that a renewal that fails has the other half to be retried in.
 - `EncodeCSR` (func): EncodeCSR renders a certificate request as PEM.
 - `EncodeCert` (func): EncodeCert renders a certificate as PEM.
@@ -579,6 +581,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `NewCA` (func): NewCA creates a self-signed enrollment authority.
 - `NewMLDSAMu` (func): NewMLDSAMu starts μ for pub, which must be ML-DSA-87; MLDSAMu says what μ is.
 - `NewNodeCSR` (func): NewNodeCSR builds a certificate request for a node identity.
+- `NewNodeCSRBound` (func): NewNodeCSRBound is NewNodeCSR for a node that also holds an ML-DSA-87 key: the request carries PQKeyURI of that key.
 - `NewPQCA` (func): NewPQCA creates a self-signed ML-DSA-87 enrollment CA, with the constraints NewCA gives the P-384 one.
 - `NodeIDFromCSR` (func): NodeIDFromCSR reads the identity a request asks for.
 - `NodeIDFromCert` (func): NodeIDFromCert reads the authoritative identity out of a certificate.
@@ -587,6 +590,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `OperatorCertFile` (func): OperatorCertFile is the certificate for an operator called name.
 - `OperatorFromCert` (func): OperatorFromCert reads an operator's name, and refuses a certificate that is not one.
 - `OperatorURI` (func): OperatorURI is the identity an operator's certificate carries.
+- `PQKeyURI` (func): PQKeyURI names an ML-DSA-87 public key by the SHA-256 of its SubjectPublicKeyInfo, as halite://pq-key/sha256/<hex>.
 - `ParseKeyAlgorithm` (func): ParseKeyAlgorithm reads the configured algorithm.
 - `ParseSerial` (func): ParseSerial reads a serial back from the spelling SerialString gives it, so that a record on disk can name a certificate.
 - `PinMatches` (func): PinMatches reports whether the fingerprint want names any CA in sets.
@@ -602,10 +606,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
 - `UndoCommand` (func): UndoCommand is the body of `undo-pki-layout`, shared by halite-hub and halite-node so that the page that quotes its output quotes one thing.
 - `UndoConflictError` (type): UndoConflictError is a refusal: a top-level file has the name of a file in a role directory and different bytes.
-- `UndoLayout` (func): UndoLayout moves a pki_dir root back to the flat layout older binaries read: every file in `<root>/hub` and `<root>/node` goes to `<root>`, and the two directories are removed when nothing is left in them.
-- `UndoReport` (type): UndoReport is what UndoLayout did.
-- `UndoStep` (type): UndoStep is one thing UndoLayout did, or in a dry run would do, to one file.
-- `ValidateNodeID` (func): ValidateNodeID accepts the identities a node may enrol under.
+- … and 4 more; see the source.
 
 ## `internal/pki/pkitest`
 
@@ -640,6 +641,7 @@ One JSON file per node, named for the node, written atomically. A directory rath
 
 - `Authority` (type)
 - `Behind` (func): Behind reports how a node's record stands against the hub's CAs: whether it has not been sent the bundle the hub trusts now (unsent), and whether its certificate is from a CA other than the one the hub issues from (oldIssuer).
+- `CurrentCert` (type): CurrentCert is a certificate a record holds now: its P-384 one, and its ML-DSA-87 one if it has one.
 - `DeletedCert` (type): DeletedCert is a certificate whose record was deleted while it could still be presented.
 - `InheritOwner` (func): InheritOwner gives a file its directory's owner and group, when this process is root and the directory belongs to someone else.
 - `Mode` (type): Mode is the enrollment mode of SPEC 7.3.

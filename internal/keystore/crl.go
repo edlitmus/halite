@@ -58,8 +58,10 @@ func (a *Authority) crlEntries() ([]pki.RevokedCert, error) {
 		}
 	}
 	for _, rec := range records {
-		if rec.State == Revoked && rec.Serial != "" {
-			add(pki.RevokedCert{Serial: rec.Serial, At: rec.Updated, Issuer: pki.IssuerIDOfPEM(rec.Cert)})
+		if rec.State == Revoked {
+			for _, c := range rec.Current() {
+				add(pki.RevokedCert{Serial: c.Serial, At: rec.Updated, Issuer: pki.IssuerIDOfPEM(c.PEM)})
+			}
 		}
 		for _, sup := range rec.Superseded {
 			if sup.Live(now) {
@@ -148,7 +150,13 @@ func (a *Authority) CRL(lifetime time.Duration) ([]byte, int, int64, error) {
 		if err != nil {
 			return err
 		}
-		for _, signer := range set.Signers {
+		// The ML-DSA-87 CA signs a list of its own: the serials it issued
+		// (issue 1209) carry its key ID, so no classical list names them.
+		signers := set.Signers
+		if set.PQ != nil {
+			signers = append(append([]*pki.CA(nil), signers...), set.PQ)
+		}
+		for _, signer := range signers {
 			one, err := signer.CRL(crlEntriesFor(signer, entries), number, lifetime)
 			if err != nil {
 				return err

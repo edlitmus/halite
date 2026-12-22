@@ -77,9 +77,11 @@ type CASet struct {
 	// Rotation is the rotation in progress, or nil.
 	Rotation *Rotation
 	// PQ is the ML-DSA-87 CA (pqca.go), or nil on a hub that has none. It
-	// is not in Trusted: Trusted is what a client certificate is verified
-	// against and what a rotation rewrites, and the ML-DSA CA certifies no
-	// client. It is in Bundle, which is what a node is sent.
+	// is not in Trusted, which is ca.crt and what a rotation rewrites: this
+	// CA is replaced by its own files, not by a rotation. It is in Bundle,
+	// which is what a node is sent, and the hub's listener verifies a client
+	// against it beside Trusted, because it certifies nodes' ML-DSA-87
+	// certificates since issue 1209 (DIVERGENCE 5.804.3).
 	PQ *CA
 	// Ignored is what ca.crt held that is not a classical CA, left out of
 	// Trusted. The ML-DSA-87 CA got there when a node's bundle was written
@@ -92,7 +94,7 @@ type CASet struct {
 
 // isClassicalCA is whether a certificate's key is one the hub's enrollment
 // CA can be: ECDSA, RSA or Ed25519. Anything else, the ML-DSA-87 CA
-// included, certifies no client the hub verifies against Trusted.
+// included, is kept out of Trusted, which a rotation rewrites.
 func isClassicalCA(c *x509.Certificate) bool {
 	switch c.PublicKey.(type) {
 	case *ecdsa.PublicKey, *rsa.PublicKey, ed25519.PublicKey:

@@ -73,7 +73,7 @@ func (a *Authority) ResetRenewals(nodeID, account, via, reason string, dryRun bo
 		now := a.now()
 		var moved, stay []SupersededCert
 		for _, sup := range rec.Superseded {
-			if sup.Live(now) && !sup.Asked {
+			if sup.Live(now) && !sup.Asked && !sup.PQ {
 				moved = append(moved, sup)
 			} else {
 				stay = append(stay, sup)

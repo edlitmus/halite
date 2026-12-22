@@ -1263,10 +1263,18 @@ func (h *hubContext) withCA(pair tls.Certificate, err error) (tls.Certificate, e
 }
 
 // trustedCAs is what the listener verifies a client against: every CA in
-// ca.crt, as the reconcile loop last read it.
+// ca.crt, as the reconcile loop last read it, and the ML-DSA-87 CA, which
+// certifies nodes' ML-DSA-87 certificates since issue 1209 (DIVERGENCE
+// 5.804.3). 5.804 left that CA out because it certified no client. It
+// signs only what keystore.Authority issues under pki.IssueNodePQ, and
+// every serial it issues is on the record beside the P-384 one, so the
+// denylist covers it as it does the other.
 func (h *hubContext) trustedCAs() transport.Roots {
 	if set, err := h.auth.CAs(); err == nil {
-		return set.Trusted
+		if set.PQ == nil {
+			return set.Trusted
+		}
+		return append(append(transport.Roots(nil), set.Trusted...), set.PQ.Cert)
 	}
 	return transport.Roots{h.auth.CA.Cert}
 }

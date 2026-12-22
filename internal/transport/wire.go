@@ -104,6 +104,11 @@ const (
 type EnrollRequest struct {
 	// CSR is PEM. The node generates the key and keeps it.
 	CSR string `json:"csr"`
+	// CSRMLDSA87 is PEM: the node's ML-DSA-87 request, whose key CSR names
+	// (pki.PQKeyURI). Sent by a node that holds an ML-DSA-87 key; a hub
+	// without the ML-DSA-87 CA, or older than this field, ignores it
+	// (issue 1209, DIVERGENCE 5.804.3).
+	CSRMLDSA87 string `json:"csr_mldsa87,omitempty"`
 	// Token is a bootstrap token secret, for the token mode of SPEC
 	// 7.3. Empty in every other mode.
 	Token string `json:"token,omitempty"`
@@ -120,6 +125,9 @@ type EnrollResponse struct {
 	// Cert and CA are PEM, present once the request is accepted.
 	Cert string `json:"cert,omitempty"`
 	CA   string `json:"ca,omitempty"`
+	// CertMLDSA87 is PEM, the node's ML-DSA-87 certificate, when the request
+	// carried CSRMLDSA87 and the hub has the ML-DSA-87 CA.
+	CertMLDSA87 string `json:"cert_mldsa87,omitempty"`
 	// Fingerprint is the public key digest an operator compares out of
 	// band before accepting.
 	Fingerprint string `json:"fingerprint,omitempty"`
