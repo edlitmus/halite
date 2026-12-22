@@ -64282,6 +64282,65 @@ pass.
 **Not verified.** A real slow link. The test makes the line slow, not
 the network.
 
+#### 5.869.2 HTTP/2 gave the watchdog a megabyte frame at once (2026-12-22)
+
+5.869.1 counted bytes, but the bytes it counted were the body's. HTTP/2
+gives the body none of a DATA frame until the whole frame has arrived.
+The node let net/http pick the largest frame it would read, and the hub
+sent a job line as one frame of about 1 MiB (`0xff0ec` bytes in the
+goroutine dump below). So a line that took more than 5 s to arrive was
+still silence to the node, and 5.869.1's test did not see it: that test
+flushes each piece, so each piece is a frame of its own.
+
+**Found as a flake.** `TestAJobTooLongForANodeIsRefusedAndOneThatFitsArrives`
+failed in `make check` with "the stream went silent" and then passed 20
+of 20 runs alone. With `-test.cpu=1` it failed 5 of 100 runs, while the
+process used 2,400 ms of CPU in 40 s. So the machine was not busy; the
+stream was stalled. These are the measurements on beastie (FreeBSD
+15.2):
+
+- A goroutine dump taken when the watchdog fired: the hub's subscribe
+  loop was idle in its `select`, and no frame write was pending. The
+  node's HTTP/2 read loop was in `ReadFrame` for a frame of `0xff0ec`
+  bytes, with about 225 KB of it still to come.
+- `netstat` sampled every 250 ms during a failure: the hub's socket
+  held 250 KB in its send queue, the node's receive queue was empty, and
+  the send queue drained by about 700 bytes per sample.
+- beastie runs the RACK TCP stack (`net.inet.tcp.functions_default:
+  rack`, with htcp). With the test's sockets set to the `freebsd` stack
+  through `TCP_FUNCTION_BLK`, it failed 0 of 100 runs. With them set to
+  `rack` explicitly, it failed 62 of 100.
+
+So the trickle is RACK's, over loopback. Why RACK stalls like this was
+not investigated. It does not matter for the fix: a slow link does the
+same to a real node.
+
+**Fixed.** The node's transport sets `HTTP2Config.MaxReadFrameSize` to
+16 KiB, the smallest that HTTP/2 allows. The hub then sends frames of
+that size, so the body hears every 16 KiB.
+
+**Tests.** `TestALineArrivingOverASlowLinkIsNotSilence` serves a 64 KiB
+line written whole, as the hub writes it. The connection carries 1 KiB
+every 100 ms, so the line takes about 6.5 s against a limit of 5 s. The
+test also fails if the line arrives inside the limit, so it cannot pass
+on a link that is not slow.
+- Before the fix it failed with "the stream went silent: nothing from
+  the hub for 5s". It needs no RACK.
+- With the fix it passes.
+
+The original hub test on the default stack, 300 runs each: 188 failed
+before the fix and 0 after.
+
+**Not verified.**
+- A real slow link.
+- The cost of 16 KiB frames to a node's throughput was not measured. It
+  is a 9-byte header for each 16 KiB.
+- Why the batches before the fix ranged from 5% to 63% failed.
+- Every `transport.Client` uses this transport, so every one now
+  reads 16 KiB frames. That includes the node, `halite-api`, and
+  `halite-hub`'s run and relay commands. Their performance with the
+  smaller frames was not measured.
+
 ### 5.870 A `memberOf` group anywhere in the directory granted the roles of a mapped group with the same name (2026-12-17)
 
 Finding 83 of the 2026-12-10 audit.
