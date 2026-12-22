@@ -25,6 +25,14 @@ func newHubTransport(cfg *tls.Config) http.RoundTripper {
 		// is no response header timeout here; the per-request
 		// deadline comes from the context instead.
 		IdleConnTimeout: IdleStreamTimeout,
+		// The smallest frame HTTP/2 allows. The subscribe stream's
+		// silence watchdog counts body bytes (5.869.1), and HTTP/2 gives
+		// the body nothing of a DATA frame until the whole frame is in:
+		// left to net/http's default, the hub sent a job line as one frame
+		// of up to a megabyte, and a line that took 5s to arrive ended
+		// the stream as silent while every byte of it was on its way
+		// (DIVERGENCE 5.869.2).
+		HTTP2: &http.HTTP2Config{MaxReadFrameSize: 16 << 10},
 	}}
 }
 

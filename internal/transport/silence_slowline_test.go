@@ -3,6 +3,7 @@ package transport
 import (
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"strings"
 	"testing"
@@ -60,4 +61,79 @@ func TestALineStillArrivingIsNotSilence(t *testing.T) {
 	if got != len(blob) {
 		t.Fatalf("the node got a blob of %d bytes, sent %d", got, len(blob))
 	}
+}
+
+// The same, with the line written whole, as the hub writes it, and the
+// link slow rather than the writer. The test above flushes each piece,
+// so each is an HTTP/2 frame of its own, and it passed while a node
+// still heard nothing of a line until its last byte: HTTP/2 hands the
+// body a DATA frame only once all of it has arrived, and the node let
+// the hub send frames as long as the line. Found on beastie, whose RACK
+// TCP stack let a 1 MiB job line trickle over loopback (DIVERGENCE
+// 5.869.2).
+//
+// The line is about 64 KiB and the link carries 1 KiB every 100ms, so
+// the line takes some 6.5s against a limit of 5s, and a 16 KiB frame
+// about 1.6s.
+func TestALineArrivingOverASlowLinkIsNotSilence(t *testing.T) {
+	blob := strings.Repeat("x", 64<<10)
+	line, _ := json.Marshal(Message{T: MsgJob, Fun: "test.fits", Kwarg: map[string]any{"blob": blob}})
+	final, _ := json.Marshal(Message{T: MsgPing, Final: true})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc(PathSubscribe, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set(HeaderPingInterval, "1ms")
+		w.WriteHeader(http.StatusOK)
+		w.Write(append(append(line, '\n'), append(final, '\n')...))
+		w.(http.Flusher).Flush()
+	})
+	f := newFixtureOn(t, mux, func(ln net.Listener) net.Listener { return slowListener{ln} })
+	pair, _ := f.enrolledPair(t, "web1.example")
+	client := &Client{HubURL: f.url, CAs: Roots{f.ca.Cert}, Cert: &pair, Timeout: 30 * time.Second}
+	t.Cleanup(client.CloseIdleConnections)
+
+	got := 0
+	began := time.Now()
+	err := client.Subscribe(context.Background(), SubscribeRequest{NodeID: "web1.example"}, func(msg Message) error {
+		if msg.T == MsgJob {
+			got = len(msg.Kwarg["blob"].(string))
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("the stream ended while a line was arriving: %v", err)
+	}
+	if got != len(blob) {
+		t.Fatalf("the node got a blob of %d bytes, sent %d", got, len(blob))
+	}
+	// Or the link was not slow, and this tested nothing.
+	if took := time.Since(began); took < MinStreamSilence {
+		t.Fatalf("the line arrived in %s, inside the silence limit", took)
+	}
+}
+
+// slowListener's connections send 1 KiB every 100ms.
+type slowListener struct{ net.Listener }
+
+func (l slowListener) Accept() (net.Conn, error) {
+	c, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	return slowConn{c}, nil
+}
+
+type slowConn struct{ net.Conn }
+
+func (c slowConn) Write(p []byte) (int, error) {
+	written := 0
+	for written < len(p) {
+		time.Sleep(100 * time.Millisecond)
+		n, err := c.Conn.Write(p[written:min(written+1024, len(p))])
+		written += n
+		if err != nil {
+			return written, err
+		}
+	}
+	return written, nil
 }
