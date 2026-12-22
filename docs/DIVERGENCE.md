@@ -66194,6 +66194,41 @@ up. The lab grants `event.listen`, and the test fails if the stream
 ends within a second. This stops it from passing on a stream that was
 refused.
 
+#### 5.919.1 The test's one-second floor was not the certificate's lifetime (2026-12-22)
+
+The test failed now and then under a loaded full-package run. In one
+failure the stream ended after 984 ms with a nil error, and the hub
+logged that the certificate had expired. The hub was right. The test
+started its clock after it issued the certificate. `NotAfter` is also
+rounded down to the whole second, so a "two-second" certificate can
+have only a little more than one second left when the stream opens.
+The floor of one second from `began` was a guess about the lifetime.
+It was not the lifetime itself.
+
+The test now parses the certificate and judges by its `NotAfter`. The
+stream must not end before `NotAfter`, and it must end before the
+15-second deadline. `FollowEvents` must return nil. A refused stream
+returns an error instead (measured: `remote error: tls: expired
+certificate`), and that is now how the test knows the stream opened,
+not by its duration. The lifetime is three seconds, so at least two
+seconds are left after rounding.
+
+**Reproduced.** We put a one-second sleep after issuing, to stand in
+for a loaded machine. The old test then failed 3 times in 3 with the
+flake's signature: a nil error, after 786 to 978 ms. With the same
+sleep the new test passed 3 times in 3. The stream ended 1 to 3 ms
+after `NotAfter`.
+
+**Breaks.** Each break makes the new test fail:
+- The hub's timer set 500 ms early: "ended 499ms before its
+  certificate expired".
+- The timer never wired: "still open 12.67s after".
+- The certificate expired before the stream opened: "failed rather
+  than ending".
+
+**Not verified.** The flake was rare. We did not repeat the original
+loaded full-package run often enough to show that it is gone.
+
 ### 5.920 logrotate's conf_file read any file and returned what it parsed (2026-12-17)
 
 Finding 37 of the 2026-12-10 audit.
