@@ -234,6 +234,15 @@ func decodePOSIXACL(buf []byte, names aclStructNames) ([]aclEntry, error) {
 	if err != nil {
 		return nil, err
 	}
+	return posixEntriesFromRaws(raws, names)
+}
+
+// posixEntriesFromRaws is the half of decoding that FreeBSD's struct acl
+// and Linux's system.posix_acl_* attribute share: the two kernels use the
+// same tag numbers and the same three permission bits (measured on each,
+// against getfacl), and differ only in how the entries are laid out.
+func posixEntriesFromRaws(raws []aclRawEntry, names aclStructNames) ([]aclEntry, error) {
+	var err error
 	entries := make([]aclEntry, 0, len(raws))
 	for i, r := range raws {
 		if r.typ != 0 || r.flags != 0 {
@@ -272,6 +281,18 @@ func decodePOSIXACL(buf []byte, names aclStructNames) ([]aclEntry, error) {
 // An empty qualifier names the owner or the owning group, as getfacl
 // spells `user::` and `group::`.
 func encodePOSIXACL(entries []aclEntry, names aclStructNames) ([]byte, error) {
+	raws, err := posixRawsFromEntries(entries, names)
+	if err != nil {
+		return nil, err
+	}
+	return writeACLStruct(raws)
+}
+
+// posixRawsFromEntries is encoding's shared half. Linux needs the same
+// order: its kernel refuses an attribute whose entries are out of it
+// with EINVAL (measured on Ubuntu 24.04, kernel 6.18), where FreeBSD's
+// libc sorts before the kernel sees them.
+func posixRawsFromEntries(entries []aclEntry, names aclStructNames) ([]aclRawEntry, error) {
 	raws := make([]aclRawEntry, 0, len(entries))
 	for _, entry := range entries {
 		r := aclRawEntry{id: aclUndefinedID}
@@ -308,7 +329,7 @@ func encodePOSIXACL(entries []aclEntry, names aclStructNames) ([]byte, error) {
 		}
 		return raws[i].id < raws[j].id
 	})
-	return writeACLStruct(raws)
+	return raws, nil
 }
 
 func aclBitsToColumns(bits uint32, letters []byte, table []uint32) (string, error) {

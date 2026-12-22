@@ -817,10 +817,11 @@ func aclSetFn(c *exec.Context, args *value.Map) (any, error) {
 
 // aclPlan is what set or remove decided about one ACL, kept
 // apart from carrying it out because it is carried out two ways: by
-// setfacl on a path, and by __acl_set_fd on a descriptor a recursive
-// state opened (finding 66). next is the whole ACL afterwards, which
-// only the descriptor path needs; setfacl works it out itself, and the
-// live test in acl_fd_freebsd_test.go holds the two to the same answer.
+// setfacl on a path, and through a descriptor a recursive state opened
+// (__acl_set_fd, or fsetxattr on Linux; finding 66). next is the whole
+// ACL afterwards, which only the descriptor path needs; setfacl works it
+// out itself, and the live tests in acl_fd_freebsd_test.go and
+// acl_fd_unix_test.go hold the two to the same answer.
 type aclPlan struct {
 	changed                bool
 	change                 *value.Map
