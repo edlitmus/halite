@@ -23,8 +23,9 @@ import (
 // This narrows the window to one tool run; it does not close it. Closing
 // it needs the ACL set through a descriptor, and FreeBSD has no path that
 // names one (/dev/fd needs fdescfs, which is not mounted by default), so
-// setfacl cannot be handed one. DIVERGENCE 5.888. On FreeBSD NFSv4 trees
-// the state now goes through aclStateApplyByDescriptor instead (5.888.1).
+// setfacl cannot be handed one. DIVERGENCE 5.888. On FreeBSD trees with
+// NFSv4 or POSIX.1e ACLs the state now goes through
+// aclStateApplyByDescriptor instead (5.888.1, 5.888.2).
 func aclTargetUnchanged(root, target string) error {
 	rel, err := filepath.Rel(root, target)
 	if err != nil || rel == "." {
