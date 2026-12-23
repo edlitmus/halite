@@ -51,17 +51,8 @@ func (s *ServingCert) StorePQ(pair tls.Certificate) { s.pq.Store(&pair) }
 // has none.
 func (s *ServingCert) LoadPQ() *tls.Certificate { return s.pq.Load() }
 
-// GetCertificate is tls.Config.GetCertificate: the ML-DSA-87 pair for a
-// client that asks for it and can take it, and the P-384 pair for every
-// other.
-//
-// SupportsCertificate is asked as well as OffersMLDSA87, so that the
-// choice is the one crypto/tls would accept: a client in a mode that
-// strikes ML-DSA from what it verifies falls back to P-384 here rather
-// than failing in the handshake.
+// GetCertificate is tls.Config.GetCertificate: the pair transport.ChooseLeaf
+// picks for this client.
 func (s *ServingCert) GetCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
-	if pq := s.LoadPQ(); pq != nil && hello != nil && transport.OffersMLDSA87(hello) && hello.SupportsCertificate(pq) == nil {
-		return pq, nil
-	}
-	return s.Load(), nil
+	return transport.ChooseLeaf(hello, s.Load(), s.LoadPQ()), nil
 }

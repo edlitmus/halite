@@ -804,6 +804,14 @@ var KeyDocs = map[string]KeyDoc{
 		Group:  "The API service",
 		Detail: "Its key.",
 	},
+	"tls_cert_mldsa87": {
+		Group:  "The API service",
+		Detail: "An ML-DSA-87 certificate the API serves beside `tls_cert`. Shown to a client whose signature algorithms admit only ML-DSA, which is one under `GODEBUG=tlsauth=pq`, and to one that offers the ALPN token `halite/1+ml-dsa-87`; every other client is shown the P-384 certificate, because a Go 1.27 client offers ML-DSA by default whatever roots it holds. Set both settings or neither. A pair whose key is not ML-DSA-87 stops the service at startup and is not served if it replaces this one later. Read again when it changes, as the P-384 one is. Go loads an ML-DSA key only in its seed-only form, and OpenSSL 3.5 writes both the seed and the expanded key unless told otherwise, which stops the service at startup; `openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY.seed` converts one.",
+	},
+	"tls_key_mldsa87": {
+		Group:  "The API service",
+		Detail: "The key for `tls_cert_mldsa87`.",
+	},
 	"api_operator": {
 		Group:  "The API service",
 		Detail: "Which operator certificate the service presents to the hub. The API is a client of the hub, deliberately, so compromising it yields one certificate bounded by one policy rather than the control plane. Grant it less than the sum of its operators and it gets exactly that.",
@@ -847,6 +855,14 @@ var KeyDocs = map[string]KeyDoc{
 	"metrics_tls_key": {
 		Group:  "Logging and diagnostics",
 		Detail: "The key for `metrics_tls_cert`, mode 600 and readable by the account the agent runs as.",
+	},
+	"metrics_tls_cert_mldsa87": {
+		Group:  "Logging and diagnostics",
+		Detail: "An ML-DSA-87 certificate `metrics_listen` serves beside `metrics_tls_cert`. Shown to a client whose signature algorithms admit only ML-DSA, which is one under `GODEBUG=tlsauth=pq`, and to one that offers the ALPN token `halite/1+ml-dsa-87`; every other client is shown the P-384 certificate, because a Go 1.27 client offers ML-DSA by default whatever roots it holds. Set both settings or neither. A pair whose key is not ML-DSA-87 stops the service at startup and is not served if it replaces this one later. Read again when it changes, as the P-384 one is. Go loads an ML-DSA key only in its seed-only form, and OpenSSL 3.5 writes both the seed and the expanded key unless told otherwise, which stops the service at startup; `openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY.seed` converts one.",
+	},
+	"metrics_tls_key_mldsa87": {
+		Group:  "Logging and diagnostics",
+		Detail: "The key for `metrics_tls_cert_mldsa87`, mode 600 and readable by the account the agent runs as.",
 	},
 	"metrics_client_ca": {
 		Group:  "Logging and diagnostics",

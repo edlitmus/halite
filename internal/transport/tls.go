@@ -72,6 +72,34 @@ func OffersMLDSA87(hello *tls.ClientHelloInfo) bool {
 		slices.Contains(hello.SignatureSchemes, tls.MLDSA87)
 }
 
+// ChooseLeaf is which of a listener's two pairs a client is shown: pq,
+// the ML-DSA-87 pair, or classical, the P-384 one. pq may be nil, for a
+// listener that has only the one.
+//
+// pq goes to a client that asks for it (OffersMLDSA87), and to a client
+// that cannot take classical at all, which is one under GODEBUG=tlsauth=pq:
+// its signature_algorithms hold ML-DSA alone, and it would refuse every
+// P-384 chain anyway. Every other client is shown classical, as before
+// there was a pq. Offering ML-DSA-87 is not enough on its own: a Go 1.27
+// client offers it by default, whatever roots it holds, so a Prometheus or
+// a browser that trusts only the P-384 CA would be shown a chain it cannot
+// verify (see ALPNMLDSA87). The hub's port, the API's and a node's
+// metrics_listen all choose here, so that what one shows a client is what
+// the others would (DIVERGENCE 5.804.7).
+//
+// SupportsCertificate is asked of pq before it is chosen, so that a client
+// that can take neither gets classical and the failure crypto/tls would
+// give it rather than one this made.
+func ChooseLeaf(hello *tls.ClientHelloInfo, classical, pq *tls.Certificate) *tls.Certificate {
+	if pq == nil || hello == nil || hello.SupportsCertificate(pq) != nil {
+		return classical
+	}
+	if OffersMLDSA87(hello) || hello.SupportsCertificate(classical) != nil {
+		return pq
+	}
+	return classical
+}
+
 // DefaultPort is SPEC 6.1's one TCP port.
 const DefaultPort = 4510
 

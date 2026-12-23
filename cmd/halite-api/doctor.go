@@ -123,8 +123,15 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 	// The serving certificate is named by path rather than by the pki
 	// layout, because an operator may point `tls_cert` anywhere -- at a
 	// certificate from their own CA, or at one this hub issued.
-	if p := args.Flag("tls-cert", cfg.String("tls_cert", "")); p != "" {
-		label := "the certificate this service presents"
+	// And its ML-DSA-87 one, `tls_cert_mldsa87`, served beside it to a client
+	// that asks for that chain, on the same clock (DIVERGENCE 5.804.7).
+	for label, p := range map[string]string{
+		"the certificate this service presents":           args.Flag("tls-cert", cfg.String("tls_cert", "")),
+		"the ML-DSA-87 certificate this service presents": cfg.String("tls_cert_mldsa87", ""),
+	} {
+		if p == "" {
+			continue
+		}
 		cert, err := readCertFile(p)
 		switch {
 		case err != nil:

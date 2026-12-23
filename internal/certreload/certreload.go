@@ -17,9 +17,12 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"os"
 	"sync"
 	"time"
+
+	"github.com/edlitmus/halite/internal/pki"
 )
 
 // Reloader serves a TLS certificate from disk and reads it again when
@@ -55,6 +58,9 @@ type Reloader struct {
 	// what and verb are how the log lines name the certificate and what
 	// is done with it: a server serves one, a client presents one.
 	what, verb string
+	// mldsa87 refuses a pair whose leaf is not ML-DSA-87, at startup and
+	// on every reload: see NewPQ.
+	mldsa87 bool
 
 	// recheck is the least time between two looks at the disk. Every
 	// handshake used to read both files, under the lock, so a client
@@ -78,6 +84,17 @@ type Reloader struct {
 func New(certFile, keyFile string, info, warn func(string, ...any)) (*Reloader, error) {
 	return load(&Reloader{certFile: certFile, keyFile: keyFile, info: info, warn: warn,
 		what: "serving certificate", verb: "served"})
+}
+
+// NewPQ is a Reloader for a server's ML-DSA-87 certificate, served beside
+// the P-384 one New loads (transport.ChooseLeaf). A pair whose leaf is
+// not ML-DSA-87 is refused, when it is first loaded and when it is
+// replaced, so that a P-384 pair put at these paths by mistake is said
+// rather than served as the ML-DSA-87 chain, which every client that
+// asks for that chain would then refuse (DIVERGENCE 5.804.7).
+func NewPQ(certFile, keyFile string, info, warn func(string, ...any)) (*Reloader, error) {
+	return load(&Reloader{certFile: certFile, keyFile: keyFile, info: info, warn: warn,
+		what: "ML-DSA-87 serving certificate", verb: "served", mldsa87: true})
 }
 
 // NewClient is a Reloader for the certificate a client presents: Load,
@@ -110,7 +127,7 @@ func load(r *Reloader) (*Reloader, error) {
 	if err != nil {
 		return nil, err
 	}
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	pair, err := r.parse(certPEM, keyPEM)
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +172,7 @@ func (r *Reloader) Load() *tls.Certificate {
 	if bytes.Equal(certPEM, r.certPEM) && bytes.Equal(keyPEM, r.keyPEM) {
 		return r.pair
 	}
-	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	pair, err := r.parse(certPEM, keyPEM)
 	if err != nil {
 		r.problem(err)
 		return r.pair
@@ -169,6 +186,15 @@ func (r *Reloader) Load() *tls.Certificate {
 		r.info("the "+r.what+" changed on disk and is now being "+r.verb, kv...)
 	}
 	return r.pair
+}
+
+// parse loads a pair, and refuses one NewPQ cannot serve.
+func (r *Reloader) parse(certPEM, keyPEM []byte) (tls.Certificate, error) {
+	pair, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err == nil && r.mldsa87 && !pki.IsMLDSA87(pair.Leaf.PublicKey) {
+		err = fmt.Errorf("%s holds a %T key, not ML-DSA-87", r.certFile, pair.Leaf.PublicKey)
+	}
+	return pair, err
 }
 
 // problem says a failure once, until it changes or clears.

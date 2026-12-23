@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -108,7 +109,7 @@ func runServe(args *cli.Args) int {
 	}
 	certs := servingCertificate(s, args)
 	addr := args.Flag("listen", s.cfg.String("listen", ":4511"))
-	ln, err := api.Listen(addr, certs.GetCertificate, hookClientCA(s, hooks))
+	ln, err := api.Listen(addr, certs, hookClientCA(s, hooks))
 	if err != nil {
 		if cli.ListenMayRecover(err) {
 			cli.Exitf(1, "%v", err)
@@ -404,7 +405,12 @@ func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
 // be loaded once here and served for the life of the process, the defect
 // the node's metrics listener had (DIVERGENCE 5.248, 5.250). A certificate
 // that cannot be used at startup is still fatal, as before.
-func servingCertificate(s *service, args *cli.Args) *certreload.Reloader {
+// servingCertificate is the listener's GetCertificate: `tls_cert`, and
+// beside it `tls_cert_mldsa87` when that is set, chosen per client by
+// transport.ChooseLeaf. Without the second, a client under
+// GODEBUG=tlsauth=pq could not use the API at all, since it refuses every
+// P-384 chain (DIVERGENCE 5.804.7).
+func servingCertificate(s *service, args *cli.Args) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
 	certPath := args.Flag("tls-cert", s.cfg.String("tls_cert", ""))
 	keyPath := args.Flag("tls-key", s.cfg.String("tls_key", ""))
 	if certPath == "" || keyPath == "" {
@@ -412,6 +418,27 @@ func servingCertificate(s *service, args *cli.Args) *certreload.Reloader {
 			"or pass --tls-cert and --tls-key")
 	}
 	certs, err := certreload.New(certPath, keyPath,
+		func(msg string, kv ...any) { s.log.Info(msg, kv...) },
+		func(msg string, kv ...any) { s.log.Warn(msg, kv...) })
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	return transport.GetLeaf(certs, servingCertificatePQ(s))
+}
+
+// servingCertificatePQ is the ML-DSA-87 pair, or nil when none is set.
+// Both settings or neither: one alone is a mistake, and serving P-384 only
+// would hide it until a client under tlsauth=pq was refused.
+func servingCertificatePQ(s *service) *certreload.Reloader {
+	certPath := s.cfg.String("tls_cert_mldsa87", "")
+	keyPath := s.cfg.String("tls_key_mldsa87", "")
+	if certPath == "" && keyPath == "" {
+		return nil
+	}
+	if certPath == "" || keyPath == "" {
+		cli.Fatalf("`tls_cert_mldsa87` and `tls_key_mldsa87` go together; set both, or neither")
+	}
+	certs, err := certreload.NewPQ(certPath, keyPath,
 		func(msg string, kv ...any) { s.log.Info(msg, kv...) },
 		func(msg string, kv ...any) { s.log.Warn(msg, kv...) })
 	if err != nil {

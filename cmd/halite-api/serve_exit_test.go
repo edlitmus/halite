@@ -118,6 +118,13 @@ func TestAPIServeExitsConfigForAFaultARestartCannotFix(t *testing.T) {
 		// A listen address with no port fails at the listener, as an
 		// unassigned address does, and is the operator's to fix.
 		"a listen address that does not parse": {extra: "listen: not-an-address\n", says: "listening on"},
+		// One of the ML-DSA-87 pair alone, and a P-384 pair named as it: either
+		// would serve P-384 only and say nothing (DIVERGENCE 5.804.7). ROOT is
+		// the fixture, whose P-384 serving pair is ROOT/api.{crt,key}.
+		"an ML-DSA-87 certificate without its key": {
+			extra: "tls_cert_mldsa87: ROOT/api.crt\n", says: "go together"},
+		"a P-384 pair as the ML-DSA-87 one": {
+			extra: "tls_cert_mldsa87: ROOT/api.crt\ntls_key_mldsa87: ROOT/api.key\n", says: "not ML-DSA-87"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			root, base := apiFixture(t)
@@ -130,7 +137,7 @@ func TestAPIServeExitsConfigForAFaultARestartCannotFix(t *testing.T) {
 			if !strings.Contains(c.extra, "listen:") {
 				body.WriteString("listen: " + freeAddr(t) + "\n")
 			}
-			body.WriteString(c.extra)
+			body.WriteString(strings.ReplaceAll(c.extra, "ROOT", root))
 			stderr, code := serveOnce(t, root, body.String())
 			if code != cli.ExitConfig {
 				t.Errorf("serve exited %d, want cli.ExitConfig (%d)\nstderr: %s",

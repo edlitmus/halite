@@ -1615,6 +1615,14 @@ The certificate this service presents to its own clients.
 
 The certificate the API presents to its own clients — browsers and scripts — which is a different certificate from the operator one it presents to the hub.
 
+### `tls_cert_mldsa87`
+
+*`halite-api` · no default · SPEC section 22.3*
+
+An ML-DSA-87 certificate served beside tls_cert, to a client that can verify no other chain.
+
+An ML-DSA-87 certificate the API serves beside `tls_cert`. Shown to a client whose signature algorithms admit only ML-DSA, which is one under `GODEBUG=tlsauth=pq`, and to one that offers the ALPN token `halite/1+ml-dsa-87`; every other client is shown the P-384 certificate, because a Go 1.27 client offers ML-DSA by default whatever roots it holds. Set both settings or neither. A pair whose key is not ML-DSA-87 stops the service at startup and is not served if it replaces this one later. Read again when it changes, as the P-384 one is. Go loads an ML-DSA key only in its seed-only form, and OpenSSL 3.5 writes both the seed and the expanded key unless told otherwise, which stops the service at startup; `openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY.seed` converts one.
+
 ### `tls_key`
 
 *`halite-api` · no default · SPEC section 22.3*
@@ -1622,6 +1630,14 @@ The certificate the API presents to its own clients — browsers and scripts —
 Its key.
 
 Its key.
+
+### `tls_key_mldsa87`
+
+*`halite-api` · no default · SPEC section 22.3*
+
+Its key.
+
+The key for `tls_cert_mldsa87`.
 
 ### `token_idle`
 
@@ -2148,6 +2164,14 @@ The serving certificate for metrics_listen. Required with it; there is no plaint
 
 The certificate the metrics listener presents. Required whenever `metrics_listen` is set, because there is no plaintext mode: a node's exposition says which functions ran, which extensions, and when a deployment went out, which is the same argument that put the hub's behind a certificate. The node's own `node.crt` will not do — it is issued for client authentication and carries no name a scraper could verify — so this is a certificate you supply, exactly as `halite-api` takes `tls_cert`. `x509.certificate_managed` can keep it renewed from the tree.
 
+### `metrics_tls_cert_mldsa87`
+
+*`halite-node` · no default · SPEC section 26.2*
+
+An ML-DSA-87 certificate served beside metrics_tls_cert, to a scraper that can verify no other chain.
+
+An ML-DSA-87 certificate `metrics_listen` serves beside `metrics_tls_cert`. Shown to a client whose signature algorithms admit only ML-DSA, which is one under `GODEBUG=tlsauth=pq`, and to one that offers the ALPN token `halite/1+ml-dsa-87`; every other client is shown the P-384 certificate, because a Go 1.27 client offers ML-DSA by default whatever roots it holds. Set both settings or neither. A pair whose key is not ML-DSA-87 stops the service at startup and is not served if it replaces this one later. Read again when it changes, as the P-384 one is. Go loads an ML-DSA key only in its seed-only form, and OpenSSL 3.5 writes both the seed and the expanded key unless told otherwise, which stops the service at startup; `openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY.seed` converts one.
+
 ### `metrics_tls_key`
 
 *`halite-node` · no default · SPEC section 26.2*
@@ -2155,6 +2179,14 @@ The certificate the metrics listener presents. Required whenever `metrics_listen
 Its key.
 
 The key for `metrics_tls_cert`, mode 600 and readable by the account the agent runs as.
+
+### `metrics_tls_key_mldsa87`
+
+*`halite-node` · no default · SPEC section 26.2*
+
+Its key.
+
+The key for `metrics_tls_cert_mldsa87`, mode 600 and readable by the account the agent runs as.
 
 ### `output`
 
@@ -2311,7 +2343,9 @@ Every setting, and which programs read it.
 | `metrics_client_ca` | `halite-node` | — | Logging and diagnostics |
 | `metrics_listen` | `halite-node` | — | Logging and diagnostics |
 | `metrics_tls_cert` | `halite-node` | — | Logging and diagnostics |
+| `metrics_tls_cert_mldsa87` | `halite-node` | — | Logging and diagnostics |
 | `metrics_tls_key` | `halite-node` | — | Logging and diagnostics |
+| `metrics_tls_key_mldsa87` | `halite-node` | — | Logging and diagnostics |
 | `mine_functions` | `halite-node` | — | Grains and the mine |
 | `mine_interval` | `halite-node` | `60` | Grains and the mine |
 | `node_data_cache` | `halite-hub` | `true` | Targeting and the job cache |
@@ -2434,7 +2468,9 @@ Every setting, and which programs read it.
 | `test` | `halite-node`, `halite-hub` | `false` | State runs |
 | `timezone` | `halite-node` | `<the node's local zone>` | Scheduling and beacons |
 | `tls_cert` | `halite-api` | — | The API service |
+| `tls_cert_mldsa87` | `halite-api` | — | The API service |
 | `tls_key` | `halite-api` | — | The API service |
+| `tls_key_mldsa87` | `halite-api` | — | The API service |
 | `token_idle` | `halite-api` | `4h` | The API service |
 | `token_lifetime` | `halite-api` | `12h` | The API service |
 | `token_retention` | `halite-api` | `720h` | The API service |

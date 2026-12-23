@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"github.com/edlitmus/halite/internal/certreload"
 	"net"
 	"net/http"
 
@@ -79,4 +80,16 @@ func chainIsMLDSA87(chain []*x509.Certificate) bool {
 		}
 	}
 	return len(chain) > 0
+}
+
+// GetLeaf is tls.Config.GetCertificate for a listener whose pairs are
+// read from disk: the one ChooseLeaf picks, each as it is now. pq may be
+// nil, for a listener with only the P-384 pair, and is then never asked.
+func GetLeaf(classical, pq *certreload.Reloader) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	if pq == nil {
+		return classical.GetCertificate
+	}
+	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		return ChooseLeaf(hello, classical.Load(), pq.Load()), nil
+	}
 }
