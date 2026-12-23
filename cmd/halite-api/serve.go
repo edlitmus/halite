@@ -432,10 +432,7 @@ func hubClientPQ(certPath, keyPath, caPath string, info, warn func(string, ...an
 	if errors.Is(certErr, fs.ErrNotExist) && errors.Is(keyErr, fs.ErrNotExist) {
 		return nil, nil, nil
 	}
-	certs, err := certreload.NewClientPQ(certPQ, keyPQ, info, warn)
-	if err != nil {
-		return nil, nil, err
-	}
+	certs := certreload.NewClientPQ(certPQ, keyPQ, info, warn)
 	cas, err := certreload.NewCAs(caPath, info, warn)
 	if err != nil {
 		return nil, nil, fmt.Errorf("the ML-DSA-87 CA the hub's chain is verified with: %w", err)

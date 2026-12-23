@@ -257,7 +257,33 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 	}
 	return &transport.Client{
 		HubURL: url, CAs: cas.Load(), CAFiles: cas, CertFiles: certs,
-		ServerName: args.Flag("upstream-server-name", h.cfg.String("relay_server_name", "")),
-		Timeout:    h.cfg.Duration("relay_timeout", 60*time.Second),
+		PQCertFiles: relayUpstreamPQ(h, files, id),
+		ServerName:  args.Flag("upstream-server-name", h.cfg.String("relay_server_name", "")),
+		Timeout:     h.cfg.Duration("relay_timeout", 60*time.Second),
 	}, id
+}
+
+// relayUpstreamPQ is the relay's ML-DSA-87 pair for its upstream: the one
+// its renewal writes to relay_pki_dir beside node.crt, as a node's does
+// (renewal.Identity), presented where the upstream shows its ML-DSA-87
+// chain. Without it a relay presented P-384 only, and an upstream under
+// GODEBUG=tlsauth=pq refused it (DIVERGENCE 5.804.9). Its CA needs no
+// reader of its own: the upstream sends it in the bundle CAFiles reads,
+// which is also what makes the renewal ask for the pair.
+//
+// Read again as it comes and goes, and nil while there is none
+// (certreload.NewClientPQ): a relay has none before its first renewal
+// under that CA, and every renewal replaces it.
+//
+// Only for the identity in relay_pki_dir. --upstream-cert and
+// --upstream-key name a pair this relay does not renew, and the ML-DSA-87
+// pair in the directory is not that pair's. A pair that cannot be used is
+// said, and the relay presents P-384 until a renewal replaces it.
+func relayUpstreamPQ(h *hubContext, files pki.Files, id relayIdentity) *certreload.Reloader {
+	if !id.renewable {
+		return nil
+	}
+	return certreload.NewClientPQ(files.Path(pki.NodePQCertFile), files.Path(pki.NodePQKeyFile),
+		func(msg string, kv ...any) { h.log.Info(msg, append(kv, "component", "relay")...) },
+		func(msg string, kv ...any) { h.log.Warn(msg, append(kv, "component", "relay")...) })
 }

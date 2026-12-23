@@ -23,7 +23,7 @@ themselves; operator certificates do not, and the CAs have no renewal at all.
 | **The API's serving** (`tls_cert`) | `halite-api` | whatever you issued | **You**: your HTTPS PKI, ACME or a state. Picked up without a restart. |
 | **A node's metrics serving** (`metrics_tls_cert`) | a node, if enabled | whatever you issued | **You** |
 | **The enrollment CA** (`ca.crt`) | the hub; every node pins it | ten years | **You**, with `halite-hub keys rotate-ca` (see section 6). |
-| **A node's ML-DSA-87** (`node-mldsa87.crt`) | the node, from its first renewal after it holds the ML-DSA-87 CA | as `node.crt` | **The node**, in the same renewal as `node.crt`. A renewal that cannot get it removes the old one, so the node presents P-384 rather than an expired certificate. |
+| **A node's ML-DSA-87** (`node-mldsa87.crt`) | the node, from its first renewal after it holds the ML-DSA-87 CA; a relay, in `relay_pki_dir`, the same way | as `node.crt` | **The node**, in the same renewal as `node.crt`. A renewal that cannot get it removes the old one, so the node presents P-384 rather than an expired certificate. |
 | **The hub's ML-DSA-87 serving** (`hub-mldsa87.crt`) | the hub | as `hub.crt` | **The hub**, by the rule for `hub.crt` |
 | **An operator's ML-DSA-87** (`operator-<name>-mldsa87.crt`) | beside each operator certificate | as its P-384 one | **Nobody.** The same `keys operator create` re-issues both. |
 | **The API's and a node's ML-DSA-87 serving**, optional (`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`) | `halite-api`, a node | whatever you issued | **You**, as the P-384 one beside it |

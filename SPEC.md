@@ -643,10 +643,12 @@ The API listener and a node's `metrics_listen` serve certificates the operator s
 (`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`), chosen by the same rule (DIVERGENCE 5.804.7).
 The API's own connection to the hub presents its ML-DSA-87 operator pair on that chain, as an
 operator's does, when the pair and `ca-mldsa87.crt` are in its `pki_dir` (DIVERGENCE 5.804.8).
+A relay presents upstream the ML-DSA-87 certificate its renewal writes to `relay_pki_dir`, as a
+node does, and stops presenting it as soon as it is gone (DIVERGENCE 5.804.9).
 
 Not built: a rotation of the ML-DSA CA (it is made for ten years, as the P-384 CA is); an
-ML-DSA-87 certificate at enrolment, which a node gets only at renewal; a relay presenting to its upstream the
-ML-DSA-87 certificate it renews like a node; and enrolment pinned to the ML-DSA CA.
+ML-DSA-87 certificate at enrolment, which a node and a relay get only at renewal; and enrolment
+pinned to the ML-DSA CA.
 
 ## 8. Targeting
 
