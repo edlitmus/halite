@@ -310,6 +310,12 @@ func hubCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 	}
 	for _, name := range operators {
 		read("operator "+name, pki.OperatorCertFile(name), doctor.OperatorCertificate, operatorNotice)
+		// Its ML-DSA-87 certificate, when it has one (5.804.6): issued with
+		// the same lifetime, but a pair is reissued as two certificates,
+		// and the one nothing watches is the one that expires unseen.
+		if pqFile := pki.OperatorPQBase(pki.OperatorPrefix+name) + ".crt"; files.Exists(pqFile) {
+			read("operator "+name+" (ML-DSA-87)", pqFile, doctor.OperatorCertificate, operatorNotice)
+		}
 	}
 	for _, name := range unissuedNames {
 		certs["operator "+name] = doctor.Expected{

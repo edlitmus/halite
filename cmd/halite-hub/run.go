@@ -84,14 +84,52 @@ func operatorClient(args *cli.Args) *transport.Client {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	pq := operatorPQPair(certPath, keyPath)
+	if pq != nil && files.Exists(pki.PQCACertFile) {
+		pqCA, err := files.ReadCert(pki.PQCACertFile)
+		if err != nil {
+			cli.Fatalf("%v", err)
+		}
+		cas = append(cas, pqCA)
+	}
 
 	return &transport.Client{
 		HubURL:     url,
 		CAs:        cas,
 		Cert:       &pair,
+		PQCert:     pq,
 		ServerName: args.Flag("server-name", ""),
 		Timeout:    operatorTimeout,
 	}
+}
+
+// operatorPQPair is the ML-DSA-87 pair beside the P-384 one at certPath and
+// keyPath (`keys operator create` writes both), or nil when there is none
+// or it cannot be used. It is optional, as a node's is: the operator
+// presents P-384 without it, and says why when one is there and unusable
+// (DIVERGENCE 5.804.6).
+//
+// The ML-DSA-87 CA is trusted only beside a pair. A client that trusts it
+// asks the hub for its ML-DSA-87 chain (transport.ALPNMLDSA87), and an
+// operator holding only P-384 gains nothing from that chain.
+func operatorPQPair(certPath, keyPath string) *tls.Certificate {
+	if !strings.HasSuffix(certPath, ".crt") || !strings.HasSuffix(keyPath, ".key") {
+		return nil
+	}
+	certPQ := pki.OperatorPQBase(strings.TrimSuffix(certPath, ".crt")) + ".crt"
+	keyPQ := pki.OperatorPQBase(strings.TrimSuffix(keyPath, ".key")) + ".key"
+	if _, err := os.Stat(certPQ); err != nil {
+		return nil
+	}
+	if _, err := os.Stat(keyPQ); err != nil {
+		return nil
+	}
+	pair, err := loadPair(certPQ, keyPQ)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "note: the ML-DSA-87 pair is not used, so P-384 is presented: %v\n", err)
+		return nil
+	}
+	return &pair
 }
 
 // operatorTimeout bounds each request an operator command makes. It is a

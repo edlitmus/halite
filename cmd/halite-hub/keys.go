@@ -639,12 +639,28 @@ func runKeysOperator(args *cli.Args) int {
 	if err := pki.ValidateNodeID(name); err != nil {
 		cli.Fatalf("%v", err)
 	}
+	if strings.HasSuffix(name, pki.PQSuffix) {
+		cli.Usagef("an operator name may not end in %q: that names an operator's ML-DSA-87 pair (DIVERGENCE 5.804.6)", pki.PQSuffix)
+	}
+	pq := h.pqCA()
+	if pq != nil {
+		if caEnd := pq.Cert.NotAfter; time.Now().Add(lifetime).After(caEnd) {
+			cli.Usagef("--lifetime %s runs past the ML-DSA-87 enrollment CA, which expires %s; "+
+				"an operator certificate cannot outlive what signed it",
+				args.Flag("lifetime", ""), caEnd.UTC().Format(time.RFC3339))
+		}
+	}
 	base := args.Flag("out", "")
 	if base == "" {
 		base = h.files.Path("operator-" + name)
 	}
 	if err := mayReplaceOperatorPair(base, name, base == h.files.Path("operator-"+name)); err != nil {
 		cli.Fatalf("%v", err)
+	}
+	if pq != nil {
+		if err := mayReplaceOperatorPair(pki.OperatorPQBase(base), name, base == h.files.Path("operator-"+name)); err != nil {
+			cli.Fatalf("%v", err)
+		}
 	}
 	key, err := pki.GenerateKey(alg)
 	if err != nil {
@@ -680,6 +696,13 @@ func runKeysOperator(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	pqBase := ""
+	if pq != nil {
+		pqBase = pki.OperatorPQBase(base)
+		if err := writeOperatorPQ(pq, name, lifetime, pqBase); err != nil {
+			cli.Fatalf("the P-384 pair is written, and the ML-DSA-87 one is not: %v", err)
+		}
+	}
 	if args.Bool("admin", false) {
 		path, err := bootstrapAdmin(h.cfg, name)
 		if err != nil {
@@ -692,8 +715,45 @@ func runKeysOperator(args *cli.Args) int {
 	fmt.Printf("principal %s\n", pki.Principal(name))
 	fmt.Printf("cert      %s\n", base+".crt")
 	fmt.Printf("key       %s\n", base+".key")
+	if pqBase != "" {
+		fmt.Printf("cert      %s (ML-DSA-87)\n", pqBase+".crt")
+		fmt.Printf("key       %s (ML-DSA-87)\n", pqBase+".key")
+	}
 	fmt.Printf("expires   %s\n", cert.NotAfter.UTC().Format(time.RFC3339))
 	return 0
+}
+
+// pqCA is the hub's ML-DSA-87 CA, or nil when it has none yet: `serve`
+// makes it at its first start.
+func (h *hubContext) pqCA() *pki.CA {
+	if set, err := h.auth.CAs(); err == nil {
+		return set.PQ
+	}
+	return nil
+}
+
+// writeOperatorPQ issues name an ML-DSA-87 certificate from pq and writes
+// the pair at pqBase, the key first, each by rename, as the P-384 pair is.
+// An operator holding both presents the ML-DSA-87 one where the hub shows
+// its ML-DSA-87 chain (transport.Client.PQCert), which is what lets it
+// reach a hub run under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.6).
+func writeOperatorPQ(pq *pki.CA, name string, lifetime time.Duration, pqBase string) error {
+	key, err := pki.GeneratePQKey()
+	if err != nil {
+		return err
+	}
+	der, err := pq.IssueOperatorPQ(key, name, lifetime)
+	if err != nil {
+		return err
+	}
+	keyPEM, err := pki.EncodeKey(key)
+	if err != nil {
+		return err
+	}
+	if err := atomicfile.Write(pqBase+".key", keyPEM, 0o600); err != nil {
+		return err
+	}
+	return atomicfile.Write(pqBase+".crt", pki.EncodeCert(der), 0o644)
 }
 
 // mayReplaceOperatorPair reports whether `keys operator create` may write

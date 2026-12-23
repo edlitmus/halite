@@ -56,6 +56,17 @@ const (
 // OperatorCertFile is the certificate for an operator called name.
 func OperatorCertFile(name string) string { return OperatorPrefix + name + ".crt" }
 
+// PQSuffix ends the base name of an ML-DSA-87 pair kept beside a P-384
+// one: operator-<name>-mldsa87.crt beside operator-<name>.crt, as
+// node-mldsa87.crt is beside node.crt. OperatorNames skips it, and no
+// operator may be called by a name ending in it, so the ML-DSA-87 pair is
+// never read as an operator of its own (DIVERGENCE 5.804.6).
+const PQSuffix = "-mldsa87"
+
+// OperatorPQBase is the path of an operator's ML-DSA-87 pair, without
+// .crt or .key, for the P-384 pair at base: base + PQSuffix.
+func OperatorPQBase(base string) string { return base + PQSuffix }
+
 // OperatorNames lists the operators this key directory holds a
 // certificate for, sorted.
 //
@@ -77,7 +88,11 @@ func (f Files) OperatorNames() []string {
 		if !strings.HasPrefix(name, OperatorPrefix) || !strings.HasSuffix(name, ".crt") {
 			continue
 		}
-		names = append(names, strings.TrimSuffix(strings.TrimPrefix(name, OperatorPrefix), ".crt"))
+		operator := strings.TrimSuffix(strings.TrimPrefix(name, OperatorPrefix), ".crt")
+		if strings.HasSuffix(operator, PQSuffix) {
+			continue
+		}
+		names = append(names, operator)
 	}
 	sort.Strings(names)
 	return names
