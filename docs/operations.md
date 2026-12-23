@@ -352,8 +352,8 @@ one host cannot overwrite each other's `ca.crt`:
 
 | Directory | Used by | Holds |
 |---|---|---|
-| `<pki_dir>/hub/` | `halite-hub` and `halite-api` | `ca.key`, `ca.crt` (the CA bundle), `ca-next.*`, `ca-prev.key`, `ca-retired.crt`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*`, `hub-mldsa87.*`, `operator-*`, `extension-*`, `signer-*`, `template-random.key` |
-| `<pki_dir>/node/` | `halite-node` | `node.key`, `node.crt`, the node's copy of `ca.crt` and `ca-retired.crt`, `template-random.key` |
+| `<pki_dir>/hub/` | `halite-hub` and `halite-api` | `ca.key`, `ca.crt` (the CA bundle), `ca-next.*`, `ca-prev.key`, `ca-retired.crt`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*`, `hub-mldsa87.*`, `operator-*` (with `operator-<name>-mldsa87.*` beside each, on a hub with the ML-DSA-87 CA), `extension-*`, `signer-*`, `template-random.key` |
+| `<pki_dir>/node/` | `halite-node` | `node.key`, `node.crt`, `node-mldsa87.key` and `node-mldsa87.crt` from its first renewal under a hub with the ML-DSA-87 CA, the node's copy of `ca.crt` and `ca-retired.crt`, `template-random.key` |
 
 `relay_pki_dir` is a root in the same way: a relay's identity is in its
 `node/`. Anything outside halite that reads these files by path has to
@@ -950,10 +950,16 @@ created the ML-DSA-87 enrollment CA; nodes are sent it at their next renewal, an
 It then asks every node to renew, at the same pace as a rotation, and each
 renewal sends the node the ML-DSA CA after the P-384 one. From its next
 connection on, the node offers `halite/1+ml-dsa-87` and the hub shows it
-the ML-DSA-87 chain. Everything else stays on the P-384 CA: the node's own
-certificate, operator certificates, `keys fingerprint`, which is what a new
-node pins, and `keys rotate-ca`, which neither moves nor needs the ML-DSA
-CA. `keys rotate-ca status` counts a node not yet sent the ML-DSA CA as
+the ML-DSA-87 chain. From its next renewal after that, the node also asks
+for an ML-DSA-87 certificate beside its P-384 one, `node-mldsa87.key` and
+`node-mldsa87.crt`, and presents it on every connection where the hub
+showed the ML-DSA-87 chain (DIVERGENCE 5.804.5). `keys operator create`
+writes an ML-DSA-87 pair beside each operator's P-384 one,
+`operator-<name>-mldsa87.*`, and the operator commands present it the same
+way (5.804.6). The rest stays on the P-384 CA: enrollment, which issues a
+P-384 certificate only; `keys fingerprint`, which is what a new node pins;
+and `keys rotate-ca`, which neither moves nor needs the ML-DSA CA.
+ `keys rotate-ca status` counts a node not yet sent the ML-DSA CA as
 unsent, so a rotation begun before the fleet has it waits for it too.
 
 The files are `ca-mldsa87.key`, `ca-mldsa87.crt`, `hub-mldsa87.key` and
@@ -973,8 +979,63 @@ OpenSSL 4.1.1 prints `Peer signature type: mldsa87`; without
 There is no rotation of the ML-DSA CA. Stop the hub, remove
 `ca-mldsa87.*` and `hub-mldsa87.*`, and start it: it makes a new CA, every
 node is sent it at its next renewal, and the old one goes to the node's
-`ca-retired.crt`. The ML-DSA chain is not on `halite-api`'s listener or a
-node's `metrics_listen`.
+`ca-retired.crt`.
+
+#### The API and a node's metrics endpoint
+
+`halite-api` and a node's `metrics_listen` serve a certificate you supply,
+not one from the enrollment CA, so they get an ML-DSA-87 chain only if you
+give them one: `tls_cert_mldsa87` and `tls_key_mldsa87` in `api.yaml`, and
+`metrics_tls_cert_mldsa87` and `metrics_tls_key_mldsa87` in `node.yaml`,
+beside the P-384 pair (DIVERGENCE 5.804.7). Set both of a pair or neither:
+one alone, or a key that is not ML-DSA-87, stops the service at startup.
+
+All three listeners, the hub's included, choose the same way. A client
+that offers `halite/1+ml-dsa-87`, or that can verify no P-384 chain at all
+(one under `GODEBUG=tlsauth=pq`), is shown the ML-DSA-87 chain. Every other
+client is shown the P-384 one, so a stock Prometheus or browser that trusts
+only your P-384 CA goes on working.
+
+OpenSSL 3.5 can make the pair, but writes the key in a form Go refuses;
+convert it to seed-only first:
+
+```sh
+openssl req -x509 -newkey mldsa87 -nodes -keyout ca-api.key -out ca-api.crt \
+  -subj "/CN=api ML-DSA-87 CA" -days 3650 \
+  -addext basicConstraints=critical,CA:true -addext keyUsage=critical,keyCertSign
+printf "subjectAltName=DNS:api.example,IP:127.0.0.1\nextendedKeyUsage=serverAuth\nkeyUsage=critical,digitalSignature\n" > api.ext
+openssl req -newkey mldsa87 -nodes -keyout api-mldsa87.key -out api-mldsa87.csr -subj "/CN=api.example"
+openssl x509 -req -in api-mldsa87.csr -CA ca-api.crt -CAkey ca-api.key -days 365 \
+  -out api-mldsa87.crt -extfile api.ext
+openssl pkey -in api-mldsa87.key -provparam ml-dsa.output_formats=seed-only -out api-mldsa87.key.seed
+mv api-mldsa87.key.seed api-mldsa87.key && chmod 600 api-mldsa87.key
+```
+
+To see which chain a client is shown, `-sigalgs mldsa87` makes OpenSSL a
+client that verifies ML-DSA alone:
+
+```sh
+openssl s_client -connect api.example:4511 -CAfile ca-api.crt -sigalgs mldsa87 </dev/null 2>&1 \
+  | grep -E 'Peer signature type|Verify return'
+```
+
+#### Running under `GODEBUG=tlsauth=pq`
+
+A process under `tlsauth=pq` accepts ML-DSA signatures only, across every
+chain and leaf, and refuses a P-384 peer. A hub can run that way once every
+client of it has its ML-DSA-87 pair: each node (from its first renewal
+under the ML-DSA-87 CA) and each operator (re-issued with
+`keys operator create`). Two clients of a hub cannot yet: a relay's upstream
+connection, and `halite-api`'s own connection to the hub, which presents
+the P-384 operator certificate (issue 1209, steps 5 and 6). A hub, a node
+and an operator were run under it together on FreeBSD (DIVERGENCE 5.804.6);
+nothing has been run under it on Linux, Windows or macOS.
+
+The setting is the whole process's, not halite's connections' alone, so it should
+also refuse every other server that process reaches over TLS with a
+classical certificate: an LDAP or OIDC server, a webhook, OTLP, AWS. That
+follows from what the setting is and has not been run; step 7 of issue
+1209 is the write-up of it.
 
 ## FIPS builds
 
@@ -1236,6 +1297,9 @@ Add the external name too, if a scraper reaches it by one:
 # api.yaml
 tls_cert: /usr/local/etc/halite/pki/api.crt
 tls_key: /usr/local/etc/halite/pki/api.key
+# optional: an ML-DSA-87 pair beside it; see "The ML-DSA-87 CA" below
+# tls_cert_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.crt
+# tls_key_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.key
 ```
 
 Give the key mode 0600 and the account the API runs as. A scraper or any
@@ -1291,6 +1355,9 @@ serve TLS:
 metrics_listen: ':4512'
 metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
 metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
+# optional: an ML-DSA-87 pair beside it; see "The ML-DSA-87 CA" below
+# metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
+# metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
 # and, to refuse a scraper with no certificate of its own:
 metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
 ```

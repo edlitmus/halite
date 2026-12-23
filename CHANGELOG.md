@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **`halite-api` and a node's `metrics_listen` can serve an ML-DSA-87 certificate beside the P-384 one** (step 5 of issue 1209). Set `tls_cert_mldsa87` and `tls_key_mldsa87` for the API, or `metrics_tls_cert_mldsa87` and `metrics_tls_key_mldsa87` for a node. That pair is shown to a client that asks for the ML-DSA-87 chain, or that can verify no other, which is one under `GODEBUG=tlsauth=pq`. Every other client, a stock Prometheus or browser included, is shown the P-384 certificate as before. Set both settings or neither: one alone, or a pair whose key is not ML-DSA-87, stops the service at startup. A key written by OpenSSL 3.5 must be converted to its seed-only form first (`openssl pkey -provparam ml-dsa.output_formats=seed-only`), or Go cannot load it. `halite-api doctor` checks the new certificate's expiry. The hub's port now follows the same rule, so it also shows its ML-DSA-87 chain to a client that can verify no other. The API still presents a P-384 certificate to the hub. DIVERGENCE 5.804.7.
 - **`halite-hub keys operator create` also writes an ML-DSA-87 pair, and operator commands present it where the hub shows its ML-DSA-87 chain** (step 4 of issue 1209). On a hub that has its ML-DSA-87 CA, `create` writes `operator-<name>-mldsa87.key` and `.crt` beside the P-384 pair. Both name the same operator and the same RBAC principal, and a reissue replaces both. `run` and the other operator commands load that pair beside whichever P-384 pair they use, and trust the ML-DSA-87 CA when they hold it. `doctor` checks its expiry. A hub can now run under `GODEBUG=tlsauth=pq` with its nodes and operators. An operator without the pair cannot reach such a hub: it fails with `tls: handshake failure`. **An operator name may no longer end in `-mldsa87`.** `halite-api` still presents P-384. (5.804.6)
 - **Nodes get an ML-DSA-87 certificate at renewal, and use it where the hub shows its ML-DSA-87 chain** (step 3 of issue 1209). A node that trusts the hub's ML-DSA-87 CA asks for an ML-DSA-87 certificate at each renewal, beside its P-384 one. It is sent that CA when it enrolls, so it asks from its first renewal on. It keeps the pair as `node-mldsa87.key` and `node-mldsa87.crt` in its PKI directory. It presents that certificate on a connection where the hub's chain is ML-DSA-87, and P-384 everywhere else. A pair that is missing or does not go together is logged and skipped, never fatal. `enroll` removes the pair, because the hub ends it. A node can now run under `GODEBUG=tlsauth=pq`. A renewal now revokes two certificates, so the CRL grows twice as fast; only the P-384 ones count against the renewal limit. Relays are also issued the pair, and do not use it yet. The hub's per-request CA check now knows the ML-DSA-87 CA; before this, it refused every request made with an ML-DSA-87 certificate. (5.804.4, 5.804.5)
 - **The hub issues and accepts ML-DSA-87 node certificates beside P-384 ones** (step 2 of issue 1209). A node that sends an ML-DSA-87 request bound to its P-384 key gets an ML-DSA-87 certificate under the hub's ML-DSA-87 CA. The hub now also verifies clients against that CA. Revocation, renewal, the CRL and delete cover both certificates. No node sends this request yet. **`halite-hub keys crl` writes one more list on a hub with the ML-DSA-87 CA.** That list is signed with ML-DSA-87, so an older CRL reader may not be able to verify it. (5.804.3)
@@ -704,7 +705,7 @@ Each item is an entry below, with what to change.
 
 - **Six settings the programs read are now declared, so they are no longer reported as ignored.** `hub_timeout`, `beacon_tick`, `output`, `gitfs_timeout` and `s3_timeout` were honoured and warned about; they are in the reference now. `halite-node doctor` read a setting that does not exist (`require_signed_extensions`) for whether extensions must be signed and so reported, on a default node, that unsigned ones would load; it reads `extension_require_signature`, which defaults to true. Its remedies named settings that are not settings. DIVERGENCE 5.545.
 
-The configuration reference explains each of the 250 settings in the
+The configuration reference explains each of the 254 settings in the
 
 - **The D-Bus client no longer panics, loops or over-allocates on a malformed message.** An empty or bare-bracket signature, an array of empty structs, deeply nested variants and an oversized length were each a panic, a hang, or an allocation as large as the peer said. They are now errors. `x` and `d` decode to `int64` and `float64`. DIVERGENCE 5.544.
 
@@ -7881,7 +7882,7 @@ command and what to type instead — plus a module reference and a
 configuration reference generated from the code and checked against it
 by a test.
 
-The configuration reference explains each of the 250 settings in the
+The configuration reference explains each of the 254 settings in the
 topic it belongs to, saying which of the three programs reads it, when
 to change it, and what it interacts with. A test requires every setting
 to carry that explanation, so one cannot be added without it.

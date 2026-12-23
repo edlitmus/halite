@@ -114,6 +114,15 @@ returner: local
 # metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
 # metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
 #
+# And, optionally, an ML-DSA-87 pair served beside it, to a scraper that
+# asks for that chain or can verify no other (one under
+# GODEBUG=tlsauth=pq). Every other scraper, a stock Prometheus included,
+# is shown the pair above. Both lines or neither, and the key in its
+# seed-only form (DIVERGENCE 5.804.7; docs/metrics.md).
+#
+# metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
+# metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
+#
 # Those are FreeBSD's paths: on Linux they are /etc/halite/pki/metrics.crt
 # and .key. A path for the other platform is not fatal -- the agent logs
 # "the metrics endpoint is not serving" once and runs with no listener --

@@ -1,5 +1,24 @@
 # halite-api.
 #
+# The certificate this service presents to its own clients: browsers,
+# scripts, scrapers. Not from the enrollment CA: use the CA those clients
+# already trust. Required; there is no plaintext mode. Read again when it
+# changes, so a renewal needs no restart.
+#
+# tls_cert: /usr/local/etc/halite/pki/api.crt
+# tls_key: /usr/local/etc/halite/pki/api.key
+#
+# And, optionally, an ML-DSA-87 pair served beside it, to a client that
+# asks for that chain or can verify no other, such as one run under
+# GODEBUG=tlsauth=pq. Every other client is shown the pair above. Both
+# lines or neither, and the key must be ML-DSA-87 in its seed-only form:
+# convert one OpenSSL wrote with
+#   openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY2
+# (DIVERGENCE 5.804.7).
+#
+# tls_cert_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.crt
+# tls_key_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.key
+#
 # The estate's directory, SPEC 23.3. Reached through /v1/login with
 # `eauth: ldap`, because unlike OIDC it is a username and a password.
 #

@@ -48,6 +48,7 @@ clause: it names the setting, the command or the file.
 | The node connects, then `not yet valid` / `expired` | Clock skew or an expired certificate | NTP; `renew --force`; `doctor` |
 | `renew` exits `1` with `<node> has renewed 8 times within its certificates' lives, which is the limit; the certificate it holds still works, and renewal is allowed again at <UTC time>, …` | The node renewed 8 times and the hub keeps each replaced serial denied until it expires (DIVERGENCE 5.573). The date is when the oldest does. A renewal the hub asked for during a CA rotation does not count (5.838) | If the message says the date is not before the certificate expires, waiting leaves the node with none: `halite-hub keys reset-renewals <node> --reason <text>` (keeps the certificate; `halite-hub keys resets` lists who ran it), or `halite-hub keys delete <node>` and then `halite-node enroll --force` on the node (a new identity). Otherwise wait for the date, or do the same. A node renewed a minute apart is allowed again minutes before its certificate expires, not weeks |
 | A node connects and disconnects repeatedly | Two machines share one identity | Revoke both and re-enrol each |
+| An operator command or a node gets `handshake failure` from a hub run under `GODEBUG=tlsauth=pq` | It has no ML-DSA-87 certificate to present, so it is shown and presents P-384, which that hub refuses | Operator: `keys operator create` again, and copy the `-mldsa87` pair and `ca-mldsa87.crt` beside the others. Node: it cannot reach that hub to renew, so run the hub without the setting until `halite-node renew --force` has given the node its `node-mldsa87.crt` ([chapter 37](37-certificates.md)) |
 
 ## Running commands
 
@@ -139,6 +140,11 @@ clause: it names the setting, the command or the file.
 | `curl` fails silently over TLS | The serving certificate lacks the name | `subjectAltName` |
 | `hub_port is not recognised` | The API has `hub: host:port` | Use one setting |
 | `this delivery has already been accepted` | A replayed nonce | Use a fresh nonce |
+| `halite-api` or the node's `the metrics endpoint is not serving` says `ML-DSA private keys with both seed and expanded key are not supported` | The ML-DSA-87 key was written by OpenSSL 3.5 in its default form, which Go cannot load | `openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY2`, and use `KEY2` |
+| `` `tls_cert_mldsa87` and `tls_key_mldsa87` go together `` (or the `metrics_` pair's) | One of the two is set | Set both, or neither |
+| `… holds a *ecdsa.PublicKey key, not ML-DSA-87` | A P-384 pair is named as the ML-DSA-87 one | Point the `…_mldsa87` settings at the ML-DSA-87 pair |
+| A client under `GODEBUG=tlsauth=pq` gets `handshake failure` from the API or a node's metrics port | No ML-DSA-87 serving pair is configured there | `tls_cert_mldsa87` or `metrics_tls_cert_mldsa87` ([operations](../operations.md#the-api-and-a-nodes-metrics-endpoint)) |
+| `{"error":"not ready"}`, and the hub runs under `GODEBUG=tlsauth=pq` | The API presents a P-384 operator certificate to the hub, and a hub in that mode refuses it | Run the hub without the setting; the API cannot present its ML-DSA-87 pair yet |
 
 ## When nothing here matches
 

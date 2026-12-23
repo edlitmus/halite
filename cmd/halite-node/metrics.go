@@ -47,6 +47,9 @@ type nodeMetrics struct {
 	// operator typed, and reading it at construction would report it
 	// through whatever logger existed then.
 	certFile, keyFile, clientCAFile string
+	// pqCertFile and pqKeyFile are the ML-DSA-87 pair served beside it,
+	// or empty (DIVERGENCE 5.804.7).
+	pqCertFile, pqKeyFile string
 	// clientCAs is metrics_client_ca as serverTLS loaded it, for the
 	// check each request makes; nil when no client certificate is asked
 	// for.
@@ -113,6 +116,8 @@ func newNodeMetrics(cfg *config.Config) *nodeMetrics {
 	}
 	m.certFile = cfg.String("metrics_tls_cert", "")
 	m.keyFile = cfg.String("metrics_tls_key", "")
+	m.pqCertFile = cfg.String("metrics_tls_cert_mldsa87", "")
+	m.pqKeyFile = cfg.String("metrics_tls_key_mldsa87", "")
 	m.clientCAFile = cfg.String("metrics_client_ca", "")
 
 	r := metrics.NewRegistry()
@@ -505,6 +510,20 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	if err != nil {
 		return nil, fmt.Errorf("the metrics certificate: %w", err)
 	}
+	// Beside it, an ML-DSA-87 pair for a scraper that asks for that chain or
+	// can verify no other, which is one under GODEBUG=tlsauth=pq: without it
+	// such a scraper is refused at the handshake. Both settings or neither,
+	// because one alone would serve P-384 only and say nothing.
+	var pq *certreload.Reloader
+	if m.pqCertFile != "" || m.pqKeyFile != "" {
+		if m.pqCertFile == "" || m.pqKeyFile == "" {
+			return nil, fmt.Errorf("metrics_tls_cert_mldsa87 and metrics_tls_key_mldsa87 " +
+				"go together; set both, or neither")
+		}
+		if pq, err = certreload.NewPQ(m.pqCertFile, m.pqKeyFile, m.info, m.warn); err != nil {
+			return nil, fmt.Errorf("the ML-DSA-87 metrics certificate: %w", err)
+		}
+	}
 	// The key exchange groups are the transport's, as on the API
 	// listener (SPEC 25.3, 27.4). This listener built its own
 	// configuration and never applied them, so it negotiated
@@ -513,7 +532,7 @@ func (m *nodeMetrics) serverTLS() (*tls.Config, error) {
 	// 5.783). A scraper with no post-quantum group gets P-384, which
 	// every client measured for issue 937 offers.
 	out := transport.ApprovedCurves(&tls.Config{
-		GetCertificate: certs.GetCertificate,
+		GetCertificate: transport.GetLeaf(certs, pq),
 		// 1.3 only, as everywhere else here: what talks to this is a
 		// scraper, so there is nothing to be compatible with.
 		MinVersion: tls.VersionTLS13,

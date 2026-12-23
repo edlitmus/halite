@@ -206,9 +206,14 @@ After its restart the new node:
   ML-DSA-87 CA, so its `ca.crt` holds two CAs. The hub asks a node that
   is still behind again after 10 minutes (`caRenewRetry`), and a hub
   restart asks at once. `halite-node renew --force` does it by hand.
+- at its next renewal after that, also gets an ML-DSA-87 certificate,
+  `node-mldsa87.crt` and `.key` beside `node.crt`, and presents it where
+  the hub shows the ML-DSA-87 chain (DIVERGENCE 5.804.5). Wherever the
+  hub shows the P-384 chain it presents `node.crt`, as before.
 
 Anything that reads a node's `ca.crt` as exactly one certificate must
-expect two.
+expect two. Operators re-issued with `keys operator create` get an
+ML-DSA-87 pair beside their P-384 one in the same way (5.804.6).
 
 ### 4. Move the extensions
 

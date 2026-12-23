@@ -32,6 +32,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `ApprovedCurves` (func): ApprovedCurves is approvedCurves for a configuration outside this package: the API listener, the node's metrics listener, and anything else that must hold to SPEC 25.3 and 27.4.
 - `AsyncRunners` (func): AsyncRunners names the runners that take `async`, which the callers wait for; it exists so that the hub's test can compare the list with the registry.
 - `CertificateRefused` (func): CertificateRefused reports whether the hub refused this node's certificate in a way no retry can change: the certificate is revoked, or is one the hub will never accept.
+- `ChooseLeaf` (func): ChooseLeaf is which of a listener's two pairs a client is shown: pq, the ML-DSA-87 pair, or classical, the P-384 one.
 - `Client` (type): Client is a node's connection to its hub.
 - `ClientConfig` (func): ClientConfig builds a node's TLS configuration.
 - `CodeOf` (func): CodeOf answers with the stable code the hub attached to a failure, or an empty string when it attached none.
@@ -49,6 +50,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `EvidenceAnchorRequest` (type): EvidenceAnchorRequest is POST /v1/evidence/anchor: a node reporting the head of its SPEC 25.7 chain so that the hub can keep it where the node cannot reach.
 - `EvidenceAnchorResponse` (type): EvidenceAnchorResponse is the hub's receipt: the head it recorded, the identity it recorded it under, when, and a signature by the enrollment CA's key over nodeevidence.ReceiptPayload of those four.
 - `FetchCA` (func): FetchCA obtains the hub's enrollment CA from the hub itself, trusting it only if it matches a fingerprint the operator delivered by another route.
+- `GetLeaf` (func): GetLeaf is tls.Config.GetCertificate for a listener whose pairs are read from disk: the one ChooseLeaf picks, each as it is now.
 - `GrainsRequest` (type): GrainsRequest is PUT /v1/grains: a node pushing a refreshed fact set, per SPEC 6.2.
 - `Groups` (func): Groups is the key exchange list this build allows; see approvedCurves.
 - `JobStatus` (type): JobStatus is the answer to GET /v1/jobs/{jid}.
@@ -87,8 +89,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `Unreachable` (func): Unreachable reports whether a request failed because no hub answered.
 - `UnverifiedAlertError` (type): UnverifiedAlertError is a TLS alert from a peer that had not proved it was the hub when it sent it: one sent before the handshake completed, which anything answering at the hub's address can send in plaintext.
 - `WaitsForRunner` (func): WaitsForRunner reports whether a caller should start this call `async` and wait for its job, and sets `async` in kwargs when it should.
-- `WriteError` (func): WriteError sends a failure in the one shape.
-- `WriteJSON` (func): WriteJSON sends a value with the canonical settings of SPEC 6.4: HTML escaping off, because this is not a browser and a `&` in a command line should survive.
+- … and 2 more; see the source.
 
 ## `internal/nodelink`
 
@@ -679,6 +680,7 @@ A certificate managed by the tree is renewed in place: a state writes a new key 
 - `New` (func): New is a Reloader for a server's certificate: GetCertificate.
 - `NewCAs` (func): NewCAs reads the bundle at path, which must hold at least one CA certificate and nothing else.
 - `NewClient` (func): NewClient is a Reloader for the certificate a client presents: Load, whose caller decides when to ask, because a client that has a connection open goes on being the identity it opened it with whatever is on disk (see transport.Client.CertFiles).
+- `NewPQ` (func): NewPQ is a Reloader for a server's ML-DSA-87 certificate, served beside the P-384 one New loads (transport.ChooseLeaf).
 - `NewPool` (func): NewPool reads the file at path, which must hold at least one certificate.
 - `Pool` (type): Pool is a file of certificates for verifying clients, read again when it changes: the metrics listener's `metrics_client_ca`.
 - `Reloader` (type): Reloader serves a TLS certificate from disk and reads it again when either file changes.

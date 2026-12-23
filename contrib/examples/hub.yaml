@@ -36,7 +36,10 @@ enrollment_mode: manual
 # Issued certificates last this long. A node renews at half of it, and so
 # does the hub's own serving certificate, without a restart.
 certificate_lifetime: 2160h
-# ecdsa-p384 by default, and the only algorithm the hub makes keys with.
+# ecdsa-p384 by default, and the only classical algorithm the hub makes
+# keys with. It is not the ML-DSA-87 CA's: that CA, the hub's second
+# serving certificate and each operator's second pair are always
+# ML-DSA-87 (SPEC 7.6), whatever this says.
 # ecdsa-p256 is refused, and the hub will not start with it (DIVERGENCE
 # 5.789).
 key_algorithm: ecdsa-p384

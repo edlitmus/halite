@@ -343,3 +343,33 @@ func certificateRow(report string) string {
 	}
 	return strings.Join(row, "\n")
 }
+
+// The ML-DSA-87 serving certificate in `tls_cert_mldsa87` is checked as
+// the P-384 one is: it is served to every client under tlsauth=pq, and
+// one expired refuses them all while the P-384 one beside it looks well
+// (DIVERGENCE 5.804.7). The P-384 one is healthy here, so a warning is
+// this one's.
+func TestDoctorCoversTheMLDSA87ServingCertificate(t *testing.T) {
+	now := time.Now()
+	root := t.TempDir()
+	pkiDir := filepath.Join(root, "pki")
+	if err := os.MkdirAll(filepath.Join(pkiDir, "hub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	serving, servingPQ := filepath.Join(root, "api.crt"), filepath.Join(root, "api-mldsa87.crt")
+	writeAPICert(t, serving, "api.example", now.Add(-24*time.Hour), now.Add(300*24*time.Hour))
+	writeAPICert(t, servingPQ, "api.example", now.Add(-24*time.Hour), now.Add(29*24*time.Hour))
+	writeAPICA(t, filepath.Join(pkiDir, "hub", pki.CACertFile), "halite enrollment CA",
+		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
+	writeAPICert(t, filepath.Join(pkiDir, "hub", pki.OperatorCertFile("api")), "api",
+		now.Add(-time.Hour), now.Add(80*24*time.Hour))
+	if err := os.WriteFile(filepath.Join(root, "api.yaml"),
+		[]byte("tls_cert: "+serving+"\ntls_cert_mldsa87: "+servingPQ+"\nhub: 127.0.0.1:4599\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errb, _ := run(t, "doctor", "--root", root, "--pki-dir", pkiDir)
+	if all := certificateRow(out + errb); !strings.Contains(all, "the ML-DSA-87 certificate this service presents expires in") {
+		t.Fatalf("the ML-DSA-87 serving certificate's expiry was not warned about:\n%s", out+errb)
+	}
+}

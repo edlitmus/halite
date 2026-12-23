@@ -353,11 +353,36 @@ scraper carries what `halite-hub keys operator create prometheus`
 produced:
 
 ```yaml
-metrics_client_ca: /usr/local/etc/halite/pki/ca.crt
+metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
 ```
 
 Left empty, the port is served to anyone who can reach it. That is a
 decision to make deliberately rather than by omission.
+
+### An ML-DSA-87 serving certificate beside it
+
+A scraper run under `GODEBUG=tlsauth=pq` verifies ML-DSA signatures only,
+and refuses the P-384 certificate above. For one, give the node an
+ML-DSA-87 pair as well (DIVERGENCE 5.804.7):
+
+```yaml
+metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
+metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
+```
+
+That pair is shown to a scraper that asks for the ML-DSA-87 chain (the
+ALPN token `halite/1+ml-dsa-87`) or can verify no other. Every other
+scraper, a stock Prometheus included, is shown the P-384 pair, so adding
+it changes nothing for them. Set both lines or neither: one alone, or a
+key that is not ML-DSA-87, stops the endpoint, and the agent logs why. A
+key written by OpenSSL 3.5 must be converted to its seed-only form first;
+[operations](operations.md#the-api-and-a-nodes-metrics-endpoint) has the
+commands. The pair is read again when it changes, as the P-384 one is.
+
+A scraper that presents an ML-DSA-87 client certificate needs the CA that
+issued it in `metrics_client_ca`. A node's own `ca.crt` holds the hub's
+ML-DSA-87 CA once the hub has sent it, so the file above covers an
+operator certificate from `keys operator create`; that has not been run.
 
 ### The two certificates, and how to make them
 

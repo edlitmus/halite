@@ -60333,6 +60333,152 @@ directory:
   `ca-mldsa87.crt` in the PKI directory the command reads, or it is
   shown the P-384 chain.
 
+#### 5.804.7 `halite-api` and `metrics_listen` serve an ML-DSA-87 certificate beside the P-384 one (issue 1209, 2026-12-22)
+
+Step 5 of issue 1209, its serving half. Before this, the hub's port was
+the only listener with an ML-DSA-87 chain. The API's listener and a
+node's `metrics_listen` each served one operator-supplied P-384 pair. So
+a client under `GODEBUG=tlsauth=pq`, which verifies ML-DSA alone, could
+reach the hub and could neither use the API nor scrape a node.
+
+**Settings.** `tls_cert_mldsa87` and `tls_key_mldsa87` for the API, and
+`metrics_tls_cert_mldsa87` and `metrics_tls_key_mldsa87` for a node,
+name an ML-DSA-87 pair served beside the P-384 one. Both of a pair or
+neither: one alone stops the service at startup, because serving P-384
+only would say nothing until a client under `tlsauth=pq` was refused.
+They are operator-supplied, like the P-384 pairs, so halite issues
+neither. Each pair is read again when it changes (5.248, 5.250), by
+`certreload.NewPQ`. That refuses a pair whose key is not ML-DSA-87, at
+startup and on each reload, so a P-384 pair put there by mistake is
+named, not served as the ML-DSA-87 chain.
+
+**Which chain a client is shown** is `transport.ChooseLeaf`, now shared
+by all three listeners:
+- the ML-DSA-87 pair to a client that offers the `halite/1+ml-dsa-87`
+  token (5.804);
+- the ML-DSA-87 pair to a client that cannot take the P-384 one at all.
+  That is a client under `tlsauth=pq`, whose signature algorithms are
+  ML-DSA alone;
+- the P-384 pair to every other client.
+
+Offering ML-DSA-87 is not enough on its own. A Go 1.27 client offers it
+by default, whatever roots it holds, so a Prometheus that trusts only
+the P-384 CA would be shown a chain it cannot verify. That was measured
+here, not taken from 5.804: with the third rule changed to "any client
+that offers ML-DSA-87", a stock Go client trusting only the P-384 CA
+failed with `certificate signed by unknown authority`.
+
+**The hub changes too.** Its `ServingCert.GetCertificate` now calls
+`ChooseLeaf`, so the hub also shows its ML-DSA-87 chain to a client that
+can take no other, token or not. Before, such a client was shown P-384
+and refused. Every halite client that trusts the ML-DSA-87 CA sends the
+token, so for them nothing changes.
+
+**`halite-api doctor`** checks the ML-DSA-87 serving certificate's
+expiry beside the P-384 one, on the same 30-day notice. A node's
+`doctor` checks neither metrics certificate, as before.
+
+**A key OpenSSL writes is refused by Go.** OpenSSL 3.5 writes an ML-DSA
+private key with both the seed and the expanded key unless told
+otherwise. Go loads only the seed-only form, so the API stopped at
+startup with: `ML-DSA private keys with both seed and expanded key are
+not supported`. The setting's documentation now gives the conversion:
+`openssl pkey -provparam ml-dsa.output_formats=seed-only`.
+
+**Tests.**
+- `TestALeafIsChosenByWhatTheClientCanVerify`: over real handshakes, a
+  client trusting only the P-384 CA and one trusting both that does not
+  ask are shown P-384, and one that asks is shown ML-DSA-87.
+- `TestAClientUnderTLSAuthPQIsShownTheMLDSA87Pair`: the client is a
+  child process of the test binary with `GODEBUG=tlsauth=pq`. The first
+  version set the variable with `t.Setenv`, and its control caught that
+  crypto/tls never saw it: the client went on accepting P-384. The
+  control is that the same child is refused by a listener with no
+  ML-DSA-87 pair; it is, and is then served by one with both.
+- `TestAPQReloaderRefusesAP384Pair`.
+- `TestMetricsListenServesTheMLDSA87PairBesideTheP384One` and
+  `TestMetricsListenRefusesAHalfOrWrongMLDSA87Pair`, through the
+  agent's own listener.
+- Two new cases in `TestAPIServeExitsConfigForAFaultARestartCannotFix`:
+  half a pair, and a P-384 pair as the ML-DSA-87 one.
+- `TestDoctorCoversTheMLDSA87ServingCertificate`.
+
+**Broken on purpose**, and restored each time. Each of these fails a
+test above:
+- `ChooseLeaf` without the rule for a client that cannot take P-384;
+- `ChooseLeaf` choosing by signature algorithms alone;
+- `NewPQ` checking nothing;
+- `GetLeaf` ignoring the ML-DSA-87 pair;
+- the node serving no ML-DSA-87 pair;
+- either service accepting half a pair;
+- the API's `doctor` skipping the pair.
+
+The API not passing its ML-DSA-87 pair to the listener has no unit
+test. With that break the fault cases no longer stop `serve`, and the
+test waited on it until it was stopped. The real-binary control below
+covers it instead.
+
+**Real binaries, beastie, FreeBSD 15.2**, in 5.804.5's scratch
+directory. The serving pairs were made with OpenSSL 3.5.9, and each
+listener was probed with `openssl s_client`, a client that is not Go:
+
+| client | API | metrics_listen |
+|---|---|---|
+| default, trusting only the P-384 CA | P-384, served (401) | P-384, 200 |
+| `-sigalgs ecdsa_secp384r1_sha384` | P-384, served | P-384, 200 |
+| `-sigalgs mldsa87`, as under `tlsauth=pq` | ML-DSA-87, served | ML-DSA-87, 200 |
+| ALPN `halite/1+ml-dsa-87` | ML-DSA-87, served | ML-DSA-87, 200 |
+
+Every chain verified. 401 is the API's answer to a request with no
+token, so the API itself served each one. **Control:** the same API
+with `tls_cert_mldsa87` and `tls_key_mldsa87` taken out refused the `-sigalgs mldsa87`
+client with `handshake failure`, and still served the default one.
+
+A first run of that control hit the API from the run before. It had not
+been stopped, because its command line read `./bin/halite-api` and the
+pattern did not match it. So the new one could not bind, and the probe
+reached the old one. It was found by its port and stopped, and the
+control was run again.
+
+**Not run:**
+- Linux, Windows and macOS.
+- A Go client under `tlsauth=pq` against the real binaries: only
+  OpenSSL's `-sigalgs mldsa87`, which offers the same.
+- A pair replaced on disk while serving: `NewPQ` reloads as `New`
+  does, and the replacement path itself was not run.
+- The API's own client to the hub, which still presents the P-384
+  operator certificate (`cert:CN=api`). It is the second half of step
+  5.
+- A scraper presenting an ML-DSA-87 client certificate to
+  `metrics_client_ca`: the pool is the file, so it needs the ML-DSA-87
+  CA in it.
+
+**The documents were behind by three steps.** SPEC 7.1 and 7.6 still
+said the ML-DSA-87 CA certifies "nothing else" and that "every node and
+operator certificate is still the P-384 CA's", and listed ML-DSA node and
+operator certificates as not built. The operations guide said the same,
+and that the API and `metrics_listen` had no ML-DSA chain. 5.804.3 to
+5.804.6 changed the code and left that prose, and nothing compares the two.
+They were corrected here, with:
+- chapters 14, 30, 32 and 37 of the handbook, whose quoted
+  `keys operator create` output lacked the two `(ML-DSA-87)` lines that
+  command has printed since 5.804.6, and chapter 25's account of
+  operator certificates;
+- chapter 37's inventory, which listed no ML-DSA-87 certificate;
+- chapter 39, with the new failures. The API's symptom under a `tlsauth=pq`
+  hub, `503 {"error":"not ready"}` from `/v1/readyz`, was run on beastie,
+  with the control: `200 ready` against the same hub without the setting;
+- the example `api.yaml`, which had no serving certificate at all, and
+  `node-with-hub.yaml`;
+- `hub.yaml` and `key_algorithm`'s reference text, which called P-384 the
+  only algorithm the hub makes keys with;
+- `docs/metrics.md`, whose `metrics_client_ca` example still named the
+  flat `pki/ca.crt` from before the `hub/` and `node/` split.
+
+The OpenSSL recipe in the operations guide was run as written: its key
+loaded into `halite-api`, and `s_client -sigalgs mldsa87` verified the
+chain.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
