@@ -60600,7 +60600,37 @@ disk is read at most every 5 seconds (`Interval`).
 
 **The API** uses the same reloader since 5.804.8. Its startup check for
 the pair is unchanged here, so a pair absent at startup is still not
-looked for again.
+looked for again. Removing that check was written and taken out again:
+the API would then trust the ML-DSA-87 CA whenever `ca-mldsa87.crt` is
+there, pair or not. Against a hub under `tlsauth=pq`, it would complete
+the ML-DSA-87 handshake with no client certificate. `/v1/readyz` asks the
+hub's `/v1/health`, one of the two endpoints that need no client
+certificate, so it answered `200 ready` while the hub refused every real
+request. That was measured on the real binaries, with the pair moved
+aside. Without the change the same API fails the handshake, and
+`/v1/readyz` says `not ready`, which is the true answer. The restart
+stays.
+
+One case behaves that way today: a pair removed while the API runs. The
+API goes on trusting the CA, presents nothing on that chain, and
+`/v1/readyz` stays green. Nothing removes the API's pair but a person.
+
+**5.804.8's real-binary run proved less than it said.** Its `200 ready`
+shows the API completing the ML-DSA-87 handshake with that hub, not
+presenting its certificate: `/v1/health` needs none, as above. The unit
+test showed the certificate presented. On the real binaries it was shown
+here, with an account and a token on the lab API and `POST /v1/run` for
+`test.ping`, which the API sends to the hub as itself:
+
+| the API's `pki_dir` | the API answered | the hub logged |
+|---|---|---|
+| `operator-api-mldsa87.*` and `ca-mldsa87.crt` | `403 cert:CN=api is bound to no role` | `job refused by policy`, `principal: cert:CN=api` |
+| the pair moved aside (control) | `502 submitting the job failed at the hub` | no principal |
+
+A hub under `tlsauth=pq` can name `cert:CN=api` only from the ML-DSA-87
+certificate. The refusal is the lab policy's, which binds `api` to no
+role. The request reached authorization, and authentication is what was
+in question.
 
 **Tests.** `TestARelayPresentsItsMLDSA87PairUpstreamAsItComesAndGoes`
 uses the client `relayUpstream` builds. The upstream is a listener that
