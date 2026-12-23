@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -74,6 +75,15 @@ type Client struct {
 	// replaces the transport, as a new certificate does, so the next
 	// request verifies the hub against the new set.
 	CAFiles *certreload.CAs
+	// PQCertFiles and PQCAFiles are CertFiles and CAFiles for the
+	// ML-DSA-87 chain: where PQCert comes from, and a second bundle --
+	// ca-mldsa87.crt -- trusted beside CAFiles'. For the API, which
+	// builds one Client for the life of its process; without them it had
+	// only its P-384 pair and so could not reach a hub under
+	// GODEBUG=tlsauth=pq at all (DIVERGENCE 5.804.8). PQCAFiles is read
+	// only together with CAFiles.
+	PQCertFiles *certreload.Reloader
+	PQCAFiles   *certreload.CAs
 	// ServerName overrides the name checked in the hub's certificate,
 	// for the case where the hub is reached by an address.
 	ServerName string
@@ -144,7 +154,11 @@ func (c *Client) client() (*http.Client, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.CAFiles != nil {
-		if cas := c.CAFiles.Load(); !pki.SameCAs(cas, c.CAs) {
+		cas := c.CAFiles.Load()
+		if c.PQCAFiles != nil {
+			cas = append(slices.Clip(cas), c.PQCAFiles.Load()...)
+		}
+		if !pki.SameCAs(cas, c.CAs) {
 			if c.http != nil {
 				c.http.CloseIdleConnections()
 			}
@@ -157,6 +171,14 @@ func (c *Client) client() (*http.Client, error) {
 				c.http.CloseIdleConnections()
 			}
 			c.Cert, c.http = pair, nil
+		}
+	}
+	if c.PQCertFiles != nil {
+		if pair := c.PQCertFiles.Load(); pair != c.PQCert {
+			if c.http != nil {
+				c.http.CloseIdleConnections()
+			}
+			c.PQCert, c.http = pair, nil
 		}
 	}
 	if c.http != nil {

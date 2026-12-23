@@ -214,6 +214,9 @@ After its restart the new node:
 Anything that reads a node's `ca.crt` as exactly one certificate must
 expect two. Operators re-issued with `keys operator create` get an
 ML-DSA-87 pair beside their P-384 one in the same way (5.804.6).
+`halite-api` presents its `api` pair once it has it, with `ca-mldsa87.crt`,
+in its `pki_dir`; restart it once after the re-issue that first writes the
+pair, since it looks for that pair at startup (5.804.8).
 
 ### 4. Move the extensions
 

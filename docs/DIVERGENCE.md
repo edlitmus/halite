@@ -60479,6 +60479,83 @@ The OpenSSL recipe in the operations guide was run as written: its key
 loaded into `halite-api`, and `s_client -sigalgs mldsa87` verified the
 chain.
 
+#### 5.804.8 `halite-api` presents its ML-DSA-87 operator certificate to the hub (issue 1209, 2026-12-23)
+
+Step 5 of issue 1209, its second half. Since 5.804.6, `keys operator
+create api` has written an ML-DSA-87 pair, `operator-api-mldsa87.crt` and
+`.key`, and `halite-api` never used it. Its client to the hub held the
+P-384 pair and `ca.crt` only. So it never asked for the hub's ML-DSA-87
+chain, and a hub under `GODEBUG=tlsauth=pq` refused every request it made:
+`/v1/readyz` answered `503 {"error":"not ready"}` (5.804.7).
+
+**The change.** `transport.Client` gains `PQCertFiles` and `PQCAFiles`,
+the ML-DSA-87 counterparts of `CertFiles` and `CAFiles` (5.271, 5.787):
+the pair and `ca-mldsa87.crt`, read again when they change. A pair
+re-issued in place is presented from the next request, on a new
+connection, as the P-384 one is. `certreload.NewClientPQ` loads the pair,
+and refuses one whose key is not ML-DSA-87, as `NewPQ` does for a serving
+pair. The API finds the pair beside its operator certificate, by the name
+`run` uses (5.804.6), and trusts the ML-DSA-87 CA only beside a pair, for
+the reason `operatorPQPair` gives.
+
+**Optional, and not fatal.** No pair means P-384, as before. A pair that
+is there and cannot be used is logged, `the ML-DSA-87 operator pair is not
+used, so P-384 is presented to the hub`, and the API goes on with P-384.
+That is unlike a half-set `tls_cert_mldsa87`, which stops `serve` (5.804.7):
+that is a setting somebody wrote, and this is a file the API finds. An API
+that refused to start over it would take down a working P-384 service.
+
+**Looked for at startup only.** A pair that appears while the API runs is
+not used until it restarts. That was run, below, not read from the code.
+It matters on the upgrade path, where `api` was issued before the hub had
+its ML-DSA-87 CA, so the re-issue writes the pair for the first time.
+Chapter 37 of the handbook, chapter 39 and the upgrade guide say to
+restart once then. Making the reloader accept a missing pair would remove
+the restart; it was not done.
+
+**`halite-api doctor`** checks the ML-DSA-87 operator certificate's expiry
+beside the P-384 one, when it is there.
+
+**Tests.**
+- `TestTheAPIPresentsItsMLDSA87OperatorPairToTheHub`: the client
+  `hubClient` builds, against a listener serving both chains as the hub
+  does (`ChooseLeaf`) and answering with the key type and serial of the
+  client certificate. It presents the ML-DSA-87 pair, then the re-issued
+  one without being rebuilt. A P-384 pair at the ML-DSA-87 names is not
+  presented: the answer is the serial of the real P-384 operator
+  certificate, not the misplaced one.
+- `TestDoctorCoversTheAPIsMLDSA87OperatorCertificate`.
+
+**Broken on purpose**, and restored each time. Each of these fails a test
+above:
+- the API not setting `PQCertFiles`;
+- `transport.Client` not reloading `PQCertFiles`;
+- `transport.Client` not adding the `PQCAFiles` set;
+- `NewClientPQ` checking nothing;
+- the API's `doctor` skipping the certificate.
+
+One break failed nothing, and that line was deleted. `hubClient` appended
+the ML-DSA-87 CA to the client's starting `CAs`, and `client()` builds that
+set again from both reloaders before the first request, so the line did
+nothing.
+
+**Real binaries, beastie, FreeBSD 15.2**, in the scratch directory 5.804.7 used,
+with a hub under `GODEBUG=tlsauth=pq` and `/v1/readyz` asked through
+`openssl s_client`:
+
+| the API's `pki_dir` | `/v1/readyz` |
+|---|---|
+| `operator-api-mldsa87.*` and `ca-mldsa87.crt` | `200 ready` |
+| the pair moved aside (control) | `503 not ready` |
+| the P-384 pair copied to the ML-DSA-87 names | `503 not ready`, and the log line above |
+| the pair moved back while the API ran, 7 seconds later | `503 not ready` |
+
+**Not run:**
+- Linux, Windows and macOS.
+- A re-issue while the API runs, on the real binaries. The unit test
+  covers it through `hubClient`.
+- A relay's upstream connection, which still presents P-384. It is step 6.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

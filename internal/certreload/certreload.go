@@ -106,6 +106,15 @@ func NewClient(certFile, keyFile string, info, warn func(string, ...any)) (*Relo
 		what: "client certificate", verb: "presented"})
 }
 
+// NewClientPQ is NewClient for the ML-DSA-87 pair a client presents on
+// the hub's ML-DSA-87 chain, refusing a leaf that is not ML-DSA-87 as
+// NewPQ does: a P-384 pair there would be presented on that chain and
+// refused by a hub under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.8).
+func NewClientPQ(certFile, keyFile string, info, warn func(string, ...any)) (*Reloader, error) {
+	return load(&Reloader{certFile: certFile, keyFile: keyFile, info: info, warn: warn,
+		what: "ML-DSA-87 client certificate", verb: "presented", mldsa87: true})
+}
+
 // Interval is how often the files are looked at: often enough that a
 // renewal is served within seconds, rarely enough that a flood of
 // handshakes is not a flood of reads. It is a variable so that a test of

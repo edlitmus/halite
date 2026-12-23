@@ -6,6 +6,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/signal"
@@ -388,14 +389,58 @@ func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
 			url = "https://" + address
 		}
 	}
-	return &transport.Client{
+	client := &transport.Client{
 		HubURL:     url,
 		CAs:        cas.Load(),
 		CAFiles:    cas,
 		CertFiles:  certs,
 		ServerName: args.Flag("server-name", ""),
 		Timeout:    30 * time.Second,
-	}, nil
+	}
+	pqCerts, pqCAs, err := hubClientPQ(certPath, keyPath, files.Path(pki.PQCACertFile), logInfo, logWarn)
+	if err != nil {
+		logWarn("the ML-DSA-87 operator pair is not used, so P-384 is presented to the hub", "error", err.Error())
+	} else if pqCerts != nil {
+		client.PQCertFiles, client.PQCAFiles = pqCerts, pqCAs
+	}
+	return client, nil
+}
+
+// hubClientPQ is the ML-DSA-87 operator pair `keys operator create` writes
+// beside the P-384 one, and the ML-DSA-87 CA, both read again when they
+// change as the P-384 ones are. Without them the API could not reach a hub
+// under GODEBUG=tlsauth=pq, which refuses every P-384 chain (DIVERGENCE
+// 5.804.8).
+//
+// Optional, as an operator's and a node's pair are: (nil, nil, nil) when
+// the pair is not there, and an error -- said, and P-384 used -- when it
+// is there and cannot be. Not fatal, unlike a half-set `tls_cert_mldsa87`:
+// that is a setting somebody wrote, and this is a file the API finds, and
+// an API that refused to start over it would take down a working P-384
+// service. Looked for at startup only: a pair that appears later is used
+// after a restart, and one replaced in place is followed without one
+// (DIVERGENCE 5.804.8). The CA is trusted only beside a pair, for the reason
+// operatorPQPair gives: trusting it asks the hub for its ML-DSA-87 chain.
+func hubClientPQ(certPath, keyPath, caPath string, info, warn func(string, ...any)) (*certreload.Reloader, *certreload.CAs, error) {
+	if !strings.HasSuffix(certPath, ".crt") || !strings.HasSuffix(keyPath, ".key") {
+		return nil, nil, nil
+	}
+	certPQ := pki.OperatorPQBase(strings.TrimSuffix(certPath, ".crt")) + ".crt"
+	keyPQ := pki.OperatorPQBase(strings.TrimSuffix(keyPath, ".key")) + ".key"
+	_, certErr := os.Stat(certPQ)
+	_, keyErr := os.Stat(keyPQ)
+	if errors.Is(certErr, fs.ErrNotExist) && errors.Is(keyErr, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	certs, err := certreload.NewClientPQ(certPQ, keyPQ, info, warn)
+	if err != nil {
+		return nil, nil, err
+	}
+	cas, err := certreload.NewCAs(caPath, info, warn)
+	if err != nil {
+		return nil, nil, fmt.Errorf("the ML-DSA-87 CA the hub's chain is verified with: %w", err)
+	}
+	return certs, cas, nil
 }
 
 // servingCertificate is what the API presents to its own clients.

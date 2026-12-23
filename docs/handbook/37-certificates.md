@@ -228,7 +228,10 @@ expires   2026-11-10T19:18:15Z
 Re-issuing writes the ML-DSA-87 pair again too, so the two expire together.
 Two details. **Re-issuing does not revoke the previous certificate**, so
 nothing in flight is refused. And **no restart is needed** for the API: it
-reads the pair again before each request to the hub. Give a scraper or an
+reads the pair again before each request to the hub. The one exception is
+the ML-DSA-87 pair's first appearance, when `api` was last issued before the
+hub had its ML-DSA-87 CA: the API looks for that pair at startup, so restart
+it once after the re-issue that first writes it. Give a scraper or an
 automation identity a long lifetime *on purpose* (`--lifetime 8760h`), since it
 cannot notice its own credential expiring, and put a date on when you will
 re-issue it. The example tree (`halite.certs`) re-issues the API's operator

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/edlitmus/halite/internal/cli"
@@ -185,6 +186,27 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 			WarnWithin: operatorNotice,
 			AbsentDetail: "there is no operator certificate for " + name + " at " +
 				files.Path(operatorFile) + ", so this service cannot authenticate to the hub",
+		}
+	}
+
+	// The ML-DSA-87 operator certificate beside it, when there is one: the
+	// API presents it on the hub's ML-DSA-87 chain (DIVERGENCE 5.804.8), and
+	// it expires on its own. Absent is not reported; it is optional.
+	pqFile := files.Path(pki.OperatorPQBase(pki.OperatorPrefix+name) + ".crt")
+	if p := args.Flag("cert", ""); p != "" {
+		pqFile = pki.OperatorPQBase(strings.TrimSuffix(p, ".crt")) + ".crt"
+	}
+	if _, err := os.Stat(pqFile); err == nil {
+		label := "the ML-DSA-87 operator certificate for " + name
+		cert, err := readCertFile(pqFile)
+		if err != nil {
+			certs[label] = doctor.Expected{
+				Kind: doctor.APIOperatorCertificate, Unreadable: err, WarnWithin: operatorNotice,
+			}
+		} else {
+			certs[label] = doctor.Expected{
+				Kind: doctor.APIOperatorCertificate, Cert: cert, WarnWithin: operatorNotice,
+			}
 		}
 	}
 

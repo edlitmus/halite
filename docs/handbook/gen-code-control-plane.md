@@ -680,6 +680,7 @@ A certificate managed by the tree is renewed in place: a state writes a new key 
 - `New` (func): New is a Reloader for a server's certificate: GetCertificate.
 - `NewCAs` (func): NewCAs reads the bundle at path, which must hold at least one CA certificate and nothing else.
 - `NewClient` (func): NewClient is a Reloader for the certificate a client presents: Load, whose caller decides when to ask, because a client that has a connection open goes on being the identity it opened it with whatever is on disk (see transport.Client.CertFiles).
+- `NewClientPQ` (func): NewClientPQ is NewClient for the ML-DSA-87 pair a client presents on the hub's ML-DSA-87 chain, refusing a leaf that is not ML-DSA-87 as NewPQ does: a P-384 pair there would be presented on that chain and refused by a hub under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.8).
 - `NewPQ` (func): NewPQ is a Reloader for a server's ML-DSA-87 certificate, served beside the P-384 one New loads (transport.ChooseLeaf).
 - `NewPool` (func): NewPool reads the file at path, which must hold at least one certificate.
 - `Pool` (type): Pool is a file of certificates for verifying clients, read again when it changes: the metrics listener's `metrics_client_ca`.
