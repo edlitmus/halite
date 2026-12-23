@@ -14,6 +14,7 @@ package renewal
 
 import (
 	"context"
+	"crypto"
 	"crypto/x509"
 	"errors"
 	"fmt"
@@ -42,6 +43,12 @@ type Renewed struct {
 	// identity is in place, and asking again would revoke it for a
 	// refusal no renewal can change.
 	CAErr error
+	// PQ reports whether an ML-DSA-87 pair was installed, and PQErr why
+	// the old one could not be removed or a new one written. Neither is a
+	// failed renewal: the P-384 identity is in place, and a node without
+	// the pair presents it everywhere (DIVERGENCE 5.804.5).
+	PQ    bool
+	PQErr error
 }
 
 // Identity renews the identity in files over client, which must be
@@ -69,11 +76,23 @@ func Identity(ctx context.Context, client *transport.Client, files pki.Files, no
 	if err != nil {
 		return Renewed{}, err
 	}
-	got, err := client.Renew(ctx, key, nodeID)
+	var pq crypto.Signer
+	if client.CAs.TrustsMLDSA87() {
+		if pq, err = pki.GeneratePQKey(); err != nil {
+			return Renewed{}, err
+		}
+	}
+	got, err := client.RenewPQ(ctx, key, pq, nodeID)
 	if err != nil {
 		return Renewed{}, err
 	}
 	var out Renewed
+	// Before anything is installed: the hub revoked the old ML-DSA-87
+	// serial with the old P-384 one, and a node interrupted with the new
+	// P-384 pair and the old ML-DSA-87 one would present a revoked
+	// certificate on every connection that shows it the ML-DSA-87 chain.
+	// With neither, it presents P-384 everywhere.
+	out.PQErr = RemovePQIdentity(files)
 	if err := InstallIdentity(files, got, client.CAs, func() error {
 		aside, err := SetKeyAside(files, time.Now())
 		if err != nil {
@@ -90,6 +109,10 @@ func Identity(ctx context.Context, client *transport.Client, files pki.Files, no
 	}
 	if out.Cert, err = files.ReadCert(pki.NodeCertFile); err != nil {
 		return out, err
+	}
+	if out.PQErr == nil && pq != nil && len(got.PQCertPEM) > 0 {
+		out.PQErr = writePQIdentity(files, pq, got.PQCertPEM)
+		out.PQ = out.PQErr == nil
 	}
 	// Only now, with the new key and its certificate both written and
 	// read back: until then an earlier key is still the way back.
@@ -147,6 +170,29 @@ func Recover(files pki.Files) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+// RemovePQIdentity removes the ML-DSA-87 pair, if there is one. Every
+// issue of a node's certificate ends the ML-DSA-87 one it held
+// (DIVERGENCE 5.804.3), so whatever replaces the P-384 pair removes this.
+func RemovePQIdentity(files pki.Files) error {
+	var errs []error
+	for _, name := range []string{pki.NodePQCertFile, pki.NodePQKeyFile} {
+		if err := os.Remove(files.Path(name)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
+}
+
+// writePQIdentity writes the key and then the certificate, so that an
+// interruption leaves a key with no certificate, which is not loaded,
+// rather than the reverse.
+func writePQIdentity(files pki.Files, key crypto.Signer, certPEM []byte) error {
+	if err := files.WriteKey(pki.NodePQKeyFile, key); err != nil {
+		return err
+	}
+	return files.WriteCertPEM(pki.NodePQCertFile, certPEM)
 }
 
 // WriteIdentity writes the certificate an enrollment or a renewal

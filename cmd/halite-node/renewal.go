@@ -52,6 +52,12 @@ func (n *node) renewIdentity(args *cli.Args, alg pki.KeyAlgorithm) (*x509.Certif
 		n.log.Error("this node renewed its certificate and refused the CA bundle the hub sent with it; "+
 			"it goes on trusting the CA it had", "error", got.CAErr.Error())
 	}
+	if got.PQErr != nil {
+		n.log.Warn("this node renewed its P-384 certificate and has no ML-DSA-87 one; "+
+			"it presents P-384 on every connection until the next renewal", "error", got.PQErr.Error())
+	} else if got.PQ {
+		n.log.Info("installed this node's ML-DSA-87 certificate beside its P-384 one", "component", "pki")
+	}
 	if got.PruneErr != nil {
 		n.log.Warn("could not remove a key an earlier renewal set aside",
 			"error", got.PruneErr.Error(), "removed", len(got.Pruned))

@@ -39,13 +39,14 @@ var errRetiredCA = errors.New("this certificate is from a CA the hub no longer t
 	"(`keys rotate-ca` retired it); enroll again, or renew before the rotation finishes")
 
 // trustedNow is the CAs a client must chain to now: ca.crt as the
-// reconcile loop last read it. It falls back to the one CA the authority
-// started with if the files cannot be read, as the listener does
+// reconcile loop last read it, and the ML-DSA-87 CA (CASet.ClientCAs). It
+// falls back to the one CA the authority started with if the files cannot
+// be read, as the listener does
 // (hubContext.trustedCAs), so that a moment's unreadable ca.crt refuses
 // nothing the handshake would have admitted.
 func (s *Server) trustedNow() []*x509.Certificate {
 	if set, err := s.Authority.CAs(); err == nil {
-		return set.Trusted
+		return set.ClientCAs()
 	}
 	if s.Authority.CA != nil {
 		return []*x509.Certificate{s.Authority.CA.Cert}
@@ -141,8 +142,8 @@ func (c *conns) closeUntrusted(trusted []*x509.Certificate) int {
 // closeRetiredConns is the reconcile loop's half: when the CAs have
 // changed, close what a CA no longer among them admitted.
 func (s *Server) closeRetiredConns(set *pki.CASet) {
-	if n := s.conns.closeUntrusted(set.Trusted); n > 0 {
+	if n := s.conns.closeUntrusted(set.ClientCAs()); n > 0 {
 		s.info("closed connections whose certificate is from a CA the hub no longer trusts",
-			"connections", n, "trusted", pki.Names(set.Trusted))
+			"connections", n, "trusted", pki.Names(set.ClientCAs()))
 	}
 }
