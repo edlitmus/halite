@@ -60224,6 +60224,115 @@ stream, so that ping proved nothing and is not counted above.
 - The pair under a Windows ACL: written by the same `WriteKey` as
   `node.key`, not checked there.
 
+#### 5.804.6 Operators get an ML-DSA-87 certificate too, and a hub can run under `tlsauth=pq` (issue 1209, 2026-12-22)
+
+Step 4 of issue 1209. Before this, operator certificates were P-384
+only. So a hub under `GODEBUG=tlsauth=pq` could be reached by its nodes
+(5.804.5) and by none of its operators.
+
+**Issuing.** On a hub that has its ML-DSA-87 CA, `keys operator create`
+writes `operator-<name>-mldsa87.{key,crt}` beside the P-384 pair, or
+`<out>-mldsa87.*` with `--out`. The pair is issued by
+`pki.IssueOperatorPQ`, which refuses any CA but an ML-DSA-87 one and
+any key but an ML-DSA-87 one. The certificate has the same CN and
+operator URI as the P-384 one, so it is the same RBAC principal,
+`cert:CN=<name>`.
+
+A reissue replaces both pairs. The ML-DSA-87 destination is held to
+the same check as the P-384 one (5.745), so `create` replaces only
+this operator's certificate there. `--lifetime` may not outlast either
+CA. A hub that has no ML-DSA-87 CA yet issues P-384 only, as before.
+
+**The name.** `operator-<name>-mldsa87.crt` matches `operator-*.crt`.
+So `OperatorNames` (`run`'s default, `doctor`, `rotate-ca status`)
+would have listed an operator called `<name>-mldsa87`. It skips that
+suffix, and `create` refuses an operator name that ends in it. Without
+that refusal, `create ed-mldsa87` then `create ed` collided: the second
+found the first's certificate at its ML-DSA-87 name and was refused.
+That was seen while the refusal was broken on purpose.
+
+**Presenting.** `run`, and every command that uses its client, loads
+the ML-DSA-87 pair beside whichever P-384 pair it uses: the default,
+`--as`, or `--cert` and `--key`. When there is one, it also trusts the
+ML-DSA-87 CA, so it offers the token and is shown that chain. The
+client then presents the ML-DSA-87 certificate on the ML-DSA-87 chain
+(5.804.5). A pair that does not go together is named on stderr and
+skipped. The ML-DSA-87 CA is trusted only beside a pair: without one,
+that chain gains the operator nothing.
+
+**`doctor`** checks the ML-DSA-87 certificate's expiry beside the
+P-384 one, as "operator <name> (ML-DSA-87)".
+
+**Tests.**
+- `TestAnOperatorsPQCertificateNamesTheSameOperatorUnderThePQCA`: each
+  wrong CA and key is refused, and the certificate has the same name,
+  CN and client-only EKU.
+- `TestOperatorNamesSkipsTheMLDSA87Pair`.
+- `TestAnOperatorsPQCertificateAuthenticatesTheOperator`: against a
+  lab hub, an operator presenting only its ML-DSA-87 certificate gets
+  past `operator()` as `cert:CN=ed`.
+- `TestOperatorCreateIssuesAnMLDSA87PairTheClientUses` runs the
+  command:
+  - the suffix is refused;
+  - the pair is written, signed by the ML-DSA-87 CA, key 0600;
+  - `operatorClient` holds it and trusts the CA;
+  - a reissue replaces it;
+  - a CA certificate planted at an `--out`'s ML-DSA-87 name is refused
+    and left alone.
+- `TestDoctorCoversAnOperatorsMLDSA87Certificate`.
+
+**Broken on purpose**, and restored each time. Each of these fails a
+test above:
+- either check in `IssueOperatorPQ`;
+- `OperatorNames` reading the pair;
+- `create` writing no pair;
+- the suffix allowed;
+- the ML-DSA-87 destination unchecked;
+- the client without the pair;
+- the client without the CA;
+- `doctor` skipping the pair.
+
+The signer extensions' digests are re-recorded with their versions
+kept: they import `internal/pki` and call only `IsMLDSA87`.
+
+Two runs went wrong first, and both were the test's fault:
+- The key-check break edited the first of three identical lines in
+  `pqca.go`, which was `IssueHubPQ`'s, so it broke nothing it meant to.
+  Rerun against `IssueOperatorPQ`'s own line, it fails.
+- The suffix test asked after `ed`'s pair existed. The command was then
+  refused for the collision, not the name, so the test passed with the
+  check removed. It now asks first, on a clean directory, and matches
+  the refusal's own words.
+
+**Real binaries, beastie, FreeBSD 15.2**, in 5.804.5's scratch
+directory:
+- `keys operator create admin1` wrote both pairs.
+- The hub, the node and the operator all ran under
+  `GODEBUG=tlsauth=pq`, and `halite-hub run pq1 test.ping` answered
+  True. The hub started and served under that setting with no change of
+  its own.
+- **Control:** the operator with its ML-DSA-87 pair moved aside, run
+  without the setting, was refused at the handshake: `remote error:
+  tls: handshake failure`. It trusts no ML-DSA-87 CA without the pair,
+  so it was shown the P-384 chain, and a hub under `tlsauth=pq` cannot
+  sign with it.
+- With the pair back, the same operator, still without the setting, was
+  served.
+
+**Not run:**
+- Linux, Windows and macOS.
+- `halite-api`, which presents an operator certificate (`cert:CN=api`)
+  through its own client and so is still P-384, with `metrics_listen`
+  (step 5).
+- Relays (step 6).
+- The operator's message under a `tlsauth=pq` hub: "a peer that never
+  proved it was the hub sent a TLS alert" is accurate, and names
+  neither the setting nor the missing pair.
+- An operator pair copied to another machine with `--cert`: loaded
+  from beside the given path, but that machine also needs
+  `ca-mldsa87.crt` in the PKI directory the command reads, or it is
+  shown the P-384 chain.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

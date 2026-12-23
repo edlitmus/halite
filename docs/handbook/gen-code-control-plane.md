@@ -589,6 +589,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `OpenRole` (func): OpenRole is RoleFiles after bringing an old flat pki_dir up to the layout.
 - `OperatorCertFile` (func): OperatorCertFile is the certificate for an operator called name.
 - `OperatorFromCert` (func): OperatorFromCert reads an operator's name, and refuses a certificate that is not one.
+- `OperatorPQBase` (func): OperatorPQBase is the path of an operator's ML-DSA-87 pair, without .crt or .key, for the P-384 pair at base: base + PQSuffix.
 - `OperatorURI` (func): OperatorURI is the identity an operator's certificate carries.
 - `PQKeyURI` (func): PQKeyURI names an ML-DSA-87 public key by the SHA-256 of its SubjectPublicKeyInfo, as halite://pq-key/sha256/<hex>.
 - `ParseKeyAlgorithm` (func): ParseKeyAlgorithm reads the configured algorithm.
@@ -605,8 +606,7 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
 - `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
 - `UndoCommand` (func): UndoCommand is the body of `undo-pki-layout`, shared by halite-hub and halite-node so that the page that quotes its output quotes one thing.
-- `UndoConflictError` (type): UndoConflictError is a refusal: a top-level file has the name of a file in a role directory and different bytes.
-- … and 4 more; see the source.
+- … and 5 more; see the source.
 
 ## `internal/pki/pkitest`
 

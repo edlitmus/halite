@@ -200,6 +200,20 @@ func (ca *CA) IssueNodePQ(csr *x509.CertificateRequest, nodeID string, lifetime 
 	return ca.issueNode(csr, nodeID, lifetime)
 }
 
+// IssueOperatorPQ signs an operator's ML-DSA-87 certificate: IssueOperator
+// held to an ML-DSA-87 CA and an ML-DSA-87 key, as IssueNodePQ is. Its
+// name and URI are the P-384 certificate's, so the two authenticate the
+// same principal, cert:CN=<name> (DIVERGENCE 5.804.6).
+func (ca *CA) IssueOperatorPQ(key crypto.Signer, name string, lifetime time.Duration) ([]byte, error) {
+	if !IsMLDSA87(ca.Cert.PublicKey) {
+		return nil, fmt.Errorf("an operator's post-quantum certificate is issued by the ML-DSA-87 CA, and this CA is %T", ca.Cert.PublicKey)
+	}
+	if !IsMLDSA87(key.Public()) {
+		return nil, fmt.Errorf("an operator's post-quantum certificate is for an ML-DSA-87 key, and this key is %T", key.Public())
+	}
+	return ca.IssueOperator(key, name, lifetime)
+}
+
 // PQKeyURI names an ML-DSA-87 public key by the SHA-256 of its
 // SubjectPublicKeyInfo, as halite://pq-key/sha256/<hex>.
 //
