@@ -216,7 +216,9 @@ expect two. Operators re-issued with `keys operator create` get an
 ML-DSA-87 pair beside their P-384 one in the same way (5.804.6).
 `halite-api` presents its `api` pair once it has it, with `ca-mldsa87.crt`,
 in its `pki_dir`; restart it once after the re-issue that first writes the
-pair, since it looks for that pair at startup (5.804.8).
+pair, since it looks for that pair at startup (5.804.8). A relay gets its
+own ML-DSA-87 pair in `relay_pki_dir` at its next renewal, as a node does,
+and presents it from then on without a restart (5.804.9).
 
 ### 4. Move the extensions
 

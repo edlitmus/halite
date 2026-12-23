@@ -1027,11 +1027,11 @@ client of it has its ML-DSA-87 pair: each node (from its first renewal
 under the ML-DSA-87 CA) and each operator (re-issued with
 `keys operator create`), and `halite-api`, which presents its
 `operator-api-mldsa87` pair when that and `ca-mldsa87.crt` are in its
-`pki_dir` (DIVERGENCE 5.804.8). One client of a hub cannot yet: a relay's
-upstream connection (issue 1209, step 6). A hub, a node and an operator
-were run under it together on FreeBSD (DIVERGENCE 5.804.6), and so were a
-hub and the API (5.804.8); nothing has been run under it on Linux, Windows
-or macOS.
+`pki_dir` (DIVERGENCE 5.804.8), and a relay, once a renewal has written
+`node-mldsa87.crt` to its `relay_pki_dir` (5.804.9). A hub, a node and an
+operator were run under it together on FreeBSD (DIVERGENCE 5.804.6), and
+so were a hub and the API (5.804.8) and an upstream and a relay (5.804.9);
+nothing has been run under it on Linux, Windows or macOS.
 
 The setting is the whole process's, not halite's connections' alone, so it should
 also refuse every other server that process reaches over TLS with a
@@ -1214,9 +1214,21 @@ changed on disk and is now being presented". A failure is logged at
 warning level and tried again at the next check; the certificate keeps
 working until it expires.
 
+When the upstream has its ML-DSA-87 CA, that renewal also writes
+`node-mldsa87.crt` and `.key` to `relay_pki_dir`, and the relay presents
+them where the upstream shows its ML-DSA-87 chain, from its next
+connection and without a restart. An upstream run under
+`GODEBUG=tlsauth=pq` needs that pair. A relay enrolled before then has
+none until its next renewal, and a relay cannot renew against an upstream
+that already refuses it, so renew first, with the setting off:
+`halite-node renew --force` with the enrolment's `--root` and `--config`
+(DIVERGENCE 5.804.9).
+
 A relay whose certificate was given with `--upstream-cert` or
 `--upstream-key` rather than `relay_pki_dir` is not renewed, and says so
-at startup: a renewal writes to the directory. On a build before
+at startup: a renewal writes to the directory. It presents no ML-DSA-87
+certificate either, since the pair in the directory is not that
+certificate's. On a build before
 DIVERGENCE 5.263 nothing renews it either; run `halite-node renew` with
 the enrolment's `--root` and `--config` daily from cron — before the
 halfway point it changes nothing and exits 0 — and, before 5.254,

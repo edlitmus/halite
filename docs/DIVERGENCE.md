@@ -60556,6 +60556,104 @@ with a hub under `GODEBUG=tlsauth=pq` and `/v1/readyz` asked through
   covers it through `hubClient`.
 - A relay's upstream connection, which still presents P-384. It is step 6.
 
+#### 5.804.9 A relay presents its ML-DSA-87 certificate upstream (issue 1209, 2026-12-23)
+
+Step 6 of issue 1209. A relay renews its upstream identity as a node
+does (`keepRelayRenewed`, 5.263), and since 5.804.5 that renewal has
+asked for an ML-DSA-87 certificate whenever the relay's `ca.crt` holds the
+upstream's ML-DSA-87 CA. It wrote `node-mldsa87.crt` and `.key` to
+`relay_pki_dir`, and the relay never presented them. So an upstream under
+`GODEBUG=tlsauth=pq` refused the relay.
+
+**The change.** The relay's upstream client gets `PQCertFiles` (5.804.8),
+from `certreload.NewClientPQ`, for the pair in `relay_pki_dir`. Its CA
+needs nothing new, because it is already in the bundle `CAFiles` reads.
+The pair is used only for the identity in the directory. A relay given
+`--upstream-cert` or `--upstream-key` does not renew (5.263), and the
+pair in the directory is not that certificate's.
+
+**The pair comes and goes, so the reloader had to change.** A relay
+holds one process-long client, unlike a node, which builds a client on
+each reconnect. Its pair is absent until its first renewal under the
+ML-DSA-87 CA. Each renewal removes it before writing the new one, and
+writes none when the ML-DSA-87 half fails (`renewal.Identity`). A
+`Reloader` keeps the pair it last loaded when the files go missing or will
+not load. For a serving certificate that is right (5.248), but for this
+pair the last one is the serial the upstream has just revoked. With no new
+pair written it would have been presented for good. `NewClientPQ` now
+builds a reloader that presents what is on disk or nothing:
+- a missing file is no pair, at startup and after;
+- a pair that will not load is no pair, said once through `warn`, and
+  never the previous one;
+- it never fails, so a pair written later is presented without a
+  restart.
+
+Nothing is lost by presenting none: the client presents P-384, which
+every upstream not under `tlsauth=pq` accepts.
+
+The second rule came from the test, not from a plan. Its first version
+answered a bad pair with the previous one, as `Reloader` does. The test
+removed the pair and wrote a P-384 one at its names with no request in
+between, so the reloader never saw the gap. It went on presenting the
+removed pair. Nothing is guaranteed to see a renewal's gap either: the
+disk is read at most every 5 seconds (`Interval`).
+
+**The API** uses the same reloader since 5.804.8. Its startup check for
+the pair is unchanged here, so a pair absent at startup is still not
+looked for again.
+
+**Tests.** `TestARelayPresentsItsMLDSA87PairUpstreamAsItComesAndGoes`
+uses the client `relayUpstream` builds. The upstream is a listener that
+serves both chains as a hub does and answers with the client
+certificate's key type and serial. In order, the relay presents:
+1. P-384 before any pair exists;
+2. the ML-DSA-87 pair once it is written;
+3. P-384 once it is removed;
+4. the next pair;
+5. P-384, with the warning, for a P-384 pair written at the ML-DSA-87
+   names with no request in between.
+
+**Broken on purpose**, and restored each time. Each of these fails that
+test:
+- the relay not setting `PQCertFiles`;
+- the reloader keeping the previous pair when the files are gone;
+- keeping it when the new pair will not load;
+- `NewClientPQ` not checking the key, which also fails 5.804.8's API
+  test;
+- `NewClientPQ` giving up on a pair absent at startup.
+
+**Real binaries, beastie, FreeBSD 15.2**, in the scratch directory 5.804.7
+used. A relay, `relay1.lab`, was enrolled with the upstream by
+`halite-node enroll` as the operations guide says. `halite-node renew
+--force` then wrote `node-mldsa87.*` (`installed this node's ML-DSA-87
+certificate beside its P-384 one`). The upstream ran under
+`GODEBUG=tlsauth=pq`, and each relay ran 15 seconds:
+
+| relay | upstream log |
+|---|---|
+| this branch, with the pair | `relay connected` |
+| main's build, with the pair (control) | none |
+| this branch, pair moved aside | none |
+| the same relay, pair put back while it ran | `relay connected` within 25 seconds |
+
+The refusal shows on the relay's side. The upstream asks for ML-DSA
+certificates only, and Go's client sends none when it holds no
+certificate the server will take. So the relay logs `the upstream
+connection ended` with `/v1/subscribe: the request carries no client
+certificate`, and the upstream logs no `bad certificate`. Chapter 39 of
+the handbook has it.
+
+**Not run:**
+- Linux, Windows and macOS.
+- A relay renewing itself on schedule (`keepRelayRenewed`) and taking up
+  its new pair: the renewal here was `halite-node renew --force`, run
+  before the relay started.
+- Nodes behind the relay, and a job through it, under `tlsauth=pq`: the
+  run proves the upstream accepted the relay's connection, not traffic
+  through it.
+- A relay given `--upstream-cert`, which presents no ML-DSA-87 pair by
+  design: no test.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

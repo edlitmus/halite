@@ -17,7 +17,9 @@ import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"sync"
 	"time"
@@ -61,6 +63,9 @@ type Reloader struct {
 	// mldsa87 refuses a pair whose leaf is not ML-DSA-87, at startup and
 	// on every reload: see NewPQ.
 	mldsa87 bool
+	// optional makes a pair that is not on disk no pair, rather than a
+	// failure that keeps the previous one: see NewClientPQ.
+	optional bool
 
 	// recheck is the least time between two looks at the disk. Every
 	// handshake used to read both files, under the lock, so a client
@@ -110,9 +115,42 @@ func NewClient(certFile, keyFile string, info, warn func(string, ...any)) (*Relo
 // the hub's ML-DSA-87 chain, refusing a leaf that is not ML-DSA-87 as
 // NewPQ does: a P-384 pair there would be presented on that chain and
 // refused by a hub under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.8).
-func NewClientPQ(certFile, keyFile string, info, warn func(string, ...any)) (*Reloader, error) {
-	return load(&Reloader{certFile: certFile, keyFile: keyFile, info: info, warn: warn,
-		what: "ML-DSA-87 client certificate", verb: "presented", mldsa87: true})
+//
+// The pair is optional, and its absence is not a failure: Load answers nil
+// while either file is missing, from the start or after the pair was
+// there. A relay's pair comes and goes. It has none until its first
+// renewal under the ML-DSA-87 CA, and each renewal removes the old pair
+// before writing the new one, or writes none (renewal.Identity). Keeping
+// the previous pair on a missing file, as a P-384 pair is kept, would
+// present a certificate the upstream had just revoked, for good when no
+// new one came (DIVERGENCE 5.804.9).
+//
+// So it never fails, and presents what is on disk or nothing: a pair
+// absent, or there and unusable, is no pair -- the second said through
+// warn, and never answered with the previous pair, which may be the
+// revoked one -- and the files are watched as they are afterwards, so a pair written later is presented without a
+// restart. A caller that dropped the reloader over a bad pair at startup
+// would never see the good one the next renewal wrote.
+func NewClientPQ(certFile, keyFile string, info, warn func(string, ...any)) *Reloader {
+	r := &Reloader{certFile: certFile, keyFile: keyFile, info: info, warn: warn,
+		what: "ML-DSA-87 client certificate", verb: "presented", mldsa87: true, optional: true,
+		recheck: Interval}
+	r.checked = r.clock()
+	certPEM, keyPEM, err := r.read()
+	if err != nil {
+		if !errors.Is(err, fs.ErrNotExist) {
+			r.problem(err)
+		}
+		return r
+	}
+	pair, err := r.parse(certPEM, keyPEM)
+	if err != nil {
+		r.problem(err)
+		r.certPEM, r.keyPEM = certPEM, keyPEM
+		return r
+	}
+	r.pair, r.certPEM, r.keyPEM = &pair, certPEM, keyPEM
+	return r
 }
 
 // Interval is how often the files are looked at: often enough that a
@@ -174,6 +212,13 @@ func (r *Reloader) Load() *tls.Certificate {
 		r.checked = now
 	}
 	certPEM, keyPEM, err := r.read()
+	if r.optional && errors.Is(err, fs.ErrNotExist) {
+		if r.pair != nil && r.info != nil {
+			r.info("the "+r.what+" is no longer on disk and is no longer being "+r.verb, "cert", r.certFile)
+		}
+		r.pair, r.certPEM, r.keyPEM, r.lastProblem = nil, nil, nil, ""
+		return nil
+	}
 	if err != nil {
 		r.problem(err)
 		return r.pair
@@ -182,6 +227,14 @@ func (r *Reloader) Load() *tls.Certificate {
 		return r.pair
 	}
 	pair, err := r.parse(certPEM, keyPEM)
+	if err != nil && r.optional {
+		// None rather than the previous: that one may be the pair a
+		// renewal replaced, whose serial the upstream has revoked, and a
+		// renewal's removal of it need not have been seen in between.
+		r.pair, r.certPEM, r.keyPEM = nil, certPEM, keyPEM
+		r.problem(err)
+		return nil
+	}
 	if err != nil {
 		r.problem(err)
 		return r.pair
@@ -212,8 +265,15 @@ func (r *Reloader) problem(err error) {
 		return
 	}
 	r.lastProblem = err.Error()
-	if r.warn != nil {
-		r.warn("the "+r.what+" on disk cannot be loaded; the previous one is still being "+r.verb,
-			"cert", r.certFile, "error", err.Error())
+	if r.warn == nil {
+		return
 	}
+	if r.pair == nil {
+		// Only an optional pair has none (NewClientPQ).
+		r.warn("the "+r.what+" on disk cannot be loaded, so none is being "+r.verb,
+			"cert", r.certFile, "error", err.Error())
+		return
+	}
+	r.warn("the "+r.what+" on disk cannot be loaded; the previous one is still being "+r.verb,
+		"cert", r.certFile, "error", err.Error())
 }
