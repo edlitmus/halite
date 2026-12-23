@@ -53,6 +53,9 @@ func TestServeRefusesAP256EstateUnlessTLSAuthAll(t *testing.T) {
 		return config
 	}
 	const refusal = "holds a P-256 certificate"
+	// The hub's own words for the taken address; the OS's differ (Windows
+	// says "Only one usage of each socket address").
+	listenFailed := "listening on " + taken.Addr().String() + ": "
 
 	t.Run("P-256 CA, the default", func(t *testing.T) {
 		res := run(t, "serve", "--config", hub(t, true))
@@ -66,7 +69,7 @@ func TestServeRefusesAP256EstateUnlessTLSAuthAll(t *testing.T) {
 		if strings.Contains(res.stderr, refusal) {
 			t.Errorf("refused under tlsauth=all:\n%s", res.stderr)
 		}
-		if !strings.Contains(res.stderr, "address already in use") {
+		if !strings.Contains(res.stderr, listenFailed) {
 			t.Errorf("did not get as far as listening:\n%s", res.stderr)
 		}
 	})
@@ -75,7 +78,7 @@ func TestServeRefusesAP256EstateUnlessTLSAuthAll(t *testing.T) {
 		if strings.Contains(res.stderr, refusal) {
 			t.Errorf("a P-384 CA was refused:\n%s", res.stderr)
 		}
-		if !strings.Contains(res.stderr, "address already in use") {
+		if !strings.Contains(res.stderr, listenFailed) {
 			t.Errorf("did not get as far as listening:\n%s", res.stderr)
 		}
 	})
