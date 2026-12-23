@@ -466,20 +466,6 @@ prompt and not the guarantee; the guarantee is the comparison
 on a schedule if your obligations require it. `halite-node doctor` runs the
 chain check too.
 
-## Key exchange on connections halite makes
-
-Every halite binary refuses a TLS key exchange that is X25519 or P-256 on
-its own, on connections to other services as well as its own: LDAP, OIDC,
-SMTP, syslog, webhooks, remote sources, OTLP and AWS. A server that offers
-P-384, P-521 or a post-quantum hybrid such as X25519MLKEM768 is reached as
-before. One that offers only a 256-bit curve fails its handshake, and the
-log shows `tls: handshake failure` for that service (DIVERGENCE 5.981).
-
-Fix the server if you can. If you cannot, start the halite process with
-`GODEBUG=tlskex=all` in its environment, in the service unit or rc.conf,
-and it accepts those exchanges again. It has to be set when the process
-starts: changing it later has no effect.
-
 ## FIPS builds
 
 For estates under FIPS 140-3, a parallel set of artifacts, suffixed

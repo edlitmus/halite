@@ -36,8 +36,6 @@ import (
 	"io"
 	"net"
 	"os"
-	"os/exec"
-	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -277,11 +275,10 @@ func handshake(server, client *tls.Config) (kexResult, error) {
 }
 
 // Each group on its own, both sides limited to it: does this build
-// complete a handshake on it? Every build refuses X25519 and P-256 alone,
-// by go.mod's tlskex=no256ecc (5.981). In FIPS mode the rest of the
-// answer is the module's and the TLS library's, and the test records it;
-// the assertions there hold what go1.27.4 does with GOFIPS140=v1.0.0,
-// measured for issue 937.
+// complete a handshake on it? Outside FIPS mode every one must. In FIPS
+// mode the answer is the module's and the TLS library's, and the test
+// records it; the assertions there hold what go1.27.4 does with
+// GOFIPS140=v1.0.0, measured for issue 937.
 func TestEachKeyExchangeGroupOnItsOwn(t *testing.T) {
 	peers := newKexPeers(t)
 	for _, g := range kexGroups {
@@ -292,7 +289,7 @@ func TestEachKeyExchangeGroupOnItsOwn(t *testing.T) {
 				fips.Enabled(), fips.Enforced(), fips.Module(), g, res.group, res.retried, res.clientSent, res.serverSent)
 			if !acceptedHere(g) {
 				if err == nil {
-					t.Errorf("%v completed a handshake, which acceptedHere says this build refuses", g)
+					t.Errorf("%v completed a handshake in FIPS mode, which this test says the module refuses", g)
 				}
 				return
 			}
@@ -320,13 +317,11 @@ func TestEachKeyExchangeGroupOnItsOwn(t *testing.T) {
 // node off post-quantum key exchange. Whether the certificate's security
 // policy covers the hybrid is a question for the certificate, not one a
 // handshake can answer.
-//
-// Since 5.981 neither build accepts X25519 or P-256 on its own: go.mod
-// sets tlskex=no256ecc, which crypto/tls applies to every handshake,
-// FIPS or not. The hybrids built on them, X25519MLKEM768 and
-// SecP256r1MLKEM768, are not 256-bit exchanges alone and still complete.
 func acceptedHere(g tls.CurveID) bool {
-	return g != tls.X25519 && g != tls.CurveP256
+	if !fips.Enabled() {
+		return true
+	}
+	return g != tls.X25519
 }
 
 // hybridGroups is the list for a hub or node that should agree on
@@ -441,10 +436,6 @@ func TestRolloutKeyExchange(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if c.oldToolchain && os.Getenv(oldPeerChildEnv) == "" {
-				runAsOldPeer(t)
-				return
-			}
 			if c.oldToolchain {
 				t.Setenv("GODEBUG", strings.TrimPrefix(os.Getenv("GODEBUG")+",tlsdemote256ecc=0", ","))
 			}
@@ -466,38 +457,6 @@ func TestRolloutKeyExchange(t *testing.T) {
 			}
 		})
 	}
-}
-
-// oldPeerChildEnv marks the child process runAsOldPeer starts.
-const oldPeerChildEnv = "HALITE_KEX_OLD_PEER"
-
-// runAsOldPeer runs the current subtest again in a child process started
-// with tlskex=all. A build before 5.981 had no tlskex setting, so its
-// peers offered and took P-256 alone; go.mod now sets tlskex=no256ecc for
-// every test binary, which would hold the "old" side of this process to
-// it too and turn "both old" into P-384. tlskex is immutable, so t.Setenv
-// cannot lift it as it lifts tlsdemote256ecc: it has to be in the
-// environment when the process starts. Faithful for the reason the
-// toolchain order is: the new peer's list (Groups) has no X25519 or P-256
-// on its own, so tlskex=all changes nothing on its side.
-func runAsOldPeer(t *testing.T) {
-	t.Helper()
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(self, "-test.run=^"+regexp.QuoteMeta(t.Name())+"$", "-test.count=1", "-test.v")
-	cmd.Env = append(os.Environ(), oldPeerChildEnv+"=1",
-		"GODEBUG="+strings.TrimPrefix(os.Getenv("GODEBUG")+",tlskex=all", ","))
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("the old-peer run failed: %v\n%s", err, out)
-	}
-	// A pattern that matched nothing exits 0 too.
-	if !strings.Contains(string(out), "--- PASS: "+t.Name()) {
-		t.Fatalf("the old-peer run did not run %s:\n%s", t.Name(), out)
-	}
-	t.Logf("ran in a child with tlskex=all:\n%s", out)
 }
 
 // BenchmarkHandshake is one full, mutually authenticated hub-to-node

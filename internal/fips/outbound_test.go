@@ -11,8 +11,6 @@ import (
 	"log"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -27,22 +25,17 @@ import (
 // said FIPS mode held key exchange to the approved groups.
 //
 // Runs in both modes: `make fips-test` is the one that checks the
-// refusals, `make test` the one that checks the default build. Outside
-// FIPS mode a 256-bit elliptic-curve exchange on its own, X25519 or
-// P-256, is refused as well: go.mod sets tlskex=no256ecc for every binary
-// and test of this module (issue 1207, DIVERGENCE 5.981).
+// refusals, `make test` the one that checks nothing changed outside FIPS.
 func TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode(t *testing.T) {
 	cases := []struct {
 		name    string
 		server  []tls.CurveID
 		refused bool // in FIPS mode
-		// outside FIPS mode: X25519 and P-256 alone, by tlskex=no256ecc,
-		// and ML-KEM-1024 alone, which Go supports and does not offer
-		// unless asked, and Client does not ask there
+		// outside FIPS mode: only ML-KEM-1024 alone, which Go supports
+		// and does not offer unless asked, and Client does not ask there
 		refusedDefault bool
 	}{
-		{"P-256 only", []tls.CurveID{tls.CurveP256}, true, true},
-		{"X25519 only", []tls.CurveID{tls.X25519}, true, true},
+		{"P-256 only", []tls.CurveID{tls.CurveP256}, true, false},
 		{"X25519MLKEM768 only", []tls.CurveID{tls.X25519MLKEM768}, true, false},
 		{"SecP256r1MLKEM768 only", []tls.CurveID{tls.SecP256r1MLKEM768}, true, false},
 		{"P-521 only", []tls.CurveID{tls.CurveP521}, true, false},
@@ -52,7 +45,7 @@ func TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode(t *testing.T) {
 	}
 	for _, version := range []uint16{tls.VersionTLS12, tls.VersionTLS13} {
 		for _, c := range cases {
-			if version == tls.VersionTLS12 && !slices.Contains([]tls.CurveID{tls.CurveP256, tls.CurveP384, tls.CurveP521, tls.X25519}, c.server[0]) {
+			if version == tls.VersionTLS12 && !slices.Contains([]tls.CurveID{tls.CurveP256, tls.CurveP384, tls.CurveP521}, c.server[0]) {
 				continue // TLS 1.2 has no post-quantum groups
 			}
 			name := map[uint16]string{tls.VersionTLS12: "TLS1.2 ", tls.VersionTLS13: "TLS1.3 "}[version] + c.name
@@ -85,41 +78,6 @@ func TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode(t *testing.T) {
 				}
 			})
 		}
-	}
-}
-
-// GODEBUG=tlskex=all, given when the process starts, lets a 256-bit
-// exchange through again: the way go.mod's comment tells an operator to
-// reach a server that offers nothing better. tlskex is an immutable
-// setting, so this is the only way in, and it is checked in a child
-// process because this one's value was fixed when it started.
-func TestTLSKexAllAtStartLetsA256BitExchangeThrough(t *testing.T) {
-	if os.Getenv("HALITE_TLSKEX_CHILD") == "1" {
-		srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-		srv.Config.ErrorLog = log.New(io.Discard, "", 0)
-		srv.TLS = &tls.Config{CurvePreferences: []tls.CurveID{tls.X25519}}
-		srv.StartTLS()
-		defer srv.Close()
-		pool := x509.NewCertPool()
-		pool.AddCert(srv.Certificate())
-		conn, err := tls.Dial("tcp", srv.Listener.Addr().String(), Client(&tls.Config{RootCAs: pool}))
-		if err != nil {
-			t.Fatalf("with GODEBUG=tlskex=all an X25519-only server was refused: %v", err)
-		}
-		conn.Close()
-		return
-	}
-	if Restricted() {
-		t.Skip("FIPS mode refuses X25519 whatever tlskex says")
-	}
-	self, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
-	}
-	cmd := exec.Command(self, "-test.run=^TestTLSKexAllAtStartLetsA256BitExchangeThrough$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "HALITE_TLSKEX_CHILD=1", "GODEBUG=tlskex=all")
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("the child run failed: %v\n%s", err, out)
 	}
 }
 

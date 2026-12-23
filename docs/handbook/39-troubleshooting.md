@@ -135,7 +135,6 @@ clause: it names the setting, the command or the file.
 | `401 those credentials were not accepted` | One message for every failure | The API log says which it was |
 | `429` with `Retry-After` | A failed-login backoff | Wait; it is per address and name, or per address across names |
 | `403 no rule in [role] permits … against ""` | The role lacks a runner the endpoint uses | Add it to the named role; restart the hub (the API reads the change by itself) |
-| `tls: handshake failure` reaching LDAP, SMTP, OIDC, a webhook or another outside service, after an upgrade | The server offers only X25519 or P-256 for key exchange, which halite refuses (DIVERGENCE 5.981) | Give the server P-384 or a post-quantum group; or start the process with `GODEBUG=tlskex=all` |
 | Policy changes do nothing in the API | The file has not held still for a second, or it does not load | The API's log says which; a file that does not load answers `503` |
 | `{"error":"not ready"}` | The API cannot reach the hub | `halite-api doctor`; the operator certificate |
 | `curl` fails silently over TLS | The serving certificate lacks the name | `subjectAltName` |

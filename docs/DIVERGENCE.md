@@ -69065,8 +69065,8 @@ and the log shows `tls: handshake failure` for that service.
   expects a server limited to P-256, and one limited to X25519, to be
   refused outside FIPS mode as well as in it, on TLS 1.2 and 1.3. With
   the `go.mod` line removed, all four cases fail.
-- `TestTLSKexAllAtStartLetsA256BitExchangeThrough` runs the test binary
-  again with `GODEBUG=tlskex=all`. The X25519-only server is reached.
+- TestTLSKexAllAtStartLetsA256BitExchangeThrough (deleted by 5.981.1) ran the test binary
+  again with `GODEBUG=tlskex=all`. The X25519-only server was reached.
 - `TestEachKeyExchangeGroupOnItsOwn` records which groups this build
   completes a handshake on. X25519 and P-256 alone now fail in both
   builds, and the test expects that.
@@ -69081,6 +69081,47 @@ and the log shows `tls: handshake failure` for that service.
 **Not verified.** No third-party server halite talks to in a real estate
 was checked for what it offers, so how many this refuses is not known.
 That was #1207's open question too.
+
+#### 5.981.1 The default refusing a 256-bit key exchange cut off GitHub, and is taken out (2026-12-23)
+
+5.981 ended with the question nobody had measured: which third-party
+servers halite talks to offer only X25519 or P-256. Step 7 of issue 1209
+measured some. On beastie, `halite-node call http.query` from a build
+with `godebug tlskex=no256ecc` got:
+
+| server | default build | `GODEBUG=tlskex=all` |
+|---|---|---|
+| `github.com`, `api.github.com`, `raw.githubusercontent.com` | `tls: handshake failure` | 200 |
+| `objects.githubusercontent.com`, `pkg.freebsd.org`, `download.freebsd.org`, `proxy.golang.org`, `sts.amazonaws.com` | answered | answered |
+
+GitHub's servers offer neither P-384 nor an ML-KEM group. So since 5.981,
+no halite Go client could fetch from GitHub: `http.query`, an `https://`
+`source:` on a state, or anything else through `safehttp`. Git-backed
+file roots run the `git` binary (`internal/gitfs`) and were not affected.
+Neither was the estate: its tree names GitHub only in git submodule
+configuration.
+
+**Decided** by the owner on 2026-12-23: take the default out. The `go.mod`
+line is gone, and the commit that added it is reverted with it: the
+`fips` comment, the tests, the handbook text (chapters 28 and 39), the
+SPEC row and the CHANGELOG entry, which had not been released. The SPEC
+row now records the reversal. halite's own connections are unchanged:
+the hub port, the node's connections, the API and `metrics_listen` offer
+no 256-bit group alone (5.783), and a FIPS build's outbound connections
+offer only the FIPS list (5.796).
+
+**The tests are the ones from before 5.981.** With the `go.mod` line put
+back, `TestAnOutboundConnectionHoldsToTheApprovedGroupsInFIPSMode` and
+`TestEachKeyExchangeGroupOnItsOwn` fail. A `halite-node` built without it
+fetched all three GitHub hosts (200) with no `GODEBUG` set, and `go
+version -m` shows no `DefaultGODEBUG`.
+
+The certificate half of the same question went the other way, for the hub
+and the API only (5.804.10).
+
+**Not verified.** Only these hosts, and only from beastie. The servers
+that refused were found by trying, so others that do the same are not
+known.
 
 ## 6. Everything else not started
 

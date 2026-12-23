@@ -31,14 +31,9 @@ func ApprovedGroups() []tls.CurveID {
 // SecP384r1MLKEM1024: in FIPS mode it is refused, which is what was
 // chosen on 2026-12-07.
 //
-// Outside FIPS mode the list is not touched. The default build's
-// outbound connections are held another way: go.mod sets
-// `godebug tlskex=no256ecc`, so every binary refuses a key exchange that
-// is X25519 or P-256 alone, whatever list a caller set, and Go's own
-// order otherwise stands (issue 1207, DIVERGENCE 5.981). A list here
-// would have to be kept in step with Go's, and the Go post that asked
-// for tlskex warns that a hand-written one can turn post-quantum groups
-// off.
+// Outside FIPS mode the list is not touched: the default build's
+// outbound connections are a separate question from this one, and a
+// third-party server is not halite's to configure.
 //
 // TLS 1.2 stays allowed outbound. Group selection applies to its ECDHE as
 // it does to 1.3's key share.
