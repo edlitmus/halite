@@ -60453,6 +60453,32 @@ control was run again.
   `metrics_client_ca`: the pool is the file, so it needs the ML-DSA-87
   CA in it.
 
+**The documents were behind by three steps.** SPEC 7.1 and 7.6 still
+said the ML-DSA-87 CA certifies "nothing else" and that "every node and
+operator certificate is still the P-384 CA's", and listed ML-DSA node and
+operator certificates as not built. The operations guide said the same,
+and that the API and `metrics_listen` had no ML-DSA chain. 5.804.3 to
+5.804.6 changed the code and left that prose, and nothing compares the two.
+They were corrected here, with:
+- chapters 14, 30, 32 and 37 of the handbook, whose quoted
+  `keys operator create` output lacked the two `(ML-DSA-87)` lines that
+  command has printed since 5.804.6, and chapter 25's account of
+  operator certificates;
+- chapter 37's inventory, which listed no ML-DSA-87 certificate;
+- chapter 39, with the new failures. The API's symptom under a `tlsauth=pq`
+  hub, `503 {"error":"not ready"}` from `/v1/readyz`, was run on beastie,
+  with the control: `200 ready` against the same hub without the setting;
+- the example `api.yaml`, which had no serving certificate at all, and
+  `node-with-hub.yaml`;
+- `hub.yaml` and `key_algorithm`'s reference text, which called P-384 the
+  only algorithm the hub makes keys with;
+- `docs/metrics.md`, whose `metrics_client_ca` example still named the
+  flat `pki/ca.crt` from before the `hub/` and `node/` split.
+
+The OpenSSL recipe in the operations guide was run as written: its key
+loaded into `halite-api`, and `s_client -sigalgs mldsa87` verified the
+chain.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

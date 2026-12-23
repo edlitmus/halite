@@ -37,6 +37,7 @@ token_idle: 4h
 | `hub` | The hub, as `host:port` (note: a single setting, unlike `halite-node`'s `hub` plus `hub_port`). |
 | `api_operator` | Which operator certificate (from `keys operator create`) it presents to the hub. |
 | `tls_cert`, `tls_key` | The API's **serving** certificate. It does **not** come from the enrollment CA; use the CA your HTTPS clients already trust. |
+| `tls_cert_mldsa87`, `tls_key_mldsa87` | Optional: an ML-DSA-87 serving pair beside it, shown to a client that asks for that chain or can verify no other (one under `GODEBUG=tlsauth=pq`). Both or neither. See [operations](../operations.md#the-api-and-a-nodes-metrics-endpoint). |
 | `accounts` | The local accounts file. |
 | `token_lifetime`, `token_idle` | Absolute and idle expiry of tokens (defaults `12h` and `4h`). |
 | `hooks` | Webhook ingress, below. |

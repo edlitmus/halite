@@ -145,8 +145,8 @@ Defaults here are the build's, verified; the reference has the rest.
 | `metrics_listen` + `metrics_tls_*` | off | A node-side scrape endpoint |
 
 **API (`api.yaml`)**: `listen` (`:4511`), `hub` (`host:port`), `api_operator`,
-`tls_cert`, `tls_key`, `accounts`, `token_lifetime` (`12h`), `token_idle`
-(`4h`), `hooks`, `ldap_*`, `oidc_*`.
+`tls_cert`, `tls_key`, `tls_cert_mldsa87` and `tls_key_mldsa87` (optional),
+`accounts`, `token_lifetime` (`12h`), `token_idle` (`4h`), `hooks`, `ldap_*`, `oidc_*`.
 
 ### 4. Change a setting safely
 

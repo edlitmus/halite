@@ -501,8 +501,9 @@ P-384: the enrollment CA's, the hub's own, operators', job-signing keys from `ke
 and a node's, at enrolment and at every renewal, whatever key it held before. The hub refuses a
 request for any other key, at enrolment, token enrolment, acceptance and renewal, so P-384 is
 also the only key it certifies (DIVERGENCE 5.782, 5.789). Beside the P-384 CA the hub holds an
-ML-DSA-87 CA, which certifies the hub's own second serving certificate and nothing else (section
-7.6); every node and operator certificate is still the P-384 CA's.
+ML-DSA-87 CA, which certifies the hub's own second serving certificate and a second, ML-DSA-87
+certificate for each node and operator (section 7.6); every node and operator still holds a
+P-384 certificate from the P-384 CA.
 
 What already exists on P-256 is read, not made. An enrollment CA on P-256 -- every estate's before
 5.724 -- still loads and issues, P-384 certificates under a P-256 signature, so that `keys
@@ -616,19 +617,35 @@ certificate is renewed by the rule the P-384 one is (section 7.4).
 
 The CA is sent to every node in its CA bundle, after the P-384 CAs, and the node keeps it in
 `ca.crt`. The hub asks each node to renew when the CA first appears, as it does for a rotation's
-new CA (section 7.5). The P-384 CA is still the one that issues every node and operator
-certificate, that a client certificate is verified against, that `keys rotate-ca` rotates, and
-that `hub_fingerprint` pins: a node enrolls on the P-384 chain and learns the ML-DSA CA under it.
+new CA (section 7.5). The P-384 CA is still the one that issues the certificate a node enrolls
+with, that `keys rotate-ca` rotates, and that `hub_fingerprint` pins: a node enrolls on the P-384
+chain and learns the ML-DSA CA under it.
+
+The ML-DSA-87 CA also certifies clients (DIVERGENCE 5.804.3, reversing 5.804's decision that it
+certify none). From its first renewal after it holds the CA, a node asks for an ML-DSA-87
+certificate beside its P-384 one, and its P-384 request names the ML-DSA-87 key, because the
+operator approves only a P-384 fingerprint. The node keeps it as `node-mldsa87.{key,crt}`
+(5.804.5). `keys operator create` writes `operator-<name>-mldsa87.{key,crt}` beside each operator's
+P-384 pair, with the same name, so it is the same principal (5.804.6). The hub verifies a client
+certificate against either CA. A client presents its ML-DSA-87 certificate exactly when the chain
+it verified in that handshake is ML-DSA-87 from leaf to root, and its P-384 one otherwise; ALPN
+cannot decide it, since `h2` is negotiated on both chains.
 
 The hub presents the ML-DSA chain to a client that offers `halite/1+ml-dsa-87` and lists ML-DSA-87
-among its signature algorithms, and the P-384 chain to every other. A node offers the token
+among its signature algorithms, or that can verify no P-384 chain at all, which is a client under
+`GODEBUG=tlsauth=pq`; it presents the P-384 chain to every other (DIVERGENCE 5.804.7). A node offers the token
 exactly when its `ca.crt` holds an ML-DSA-87 CA. The signature algorithms alone would not do: a
 Go client lists ML-DSA-87 whatever roots it holds, so a node not yet sent the CA would be shown a
 chain it cannot verify.
 
-Not built: a rotation of the ML-DSA CA (it is made for ten years, as the P-384 CA is); ML-DSA
-certificates for nodes and operators, so the client half of a handshake is still P-384; the
-ML-DSA chain on the API listener and `metrics_listen`; and enrolment pinned to the ML-DSA CA.
+The API listener and a node's `metrics_listen` serve certificates the operator supplies (sections
+22.3, 26.2), and serve an ML-DSA-87 pair beside the P-384 one when it is configured
+(`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`), chosen by the same rule (DIVERGENCE 5.804.7).
+
+Not built: a rotation of the ML-DSA CA (it is made for ten years, as the P-384 CA is); an
+ML-DSA-87 certificate at enrolment, which a node gets only at renewal; the API's own client
+certificate to the hub, which is still P-384 only; a relay presenting to its upstream the
+ML-DSA-87 certificate it renews like a node; and enrolment pinned to the ML-DSA CA.
 
 ## 8. Targeting
 
@@ -2693,7 +2710,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | Purpose | Primitive |
 |---|---|
 | Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's groups outside FIPS mode, less a 256-bit elliptic-curve exchange on its own: X25519 or P-256 alone is refused in every binary, by `godebug tlskex=no256ecc` in `go.mod`, and `GODEBUG=tlskex=all` when the process starts lifts that for a server that offers nothing better (DIVERGENCE 5.981). In FIPS mode they take the FIPS list (DIVERGENCE 5.796) |
-| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a node that trusts that CA and asks for it (section 7.6, DIVERGENCE 5.804) |
+| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a client that trusts that CA and asks for it, and nodes and operators hold an ML-DSA-87 certificate from that CA beside their P-384 one, presented on that chain (section 7.6, DIVERGENCE 5.804 to 5.804.7) |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |
@@ -2932,9 +2949,9 @@ hub, certificate validity and expiry, connectivity, file server reachability, pi
 quiesce, disk space, queue depths, extension signatures, state signatures, module verification, evidence chain, FIPS mode consistency, render isolation, and state directories,
 and print a pass or fail per check with a remediation line.
 Each command runs the subset that applies to it: a check that does not apply to the role is not run
-at all rather than skipped. `halite-api` holds three certificates — the one it presents to callers,
-the operator certificate it presents to the hub, and the CA it verifies the hub with — and until it
-had a `doctor` nothing checked any of them, because they are named in its configuration and not in
+at all rather than skipped. `halite-api` holds three certificates — the one it presents to callers, with an
+ML-DSA-87 one beside it when `tls_cert_mldsa87` is set, the operator certificate it presents to the
+hub, and the CA it verifies the hub with — and until it had a `doctor` nothing checked any of them, because they are named in its configuration and not in
 the hub's. Most operational tickets on a Salt estate are one of these
 checks, and making them a single command is worth more than it appears.
 

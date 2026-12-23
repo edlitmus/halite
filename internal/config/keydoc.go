@@ -190,7 +190,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"key_algorithm": {
 		Group:  "Enrollment and certificates",
-		Detail: "The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. There is one: ECDSA P-384, CNSA 1.0's curve, at the 192-bit security level, FIPS hosts included, and any other value is refused at start. `ecdsa-p256` was accepted until DIVERGENCE 5.789 and is refused now, by name, because a configuration that asks for P-256 was written by somebody who wanted it. A P-256 key that exists is not replaced by this setting: an enrollment CA on P-256 moves with `halite-hub keys rotate-ca` (SPEC 7.5), a node's key moves at its next renewal, and the hub's own serving key at the hub's next renewal, which a P-256 key makes due at once.",
+		Detail: "The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. There is one: ECDSA P-384, CNSA 1.0's curve, at the 192-bit security level, FIPS hosts included, and any other value is refused at start. It does not govern the second set of keys: the ML-DSA-87 CA, the hub's ML-DSA-87 certificate and each operator's ML-DSA-87 pair are always ML-DSA-87 (SPEC 7.6). `ecdsa-p256` was accepted until DIVERGENCE 5.789 and is refused now, by name, because a configuration that asks for P-256 was written by somebody who wanted it. A P-256 key that exists is not replaced by this setting: an enrollment CA on P-256 moves with `halite-hub keys rotate-ca` (SPEC 7.5), a node's key moves at its next renewal, and the hub's own serving key at the hub's next renewal, which a P-256 key makes due at once.",
 	},
 	"file_roots": {
 		Group:  "The tree: states and pillar",

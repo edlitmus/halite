@@ -366,6 +366,8 @@ operator  ed
 principal cert:CN=ed
 cert      /etc/halite/pki/hub/operator-ed.crt
 key       /etc/halite/pki/hub/operator-ed.key
+cert      /etc/halite/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
+key       /etc/halite/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T18:24:35Z
 ```
 
@@ -378,7 +380,11 @@ sudo systemctl restart halite-hub      # FreeBSD: sudo service halite_hub restar
 ```
 
 Copy `operator-ed.crt` and `.key` to wherever you will type commands (mode
-`0600`), or run them on the hub as a user who can read them. The certificate
+`0600`), or run them on the hub as a user who can read them. Copy
+`operator-ed-mldsa87.crt` and `.key` beside them, and `ca-mldsa87.crt` into
+that machine's PKI directory, for commands from there to use the ML-DSA-87
+chain too. Without them they use P-384, which a hub accepts unless it runs
+under `GODEBUG=tlsauth=pq`. The certificate
 lasts 30 days by default; plan its renewal
 ([chapter 37](37-certificates.md)).
 

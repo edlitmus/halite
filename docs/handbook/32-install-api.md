@@ -55,13 +55,18 @@ authority is bounded.
 - A **working hub** and an operator ([chapter 30](30-install-hub.md)).
 - The API runs **beside** the hub or anywhere it can reach TCP 4510. It needs
   no inbound connection from nodes.
-- **Two certificates**, which come from different places and are easy to
-  confuse:
+- **Two certificates**, and an optional third, which come from different
+  places and are easy to confuse:
 
   | Certificate | Presented to | Comes from |
   |---|---|---|
   | **Serving certificate** (`tls_cert`, `tls_key`) | the API's *clients*: browsers, `curl`, scrapers | **Your** HTTPS PKI: an internal CA, ACME, the estate's tooling. *Not* the enrollment CA, and no halite command issues it. |
+  | **ML-DSA-87 serving certificate**, optional (`tls_cert_mldsa87`, `tls_key_mldsa87`) | clients that ask for the ML-DSA-87 chain or can verify no other (one under `GODEBUG=tlsauth=pq`); every other client gets the first | **Your** PKI, as the first. Both settings or neither, and the key in its seed-only form ([operations](../operations.md#the-api-and-a-nodes-metrics-endpoint)). |
   | **Operator certificate** (`api_operator`) | the *hub* | `halite-hub keys operator create api` |
+
+  `keys operator create api` also writes an ML-DSA-87 operator pair, but
+  the API does not present it yet: its connection to the hub is P-384 only,
+  so the API cannot reach a hub run under `GODEBUG=tlsauth=pq`.
 
   The first is deliberately not from the enrollment CA: that would mean
   teaching every HTTPS client to trust the authority that issues node
@@ -86,6 +91,8 @@ operator  api
 principal cert:CN=api
 cert      /etc/halite/pki/hub/operator-api.crt
 key       /etc/halite/pki/hub/operator-api.key
+cert      /etc/halite/pki/hub/operator-api-mldsa87.crt (ML-DSA-87)
+key       /etc/halite/pki/hub/operator-api-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T19:18:15Z
 ```
 

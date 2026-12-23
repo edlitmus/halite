@@ -35,6 +35,8 @@ operator  ed
 principal cert:CN=ed
 cert      /etc/halite/pki/hub/operator-ed.crt
 key       /etc/halite/pki/hub/operator-ed.key
+cert      /etc/halite/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
+key       /etc/halite/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T18:24:35Z
 ```
 
@@ -48,6 +50,12 @@ certificate is good for 30 days by default (`--lifetime` changes that);
 ```sh
 halite-hub run '*' test.ping --as ed
 ```
+
+The two `(ML-DSA-87)` lines are a second pair for the same operator, under
+the hub's ML-DSA-87 CA. A command loads it from beside whichever P-384 pair it
+uses, `--cert` included, and presents it only where the hub shows its
+ML-DSA-87 chain ([chapter 37](37-certificates.md)). Without it, commands
+present P-384 as before.
 
 The examples below leave off `--as ed` for readability.
 

@@ -2,7 +2,7 @@
 
 <!-- abstract: Every certificate in the estate, who renews it, how to see how long it has, how to renew or replace each, and how to plan for the one thing that does not renew: the CA. -->
 <!-- kind: runbook -->
-<!-- index: certificate; renewal; expiry; halite-node renew; renew --force; node.key.renewed; operator certificate reissue; serving certificate; API certificate; CA expiry; CA rotation; halite_hub_ca_expiry_seconds; keys expiring; openssl x509; certificate_lifetime; clock skew; key rotation; enroll --force -->
+<!-- index: certificate; renewal; expiry; halite-node renew; renew --force; node.key.renewed; operator certificate reissue; serving certificate; API certificate; CA expiry; CA rotation; halite_hub_ca_expiry_seconds; keys expiring; openssl x509; certificate_lifetime; clock skew; key rotation; enroll --force; ML-DSA-87 certificate; node-mldsa87.crt; operator ML-DSA-87 pair; tls_cert_mldsa87; metrics_tls_cert_mldsa87; tlsauth=pq -->
 
 **Use this runbook to** know every certificate halite uses, never be surprised
 by an expiry, and replace any of them.
@@ -12,8 +12,8 @@ dated plan for the CA.
 
 ## Before you start
 
-Know the inventory. Four of these renew themselves; two do not, and a third has
-no mechanism at all.
+Know the inventory: who holds each certificate, and what renews it. Some renew
+themselves; operator certificates do not, and the CAs have no renewal at all.
 
 | Certificate | Held by | Lifetime | Renewed by |
 |---|---|---|---|
@@ -23,6 +23,16 @@ no mechanism at all.
 | **The API's serving** (`tls_cert`) | `halite-api` | whatever you issued | **You**: your HTTPS PKI, ACME or a state. Picked up without a restart. |
 | **A node's metrics serving** (`metrics_tls_cert`) | a node, if enabled | whatever you issued | **You** |
 | **The enrollment CA** (`ca.crt`) | the hub; every node pins it | ten years | **You**, with `halite-hub keys rotate-ca` (see section 6). |
+| **A node's ML-DSA-87** (`node-mldsa87.crt`) | the node, from its first renewal after it holds the ML-DSA-87 CA | as `node.crt` | **The node**, in the same renewal as `node.crt`. A renewal that cannot get it removes the old one, so the node presents P-384 rather than an expired certificate. |
+| **The hub's ML-DSA-87 serving** (`hub-mldsa87.crt`) | the hub | as `hub.crt` | **The hub**, by the rule for `hub.crt` |
+| **An operator's ML-DSA-87** (`operator-<name>-mldsa87.crt`) | beside each operator certificate | as its P-384 one | **Nobody.** The same `keys operator create` re-issues both. |
+| **The API's and a node's ML-DSA-87 serving**, optional (`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`) | `halite-api`, a node | whatever you issued | **You**, as the P-384 one beside it |
+| **The ML-DSA-87 CA** (`ca-mldsa87.crt`) | the hub; every node holds it in `ca.crt` | ten years | **Nobody**: there is no rotation; it is replaced by removing it ([operations](../operations.md#the-ml-dsa-87-ca)) |
+
+Every ML-DSA-87 certificate is a second credential beside a P-384 one, for a
+peer that asks for the ML-DSA-87 chain or can verify no other (one under
+`GODEBUG=tlsauth=pq`). Every other peer is shown, and shown by, the P-384 one, so
+a missing ML-DSA-87 certificate affects only those peers.
 
 (Signing keys for extensions and jobs are keys, not certificates, and do not
 expire; see [chapter 29](29-extensions.md) and
@@ -88,6 +98,12 @@ new one with a **fresh key**, presenting the old certificate as proof. The hub
 revokes the old serial; the node reconnects on the new one within a second. A
 failed renewal is logged, tried again at the next check, and the old
 certificate keeps working until it expires.
+
+A node that holds the hub's ML-DSA-87 CA also asks, in the same renewal, for an
+ML-DSA-87 certificate with its own fresh key, `node-mldsa87.crt` and
+`node-mldsa87.key`, and presents it where the hub shows the ML-DSA-87 chain.
+The old one is removed before the new pair is installed. If the ML-DSA-87 half
+cannot be had, the renewal logs why and the node goes on with P-384 alone.
 
 The cases that need you:
 
@@ -204,9 +220,12 @@ operator  api
 principal cert:CN=api
 cert      /etc/halite/pki/hub/operator-api.crt
 key       /etc/halite/pki/hub/operator-api.key
+cert      /etc/halite/pki/hub/operator-api-mldsa87.crt (ML-DSA-87)
+key       /etc/halite/pki/hub/operator-api-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T19:18:15Z
 ```
 
+Re-issuing writes the ML-DSA-87 pair again too, so the two expire together.
 Two details. **Re-issuing does not revoke the previous certificate**, so
 nothing in flight is refused. And **no restart is needed** for the API: it
 reads the pair again before each request to the hub. Give a scraper or an
@@ -234,6 +253,15 @@ warning appeared on a three-day lab certificate, as it should). For a scraper,
 the certificate it verifies is *this* one, or the CA that signed it; if you use
 a self-signed certificate, every renewal is a new certificate to trust, which
 is why an internal CA is better.
+
+Either may also serve an ML-DSA-87 pair beside its P-384 one
+(`tls_cert_mldsa87` and `tls_key_mldsa87` in `api.yaml`,
+`metrics_tls_cert_mldsa87` and `metrics_tls_key_mldsa87` in `node.yaml`), for a
+client that asks for that chain or can verify no other. It is read again on
+change like the first, and `halite-api doctor` checks its expiry too; a node's
+`doctor` checks neither metrics certificate. Making one with OpenSSL, and the
+key form Go needs, is in
+[operations](../operations.md#the-api-and-a-nodes-metrics-endpoint).
 
 ### 6. The CA: plan it now
 

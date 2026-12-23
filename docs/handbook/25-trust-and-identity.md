@@ -366,7 +366,11 @@ halite-hub keys operator create ci-pipeline --lifetime 8760h
 ```
 
 Each writes a certificate and key (`operator-<name>.crt`, `.key`) in the
-hub's `pki_dir/hub`, and prints their path and expiry. What an operator may do
+hub's `pki_dir/hub`, and prints their path and expiry. Beside them it writes
+a second, ML-DSA-87 pair under the hub's ML-DSA-87 CA
+(`operator-<name>-mldsa87.crt`, `.key`), with the same name, so it is the same
+operator; commands present it where the hub shows its ML-DSA-87 chain, and
+the P-384 one everywhere else ([chapter 37](37-certificates.md)). What an operator may do
 is not in the certificate; it is in the policy, bound to the principal
 `cert:CN=<name>` ([chapter 26](26-authorization.md)). The same trust root
 issues them, so they can be revoked with the same machinery. Treat the key
