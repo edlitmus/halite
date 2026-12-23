@@ -60684,6 +60684,131 @@ the handbook has it.
 - A relay given `--upstream-cert`, which presents no ML-DSA-87 pair by
   design: no test.
 
+#### 5.804.10 `halite-hub` and `halite-api` refuse P-256 certificates by default (issue 1209, 2026-12-23)
+
+Step 7 of issue 1209 was the write-up of Go's `tlsauth` setting, which
+decides which certificates and signatures a process accepts on every TLS
+connection. It has three values, all read once at start: `all` (Go's
+default), `no256ecc` (refuses P-256 and Ed25519 certificates, in TLS 1.3)
+and `pq` (ML-DSA only). Any other value panics. `GODEBUG` in the
+environment overrides a binary's `//go:debug` default. The owner decided
+on 2026-12-23 to make `no256ecc` the default of `halite-hub` and
+`halite-api`, set by `//go:debug` in their `main.go`, and to leave
+`halite-node` on `all`. `go version -m` shows
+`DefaultGODEBUG=tlsauth=no256ecc` on both binaries, and nothing on the node.
+
+**Why not the module, and why not the node.** The same day, 5.981.1 took
+`tlskex=no256ecc` out of `go.mod`, because GitHub's servers offer no other
+group. GitHub's leaf is P-256 too. Measured from a node with
+`http.query`, beastie:
+
+| target | `tlskex=all` | `+ tlsauth=no256ecc` | `+ tlsauth=pq` |
+|---|---|---|---|
+| github.com, api.github.com, raw.githubusercontent.com | 200 | handshake failure | failure |
+| pkg.freebsd.org | 200 | 200 | failure |
+| proxy.golang.org; AWS sts, kms, secretsmanager | 200 | 200 | failure |
+
+A node fetches from what the states it runs name, so the node keeps `all`.
+The hub and the API reach only what their own configuration names. More
+of those, under each default (`all`, then `no256ecc`):
+- answered both: Google's, Microsoft's and GitHub Actions' OIDC discovery
+  documents, `hooks.slack.com`, `events.pagerduty.com`, `api.honeycomb.io`;
+- answered neither: `otlp.nr-data.net` refused the connection, and
+  `smtp.gmail.com` speaks no HTTPS, so neither was a TLS result.
+
+No LDAP server and no SMTP server was tried.
+
+**What the default refuses in an estate.** Every chain halite has made
+since 5.789 is P-384 or ML-DSA-87, so a current estate notices nothing.
+Run on beastie with the lab of 5.804.9, with no `GODEBUG` set and this
+branch's binaries:
+- a P-384 node connected;
+- a relay connected;
+- an operator's `test.ping` answered `True`;
+- the API's authenticated `POST /v1/run` reached the hub as
+  `cert:CN=api` (`403 … bound to no role`, as in 5.804.9).
+
+An older estate does notice:
+- **A P-256 client certificate is not sent.** Go's client sends an empty
+  Certificate message (8 bytes) when it holds none the server accepts, and
+  the hub sees an anonymous connection. Captured with an OpenSSL-made
+  P-256 node certificate: the control under `tlsauth=all` sent the
+  certificate and a CertificateVerify. Such a node cannot renew onto P-384
+  either, since renewing needs the certificate it holds.
+- **A P-256 enrollment CA** would make a hub that verifies nobody.
+
+Neither would say why: the node logs a refusal it cannot explain, and the
+hub logs nothing. So the change does more than set the default:
+- `transport.RefusesP256` asks the process. It makes an in-memory TLS 1.3
+  handshake with a P-256 certificate, once, rather than parsing
+  `GODEBUG`, which `//go:debug`, the environment and the build all write
+  to.
+- `transport.RefusedP256` turns a P-256 certificate into an error naming it
+  and `GODEBUG=tlsauth=all` as the remedy. It is called:
+  - by `serve` on the enrollment CA bundle and the serving certificate,
+    and fatal there;
+  - by the relay on its upstream CA;
+  - by operator commands on the hub's CA and their own certificate;
+  - by the API's hub client on the same two.
+- `serve` names the accepted nodes whose current certificate is P-256, as
+  a warning at start.
+
+A `-fips` build on v1.26.0 with an OpenSSL-made P-256 CA, measured:
+- under `GODEBUG=fips140=on`, `serve` stopped with `this hub's enrollment
+  CA bundle, … holds a P-256 certificate ("old P-256 CA")`;
+- under `GODEBUG=fips140=on,tlsauth=all`, it got past the check to bind
+  its listener;
+- `version` reported FIPS mode on under both.
+
+That matters because the rc.d scripts set `halite_hub_env` to
+`GODEBUG=fips140=on` on a `-fips` build, and a line that sets it to
+`GODEBUG=tlsauth=all` alone replaces it. The operations guide and the
+upgrade guide say to write both.
+
+**`tlsauth=pq` stays a per-process choice.** It refuses every server
+outside halite that was tried (the table above). A `-fips` binary on FIPS
+module v1.0.0, which every `-fips` build before 2026-12-08 is (5.800),
+panics at start under it, `version` included. On v1.26.0 a hub, a node and
+an operator ran under it, and `test.ping` answered.
+
+**What reaches children.** A process's `GODEBUG` is not passed on:
+- commands a state runs get a minimal environment (measured: `cmd.run` of
+  `env` printed no `GODEBUG`);
+- extensions get an explicit one (read from `internal/bridge/process.go`,
+  not run).
+
+`gitfs` runs `git`, which is not Go.
+
+**Tests.**
+- `TestRefusesP256AnswersWhatThisProcessDoes` re-runs its binary under
+  four `GODEBUG` values.
+- `TestServeRefusesAP256EstateUnlessTLSAuthAll` covers a P-256 CA under
+  the default and under `all`, and a P-384 CA under the default.
+- `TestServeNamesTheNodesStillOnP256` covers the start-up warning.
+- `TestTheAPIRefusesAP256HubCA` covers the API.
+- Four existing binary tests start from a P-256 CA. They failed with `bad
+  certificate` once the default was in, and now run their processes under
+  `GODEBUG=tlsauth=all`, as such an estate must.
+
+**Broken on purpose**, and restored each time; each break failed the tests
+named:
+- removing `//go:debug` from the hub: both hub tests;
+- removing it from the API: the API test;
+- removing `serve`'s CA check: the serve test;
+- removing the node warning: the warning test;
+- making the probe always answer "accepts": the probe test, and every
+  test above;
+- removing the API's CA check: the API test.
+
+**Not run:**
+- Linux, Windows and macOS.
+- An LDAP directory or SMTP server with a P-256 certificate, reached by
+  the hub or the API.
+- The relay's and the operator CLI's checks: there is no test for them,
+  and they were not broken on purpose.
+- A real 0.2.0 estate upgraded under the new default: the P-256 estates
+  here were made by OpenSSL and `pkitest`.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

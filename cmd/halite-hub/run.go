@@ -84,6 +84,13 @@ func operatorClient(args *cli.Args) *transport.Client {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	// Said here, not left to the handshake's `bad certificate` (5.804.10).
+	if err := transport.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if err := transport.RefusedP256("the operator certificate "+certPath, pair.Leaf); err != nil {
+		cli.Fatalf("%v", err)
+	}
 	pq := operatorPQPair(certPath, keyPath)
 	if pq != nil && files.Exists(pki.PQCACertFile) {
 		pqCA, err := files.ReadCert(pki.PQCACertFile)

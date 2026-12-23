@@ -16,6 +16,7 @@ import (
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 	"github.com/edlitmus/halite/internal/transport"
 )
 
@@ -187,4 +188,38 @@ func TestTheAPIPresentsItsMLDSA87OperatorPairToTheHub(t *testing.T) {
 				got, classical, misplaced)
 		}
 	})
+}
+
+// halite-api refuses P-256 certificates by default (`//go:debug
+// tlsauth=no256ecc`, DIVERGENCE 5.804.10), so its client to a hub whose CA
+// is still P-256 could never connect. hubClient says so, naming the
+// remedy, rather than leaving the handshake to answer `bad certificate`.
+// This test binary carries the package's `//go:debug` default.
+func TestTheAPIRefusesAP256HubCA(t *testing.T) {
+	root := t.TempDir()
+	files := pki.RoleFiles(filepath.Join(root, "pki"), pki.RoleHub)
+	if err := os.MkdirAll(files.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ca := pkitest.P256CA(t, "old CA", time.Hour)
+	if err := os.WriteFile(files.Path(pki.CACertFile), pki.EncodeCert(ca.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	p384, err := pki.NewCA(pki.ECDSAP384, "operator issuer", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	issueOperatorFiles(t, p384, files, "api")
+	if err := os.WriteFile(filepath.Join(root, "api.yaml"), []byte("hub: 127.0.0.1:4510\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := config.Load(config.API, config.LoadOptions{Root: root, AllowMissing: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	args := &cli.Args{Flags: map[string]string{"root": root}}
+	_, err = hubClient(&service{cfg: cfg, root: root}, args)
+	if err == nil || !strings.Contains(err.Error(), "P-256") || !strings.Contains(err.Error(), "GODEBUG=tlsauth=all") {
+		t.Errorf("a P-256 hub CA gave %v", err)
+	}
 }

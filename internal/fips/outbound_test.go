@@ -133,6 +133,9 @@ var outboundExempt = map[string]string{
 	"internal/transport/tls.go:ServerConfig": "approvedCurves(cfg) on return",
 	// A directory for tests, serving; a server, not an outbound client.
 	"internal/ldap/testdirectory.go:selfSignedFor": "the test directory's own listener",
+	// Both ends of an in-memory handshake over net.Pipe, asking whether
+	// this process refuses P-256 certificates; nothing leaves the process.
+	"internal/transport/authpolicy.go:probeP256": "an in-memory probe of tlsauth",
 }
 
 // **Every outbound client goes through the FIPS helpers**, read from the

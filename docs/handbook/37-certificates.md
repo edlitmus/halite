@@ -34,6 +34,12 @@ peer that asks for the ML-DSA-87 chain or can verify no other (one under
 `GODEBUG=tlsauth=pq`). Every other peer is shown, and shown by, the P-384 one, so
 a missing ML-DSA-87 certificate affects only those peers.
 
+An enrollment CA, serving certificate or node certificate that is still
+**P-256** is refused by `halite-hub` and `halite-api` by default: the hub
+stops at start, or names the nodes, and says to run with
+`GODEBUG=tlsauth=all` until `keys rotate-ca` or `renew --force` has moved it
+to P-384 ([chapter 28](28-hardening.md), DIVERGENCE 5.804.10).
+
 (Signing keys for extensions and jobs are keys, not certificates, and do not
 expire; see [chapter 29](29-extensions.md) and
 [chapter 28](28-hardening.md).)

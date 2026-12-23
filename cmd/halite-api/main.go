@@ -1,3 +1,5 @@
+//go:debug tlsauth=no256ecc
+
 // Command halite-api is the HTTP API service. SPEC section 2.2.
 //
 // It is a separate binary running under a separate account, and it is a

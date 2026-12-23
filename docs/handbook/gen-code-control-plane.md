@@ -25,7 +25,7 @@ Everything here is crypto/tls and net/http. Section 6.1 records why at length, a
 
 There is no plaintext mode. Not for loopback, not for a test, not behind a flag — section 6.1 is explicit that such a setting is invariably found in production, and the way to be sure of that is for it not to exist.
 
-**Files:** `alertrecover.go`, `bootstrap.go`, `client.go`, `closedrain.go`, `pqleaf.go`, `runnerwait.go`, `streams.go`, `tls.go`, `unreachable.go`, `wire.go`; with tests.
+**Files:** `alertrecover.go`, `authpolicy.go`, `bootstrap.go`, `client.go`, `closedrain.go`, `pqleaf.go`, `runnerwait.go`, `streams.go`, `tls.go`, `unreachable.go`, `wire.go`; with tests.
 
 **Exports.**
 
@@ -53,6 +53,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `GetLeaf` (func): GetLeaf is tls.Config.GetCertificate for a listener whose pairs are read from disk: the one ChooseLeaf picks, each as it is now.
 - `GrainsRequest` (type): GrainsRequest is PUT /v1/grains: a node pushing a refreshed fact set, per SPEC 6.2.
 - `Groups` (func): Groups is the key exchange list this build allows; see approvedCurves.
+- `IsP256` (func): IsP256 reports whether cert's key is ECDSA on P-256.
 - `JobStatus` (type): JobStatus is the answer to GET /v1/jobs/{jid}.
 - `KillRequest` (type): KillRequest is the body of POST /v1/jobs/{jid}/kill.
 - `KillResponse` (type): KillResponse says what a kill reached.
@@ -71,6 +72,8 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `RateLimited` (func): RateLimited reports whether err is the hub saying "not so fast", and how long it asked for.
 - `ReadJSON` (func): ReadJSON decodes a request body under a limit, refusing anything after the first value so that a request cannot smuggle a second one.
 - `RefusedError` (type): RefusedError is an answer that will not change on a retry: the hub understood the request and said no.
+- `RefusedP256` (func): RefusedP256 is the error for a certificate among certs that is P-256, when this process refuses P-256 (RefusesP256), and nil otherwise.
+- `RefusesP256` (func): RefusesP256 reports whether this process refuses a P-256 certificate: whether GODEBUG=tlsauth is no256ecc or pq, by the binary's default (`//go:debug` in halite-hub and halite-api, DIVERGENCE 5.804.10) or by the environment it was started with.
 - `Rejected` (func): Rejected reports whether the hub refused this node's certificate during the handshake, which is how a revoked or deleted node hears about it when it was not connected at the moment of revocation.
 - `RelayUpdate` (type): RelayUpdate is a relay telling its upstream that its fleet changed, at POST /v1/relay.
 - `RequireProtocol` (func): RequireProtocol refuses a ClientHello that does not offer halite/1.
@@ -86,10 +89,7 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 - `SubmitResponse` (type): SubmitResponse is the hub's acknowledgement: the jid and who is expected to answer, so that a caller which disconnects can still find out what happened.
 - `Subordinate` (type): Subordinate is one node behind a relay.
 - `SubscribeRequest` (type): SubscribeRequest is the body a node opens the stream with: its initial state, per SPEC 6.2.
-- `Unreachable` (func): Unreachable reports whether a request failed because no hub answered.
-- `UnverifiedAlertError` (type): UnverifiedAlertError is a TLS alert from a peer that had not proved it was the hub when it sent it: one sent before the handshake completed, which anything answering at the hub's address can send in plaintext.
-- `WaitsForRunner` (func): WaitsForRunner reports whether a caller should start this call `async` and wait for its job, and sets `async` in kwargs when it should.
-- … and 2 more; see the source.
+- … and 5 more; see the source.
 
 ## `internal/nodelink`
 
