@@ -144,7 +144,7 @@ clause: it names the setting, the command or the file.
 | `` `tls_cert_mldsa87` and `tls_key_mldsa87` go together `` (or the `metrics_` pair's) | One of the two is set | Set both, or neither |
 | `… holds a *ecdsa.PublicKey key, not ML-DSA-87` | A P-384 pair is named as the ML-DSA-87 one | Point the `…_mldsa87` settings at the ML-DSA-87 pair |
 | A client under `GODEBUG=tlsauth=pq` gets `handshake failure` from the API or a node's metrics port | No ML-DSA-87 serving pair is configured there | `tls_cert_mldsa87` or `metrics_tls_cert_mldsa87` ([operations](../operations.md#the-api-and-a-nodes-metrics-endpoint)) |
-| `{"error":"not ready"}`, and the hub runs under `GODEBUG=tlsauth=pq` | The API presents a P-384 operator certificate to the hub, and a hub in that mode refuses it | Run the hub without the setting; the API cannot present its ML-DSA-87 pair yet |
+| `{"error":"not ready"}`, and the hub runs under `GODEBUG=tlsauth=pq` | The API has no usable ML-DSA-87 operator pair, so it presents P-384, and a hub in that mode refuses it. The API's log says `the ML-DSA-87 operator pair is not used` when the pair is there and unusable | Put `operator-api-mldsa87.*` and `ca-mldsa87.crt` in the API's `pki_dir` (`keys operator create api` writes the pair), then restart the API: it looks for the pair at startup, and only follows one that was there then |
 
 ## When nothing here matches
 

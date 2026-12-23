@@ -64,9 +64,10 @@ authority is bounded.
   | **ML-DSA-87 serving certificate**, optional (`tls_cert_mldsa87`, `tls_key_mldsa87`) | clients that ask for the ML-DSA-87 chain or can verify no other (one under `GODEBUG=tlsauth=pq`); every other client gets the first | **Your** PKI, as the first. Both settings or neither, and the key in its seed-only form ([operations](../operations.md#the-api-and-a-nodes-metrics-endpoint)). |
   | **Operator certificate** (`api_operator`) | the *hub* | `halite-hub keys operator create api` |
 
-  `keys operator create api` also writes an ML-DSA-87 operator pair, but
-  the API does not present it yet: its connection to the hub is P-384 only,
-  so the API cannot reach a hub run under `GODEBUG=tlsauth=pq`.
+  `keys operator create api` also writes an ML-DSA-87 operator pair. The
+  API presents it to the hub on the hub's ML-DSA-87 chain, and P-384
+  otherwise; without it the API cannot reach a hub run under
+  `GODEBUG=tlsauth=pq`.
 
   The first is deliberately not from the enrollment CA: that would mean
   teaching every HTTPS client to trust the authority that issues node
@@ -172,7 +173,10 @@ metrics: true
 `hub` here is `host:port` in one setting. The API's `pki_dir` defaults to the
 hub's directory on the same machine, which is where `operator-api.crt` is; on a
 separate machine copy the operator pair and the **CA certificate** (`ca.crt`,
-public) into the API's `pki_dir`, and nothing else from the hub's.
+public) into the API's `pki_dir`, and nothing else from the hub's. Copy the
+ML-DSA-87 operator pair (`operator-api-mldsa87.crt`, `.key`) and
+`ca-mldsa87.crt` too, if the hub has them: the API uses the pair when it is
+there, and needs it to reach a hub run under `GODEBUG=tlsauth=pq`.
 
 **5. Make a first account**, with a password hash that never touches a command
 line:

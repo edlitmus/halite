@@ -373,3 +373,28 @@ func TestDoctorCoversTheMLDSA87ServingCertificate(t *testing.T) {
 		t.Fatalf("the ML-DSA-87 serving certificate's expiry was not warned about:\n%s", out+errb)
 	}
 }
+
+// `doctor` watches the ML-DSA-87 operator certificate the API presents to
+// the hub, beside the P-384 one: it expires on its own (DIVERGENCE 5.804.8).
+func TestDoctorCoversTheAPIsMLDSA87OperatorCertificate(t *testing.T) {
+	now := time.Now()
+	root := t.TempDir()
+	pkiDir := filepath.Join(root, "pki")
+	if err := os.MkdirAll(filepath.Join(pkiDir, "hub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	writeAPICA(t, filepath.Join(pkiDir, "hub", pki.CACertFile), "halite enrollment CA",
+		now.Add(-time.Hour), now.Add(3600*24*time.Hour))
+	writeAPICert(t, filepath.Join(pkiDir, "hub", pki.OperatorCertFile("api")), "api",
+		now.Add(-time.Hour), now.Add(80*24*time.Hour))
+	writeAPICert(t, filepath.Join(pkiDir, "hub", pki.OperatorPQBase(pki.OperatorPrefix+"api")+".crt"), "api",
+		now.Add(-time.Hour), now.Add(2*24*time.Hour))
+	if err := os.WriteFile(filepath.Join(root, "api.yaml"), []byte("hub: 127.0.0.1:4599\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errb, _ := run(t, "doctor", "--root", root, "--pki-dir", pkiDir)
+	if all := certificateRow(out + errb); !strings.Contains(all, "the ML-DSA-87 operator certificate for api expires in") {
+		t.Fatalf("the ML-DSA-87 operator certificate's expiry was not warned about:\n%s", out+errb)
+	}
+}

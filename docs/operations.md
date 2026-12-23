@@ -1025,11 +1025,13 @@ A process under `tlsauth=pq` accepts ML-DSA signatures only, across every
 chain and leaf, and refuses a P-384 peer. A hub can run that way once every
 client of it has its ML-DSA-87 pair: each node (from its first renewal
 under the ML-DSA-87 CA) and each operator (re-issued with
-`keys operator create`). Two clients of a hub cannot yet: a relay's upstream
-connection, and `halite-api`'s own connection to the hub, which presents
-the P-384 operator certificate (issue 1209, steps 5 and 6). A hub, a node
-and an operator were run under it together on FreeBSD (DIVERGENCE 5.804.6);
-nothing has been run under it on Linux, Windows or macOS.
+`keys operator create`), and `halite-api`, which presents its
+`operator-api-mldsa87` pair when that and `ca-mldsa87.crt` are in its
+`pki_dir` (DIVERGENCE 5.804.8). One client of a hub cannot yet: a relay's
+upstream connection (issue 1209, step 6). A hub, a node and an operator
+were run under it together on FreeBSD (DIVERGENCE 5.804.6), and so were a
+hub and the API (5.804.8); nothing has been run under it on Linux, Windows
+or macOS.
 
 The setting is the whole process's, not halite's connections' alone, so it should
 also refuse every other server that process reaches over TLS with a

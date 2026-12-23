@@ -641,10 +641,11 @@ chain it cannot verify.
 The API listener and a node's `metrics_listen` serve certificates the operator supplies (sections
 22.3, 26.2), and serve an ML-DSA-87 pair beside the P-384 one when it is configured
 (`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`), chosen by the same rule (DIVERGENCE 5.804.7).
+The API's own connection to the hub presents its ML-DSA-87 operator pair on that chain, as an
+operator's does, when the pair and `ca-mldsa87.crt` are in its `pki_dir` (DIVERGENCE 5.804.8).
 
 Not built: a rotation of the ML-DSA CA (it is made for ten years, as the P-384 CA is); an
-ML-DSA-87 certificate at enrolment, which a node gets only at renewal; the API's own client
-certificate to the hub, which is still P-384 only; a relay presenting to its upstream the
+ML-DSA-87 certificate at enrolment, which a node gets only at renewal; a relay presenting to its upstream the
 ML-DSA-87 certificate it renews like a node; and enrolment pinned to the ML-DSA CA.
 
 ## 8. Targeting
