@@ -537,6 +537,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 	}
 	kreq := keystore.Request{
 		CSR:        []byte(req.CSR),
+		PQCSR:      []byte(req.CSRMLDSA87),
 		Token:      req.Token,
 		RemoteAddr: r.RemoteAddr,
 	}
@@ -662,6 +663,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 			NodeID:      res.NodeID,
 			State:       string(keystore.Accepted),
 			Cert:        string(res.Cert),
+			CertMLDSA87: string(res.PQCert),
 			CA:          string(res.CABundle),
 			Fingerprint: res.Fingerprint,
 		})
@@ -690,7 +692,7 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request, nodeID string) {
 		transport.WriteError(w, http.StatusUnauthorized, transport.CodeRefused, err)
 		return
 	}
-	res, err := s.Authority.Renew(peer, []byte(req.CSR))
+	res, err := s.Authority.RenewPQ(peer, []byte(req.CSR), []byte(req.CSRMLDSA87))
 	if err != nil {
 		s.warn("renewal refused", "node_id", nodeID, "error", err.Error())
 		status := http.StatusForbidden
@@ -711,6 +713,7 @@ func (s *Server) renew(w http.ResponseWriter, r *http.Request, nodeID string) {
 		NodeID:      res.NodeID,
 		State:       string(keystore.Accepted),
 		Cert:        string(res.Cert),
+		CertMLDSA87: string(res.PQCert),
 		CA:          string(res.CABundle),
 		Fingerprint: res.Fingerprint,
 	})

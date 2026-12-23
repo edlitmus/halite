@@ -78,10 +78,10 @@ func evenHex(s string) string {
 // no clock, and a reader filters with Live.
 func tombstones(rec *Record, now time.Time) []DeletedCert {
 	var out []DeletedCert
-	if rec.Serial != "" {
-		d := DeletedCert{Serial: rec.Serial, NodeID: rec.NodeID,
-			NotAfter: rec.NotAfter, Reason: ReasonDeleted, Deleted: now,
-			Issuer: pki.IssuerIDOfPEM(rec.Cert)}
+	for _, c := range rec.Current() {
+		d := DeletedCert{Serial: c.Serial, NodeID: rec.NodeID,
+			NotAfter: c.NotAfter, Reason: ReasonDeleted, Deleted: now,
+			Issuer: pki.IssuerIDOfPEM(c.PEM)}
 		if rec.State == Revoked {
 			d.Reason = reasonOr(rec.Reason, "revoked")
 			d.Revoked = rec.Updated

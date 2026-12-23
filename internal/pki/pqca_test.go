@@ -12,8 +12,10 @@ import (
 
 // A hub's first start with this build makes the ML-DSA-87 CA, a second
 // start loads the same one, and the CA set carries it in the bundle a node
-// is sent but not among the CAs a client certificate is verified against.
-func TestThePQCAIsMadeOnceAndSentButNotTrustedForClients(t *testing.T) {
+// is sent but not in Trusted, the ca.crt that a rotation rewrites. The hub
+// verifies clients against it beside Trusted (5.804.3); that is the
+// listener's, not the set's.
+func TestThePQCAIsMadeOnceAndSentButKeptOutOfTrusted(t *testing.T) {
 	f := Files{Dir: t.TempDir()}
 	if _, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour); err != nil {
 		t.Fatal(err)
@@ -43,7 +45,7 @@ func TestThePQCAIsMadeOnceAndSentButNotTrustedForClients(t *testing.T) {
 		t.Fatal("LoadCASet did not load the ML-DSA CA")
 	}
 	if slices.ContainsFunc(set.Trusted, func(c *x509.Certificate) bool { return c.Equal(pq.Cert) }) {
-		t.Error("the ML-DSA CA is among the CAs a client certificate is verified against")
+		t.Error("the ML-DSA CA is in Trusted, which a P-384 rotation rewrites")
 	}
 	bundle := set.Bundle()
 	if len(bundle) != 2 || !bundle[0].Equal(set.Issuer.Cert) || !bundle[1].Equal(pq.Cert) {

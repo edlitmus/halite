@@ -105,6 +105,49 @@ type Record struct {
 	// last issued to before rotations existed, which is read as "sent the
 	// one CA there was".
 	CABundle []string `json:"ca_bundle,omitempty"`
+
+	// PQCSR, PQCert, PQSerial and PQNotAfter are the node's ML-DSA-87
+	// certificate, issued beside the P-384 one under the ML-DSA-87 CA when
+	// the node's request carried an ML-DSA-87 request bound to its P-384 key
+	// (pki.CheckPQBinding). Empty for a node that sent none, and on a hub
+	// without that CA. Each issue replaces both, so one record names at most
+	// one live certificate of each kind (issue 1209, DIVERGENCE 5.804.3).
+	PQCSR      string    `json:"pq_csr,omitempty"`
+	PQCert     string    `json:"pq_cert,omitempty"`
+	PQSerial   string    `json:"pq_serial,omitempty"`
+	PQNotAfter time.Time `json:"pq_not_after,omitempty"`
+}
+
+// CurrentCert is a certificate a record holds now: its P-384 one, and its
+// ML-DSA-87 one if it has one.
+type CurrentCert struct {
+	Serial   string
+	NotAfter time.Time
+	PEM      string
+}
+
+// Current lists the certificates the record holds now, P-384 first. Every
+// place that denies, allows or lists a node's serial goes through this, so
+// that the ML-DSA-87 serial cannot be left out of one of them.
+func (r *Record) Current() []CurrentCert {
+	var out []CurrentCert
+	if r.Serial != "" {
+		out = append(out, CurrentCert{Serial: r.Serial, NotAfter: r.NotAfter, PEM: r.Cert})
+	}
+	if r.PQSerial != "" {
+		out = append(out, CurrentCert{Serial: r.PQSerial, NotAfter: r.PQNotAfter, PEM: r.PQCert})
+	}
+	return out
+}
+
+// Holds says whether serial is one of the certificates the record holds now.
+func (r *Record) Holds(serial string) bool {
+	for _, c := range r.Current() {
+		if c.Serial == serial {
+			return true
+		}
+	}
+	return false
 }
 
 // SupersededCert is a certificate a renewal replaced before it expired.
@@ -121,6 +164,10 @@ type SupersededCert struct {
 	// (the node was behind the hub's CAs), so it does not count against
 	// MaxSuperseded. It stays on the denylist like any other.
 	Asked bool `json:"asked,omitempty"`
+	// PQ is true for a replaced ML-DSA-87 certificate. It is denied like any
+	// other, and does not count against MaxSuperseded: one renewal replaces
+	// both of a node's certificates, and counts once.
+	PQ bool `json:"pq,omitempty"`
 }
 
 // Live reports whether the certificate could still be presented at now:

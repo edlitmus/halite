@@ -201,7 +201,7 @@ const MaxSuperseded = 8
 func liveSuperseded(rec *Record, now time.Time) int {
 	n := 0
 	for _, s := range rec.Superseded {
-		if s.Live(now) && !s.Asked {
+		if s.Live(now) && !s.Asked && !s.PQ {
 			n++
 		}
 	}
@@ -221,7 +221,7 @@ func whenRenewalIsAllowed(rec *Record, now time.Time) string {
 	const wayOut = "run `halite-hub keys reset-renewals`, which keeps the certificate, or delete the key, `halite-hub keys delete`, and enroll again"
 	var expiries []time.Time
 	for _, s := range rec.Superseded {
-		if s.Live(now) && !s.Asked {
+		if s.Live(now) && !s.Asked && !s.PQ {
 			expiries = append(expiries, s.NotAfter)
 		}
 	}
@@ -296,6 +296,9 @@ var ErrMalformed = errors.New("the enrollment request is malformed")
 type Request struct {
 	// CSR is PEM.
 	CSR []byte
+	// PQCSR is PEM: an ML-DSA-87 request whose key CSR names (pki.PQKeyURI).
+	// Empty from a node that holds no ML-DSA-87 key.
+	PQCSR []byte
 	// Token is a bootstrap token secret, for ModeToken.
 	Token string
 	// RemoteAddr is the peer address, for a token's source scope.
@@ -323,6 +326,9 @@ type Result struct {
 	State  State
 	// Cert is PEM, present once the request is accepted.
 	Cert []byte
+	// PQCert is PEM, the ML-DSA-87 certificate, when the request carried an
+	// ML-DSA-87 request and the hub has the ML-DSA-87 CA.
+	PQCert []byte
 	// CABundle is PEM, so a node can pin what issued to it.
 	CABundle []byte
 	// Fingerprint is the request's public key digest, which is what an
@@ -359,6 +365,10 @@ func (a *Authority) Enroll(req Request) (*Result, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
 	}
+	pq, err := decodePQ(csr, req.PQCSR)
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrMalformed, err)
+	}
 	now := a.now()
 
 	// One critical section from the read to the write, spending the
@@ -367,7 +377,7 @@ func (a *Authority) Enroll(req Request) (*Result, error) {
 	var res *Result
 	err = a.Store.locked(func() error {
 		var err error
-		res, err = a.enroll(nodeID, fingerprint, csr, req, now)
+		res, err = a.enroll(nodeID, fingerprint, csr, pq, req, now)
 		return err
 	})
 	return res, err
@@ -410,7 +420,7 @@ func (a *Authority) TokenAdmits(req Request) (tokenID string, left int, ok bool)
 }
 
 // enroll is Enroll's decision, run under the store's lock.
-func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequest, req Request, now time.Time) (*Result, error) {
+func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequest, pq string, req Request, now time.Time) (*Result, error) {
 	rec, err := a.Store.get(nodeID)
 	if err != nil && !errors.Is(err, ErrNotFound) {
 		return nil, err
@@ -442,6 +452,7 @@ func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequ
 			TokenID:     tok.ID,
 			Fingerprint: fingerprint,
 			CSR:         string(pki.EncodeCSR(csr.Raw)),
+			PQCSR:       pq,
 			FirstSeen:   now,
 			Updated:     now,
 		}
@@ -484,6 +495,7 @@ func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequ
 			// what the node will collect with. The record keeps its state
 			// and its serial until then.
 			rec.CSR = string(pki.EncodeCSR(csr.Raw))
+			rec.PQCSR = pq
 			rec.Updated = now
 		case Pending:
 			// Fall through: a pending request may still be carrying a
@@ -508,6 +520,7 @@ func (a *Authority) enroll(nodeID, fingerprint string, csr *x509.CertificateRequ
 			Source:      SourceManual,
 			Fingerprint: fingerprint,
 			CSR:         string(pki.EncodeCSR(csr.Raw)),
+			PQCSR:       pq,
 			FirstSeen:   now,
 			Updated:     now,
 		}
@@ -566,12 +579,35 @@ func (a *Authority) roomForPending() error {
 	return nil
 }
 
+// decodePQ checks a node's ML-DSA-87 request against the P-384 one it
+// arrives with, and gives it back as the PEM a record keeps: "" when there
+// is none. Bound or refused, never stored loose: the operator accepts the
+// P-384 key, and only that key's own request can say which ML-DSA-87 key
+// goes with it (pki.CheckPQBinding).
+func decodePQ(csr *x509.CertificateRequest, pqPEM []byte) (string, error) {
+	if len(pqPEM) == 0 {
+		return "", nil
+	}
+	if err := checkCSRSize(pqPEM); err != nil {
+		return "", err
+	}
+	pq, err := pki.DecodePQCSR(pqPEM)
+	if err != nil {
+		return "", err
+	}
+	if err := pki.CheckPQBinding(csr, pq); err != nil {
+		return "", err
+	}
+	return string(pki.EncodeCSR(pq.Raw)), nil
+}
+
 // accepted is the answer to a node collecting what it has been granted.
 func (a *Authority) accepted(rec *Record) *Result {
 	return &Result{
 		NodeID:      rec.NodeID,
 		State:       Accepted,
 		Cert:        []byte(rec.Cert),
+		PQCert:      []byte(rec.PQCert),
 		CABundle:    a.bundle(),
 		Fingerprint: rec.Fingerprint,
 	}
@@ -609,6 +645,12 @@ func (a *Authority) issueAs(rec *Record, csr *x509.CertificateRequest, now time.
 	if err != nil {
 		return nil, fmt.Errorf("the certificate just issued for %s does not parse: %w", rec.NodeID, err)
 	}
+	// Before anything is revoked: a failure here must leave the node holding
+	// what it holds, not with its current serial denied and nothing stored.
+	pqDER, err := a.issuePQ(rec, csr, set)
+	if err != nil {
+		return nil, err
+	}
 	// A reissue leaves the old serial valid until it expires, so it is
 	// revoked here: a node holds one certificate at a time. It is also
 	// written into the record, or the revocation lasts only as long as
@@ -630,6 +672,29 @@ func (a *Authority) issueAs(rec *Record, csr *x509.CertificateRequest, now time.
 			a.Revoker.Revoke(rec.Serial, ReasonSuperseded)
 		}
 	}
+	// The ML-DSA-87 certificate is replaced with the P-384 one, and by
+	// nothing when this issue makes none: a node holds one of each at
+	// most, so the one it held is denied as the P-384 one is above.
+	if rec.PQSerial != "" {
+		old := SupersededCert{Serial: rec.PQSerial, NotAfter: rec.PQNotAfter, At: now,
+			Issuer: pki.IssuerIDOfPEM(rec.PQCert), Asked: asked, PQ: true}
+		if old.Live(now) {
+			kept = append(kept, old)
+		}
+		if a.Revoker != nil {
+			a.Revoker.Revoke(rec.PQSerial, ReasonSuperseded)
+		}
+		rec.PQCert, rec.PQSerial, rec.PQNotAfter = "", "", time.Time{}
+	}
+	if pqDER != nil {
+		pqCert, err := x509.ParseCertificate(pqDER)
+		if err != nil {
+			return nil, fmt.Errorf("the ML-DSA-87 certificate just issued for %s does not parse: %w", rec.NodeID, err)
+		}
+		rec.PQCert = string(pki.EncodeCert(pqDER))
+		rec.PQSerial = pki.SerialString(pqCert)
+		rec.PQNotAfter = pqCert.NotAfter
+	}
 	rec.Superseded = kept
 	rec.State = Accepted
 	rec.Cert = string(pki.EncodeCert(der))
@@ -645,9 +710,28 @@ func (a *Authority) issueAs(rec *Record, csr *x509.CertificateRequest, now time.
 		NodeID:      rec.NodeID,
 		State:       Accepted,
 		Cert:        []byte(rec.Cert),
+		PQCert:      []byte(rec.PQCert),
 		CABundle:    pki.EncodeCerts(set.Bundle()),
 		Fingerprint: rec.Fingerprint,
 	}, nil
+}
+
+// issuePQ makes the node's ML-DSA-87 certificate from the request the
+// record holds, or nothing: when the node sent none, or the hub has no
+// ML-DSA-87 CA. The binding is checked again here, from what is on disk,
+// because this is where the signature is made.
+func (a *Authority) issuePQ(rec *Record, csr *x509.CertificateRequest, set *pki.CASet) ([]byte, error) {
+	if rec.PQCSR == "" || set.PQ == nil {
+		return nil, nil
+	}
+	pq, err := pki.DecodePQCSR([]byte(rec.PQCSR))
+	if err != nil {
+		return nil, fmt.Errorf("%s's ML-DSA-87 request: %w", rec.NodeID, err)
+	}
+	if err := pki.CheckPQBinding(csr, pq); err != nil {
+		return nil, fmt.Errorf("%w: %s: %w", ErrRefused, rec.NodeID, err)
+	}
+	return set.PQ.IssueNodePQ(pq, rec.NodeID, a.lifetime())
 }
 
 // bundle is the CAs a node is sent with its certificate: every one the
@@ -750,7 +834,9 @@ func (a *Authority) Revoke(nodeID, reason string) (*Record, error) {
 		}
 		a.Store.inWindow("revoke", nodeID)
 		if a.Revoker != nil {
-			a.Revoker.Revoke(rec.Serial, reason)
+			for _, c := range rec.Current() {
+				a.Revoker.Revoke(c.Serial, reason)
+			}
 		}
 		rec.State = Revoked
 		rec.Reason = reason
@@ -810,7 +896,16 @@ func (a *Authority) Delete(nodeID string) ([]DeletedCert, error) {
 // own goroutines, so a revocation lands wholly before it (and the renewal
 // is refused) or wholly after it (and revokes the new serial).
 // DIVERGENCE 5.323.
+//
+// It is RenewPQ for a node that sends no ML-DSA-87 request.
 func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error) {
+	return a.RenewPQ(peer, csrPEM, nil)
+}
+
+// RenewPQ renews a node's certificate, and its ML-DSA-87 one when pqPEM
+// carries a request bound to csrPEM's key. A renewal without one ends the
+// ML-DSA-87 certificate the node held (issueAs).
+func (a *Authority) RenewPQ(peer *x509.Certificate, csrPEM, pqPEM []byte) (*Result, error) {
 	nodeID, err := pki.NodeIDFromCert(peer)
 	if err != nil {
 		return nil, err
@@ -832,6 +927,10 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 	if asked != nodeID {
 		return nil, fmt.Errorf("%w: %s asked to renew as %s", ErrRefused, nodeID, asked)
 	}
+	pq, err := decodePQ(csr, pqPEM)
+	if err != nil {
+		return nil, err
+	}
 	fingerprint, err := pki.FingerprintCSR(csr)
 	if err != nil {
 		return nil, err
@@ -846,7 +945,9 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 		if rec.State != Accepted {
 			return fmt.Errorf("%w: %s is %s", ErrRefused, nodeID, rec.State)
 		}
-		if rec.Serial != pki.SerialString(peer) {
+		// Either of the node's current certificates may ask: a node that
+		// connected on the ML-DSA-87 chain presents its ML-DSA-87 one.
+		if !rec.Holds(pki.SerialString(peer)) {
 			return fmt.Errorf("%w: %s presented serial %s and the hub issued %s",
 				ErrRefused, nodeID, pki.SerialString(peer), rec.Serial)
 		}
@@ -875,6 +976,7 @@ func (a *Authority) Renew(peer *x509.Certificate, csrPEM []byte) (*Result, error
 		}
 		rec.Fingerprint = fingerprint
 		rec.CSR = string(pki.EncodeCSR(csr.Raw))
+		rec.PQCSR = pq
 		res, err = a.issueAs(rec, csr, now, asked)
 		return err
 	})
@@ -909,7 +1011,7 @@ func (a *Authority) AllowAccepted(nodeID, serial string) error {
 		if err != nil {
 			return err
 		}
-		if rec.State != Accepted || rec.Serial != serial {
+		if rec.State != Accepted || !rec.Holds(serial) {
 			return nil
 		}
 		for _, sup := range rec.Superseded {
@@ -963,8 +1065,10 @@ func (a *Authority) LoadDenylist() (int, error) {
 			if reason == "" {
 				reason = "revoked"
 			}
-			a.Revoker.Revoke(rec.Serial, reason)
-			n++
+			for _, c := range rec.Current() {
+				a.Revoker.Revoke(c.Serial, reason)
+				n++
+			}
 		}
 	}
 	return n, nil

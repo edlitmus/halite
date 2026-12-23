@@ -478,6 +478,12 @@ func (ca *CA) IssueNode(csr *x509.CertificateRequest, nodeID string, lifetime ti
 	if err := CheckIssuableKey(csr.PublicKey); err != nil {
 		return nil, err
 	}
+	return ca.issueNode(csr, nodeID, lifetime)
+}
+
+// issueNode is IssueNode after the key check, which differs between the
+// P-384 CA and the ML-DSA-87 one (IssueNodePQ).
+func (ca *CA) issueNode(csr *x509.CertificateRequest, nodeID string, lifetime time.Duration) ([]byte, error) {
 	serial, err := serialNumber()
 	if err != nil {
 		return nil, err

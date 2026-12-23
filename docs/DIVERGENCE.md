@@ -59902,6 +59902,137 @@ no client yet.
 - A relay.
 - A rotation of the ML-DSA CA against a running fleet.
 
+#### 5.804.3 The ML-DSA-87 CA certifies nodes, and the hub verifies them against it (issue 1209, 2026-12-22)
+
+5.804 kept the ML-DSA-87 CA from certifying any client. So every
+handshake was classical on one side, and `GODEBUG=tlsauth=pq` could not
+work, because it requires ML-DSA across the whole verified chain.
+Issue 1209 reverses that decision, on the user's instruction of
+2026-12-22. This is step 2 of 7, the hub's side: the hub issues and
+accepts an ML-DSA-87 node certificate. No node asks for one yet; that
+is step 3.
+
+**What changed:**
+
+- **Issuance.**
+  - `pki.IssueNodePQ` certifies an ML-DSA-87 key under the ML-DSA-87
+    CA, and nothing else. `CheckIssuableKey` is unchanged, so the
+    P-384 CA still certifies only P-384.
+  - `pki.DecodePQCSR` reads the request.
+- **Binding.** The operator accepts a node's P-384 key by fingerprint,
+  and nothing shows them the ML-DSA-87 key. So the P-384 request must
+  name the ML-DSA-87 key, as `halite://pq-key/sha256/<hex of its
+  SPKI>` among its URIs (`pki.PQKeyURI`, `CheckPQBinding`). Without
+  this, anyone holding a copy of a node's P-384 request could send it
+  with an ML-DSA-87 request of their own, and the operator's acceptance
+  would certify their key as the node. The keystore keeps a copy of
+  that request on disk.
+  - It is a URI and not an extension because halite has no OID of its
+    own.
+  - A request's URIs are signed by its key, and `IssueNode` never
+    copies them into a certificate.
+  - `NodeIDFromCSR` and `NodeIDFromCert` read only `halite://node/`.
+  - The binding is checked when the request arrives, and again in
+    `issuePQ`, from the record, where the signature is made.
+- **Wire.**
+  - `EnrollRequest.CSRMLDSA87` and `EnrollResponse.CertMLDSA87`, on
+    enrollment and renewal.
+  - A hub without the ML-DSA-87 CA, or older than this entry, ignores
+    the request field, and the node gets a P-384 certificate as before.
+- **Record.** `PQCSR`, `PQCert`, `PQSerial` and `PQNotAfter`.
+  - `Record.Current()` lists both of a node's current certificates.
+    Revocation, the startup denylist, the reconcile loop,
+    `AllowAccepted`, the CRL and the tombstones written at delete all
+    go through it, so none of them can leave out the second serial.
+  - Every issue replaces both certificates. A renewal without an
+    ML-DSA-87 request ends the ML-DSA-87 certificate the node held, so
+    a node holds at most one live certificate of each kind.
+  - The replaced ML-DSA-87 serial is superseded and denied like the
+    P-384 one. It is marked `pq`, so one renewal counts once against
+    `MaxSuperseded`.
+  - The ML-DSA-87 certificate is issued before anything is revoked. A
+    failure there leaves the node with what it held, not with its
+    current serial denied and nothing stored.
+  - Either current certificate may ask for a renewal.
+- **Handshake.** `serve`'s `trustedCAs` adds the ML-DSA-87 CA beside
+  `ca.crt`. `CASet.Trusted` still leaves it out, because that is
+  `ca.crt`, which a P-384 rotation rewrites.
+- **CRL.** The ML-DSA-87 CA signs a list of its own, so `keys crl`
+  writes one more list on a hub that has that CA. Its serials carry
+  that CA's key ID, so no classical list names them.
+
+**Tests.**
+
+- `internal/pki`:
+  - the node certificate verifies for client auth under the ML-DSA-87
+    CA alone, and names the hub's choice of node ID, not the request's;
+  - each CA refuses the other's kind of key;
+  - the binding refuses a request that names no key, another key, or
+    two keys.
+- `internal/keystore`:
+  - both certificates are issued on acceptance;
+  - an unbound request is refused, and leaves no record;
+  - a renewal replaces and denies both, counts once, and may be asked
+    for with the ML-DSA-87 certificate;
+  - a renewal without an ML-DSA-87 request ends that certificate;
+  - revocation denies both serials, and so does a restart; both appear
+    on the CRLs, each on its own CA's list; a delete keeps both denied;
+  - `AllowAccepted` knows the ML-DSA-87 serial.
+- `internal/hub`, over a real listener:
+  - a node's ML-DSA-87 certificate authenticates it on either chain,
+    and on the ML-DSA-87 chain every certificate in the verified chain
+    is ML-DSA;
+  - a denied ML-DSA-87 serial is refused;
+  - a revocation made by another process reaches the denylist through
+    the reconcile loop.
+- `cmd/halite-hub`: `trustedCAs` holds the ML-DSA-87 CA once the hub
+  has one, and keeps the P-384 CAs.
+
+**Broken on purpose**, and restored each time. Twelve breaks, each
+failing the test named for it:
+- `trustedCAs` without the CA;
+- `CheckPQBinding` always passing;
+- revoke, the startup denylist, the CRL, the tombstones, `AllowAccepted`
+  or the reconcile loop covering the P-384 serial only;
+- the ML-DSA-87 serial counting against the limit;
+- the old ML-DSA-87 serial not superseded;
+- renewal accepted only from the P-384 serial;
+- `IssueNodePQ` taking a P-384 key.
+
+**OpenSSL 3.5.9** (beastie) on the CRLs from a real authority with one
+revoked node:
+- The P-384 list verifies under the P-384 CA and names the P-384
+  serial.
+- The ML-DSA-87 list verifies under the ML-DSA-87 CA, `Signature
+  Algorithm: ML-DSA-87`, and names the ML-DSA-87 serial.
+- `openssl verify -crl_check` of the node's ML-DSA-87 certificate
+  answers `certificate revoked`.
+
+The digests of `halite-ext-signer-kms` and `halite-ext-signer-local`
+are re-recorded with their versions kept. They import `internal/pki`,
+so their digests move. Of what changed there, they call only
+`IsMLDSA87`, which this entry did not touch (grep of
+`cmd/halite-ext-signer-*` and `internal/extsigner`), so they behave as
+before.
+
+**A correction to the plan.** Issue 1209's step 3 said a node would
+choose its ML-DSA-87 certificate by the ALPN token the hub agreed to.
+The hub never selects the token, though: it reads it, and `h2` is
+negotiated on either chain (`TestANodeIsShownTheChainItsBundleCanVerify`).
+So the node has to choose by the chain it verified in that handshake.
+
+**Not run:**
+- A node that sends an ML-DSA-87 request. None does until step 3, so
+  no real binary has been issued one.
+- `GODEBUG=tlsauth=pq`, in any process.
+- Operators, `halite-api`, `metrics_listen` and relays, which are steps
+  4 to 6.
+- The cost of the larger record. A record holding both certificates
+  measured 22,753 bytes on disk; the ML-DSA-87 certificate alone is
+  10,239 bytes of PEM. The size of a P-384-only record was not
+  measured beside it.
+- Linux. Everything above ran on FreeBSD 15.2.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

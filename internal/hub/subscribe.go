@@ -487,7 +487,9 @@ func (s *Server) reconcileOnce() error {
 		switch rec.State {
 		case keystore.Revoked:
 			if revoker != nil {
-				revoker.Revoke(rec.Serial, reasonOr(rec.Reason))
+				for _, c := range rec.Current() {
+					revoker.Revoke(c.Serial, reasonOr(rec.Reason))
+				}
 			}
 			if s.fleet().Disconnect(rec.NodeID, reasonOr(rec.Reason)) {
 				s.info("enrollment revoked elsewhere; the node has been told",
@@ -504,12 +506,14 @@ func (s *Server) reconcileOnce() error {
 			if revoker == nil {
 				continue
 			}
-			if _, denied := revoker.Revoked(rec.Serial); !denied {
-				continue
-			}
-			if err := s.Authority.AllowAccepted(rec.NodeID, rec.Serial); err != nil {
-				s.warn("could not decide whether an accepted node's serial comes off the denylist",
-					"node_id", rec.NodeID, "error", err.Error())
+			for _, c := range rec.Current() {
+				if _, denied := revoker.Revoked(c.Serial); !denied {
+					continue
+				}
+				if err := s.Authority.AllowAccepted(rec.NodeID, c.Serial); err != nil {
+					s.warn("could not decide whether an accepted node's serial comes off the denylist",
+						"node_id", rec.NodeID, "error", err.Error())
+				}
 			}
 		}
 	}

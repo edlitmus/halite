@@ -3,10 +3,16 @@ package pki
 import (
 	"crypto"
 	"crypto/mldsa"
+	"crypto/rand"
+	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/hex"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"time"
 )
 
@@ -165,4 +171,111 @@ func (ca *CA) IssueHubPQ(key crypto.Signer, names []string, lifetime time.Durati
 		return nil, fmt.Errorf("the hub's post-quantum certificate is for an ML-DSA-87 key, and this key is %T", key.Public())
 	}
 	return ca.IssueHub(key, names, lifetime)
+}
+
+// IssueNodePQ signs a node's ML-DSA-87 certificate request: IssueNode
+// held to the same pairing as IssueHubPQ, an ML-DSA-87 CA and an
+// ML-DSA-87 key, and to nothing else. CheckIssuableKey stays P-384 only,
+// so the P-384 CA can never be made to certify an ML-DSA key, and this
+// is the only way an ML-DSA-87 key is certified for a client.
+//
+// 5.804 kept this CA from certifying any client. Issue 1209 reverses
+// that, so that a node can authenticate under GODEBUG=tlsauth=pq, which
+// allows only ML-DSA across the whole verified chain (DIVERGENCE 5.804.3).
+func (ca *CA) IssueNodePQ(csr *x509.CertificateRequest, nodeID string, lifetime time.Duration) ([]byte, error) {
+	if nodeID == "" {
+		return nil, fmt.Errorf("issuing a certificate needs a node identity")
+	}
+	if !IsMLDSA87(ca.Cert.PublicKey) {
+		return nil, fmt.Errorf("a node's post-quantum certificate is issued by the ML-DSA-87 CA, and this CA is %T", ca.Cert.PublicKey)
+	}
+	if !IsMLDSA87(csr.PublicKey) {
+		return nil, fmt.Errorf("a node's post-quantum certificate is for an ML-DSA-87 key, and this request's key is %T", csr.PublicKey)
+	}
+	return ca.issueNode(csr, nodeID, lifetime)
+}
+
+// PQKeyURI names an ML-DSA-87 public key by the SHA-256 of its
+// SubjectPublicKeyInfo, as halite://pq-key/sha256/<hex>.
+//
+// A node's P-384 request carries it beside the node URI, so that the key
+// an operator accepts by fingerprint vouches for the ML-DSA-87 key sent
+// with it. Without it the two requests are bound only by arriving
+// together, and anyone holding a copy of a node's P-384 request (the
+// key store keeps one) could send it with an ML-DSA-87 request of their
+// own and have the operator's acceptance certify that key as the node.
+// A URI rather than an extension because halite has no OID of its own,
+// and the request's URIs are already signed by its key and never copied
+// into a certificate (IssueNode). NodeIDFromCSR reads only host "node".
+func PQKeyURI(pub crypto.PublicKey) (*url.URL, error) {
+	der, err := x509.MarshalPKIXPublicKey(pub)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(der)
+	return &url.URL{Scheme: URIScheme, Host: "pq-key", Path: "/sha256/" + hex.EncodeToString(sum[:])}, nil
+}
+
+// NewNodeCSRBound is NewNodeCSR for a node that also holds an ML-DSA-87
+// key: the request carries PQKeyURI of that key.
+func NewNodeCSRBound(key crypto.Signer, nodeID string, pq crypto.PublicKey) ([]byte, error) {
+	if err := ValidateNodeID(nodeID); err != nil {
+		return nil, err
+	}
+	bound, err := PQKeyURI(pq)
+	if err != nil {
+		return nil, err
+	}
+	tmpl := &x509.CertificateRequest{
+		Subject: pkix.Name{CommonName: nodeID},
+		URIs:    []*url.URL{NodeURI(nodeID), bound},
+	}
+	return x509.CreateCertificateRequest(rand.Reader, tmpl, key)
+}
+
+// CheckPQBinding says whether the P-384 request vouches for the ML-DSA-87
+// request's key: it must carry exactly one PQKeyURI, and that one must name
+// pq's key.
+func CheckPQBinding(classical, pq *x509.CertificateRequest) error {
+	want, err := PQKeyURI(pq.PublicKey)
+	if err != nil {
+		return err
+	}
+	var named []string
+	for _, u := range classical.URIs {
+		if u.Scheme == URIScheme && u.Host == "pq-key" {
+			named = append(named, u.String())
+		}
+	}
+	switch {
+	case len(named) == 0:
+		return fmt.Errorf("the P-384 request names no post-quantum key, so nothing the operator accepts vouches for the ML-DSA-87 request beside it")
+	case len(named) > 1:
+		return fmt.Errorf("the P-384 request names %d post-quantum keys; it may name one", len(named))
+	case named[0] != want.String():
+		return fmt.Errorf("the P-384 request names a different post-quantum key from the ML-DSA-87 request beside it")
+	}
+	return nil
+}
+
+// DecodePQCSR is DecodeCSR for the ML-DSA-87 request beside a node's
+// P-384 one: the same parsing and signature check, and an ML-DSA-87 key
+// in place of P-384.
+func DecodePQCSR(data []byte) (*x509.CertificateRequest, error) {
+	block, _ := pem.Decode(data)
+	if block == nil {
+		return nil, fmt.Errorf("no PEM block found where a post-quantum certificate request was expected")
+	}
+	csr, err := x509.ParseCertificateRequest(block.Bytes)
+	if err != nil {
+		return nil, err
+	}
+	if !IsMLDSA87(csr.PublicKey) {
+		return nil, fmt.Errorf("the post-quantum request's key is %T, and this hub certifies only ML-DSA-87 there", csr.PublicKey)
+	}
+	if err := csr.CheckSignature(); err != nil {
+		return nil, fmt.Errorf("the post-quantum request's signature does not verify, so it proves nothing "+
+			"about who holds the key: %w", err)
+	}
+	return csr, nil
 }

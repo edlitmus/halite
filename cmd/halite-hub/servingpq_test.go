@@ -75,3 +75,40 @@ func TestTheHubPQCertificateFollowsItsCA(t *testing.T) {
 		t.Error("after the ML-DSA CA was replaced, the hub still serves the old one's certificate")
 	}
 }
+
+// The listener verifies a client against the ML-DSA-87 CA once the hub has
+// one, so a node's ML-DSA-87 certificate authenticates it (issue 1209,
+// DIVERGENCE 5.804.3), and against the P-384 CAs either way.
+func TestTheHubTrustsThePQCAForClientsOnceItHasOne(t *testing.T) {
+	h, _ := servingHub(t)
+	holds := func(roots []*x509.Certificate, c *x509.Certificate) bool {
+		for _, r := range roots {
+			if r.Equal(c) {
+				return true
+			}
+		}
+		return false
+	}
+	before := h.trustedCAs()
+	for _, c := range before {
+		if pki.IsMLDSA87(c.PublicKey) {
+			t.Fatal("a hub without an ML-DSA CA trusts one for clients")
+		}
+	}
+	pq, _, err := h.files.EnsurePQCA("pq CA", 24*time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := h.auth.ReloadCAs(); err != nil {
+		t.Fatal(err)
+	}
+	after := h.trustedCAs()
+	if !holds(after, pq.Cert) {
+		t.Fatal("the hub does not verify clients against its ML-DSA-87 CA")
+	}
+	for _, c := range before {
+		if !holds(after, c) {
+			t.Errorf("the ML-DSA-87 CA displaced %q from the client CAs", c.Subject.CommonName)
+		}
+	}
+}
