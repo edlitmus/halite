@@ -175,9 +175,13 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 		}
 		return strings.Fields(out)[1]
 	}
+	// The node is sent the ML-DSA-87 CA when it enrolls, so from its first
+	// renewal on it holds an ML-DSA-87 certificate too, and each later
+	// renewal replaces that as well (DIVERGENCE 5.804.5): one fewer of
+	// those than of P-384 ones. They do not count against the limit.
 	before := crlCount()
-	if before != fmt.Sprint(keystore.MaxSuperseded) {
-		t.Fatalf("the CRL names %s revocations before the reset, want %d", before, keystore.MaxSuperseded)
+	if want := fmt.Sprint(2*keystore.MaxSuperseded - 1); before != want {
+		t.Fatalf("the CRL names %s revocations before the reset, want %s", before, want)
 	}
 	out, err := hubCmd("keys", "reset-renewals", "limit1", "--dry-run")
 	if err != nil || !strings.Contains(out, "would reset the renewals of limit1: 8 replaced serials") {
@@ -219,7 +223,8 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 		!strings.Contains(string(out), "which is the limit") {
 		t.Errorf("the renewal after reset-plus-%d: err=%v\n%s", keystore.MaxSuperseded, err, out)
 	}
-	if got := crlCount(); got != fmt.Sprint(2*keystore.MaxSuperseded) {
-		t.Errorf("the CRL names %s revocations, want %d", got, 2*keystore.MaxSuperseded)
+	// Sixteen P-384 serials replaced, and fifteen ML-DSA-87 ones, as above.
+	if got, want := crlCount(), fmt.Sprint(2*(2*keystore.MaxSuperseded)-1); got != want {
+		t.Errorf("the CRL names %s revocations, want %s", got, want)
 	}
 }

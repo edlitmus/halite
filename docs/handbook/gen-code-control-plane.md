@@ -25,7 +25,7 @@ Everything here is crypto/tls and net/http. Section 6.1 records why at length, a
 
 There is no plaintext mode. Not for loopback, not for a test, not behind a flag — section 6.1 is explicit that such a setting is invariably found in production, and the way to be sure of that is for it not to exist.
 
-**Files:** `alertrecover.go`, `bootstrap.go`, `client.go`, `closedrain.go`, `runnerwait.go`, `streams.go`, `tls.go`, `unreachable.go`, `wire.go`; with tests.
+**Files:** `alertrecover.go`, `bootstrap.go`, `client.go`, `closedrain.go`, `pqleaf.go`, `runnerwait.go`, `streams.go`, `tls.go`, `unreachable.go`, `wire.go`; with tests.
 
 **Exports.**
 
@@ -701,6 +701,7 @@ Two programs hold such an identity. A node renews its own from \`halite-node con
 - `Loop` (func): Loop checks the certificate current reads, at once and then on pki.RenewalCheckEvery, and calls renew once it is due (pki.DueForRenewal).
 - `PruneKeysAside` (func): PruneKeysAside removes every key an earlier renewal set aside, keeping keep -- the one this renewal just made, which is the way back if the new identity turns out to be bad.
 - `Recover` (func): Recover finishes an InstallIdentity that was interrupted: when node.crt.new goes with node.key, it becomes node.crt.
+- `RemovePQIdentity` (func): RemovePQIdentity removes the ML-DSA-87 pair, if there is one.
 - `Renewed` (type): Renewed is what a successful renewal produced.
 - `SetKeyAside` (func): SetKeyAside moves the current key to node.key.renewed.<UTC time> and returns where.
 - `WriteIdentity` (func): WriteIdentity writes the certificate an enrollment or a renewal returned, and the CA bundle with it when the hub sent one and it continues one the node trusts (adoptCA).

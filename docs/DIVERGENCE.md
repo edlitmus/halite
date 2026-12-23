@@ -60083,6 +60083,147 @@ that test:
 command for it yet (5.804), so what this check does to its connections
 when one exists is still to be found.
 
+#### 5.804.5 A node asks for an ML-DSA-87 certificate, and presents it where the hub showed the ML-DSA-87 chain (issue 1209, 2026-12-22)
+
+Step 3 of issue 1209: the node's half of 5.804.3.
+
+**Asking.** At renewal, a node that trusts the ML-DSA-87 CA makes an
+ML-DSA-87 key beside its new P-384 key. It sends a request for each,
+and the P-384 request names the ML-DSA-87 key
+(`pki.NewNodeCSRBound`). A node is sent that CA in the bundle that
+comes with its enrollment, so it asks from its first renewal on.
+Enrollment asks for none. The operator approves a P-384 fingerprint,
+and an enrolling node does not hold the ML-DSA-87 CA yet.
+
+**Keeping.** The pair is `node-mldsa87.key` and `node-mldsa87.crt`,
+beside `node.key` and `node.crt`. It is optional: `hubClient` loads it
+when both files are there and go together, and otherwise logs why and
+goes on with P-384. A node is never stopped by it, because a node that
+cannot start cannot be fixed.
+
+**Replacing.** Every issue of a node's certificate ends its ML-DSA-87
+one (5.804.3). So renewal and `enroll` remove the old pair before they
+install anything:
+- A node interrupted with the new P-384 pair and the old ML-DSA-87 one
+  would present a revoked certificate on every connection that shows
+  it the ML-DSA-87 chain.
+- A node interrupted with neither presents P-384 everywhere, and
+  works.
+
+The new key is written before its certificate, so an interruption
+leaves a key with no certificate, and that is not loaded. If the pair
+cannot be removed or written, renewal says so (`Renewed.PQErr`) and the
+P-384 identity is kept. `enroll` stops and names the two files to
+remove.
+
+**Presenting.** The node presents its ML-DSA-87 certificate exactly
+when the chain it verified in that handshake is ML-DSA-87 from leaf to
+root. Otherwise it presents P-384. 5.804.3 found that ALPN cannot
+decide it, since `h2` is negotiated on both chains. What the node
+offered cannot decide it either: a hub older than 5.804 shows the
+P-384 chain whatever is asked.
+
+Go asks for the client's certificate after it has verified the
+server's, in the same handshake. But the two callbacks
+(`VerifyConnection`, `GetClientCertificate`) cannot see each other,
+and one `tls.Config` serves every connection a transport opens. So a
+node with both pairs dials through `DialTLSContext`, with a clone of
+the configuration per connection whose two callbacks share one
+variable. The handshake timeout that `http.Transport` applied is
+applied in the dialer instead.
+
+**Tests.**
+- `TestANodePresentsItsPQCertificateOnlyOnThePQChain` sends real
+  `transport.Client` requests to the hub's own `Listen`. It presents
+  ML-DSA-87 when the hub serves that chain and the node trusts it.
+  It presents P-384 when the node does not trust it, and when the hub
+  serves only P-384. Two requests per case, all over HTTP/2.
+- `TestARenewingNodeGetsUsesAndReplacesItsPQCertificate` renews with
+  `renewal.Identity` against a lab hub that has both CAs:
+  - the pair is installed, and its serial is the record's;
+  - a second renewal, authenticated by the ML-DSA-87 certificate,
+    replaces it, and the hub denies the old serial;
+  - a renewal that asks for none removes the pair.
+
+  This is the test that found 5.804.4.
+- `TestANodeLoadsItsPQPairAndEnrollingAgainRemovesIt` runs the
+  `halite-node` command. It loads the pair, skips a mismatched one
+  without stopping, and `enroll --force` removes it.
+- `TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit`, the
+  real-binary test of the renewal limit, counted one revocation per
+  renewal in the CRL. Its node now holds an ML-DSA-87 certificate from
+  its first renewal, so it expects 8 + 7, then 16 + 15. The serials
+  that count against the limit are unchanged: the ML-DSA-87 ones never
+  count (5.804.3).
+
+**Broken on purpose**, and restored each time. Each of these fails
+its test:
+- always the P-384 leaf;
+- always the ML-DSA-87 leaf;
+- no per-connection choice, with both certificates handed to Go, which
+  then picks P-384 everywhere;
+- renewal never asking for one;
+- the old pair not removed before renewal (`node-mldsa87.key already
+  holds a private key`);
+- the pair not loaded;
+- a mismatched pair fatal;
+- `enroll` keeping the pair.
+
+The signer extensions' digests are re-recorded with their versions
+kept: they import `internal/pki`, whose new names they do not use; they
+call only `IsMLDSA87`.
+
+**Real binaries, beastie, FreeBSD 15.2.** A hub and a node from this
+branch, in a scratch directory with their own PKI and policy:
+- The node enrolled with the pinned fingerprint, and the operator
+  accepted it. `halite-node renew --force` logged "installed this
+  node's ML-DSA-87 certificate beside its P-384 one".
+- OpenSSL 3.5.9 reads `node-mldsa87.crt`:
+  - issuer `halite enrollment CA (ML-DSA-87)`;
+  - signature and key `ML-DSA-87`;
+  - EKU client authentication only;
+  - SAN `URI:halite://node/pq1`.
+
+  The key is mode 0600.
+- The node, run under `GODEBUG=tlsauth=pq`, answered
+  `halite-hub run pq1 test.ping` with True. That mode allows only
+  ML-DSA signatures, both for the hub's chain and for the node's own
+  certificate.
+- **Control:** the same node, with the pair moved aside and the same
+  setting, sent no certificate. The hub answered "the request carries
+  no client certificate", and the ping "not connected".
+
+So the passing run did authenticate with the ML-DSA-87 certificate over
+the ML-DSA-87 chain. No earlier entry records `tlsauth=pq` working in
+halite; 5.804.3 listed it as not run. The hub ran without the setting: its operator,
+`admin1`, still holds P-384 (step 4).
+
+The first attempt at that lab used a node configuration with no
+`file_roots` or `pillar_roots`. The node fell back to the live
+estate's tree in `/usr/local/etc/salt/srv`, read it, and failed to
+compile its pillar (gpg). It ran as an unprivileged account and
+applied nothing: its log shows only the two `test.ping` jobs. The lab
+was then given empty roots of its own. In the same attempt a node
+stopped with `pkill -f 'a\|b'` was not stopped, because `\|` is literal
+there. Two nodes with one ID took turns displacing each other's
+stream, so that ping proved nothing and is not counted above.
+
+**Not run:**
+- Linux, and Windows and macOS: everything above ran on FreeBSD 15.2.
+  The code is the same Go TLS on each, and that is a reason to expect
+  the same result, not a result.
+- `tlsauth=pq` on the hub. Its operators, `halite-api` and
+  `metrics_listen` still present or serve P-384 only (steps 4 and 5).
+- Relays. A relay renews through `renewal.Identity`, so one that trusts
+  the ML-DSA-87 CA now asks for, and is issued, an ML-DSA-87
+  certificate. Its upstream client does not load the pair, so it goes
+  on presenting P-384. That is step 6.
+- The message a node under `tlsauth=pq` gives without its pair: "the
+  request carries no client certificate" is true, but does not name the
+  setting.
+- The pair under a Windows ACL: written by the same `WriteKey` as
+  `node.key`, not checked there.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

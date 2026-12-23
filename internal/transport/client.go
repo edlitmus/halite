@@ -40,6 +40,10 @@ type Client struct {
 	CAs Roots
 	// Cert is the node's own, absent before enrollment.
 	Cert *tls.Certificate
+	// PQCert is the node's ML-DSA-87 pair, when it holds one. It is
+	// presented instead of Cert on a connection where the hub showed its
+	// ML-DSA-87 chain, and only there (pqLeafDialer; DIVERGENCE 5.804.5).
+	PQCert *tls.Certificate
 	// CertFiles, when set, is where Cert comes from: it is read again
 	// before every request, and a pair that has changed replaces Cert
 	// and the connections opened with the old one.
@@ -171,8 +175,12 @@ func (c *Client) client() (*http.Client, error) {
 	if c.slots == nil {
 		c.slots = make(chan struct{}, ShortRequestLimit)
 	}
+	hub := newHubTransport(cfg)
+	if c.Cert != nil && c.PQCert != nil {
+		hub = newHubTransportPQ(cfg, *c.Cert, *c.PQCert)
+	}
 	c.http = &http.Client{
-		Transport: streamLimited{slots: c.slots, next: tracePropagating{next: newHubTransport(cfg)}},
+		Transport: streamLimited{slots: c.slots, next: tracePropagating{next: hub}},
 	}
 	return c.http, nil
 }
@@ -511,6 +519,9 @@ type Enrollment struct {
 	// CertPEM and CAPEM are empty while the request is pending.
 	CertPEM []byte
 	CAPEM   []byte
+	// PQCertPEM is the ML-DSA-87 certificate, when one was asked for and
+	// the hub has the CA to issue it.
+	PQCertPEM []byte
 }
 
 // Enroll submits a certificate request.
@@ -564,8 +575,16 @@ func (c *Client) Enroll(ctx context.Context, key crypto.Signer, nodeID, token st
 }
 
 // Renew presents a new request on an authenticated connection. SPEC
-// 7.4: no operator, no token.
+// 7.4: no operator, no token. It is RenewPQ without an ML-DSA-87 key.
 func (c *Client) Renew(ctx context.Context, key crypto.Signer, nodeID string) (*Enrollment, error) {
+	return c.RenewPQ(ctx, key, nil, nodeID)
+}
+
+// RenewPQ is Renew that, when pq is not nil, also asks for an ML-DSA-87
+// certificate for pq. The P-384 request names pq's key, which is how the
+// hub knows the two belong to the same node (pki.NewNodeCSRBound,
+// DIVERGENCE 5.804.3).
+func (c *Client) RenewPQ(ctx context.Context, key, pq crypto.Signer, nodeID string) (*Enrollment, error) {
 	// A client whose certificate comes from CertFiles has none until its
 	// first request loads it, and a relay's renewal can be that first
 	// request; asking for the HTTP client loads it.
@@ -575,12 +594,12 @@ func (c *Client) Renew(ctx context.Context, key crypto.Signer, nodeID string) (*
 	if c.Cert == nil {
 		return nil, fmt.Errorf("renewal needs the certificate being renewed")
 	}
-	csrDER, err := pki.NewNodeCSR(key, nodeID)
+	req, err := renewRequest(key, pq, nodeID)
 	if err != nil {
 		return nil, err
 	}
 	var res EnrollResponse
-	if _, err := c.post(ctx, PathEnrollRenew, EnrollRequest{CSR: string(pki.EncodeCSR(csrDER))}, &res); err != nil {
+	if _, err := c.post(ctx, PathEnrollRenew, req, &res); err != nil {
 		return nil, err
 	}
 	if res.Cert == "" {
@@ -591,7 +610,24 @@ func (c *Client) Renew(ctx context.Context, key crypto.Signer, nodeID string) (*
 		Fingerprint: res.Fingerprint,
 		CertPEM:     []byte(res.Cert),
 		CAPEM:       []byte(res.CA),
+		PQCertPEM:   []byte(res.CertMLDSA87),
 	}, nil
+}
+
+func renewRequest(key, pq crypto.Signer, nodeID string) (EnrollRequest, error) {
+	if pq == nil {
+		csrDER, err := pki.NewNodeCSR(key, nodeID)
+		return EnrollRequest{CSR: string(pki.EncodeCSR(csrDER))}, err
+	}
+	csrDER, err := pki.NewNodeCSRBound(key, nodeID, pq.Public())
+	if err != nil {
+		return EnrollRequest{}, err
+	}
+	pqDER, err := pki.NewNodeCSR(pq, nodeID)
+	if err != nil {
+		return EnrollRequest{}, err
+	}
+	return EnrollRequest{CSR: string(pki.EncodeCSR(csrDER)), CSRMLDSA87: string(pki.EncodeCSR(pqDER))}, nil
 }
 
 // Subscribe opens the long-lived stream and calls onMessage for every

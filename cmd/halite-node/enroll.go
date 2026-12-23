@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto"
+	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -194,8 +195,27 @@ func (n *node) hubClient(args *cli.Args) (*transport.Client, pki.Files) {
 			cli.Fatalf("%v", err)
 		}
 		client.Cert = &pair
+		client.PQCert = n.pqPair(files)
 	}
 	return client, files
+}
+
+// pqPair is the node's ML-DSA-87 pair, or nil when it has none or the one
+// it has cannot be used. Never fatal: the pair is optional, and a node
+// without it presents its P-384 certificate everywhere (DIVERGENCE
+// 5.804.5). A key with no certificate is what an interrupted renewal
+// leaves (renewal.writePQIdentity), and says nothing.
+func (n *node) pqPair(files pki.Files) *tls.Certificate {
+	if !files.Exists(pki.NodePQCertFile) || !files.Exists(pki.NodePQKeyFile) {
+		return nil
+	}
+	pair, err := files.KeyPair(pki.NodePQCertFile, pki.NodePQKeyFile)
+	if err != nil {
+		n.log.Warn("this node's ML-DSA-87 certificate cannot be used; it presents P-384 instead",
+			"component", "pki", "error", err.Error())
+		return nil
+	}
+	return &pair
 }
 
 // enrollToken is the bootstrap token from --token or --token-file.
@@ -350,6 +370,15 @@ func runEnroll(args *cli.Args) int {
 			cli.Fatalf("%v", err)
 		}
 
+		// The hub ended any ML-DSA-87 certificate this node held when it
+		// issued this one (5.804.3), and enrollment asks for none, so the
+		// old pair goes before anything is installed. Kept, it would be
+		// presented, revoked, on every connection that shows the node the
+		// ML-DSA-87 chain; the next renewal asks for a new one (5.804.5).
+		if err := renewal.RemovePQIdentity(files); err != nil {
+			cli.Fatalf("this node's old ML-DSA-87 certificate, which the hub has just ended, could not be removed: %v\n"+
+				"remove %s and %s, then run this again", err, files.Path(pki.NodePQCertFile), files.Path(pki.NodePQKeyFile))
+		}
 		if pending {
 			// The certificate first and the key second, so that an
 			// interruption leaves something Recover can finish.

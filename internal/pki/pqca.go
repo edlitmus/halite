@@ -46,6 +46,11 @@ const (
 	// issued by the ML-DSA-87 CA and renewed by the rules hub.crt is.
 	HubPQKeyFile  = "hub-mldsa87.key"
 	HubPQCertFile = "hub-mldsa87.crt"
+	// NodePQKeyFile and NodePQCertFile are a node's ML-DSA-87 pair, beside
+	// node.key and node.crt, and optional: a node without them presents
+	// its P-384 certificate everywhere (DIVERGENCE 5.804.5).
+	NodePQKeyFile  = "node-mldsa87.key"
+	NodePQCertFile = "node-mldsa87.crt"
 )
 
 // MLDSA87 names the post-quantum algorithm. It is not a value
