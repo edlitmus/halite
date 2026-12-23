@@ -60033,6 +60033,56 @@ So the node has to choose by the chain it verified in that handshake.
   measured beside it.
 - Linux. Everything above ran on FreeBSD 15.2.
 
+#### 5.804.4 The retired-CA check refused every request an ML-DSA-87 certificate made (issue 1209, 2026-12-22)
+
+5.804.3 put the ML-DSA-87 CA among the CAs the handshake verifies a
+client against (`serve`'s `trustedCAs`). It did not put it among the
+CAs the retired-CA check counts (5.863). That check asks whether a
+client's root is still trusted on every request (`fromRetiredCA`), and
+again for every open connection when the CAs change
+(`closeRetiredConns`). Both read `set.Trusted` alone. So the hub let a
+node in with its ML-DSA-87 certificate and then refused everything it
+sent: "this certificate is from a CA the hub no longer trusts". Any
+change to the CAs would also have closed every connection that
+certificate opened.
+
+Nothing in production met it. No node asked for an ML-DSA-87
+certificate until step 3 of issue 1209, and 5.804.3's tests stopped at the
+handshake. It was found by the first test of step 3 that renewed over
+a real connection: the second renewal went out on the ML-DSA-87
+certificate, and was refused.
+
+It is the commonest shape here: two paths that must agree, and did not.
+Now there is one list. `CASet.ClientCAs` is `Trusted`, plus the
+ML-DSA-87 CA when there is one. `trustedCAs`, `trustedNow` and
+`closeRetiredConns` all read it. The hub test lab's roots read it too,
+as `serve` does.
+
+The signer extensions import `internal/pki`, so their digests are
+re-recorded with their versions kept; they call only `IsMLDSA87`, which
+this did not touch.
+
+`TestAnMLDSA87CertificateIsServedThroughAP384Rotation` runs a node
+that presents only its ML-DSA-87 certificate, as a lab hub sees it:
+- a request is served before a P-384 rotation;
+- its stream stays open through `finish` and the reconcile that
+  follows;
+- a request is still served after it.
+
+**Broken on purpose**, and restored each time. Each of these fails
+that test:
+- `trustedNow` on `Trusted`: the request and the subscribe are refused
+  as from a retired CA;
+- `closeRetiredConns` on `Trusted`: the stream ends at the rotation,
+  `unexpected EOF`;
+- `ClientCAs` without the ML-DSA-87 CA: the hub's request for a
+  certificate no longer names that CA, so the node sends none, and the
+  hub answers "the request carries no client certificate".
+
+**Not run:** a rotation of the ML-DSA-87 CA itself. There is no
+command for it yet (5.804), so what this check does to its connections
+when one exists is still to be found.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

@@ -7,5 +7,5 @@
 #
 # name version digest
 halite-ext-aws-secrets 1.4.0 sha256:35507c2d9fe8d73560cc861918c99670ab09f961a9d03136a870f6cfee3cae51
-halite-ext-signer-kms 2.2.1 sha256:3431c51d101d7dcff38b700454973be83a38cb2640a1b883a275ec5fc0ab8af8
-halite-ext-signer-local 2.1.1 sha256:684ebbc94b2d92fa2e403d21fd824cdd7529f510793d4987cda64ef68fc72577
+halite-ext-signer-kms 2.2.1 sha256:23a0abffbdca84529b55187f923d05a19fc1a7dc811dc27f8c0e1b95aa75f799
+halite-ext-signer-local 2.1.1 sha256:2cd59068ba928953546c7a422912c429a3f0300e670a5d4b63ad9baf6ed93cb7

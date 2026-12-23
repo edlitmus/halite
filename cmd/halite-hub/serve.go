@@ -1271,10 +1271,7 @@ func (h *hubContext) withCA(pair tls.Certificate, err error) (tls.Certificate, e
 // denylist covers it as it does the other.
 func (h *hubContext) trustedCAs() transport.Roots {
 	if set, err := h.auth.CAs(); err == nil {
-		if set.PQ == nil {
-			return set.Trusted
-		}
-		return append(append(transport.Roots(nil), set.Trusted...), set.PQ.Cert)
+		return set.ClientCAs()
 	}
 	return transport.Roots{h.auth.CA.Cert}
 }

@@ -25,6 +25,9 @@ type lab struct {
 	ca     *pki.CA
 	denied *transport.Denylist
 	url    string
+	// serving is the hub's serving certificate, for a test that gives it
+	// an ML-DSA-87 chain too (StorePQ).
+	serving *ServingCert
 	// root is the directory the hub serves, when a test gives it one.
 	root string
 
@@ -149,8 +152,9 @@ func newLabCAs(t *testing.T, configure func(*Server), fromFiles bool) *lab {
 	if fromFiles {
 		srv.Authority.CAFiles = &files
 		roots = func() transport.Roots {
+			// As serve's trustedCAs (DIVERGENCE 5.804.4).
 			if set, err := srv.Authority.CAs(); err == nil {
-				return set.Trusted
+				return set.ClientCAs()
 			}
 			return transport.Roots{ca.Cert}
 		}
@@ -159,7 +163,8 @@ func newLabCAs(t *testing.T, configure func(*Server), fromFiles bool) *lab {
 		configure(srv)
 	}
 
-	ln, err := Listen("127.0.0.1:0", NewServingCert(pair), roots, denied)
+	serving := NewServingCert(pair)
+	ln, err := Listen("127.0.0.1:0", serving, roots, denied)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,10 +173,11 @@ func newLabCAs(t *testing.T, configure func(*Server), fromFiles bool) *lab {
 	go func() { defer close(done); srv.Serve(ctx, ln) }()
 
 	l := &lab{
-		server: srv,
-		files:  files,
-		ca:     ca,
-		denied: denied,
+		server:  srv,
+		files:   files,
+		ca:      ca,
+		denied:  denied,
+		serving: serving,
 		// The address the listener actually took, not the name it
 		// answers to. The port is ephemeral and reserved on 127.0.0.1
 		// alone, so dialling `localhost` -- which resolves to ::1

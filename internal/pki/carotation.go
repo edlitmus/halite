@@ -145,6 +145,19 @@ func (s *CASet) Fingerprints() []string {
 	return out
 }
 
+// ClientCAs is what a client certificate may chain to: Trusted, and the
+// ML-DSA-87 CA when there is one, which certifies nodes since issue 1209.
+// One list, because the handshake (serve's trustedCAs) and the check on
+// every request after it (hub's retired-CA check) must agree, and they
+// did not: the handshake let an ML-DSA-87 certificate in, and the request
+// check refused everything it sent (DIVERGENCE 5.804.4).
+func (s *CASet) ClientCAs() []*x509.Certificate {
+	if s.PQ == nil {
+		return s.Trusted
+	}
+	return append(append([]*x509.Certificate(nil), s.Trusted...), s.PQ.Cert)
+}
+
 // Same reports whether s and o hold the same CAs and issue from the same
 // one: whether anything a running hub derives from its CAs has to change.
 func (s *CASet) Same(o *CASet) bool {
