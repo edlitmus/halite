@@ -81,6 +81,12 @@ func runRotation(t *testing.T, shared bool) {
 	if testing.Short() {
 		t.Skip("builds and runs a hub and a node")
 	}
+	// The CA starts on P-256, as an estate from before 5.724 does, and
+	// halite-hub refuses P-256 certificates by default (tlsauth=no256ecc,
+	// DIVERGENCE 5.804.10). Its processes run as such an estate's must until
+	// the CA is P-384: with GODEBUG=tlsauth=all, which every command started
+	// here inherits.
+	t.Setenv("GODEBUG", "tlsauth=all")
 	if runtime.GOOS == "windows" {
 		t.Skip("stops the hub with a signal")
 	}

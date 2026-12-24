@@ -1019,25 +1019,74 @@ openssl s_client -connect api.example:4511 -CAfile ca-api.crt -sigalgs mldsa87 <
   | grep -E 'Peer signature type|Verify return'
 ```
 
-#### Running under `GODEBUG=tlsauth=pq`
+#### Which certificates a process accepts: `GODEBUG=tlsauth`
 
-A process under `tlsauth=pq` accepts ML-DSA signatures only, across every
-chain and leaf, and refuses a P-384 peer. A hub can run that way once every
-client of it has its ML-DSA-87 pair: each node (from its first renewal
-under the ML-DSA-87 CA) and each operator (re-issued with
-`keys operator create`), and `halite-api`, which presents its
-`operator-api-mldsa87` pair when that and `ca-mldsa87.crt` are in its
-`pki_dir` (DIVERGENCE 5.804.8), and a relay, once a renewal has written
-`node-mldsa87.crt` to its `relay_pki_dir` (5.804.9). A hub, a node and an
-operator were run under it together on FreeBSD (DIVERGENCE 5.804.6), and
-so were a hub and the API (5.804.8) and an upstream and a relay (5.804.9);
-nothing has been run under it on Linux, Windows or macOS.
+Go's `tlsauth` setting decides which certificates and signatures a process
+accepts on **every** TLS connection it makes or takes: halite's own, and
+LDAP, OIDC, webhooks, OTLP, SMTP and AWS too. It has three values, and it
+is fixed when the process starts (DIVERGENCE 5.804.10):
 
-The setting is the whole process's, not halite's connections' alone, so it should
-also refuse every other server that process reaches over TLS with a
-classical certificate: an LDAP or OIDC server, a webhook, OTLP, AWS. That
-follows from what the setting is and has not been run; step 7 of issue
-1209 is the write-up of it.
+| value | accepts | refuses |
+|---|---|---|
+| `all` | everything Go supports | nothing |
+| `no256ecc` | P-384, P-521, RSA, ML-DSA | P-256 and Ed25519 certificates |
+| `pq` | ML-DSA only | every classical certificate |
+
+**`halite-hub` and `halite-api` default to `no256ecc`**, set in the binary
+(`go version -m` shows `DefaultGODEBUG=tlsauth=no256ecc`). `halite-node`
+keeps Go's default, `all`, because a node fetches from servers it does not
+choose: GitHub's, for one, has only a P-256 certificate. Every halite chain is
+P-384 or ML-DSA-87, so a current estate notices nothing. What the default
+refuses:
+
+- **A P-256 enrollment CA** (one made before DIVERGENCE 5.724). `serve`
+  stops, saying the CA bundle holds a P-256 certificate, because such a
+  hub would verify no node and no operator. The operator CLI, a relay and
+  the API say the same for the CA they verify the hub with. Run them with
+  `GODEBUG=tlsauth=all` in their environment, in the service unit or
+  `rc.conf`, until `halite-hub keys rotate-ca` has moved the estate to a
+  P-384 CA (SPEC 7.5).
+- **A node still on a P-256 certificate** (enrolled before 5.789 and not
+  renewed since). It sends no certificate, so the hub sees an anonymous
+  connection, and it cannot renew, because renewing needs that
+  certificate. The hub names such nodes when it starts (`these nodes hold a
+  P-256 certificate`). Run the hub with `GODEBUG=tlsauth=all` until each has
+  run `halite-node renew --force`.
+- **A server the hub or the API reaches that has only a P-256 or Ed25519
+  certificate**: an LDAP directory, an OIDC issuer, a webhook or OTLP
+  receiver. Its handshake fails. The OIDC issuers, webhook and OTLP
+  services tried answered under `no256ecc`; others may not. Give that
+  process `GODEBUG=tlsauth=all`.
+
+`GODEBUG` in a process's environment overrides the default for that process
+only. In `rc.conf` it is `halite_hub_env` or `halite_api_env`. On a `-fips`
+build those already hold `GODEBUG=fips140=on`, and a line that sets them
+replaces it, so write `GODEBUG=fips140=on,tlsauth=all` there, or the process
+runs out of FIPS mode. Commands a node runs for a state get an environment of their own
+without it, and so do extensions.
+
+**`pq`** accepts ML-DSA signatures only, across every chain and leaf. A hub
+can run that way once every client of it has its ML-DSA-87 pair:
+- each node, from its first renewal under the ML-DSA-87 CA;
+- each operator, re-issued with `keys operator create`;
+- `halite-api`, which presents its `operator-api-mldsa87` pair when that
+  and `ca-mldsa87.crt` are in its `pki_dir` (DIVERGENCE 5.804.8);
+- a relay, once a renewal has written `node-mldsa87.crt` to its
+  `relay_pki_dir` (5.804.9).
+
+That hub can then reach **no server outside halite**. None tried presents an
+ML-DSA certificate: AWS, `pkg.freebsd.org`, `proxy.golang.org` and GitHub
+all fail. So `pq` suits a hub that sends nothing out over TLS: no LDAP, OIDC,
+webhook or OTLP from that process. A `-fips` binary built on FIPS module
+v1.0.0, as every one before 2026-12-08 was, panics at start under `pq`,
+because that module has no ML-DSA. One on v1.26.0 runs: a hub, a node and
+an operator did, together.
+
+What was run, all on FreeBSD (DIVERGENCE 5.804.6 to 5.804.10):
+- under `pq`: a hub with a node, an operator, the API and a relay;
+- under the `no256ecc` default: the same estate.
+
+Nothing has run under either on Linux, Windows or macOS.
 
 ## FIPS builds
 

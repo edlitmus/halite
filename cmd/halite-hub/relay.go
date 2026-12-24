@@ -242,6 +242,10 @@ func relayUpstream(h *hubContext, args *cli.Args, upstream string) (*transport.C
 	if err != nil {
 		cli.Fatalf("relay: the upstream CA at %s: %v", files.Path(pki.CACertFile), err)
 	}
+	// Said here, not left to the handshake's `bad certificate` (5.804.10).
+	if err := transport.RefusedP256("this relay's upstream CA bundle, "+files.Path(pki.CACertFile)+",", cas.Load()...); err != nil {
+		cli.Fatalf("relay: %v", err)
+	}
 	id, err := relayIdentityFrom(files, certPath, keyPath)
 	if err != nil {
 		cli.Fatalf("relay: %v", err)

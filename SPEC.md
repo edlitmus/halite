@@ -513,6 +513,14 @@ start. A node holding a P-256 certificate keeps using it until its next renewal,
 P-384; a node of a build before 5.789 renews on its P-256 key and is refused, so it is upgraded
 before then or enrols again.
 
+`halite-hub` and `halite-api` refuse P-256 certificates by default, on every TLS connection: Go's
+`GODEBUG=tlsauth=no256ecc`, set in those two binaries (DIVERGENCE 5.804.10). So a hub whose
+enrollment CA bundle or serving certificate is P-256 stops at start with a message naming it,
+the operator CLI, a relay and the API say the same of the CA they verify the hub with, and the hub
+names at start each accepted node whose certificate is still P-256. Each runs with
+`GODEBUG=tlsauth=all` in its environment until the rotation or the renewal is done. `halite-node`
+keeps Go's default, since the servers a node fetches from are not the estate's to choose.
+
 The node's private key is generated on the node, never leaves it, and is stored at
 `/etc/halite/pki/node/node.key` with mode `0600`, or in the Windows certificate store for the machine,
 or in a TPM or PKCS#11 token where configured. Salt generates the node key on the node too; the
@@ -2712,8 +2720,8 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 
 | Purpose | Primitive |
 |---|---|
-| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's groups outside FIPS mode, less a 256-bit elliptic-curve exchange on its own: X25519 or P-256 alone is refused in every binary, by `godebug tlskex=no256ecc` in `go.mod`, and `GODEBUG=tlskex=all` when the process starts lifts that for a server that offers nothing better (DIVERGENCE 5.981). In FIPS mode they take the FIPS list (DIVERGENCE 5.796) |
-| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a client that trusts that CA and asks for it, and nodes and operators hold an ML-DSA-87 certificate from that CA beside their P-384 one, presented on that chain (section 7.6, DIVERGENCE 5.804 to 5.804.7) |
+| Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's defaults outside FIPS mode, which include X25519 and P-256 for a server that offers nothing better, and the FIPS list in it (DIVERGENCE 5.796). A default refusing those was set and taken out again: it cut off GitHub (DIVERGENCE 5.981, 5.981.1) |
+| Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a client that trusts that CA and asks for it, and nodes and operators hold an ML-DSA-87 certificate from that CA beside their P-384 one, presented on that chain (section 7.6, DIVERGENCE 5.804 to 5.804.7). `halite-hub` and `halite-api` refuse P-256 and Ed25519 certificates from any peer by default (`tlsauth=no256ecc`, section 7.1, DIVERGENCE 5.804.10) |
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |

@@ -1,3 +1,5 @@
+//go:debug tlsauth=no256ecc
+
 // Command halite-hub is the central service, the file server, the pillar
 // compiler, and the full operator command line, in one binary. SPEC
 // section 2.2.

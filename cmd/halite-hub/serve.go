@@ -186,9 +186,16 @@ func openHub(args *cli.Args, create bool) *hubContext {
 		}
 	}
 
+	if create {
+		refuseAP256Estate(files)
+	}
+
 	store, err := keystore.Open(keysDir(cfg))
 	if err != nil {
 		cli.Fatalf("%v", err)
+	}
+	if create {
+		warnOfP256Nodes(store, logger)
 	}
 	mode, err := keystore.ParseMode(cfg.String("enrollment_mode", string(keystore.ModeManual)))
 	if err != nil {
@@ -1480,6 +1487,70 @@ func caCurve(ca *pki.CA) string {
 		return "ECDSA " + k.Curve.Params().Name
 	}
 	return fmt.Sprintf("%T", ca.Key.Public())
+}
+
+// refuseAP256Estate stops `serve` when this process refuses P-256
+// certificates -- GODEBUG tlsauth=no256ecc, this binary's default
+// (DIVERGENCE 5.804.10) -- and the hub's enrollment CA bundle or its
+// serving certificate is P-256. Such a hub would verify no node and no
+// operator, and present a chain it cannot sign for, so it would run and
+// answer nobody; the rotation that takes an estate off a P-256 CA (SPEC
+// 7.5) needs its nodes connected. The error says to start the hub with
+// GODEBUG=tlsauth=all until then.
+func refuseAP256Estate(files pki.Files) {
+	cas, err := files.ReadCAs(pki.CACertFile)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if err := transport.RefusedP256("this hub's enrollment CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if !files.Exists(pki.HubCertFile) {
+		return
+	}
+	serving, err := files.ReadCert(pki.HubCertFile)
+	if err != nil {
+		return // servingCertificate replaces one it cannot read
+	}
+	if err := transport.RefusedP256("this hub's serving certificate, "+files.Path(pki.HubCertFile)+",", serving); err != nil {
+		cli.Fatalf("%v", err)
+	}
+}
+
+// warnOfP256Nodes names the accepted nodes whose current certificate is
+// P-256, when this process refuses P-256 certificates. Each is refused
+// from now on -- its client sends no certificate, so the hub sees an
+// anonymous connection -- and cannot renew onto P-384, since renewing
+// needs the certificate it holds (5.804.10). Said once at start: nothing
+// else in a running hub would.
+func warnOfP256Nodes(store *keystore.Store, logger *hlog.Logger) {
+	if !transport.RefusesP256() {
+		return
+	}
+	records, err := store.List()
+	if err != nil {
+		return
+	}
+	var nodes []string
+	for _, rec := range records {
+		if rec.State != keystore.Accepted || rec.Cert == "" {
+			continue
+		}
+		if cert, err := pki.DecodeCert([]byte(rec.Cert)); err == nil && transport.IsP256(cert) {
+			nodes = append(nodes, rec.NodeID)
+		}
+	}
+	if len(nodes) == 0 {
+		return
+	}
+	named := nodes
+	if len(named) > 20 {
+		named = named[:20]
+	}
+	logger.Warn("these nodes hold a P-256 certificate, which this hub refuses under GODEBUG "+
+		"tlsauth=no256ecc, its default; renew each with the hub started under GODEBUG=tlsauth=all "+
+		"(`halite-node renew --force`), then start the hub without it",
+		"count", len(nodes), "nodes", strings.Join(named, ","))
 }
 
 // nodeCacheDir is where the hub keeps what its nodes reported

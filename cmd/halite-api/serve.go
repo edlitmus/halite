@@ -376,6 +376,14 @@ func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Said here, not left to the handshake's `bad certificate`: this
+	// binary refuses P-256 certificates by default (DIVERGENCE 5.804.10).
+	if err := transport.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas.Load()...); err != nil {
+		return nil, err
+	}
+	if err := transport.RefusedP256("the operator certificate "+certPath, certs.Load().Leaf); err != nil {
+		return nil, err
+	}
 
 	address := args.Flag("hub", s.cfg.String("hub", ""))
 	if address == "" {

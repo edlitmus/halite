@@ -28,12 +28,15 @@ The short form:
    `hub.yaml`, fix the trees, and give every node a P-384 signer key
    **beside** the P-256 one. Do not add any ML-DSA-87 line, and no new
    extension line, yet.
-2. **Upgrade the hub**, then the API. Keep the old `halite-hub` binary:
-   until a node is upgraded, only the old binary can sign a job for it.
+2. **Upgrade the hub**, then the API, each with `GODEBUG=tlsauth=all` in
+   its environment while the CA is P-256. Keep the old `halite-hub`
+   binary: until a node is upgraded, only the old binary can sign a job
+   for it.
 3. **Upgrade every node** before its certificate is due for renewal.
 4. **Then** move the extensions to the new keys.
 5. **Then** add the ML-DSA-87 signer lines, and remove the P-256 ones.
-6. **Then** rotate the enrollment CA off P-256.
+6. **Then** rotate the enrollment CA off P-256, and take
+   `GODEBUG=tlsauth=all` out again.
 
 ## Before you start
 
@@ -43,7 +46,7 @@ sample of nodes:
 
 | Question | How to answer it | If yes |
 |---|---|---|
-| Is the CA P-256? | `openssl x509 -in <pki_dir>/ca.crt -noout -text \| grep 'NIST CURVE'` (`<pki_dir>/hub/ca.crt` once the new hub has started) | Step 6. 0.2.0 made P-256 by default, and its example `hub.yaml` set it. |
+| Is the CA P-256? | `openssl x509 -in <pki_dir>/ca.crt -noout -text \| grep 'NIST CURVE'` (`<pki_dir>/hub/ca.crt` once the new hub has started) | Steps 2 and 6. 0.2.0 made P-256 by default, and its example `hub.yaml` set it. |
 | Does `hub.yaml` set `key_algorithm: ecdsa-p256`? | `grep key_algorithm hub.yaml` | Step 1, or the new hub does not start. |
 | Do nodes set `require_job_signature`? | `grep -E 'require_job_signature\|job_signer_keys' node.yaml` on a sample | Steps 1, 3 and 5. |
 | Does anything run extensions? | `extension_trust_keys` or `extension_pins` in `hub.yaml` or `node.yaml` | Step 4. |
@@ -148,6 +151,19 @@ run for this page):
   must look for `v1.26.0`.
 
 ### 2. Upgrade the hub, then the API
+
+**With a P-256 CA, set `GODEBUG=tlsauth=all` first**, in the environment of
+`halite-hub` and `halite-api`: in the systemd unit (`Environment=`) or in
+`rc.conf` (`halite_hub_env="GODEBUG=tlsauth=all"`, and `halite_api_env` the
+same). On a `-fips` build, `halite_hub_env` already holds
+`GODEBUG=fips140=on`, and the line replaces it: write
+`halite_hub_env="GODEBUG=fips140=on,tlsauth=all"`, or the hub runs out of
+FIPS mode. The new hub and API
+refuse P-256 certificates by default (DIVERGENCE 5.804.10). That includes
+every certificate a P-256 CA has signed, so the new hub stops at start:
+`this hub's enrollment CA bundle, … holds a P-256 certificate`. With the
+setting it runs as 0.2.0's did. It stays until step 6 has finished. An
+operator running `halite-hub` commands from a shell needs it there too.
 
 As chapter 36 says. At its first start the new hub:
 
@@ -290,6 +306,10 @@ halite-hub keys rotate-ca finish
 - A node keeps working on its old `hub_fingerprint`, because it matches a
   CA in `ca-retired.crt`. A node enrolling from now on pins the new CA:
   change the fingerprint in whatever enrolls nodes.
+- **Then take `GODEBUG=tlsauth=all` out** of the hub's and the API's
+  environment and restart them. If the hub then logs `these nodes hold a
+  P-256 certificate`, those nodes have not renewed since 0.2.0: put the
+  setting back, run `halite-node renew --force` on each, and try again.
 
 ## Verify
 
