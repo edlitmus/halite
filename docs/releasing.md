@@ -339,7 +339,7 @@ publish gate refuses a release that has only the first.
 
 Upload the signatures of what the release publishes -- the manifest, the
 archives and their SBOMs -- and not `dist/*.sig`. `release-sign` signs every line of
-the manifest, the 48 bare binaries included, because it signs what the
+the manifest, the 54 bare binaries included, because it signs what the
 manifest lists or nothing; but the release does not carry the bare
 binaries, so their signatures there would sit beside nothing.
 

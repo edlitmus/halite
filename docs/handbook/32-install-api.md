@@ -143,7 +143,7 @@ reads them. For a first run or a lab, self-signed is enough, and the names in
 client):
 
 ```sh
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
     -keyout /etc/halite/pki/api.key -out /etc/halite/pki/api.crt \
     -days 365 -subj "/CN=$(hostname)" \
     -addext "subjectAltName=DNS:$(hostname),DNS:api.example.com,DNS:localhost,IP:127.0.0.1"

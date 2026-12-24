@@ -249,8 +249,12 @@ metrics: true
 # same on both, because an extension trusted differently depending on
 # which program loads it is an extension whose trust nobody can state.
 #
+# The two lines `halite-hub extensions key create` prints. Trusting the
+# ML-DSA-87 one requires both signatures on every bundle.
+#
 # extension_trust_keys:
-#   - 'release 2FQ8u1kM3xW9...'
+#   - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE...'   # P-384
+#   - 'release MIIKMjALBglghkgBZQMEAxMDggohA...'      # ML-DSA-87
 # Pin what runs, so that a tree change cannot swap an extension. The
 # root is printed by `halite-hub extensions sync`.
 # extension_pins:

@@ -358,6 +358,12 @@ jobs:
 
               openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
 
+          Every .sig has an ML-DSA-87 half beside it, <name>.mldsa87.sig, made with
+          contrib/keys/halite-release-mldsa87.pub's key. It needs OpenSSL 3.5 or later:
+
+              openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \\
+                  -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
+
           SHA256SUMS also lists the bare binaries, which are inside the archives.
           Changes are in CHANGELOG.md.
 
