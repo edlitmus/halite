@@ -21,6 +21,163 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+### Before you upgrade: what breaks
+
+Each item is an entry below, with what to change. The crypto changes, and the
+order an estate takes them in, are in [Upgrading from 0.2.0](docs/upgrading-from-0.2.0.md);
+so are the items here that have an order, marked *(guide)*.
+
+- **Startup refusals.** `halite-api` reading LDAP `memberOf` (the default)
+  without `ldap_group_base_dn` does not start: set it to the subtree that holds
+  your mapped groups (5.870). `halite-api` does not start on an `accounts.yaml`
+  that is empty, only comments, or `accounts:` with nothing under it: write
+  `accounts: {}` or remove the file (5.858). One that does not parse refuses
+  every local login and token, break-glass accounts included (5.842). The
+  FreeBSD rc.d scripts do not start a service whose log is a symbolic link
+  (5.886). A middle relay of this build behind an older upstream refuses every
+  relay behind it: upgrade relays and their upstream together (5.780, 5.808.3)
+  *(guide)*.
+- **Policy and grants.**
+  - The hub's event stream requires `event.listen`. **The API service's role
+    (`cert:CN=api` by default) must hold `event.listen` against `*` before the
+    new hub starts**, or the API's event stream is refused (5.910) *(guide)*.
+  - A wildcard no longer grants these, now `arbitrary_code`; a role must name
+    them: `environ.setval`, `environ.setenv` and the `environ.setenv` state
+    (5.881); `logrotate.set` (5.878); `win_registry.set_value` (5.879); the x509
+    writers, `x509.create_certificate`, `create_csr`, `create_private_key`,
+    `openssl_cert.pkcs12_create`, `x509.certificate_managed` and
+    `x509.private_key_managed` (5.967); `mine.send` (5.847). A `mine.update`
+    whose `mine_functions` argument adds or redefines a function is refused
+    (5.847).
+  - Targeting on pillar (`-I`, `-J`, or a nodegroup with a pillar term) needs a
+    rule with target `'*'` naming a pillar reader such as `pillar.get`;
+    otherwise target by ID, grain or list (5.839).
+  - A role with `allow_env` or `deny_env` that passes a `pillarenv` outside the
+    list is refused (5.914).
+  - A runner call reaches only the targets of the rules whose argument limits
+    accept it (5.913). A caller whose scope is not everything cannot
+    `event.send` a tag about a node outside its scope, nor a `halite/job/`,
+    `halite/run/` or `halite/hook/` tag (5.912).
+  - An LDAP principal is the directory's spelling of the name: a binding written
+    for another spelling no longer matches (5.907). `halite-api token revoke
+    --principal` refuses a name without its method: `local:alice`, not `alice`
+    (5.908).
+  - A policy copied from an example: the `readonly` role's `grains.*` granted
+    `grains.set` (5.915), and chapter 20's reactor role held `cmd.run` on `'*'`
+    (5.840). Make the same change.
+- **Signed jobs.** `grains.set` needs a signature on a node that requires one
+  for any class (5.875). A signed job targeted by pillar is refused on a node
+  whose pillar the hub compiles: target it by name, glob or grain (5.874).
+- **Pillar, mine and reactions.**
+  - A hub pillar template gets only SPEC 25.5's hub-safe functions. A tree that
+    calls anything else stops compiling on the hub, and the log names the
+    function (5.813).
+  - The `gpg` renderer decrypts only messages written in the file. One built by
+    a template or brought in by `import_yaml` fails the render (5.922).
+  - A node's mine target with a pillar term is refused with 403 (5.824). An
+    `allow_tgt` on an untrusted grain withholds the entry from every node:
+    restrict by node ID or trust the grain (5.923).
+  - A list built one `append` at a time is charged for every copy: about 4,400
+    items in one render under the default limit (5.895).
+  - For a node's event, a reaction's `data['id']` is the node that posted it,
+    whatever the body says (5.821).
+- **States and modules: arguments now refused.**
+  - Writers held to their own file: `iptables.save`, `mdadm.save_config` and
+    `mdadm.destroy` (5.889); `nftables.save` (5.932); mount's `config` must name
+    the mount table (5.928); logrotate's `conf_file` (5.920); sysrc's `file`
+    must be an rc.conf or loader.conf (5.851); `dnsutil`'s hosts functions take
+    only the system hosts file, so use `file.*` for a second one (5.845); a
+    macOS `mac_defaults` domain must be a domain, `-g`, or a path directly in a
+    `Library/Preferences` directory (5.921).
+  - A package name or version beginning with `/` is refused (5.880). The
+    `status` beacon calls status functions only (5.882).
+  - A recursive `acl` state refuses a socket, a device or a named pipe in the
+    tree and a user or group that only NSS knows (LDAP and the like), and on
+    Linux needs `/proc` (5.888.1, 5.888.2, 5.888.3).
+  - The file states and the file execution functions fail, naming the link,
+    where the path's directory is reached through a link another account made,
+    such as a `~/.config` a dotfiles manager linked: name the real directory
+    (5.854, 5.857, 5.861, 5.861.1). On Windows a link is followed only when
+    SYSTEM, Administrators, TrustedInstaller or the node's account made it
+    (5.969), and nowhere through a directory whose access list lets another
+    account write it (5.970).
+  - `ssh_auth.present` fails where `enc` contradicts the key, or where there is
+    no `enc` and the type cannot be read from the key (5.855). `user.present`
+    refuses a `gid` it cannot read, and on macOS one naming no group (5.744).
+  - `cloud_grains` no longer publishes `pkcs7`, `signature` or `rsa2048`
+    (5.925).
+- **Files and paths.**
+  - The configuration root and `pki_dir` are root's, and only `pki/hub` the
+    hub's. Re-run `make install` as root on every host; **on a hub, start the
+    new hub once first**, so that it moves its 0.2.0 flat `pki_dir` into
+    `pki/hub` (5.836); afterwards it cannot. The node skips a `grains.d` program
+    unless it and the directory are root's or the node's, and writable by
+    neither group nor others (5.852) *(guide)*.
+  - The node's `state_dir` and `cache_dir` default to `/var/lib/halite-node`
+    (`/var/db/halite-node` on the BSDs) and `/var/cache/halite-node`. Its first
+    start moves its state out of the old directory unless `node.yaml` sets
+    `state_dir`; file backups taken before stay in the old cache, where
+    `file.list_backups` no longer looks. The guide says what that means for a
+    rollback (5.853) *(guide)*.
+  - The node and highstate logs, which root writes, are
+    `/var/log/halite-node.log` and `/var/log/halite-highstate.log`. Repoint log
+    shippers and rotation; an existing `node.log` stays where it is (5.933)
+    *(guide)*.
+  - The systemd units set `PrivateTmp=no`: reinstall the unit, since replacing
+    the binary keeps the old one (5.709) *(guide)*.
+  - On Windows, a `%PROGRAMDATA%\Halite` directory owned by another account than
+    SYSTEM, Administrators or the service's own is taken over, or refused
+    (5.968).
+- **TLS peers and certificates.**
+  - `halite-hub` and `halite-api` refuse P-256 and Ed25519 certificates on every
+    TLS connection, outbound too: an LDAP, OIDC, webhook or OTLP server with
+    such a certificate fails its handshake. 5.804.10 measured github.com,
+    api.github.com and raw.githubusercontent.com failing. Start that process
+    with `GODEBUG=tlsauth=all` (`GODEBUG=fips140=on,tlsauth=all` on a `-fips`
+    build) until the peer's certificate is neither P-256 nor Ed25519 (5.804.10)
+    *(guide)*.
+  - `halite-api`'s `/v1/readyz` answers 503 once the hub refuses the API's
+    operator certificate, where it used to answer `ready`: check the probe
+    after upgrading both (5.804.18) *(guide)*.
+  - Nothing renews an operator's ML-DSA-87 half but `halite-hub keys operator
+    renew`. An estate that renews operator certificates with Salt's `x509`
+    states renews only the P-384 half: move to the command (5.804.15)
+    *(guide)*.
+  - With EKS Pod Identity, a plain-HTTP `AWS_CONTAINER_CREDENTIALS_FULL_URI` is
+    refused unless it names loopback, `localhost` or one of the container
+    credential addresses the entry lists: use HTTPS (5.738).
+- **OIDC, agentless runs, queues and gitfs.**
+  - The OIDC callback must carry the `login_secret` that `POST /v1/login/oidc`
+    returns (5.871). One address may have at most 16 OIDC logins in flight, and
+    behind a reverse proxy every login shares one share (5.894).
+  - The `cache` roster reaches a node at its node ID: a node whose ID does not
+    resolve belongs in a `flat` roster (5.877).
+  - A queued job asking to wait longer than `queue_max_ttl` (new, default one
+    week) is refused when it is submitted (5.977).
+  - Only `gitfs_base` is served as `base`, and two refs of one remote that come
+    out as one environment are neither served (5.873). The trees of one update
+    are bounded together at 8 GiB, in name order, so many large branches can
+    crowd out `base` (5.904).
+- **Behaviour that changes without a refusal.**
+  - `quiesce: true` in `node.yaml`, and `quiesce` or Salt's `minion_blackout` in
+    a node's pillar, now take the node out of automation. With an empty
+    allowlist it refuses `test.ping` too. Check before upgrading (5.694, 5.703)
+    *(guide)*.
+  - `parallel_jobs: true`, accepted and ignored before, now runs jobs side by
+    side (5.698).
+  - A state job's `pillar=` override and `pillarenv` now take effect, and a node
+    refuses a `pillarenv` its `env_allowlist` or `env_denylist` excludes (5.712,
+    5.716).
+  - `halite-api` reads `policy.yaml` again when it changes. While the file does
+    not load, every request and local login is answered 503: replace the file
+    whole (5.979).
+  - A node whose certificate lapsed and that enrolls with its old key waits for
+    `halite-hub keys accept`, and exits 2 until then (5.865).
+  - Add `auto-expand-secmem` to `gpg-agent.conf` in `gpg_home`, and restart the
+    agent, on a hub with encrypted pillar (5.856).
+
+### Everything else
+
 - **A node rolled back and upgraded again now moves its ML-DSA-87 pair into `pki/node/`** with the rest of its files. It was left at the top of `pki_dir`, and doctor reported no ML-DSA-87 certificate. (5.836)
 - **A P-256 certificate written over `halite-api`'s working one is refused while it runs,** and the working one is kept, with one warning. It used to be taken up, and the API then served nobody. A relay's upstream pair is checked the same way. (5.804.14)
 - **New: `halite-hub keys operator renew <name>` renews an operator's certificate when it is due, both halves, keeping the keys.** It does nothing when neither half has less than `--within` (default 720h) left, so a timer or a state can run it daily. Nothing renewed an operator's ML-DSA-87 certificate before, and Salt's `x509` states cannot. It refuses a P-256 key, which every operator a 0.2.0 hub made has: use `keys operator create <name>` for those, once. (5.804.15)
