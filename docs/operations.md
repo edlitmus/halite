@@ -1345,7 +1345,7 @@ renewed certificate was not served until the process was restarted. For a lab, o
 run, self-signed is enough:
 
 ```sh
-openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes \
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
     -keyout /usr/local/etc/halite/pki/api.key \
     -out /usr/local/etc/halite/pki/api.crt \
     -days 365 -subj "/CN=$(hostname)" \

@@ -79,13 +79,18 @@ returner: local
 # permits an *absent* signature for development and warns on every load;
 # a signature that is present and wrong is refused whatever it says.
 #
+# The two lines `halite-hub extensions key create` prints: P-384, then
+# ML-DSA-87. Trusting an ML-DSA-87 key requires both signatures on every
+# bundle, so add the second once every bundle is signed again.
+#
 # extension_trust_keys:
-#   - 'release <base64 ed25519 public key>'
+#   - 'release <base64 P-384 public key>'
+#   - 'release <base64 ML-DSA-87 public key>'
 # extension_require_signature: true
 # extension_pins:
 #   vault:
 #     version: 2.1.0
-#     root: <64 hex characters, from sys.list_extensions>
+#     root: <96 hex characters, from sys.list_extensions>
 # extension_user: _halite_ext
 
 # The search path this node and everything it runs uses. Left empty it is
