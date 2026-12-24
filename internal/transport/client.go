@@ -496,6 +496,41 @@ func (c *Client) Health(ctx context.Context) (string, error) {
 	return string(bytes.TrimSpace(body)), nil
 }
 
+// Whoami asks the hub which principal this client's certificate is. An
+// error is the hub's refusal, or no answer; ErrNoWhoami is a hub too old
+// to have the route.
+func (c *Client) Whoami(ctx context.Context) (string, error) {
+	client, err := c.client()
+	if err != nil {
+		return "", err
+	}
+	ctx, cancel := context.WithTimeout(ctx, c.timeout())
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.url(PathWhoami), nil)
+	if err != nil {
+		return "", err
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return "", err
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, 4096))
+	if err != nil {
+		return "", err
+	}
+	if res.StatusCode == http.StatusNotFound {
+		return "", ErrNoWhoami
+	}
+	if res.StatusCode != http.StatusOK {
+		return "", decodeError(PathWhoami, body, res.StatusCode)
+	}
+	return string(bytes.TrimSpace(body)), nil
+}
+
+// ErrNoWhoami is a hub built before PathWhoami existed.
+var ErrNoWhoami = errors.New("the hub has no " + PathWhoami + "; it predates it")
+
 // HealthDate reads the hub's clock from the Date header on its health
 // response, for SPEC 26.4's clock skew check.
 //

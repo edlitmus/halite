@@ -374,6 +374,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST "+transport.PathEvidenceAnchor, s.authenticated(s.evidenceAnchor))
 	mux.HandleFunc("GET "+transport.PathEvents, s.operator(s.eventStream))
 	mux.HandleFunc("GET "+transport.PathMetrics, s.operator(s.metricsExposition))
+	mux.HandleFunc("GET "+transport.PathWhoami, s.operator(s.whoami))
 	// An unrouted path under /v1/ is a version skew or a scan, and
 	// either way the answer is the same shape as every other failure.
 	mux.HandleFunc("/", s.notFound)
@@ -397,6 +398,15 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	fmt.Fprintf(w, "halite-hub %s ok\n", version.String())
+}
+
+// whoami answers an operator with its principal. It needs no grant:
+// what it says is what the caller's own certificate already says, and
+// what it proves is that the hub accepted that certificate, which is
+// everything s.operator checks (DIVERGENCE 5.804.18).
+func (s *Server) whoami(w http.ResponseWriter, r *http.Request, principal string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	fmt.Fprintln(w, principal)
 }
 
 // authenticated refuses a request that arrives without a verified
