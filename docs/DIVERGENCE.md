@@ -60927,6 +60927,29 @@ after that move.
 - macOS and Windows.
 - A relay on the estate: it has none.
 
+#### 5.804.13 The relay's and the operator command's P-256 checks are tested (issue 1239, 2026-12-23)
+
+5.804.10 named four places that refuse a P-256 certificate with an
+explanation, and left two of them untested: a relay's upstream CA, and the
+operator command's CA bundle and certificate. Each now has a test that
+runs the real command:
+- `TestTheOperatorCommandNamesAP256Certificate`: `halite-hub run`, against
+  a closed port, with a P-256 CA bundle and then with a P-256 operator
+  certificate. Each must be named, with `GODEBUG=tlsauth=all`.
+- `TestARelayNamesAP256UpstreamCA`: `serve` as a relay whose own CA is
+  P-384 and whose upstream CA bundle is P-256.
+
+The relay test could not use a taken listen address, as the `serve` test
+of 5.804.10 does, to make the run stop: the hub binds its listener before
+it starts the relay, so `serve` stopped at the address before the relay's
+check ran. It listens on a free address instead, and the run is bounded at
+20 seconds.
+
+**Broken on purpose**, and restored each time:
+- deleting the relay's check failed the relay test at 20 seconds;
+- deleting the operator command's CA check failed its CA-bundle case;
+- deleting the check on its own certificate failed its certificate case.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
