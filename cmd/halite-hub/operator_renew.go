@@ -66,6 +66,15 @@ func runKeysOperatorRenew(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v; `halite-hub keys operator create %s` makes a pair", err, name)
 	}
+	// Renewing keeps the key, so a key this build would not make is one it
+	// must not certify again: a 0.2.0 operator's P-256 key came back as a
+	// fresh 90-day certificate, called P-384, that the hub refuses once
+	// GODEBUG=tlsauth=all comes out (the 0.2.0 upgrade run, 2026-12-24).
+	if _, err := pki.AlgorithmOf(classical.key); err != nil {
+		cli.Fatalf("operator %s's key, %s.key, is not one this build certifies (%v); renew keeps the key, so it renews nothing here. "+
+			"`halite-hub keys operator create %s` replaces the pair with a new P-384 one; whatever presents the old pair needs the new one",
+			name, base, err, name)
+	}
 	pqBase := pki.OperatorPQBase(base)
 	var mldsa *operatorHalf
 	if pq != nil {
