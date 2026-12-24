@@ -60860,6 +60860,73 @@ check deleted it fails there: `serve was still running after 20s`.
 - The node's `metrics_listen` certificate is not affected, because
   `halite-node` keeps Go's default.
 
+#### 5.804.12 The homelab under `tlsauth=pq`, a Linux node included; and `doctor` on a node's ML-DSA-87 certificate (issue 1209, 2026-12-23)
+
+Every `tlsauth=pq` run before this one was a lab on beastie (5.804.6 to
+5.804.10). This one is the owner's estate: beastie's hub, API and node,
+two more FreeBSD nodes (r720, mail), and system76-pc, Ubuntu 24.04 under
+systemd. Each host ran `d19fedc5`, installed that evening (5.804.11 has
+the API's part).
+
+**Renewal onto ML-DSA-87.** Every node's `ca.crt` already held the
+ML-DSA-87 CA beside the P-384 one, but no node held an ML-DSA-87
+certificate: each was last renewed on 2026-12-10, before step 3 of the
+issue, and the next renewal was months away. `halite-node renew --force` on
+each logged `installed this node's ML-DSA-87 certificate beside its P-384
+one` and wrote `node-mldsa87.crt`. On the FreeBSD hosts `openssl x509`
+read it as ML-DSA-87 from `halite enrollment CA (ML-DSA-87)`.
+system76-pc's OpenSSL 3.0.13 cannot parse ML-DSA, so it was read through
+the hub with `x509.read_certificate`, Go's parser: subject
+`CN=system76-pc`, that issuer, `public_key_algorithm: ML-DSA`. That is the
+first node outside FreeBSD to ask for and install one. Every node
+answered `test.ping` after its reconnect.
+
+**Operators.** `keys operator create ed` and `keys operator create api`,
+run as the `halite` account with `--lifetime 2160h`, wrote both pairs; the
+API was restarted to take up its ML-DSA-87 pair (5.804.8). The estate keeps
+the P-384 halves renewed with x509 states; nothing renews the ML-DSA-87
+halves, which expire with them unless the command is run again.
+
+**The window.** `halite_hub_env="GODEBUG=tlsauth=pq"` in `rc.conf` and a
+restart; `procstat -e` showed the setting in the hub's environment.
+Under it:
+- all four nodes were connected again within about three seconds, and
+  answered `test.ping`;
+- `--as ed` worked;
+- the API reached the hub authenticated: a runner call made through it
+  with Prometheus's token was answered by the hub (`/v1/runners: … is not
+  a runner this hub serves`, listing the hub's runners), not refused at
+  the handshake;
+- `state.highstate --test` on all four, which compiles pillar, reads the
+  fileserver and files a return: 223 states, none failed, nothing to
+  change;
+- the control, `--as prometheus`, whose operator pair is P-384 only, was
+  refused at TLS: `certificate signed by unknown authority`. With no
+  ML-DSA-87 CAs among its roots it cannot verify the chain a `pq` hub
+  shows. After the window the same command reached the hub and was
+  refused by policy, `cert:CN=prometheus is bound to no role`.
+
+The setting was then removed with `sysrc -x` and the hub restarted; the
+nodes, the operator and the API came back.
+
+**`doctor` said nothing of the node's ML-DSA-87 certificate.** Its
+expiry row listed the CAs and `node.crt` only, where the API's has listed
+its ML-DSA-87 operator certificate since 5.804.8. It now lists
+`node-mldsa87.crt` as `this node's ML-DSA-87 certificate`, measured on
+beastie's live node: `89 days left`. `TestNodeDoctorReportsTheMLDSA87Certificate`
+holds it; with the row deleted it fails (`this process holds no
+certificate`). The test writes the certificate in `node/`: placed in a
+flat `pki_dir`, it is not among the files `OpenRole` moves there (5.836),
+which matters to no real node, since the pair is only ever written
+after that move.
+
+**Not run:**
+- A job that changes anything under `pq`: every state run was `--test`.
+- A node renewing on its schedule under `pq`, and anything longer than
+  the minutes the window lasted.
+- macOS and Windows.
+- A relay on the estate: it has none.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

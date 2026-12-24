@@ -179,6 +179,10 @@ func nodeCertificateCheck(args *cli.Args, n *node) doctor.Check {
 		kind doctor.CertificateKind
 	}{
 		"this node's certificate": {pki.NodeCertFile, doctor.NodeCertificate},
+		// Renewed with it, and presented on the hub's ML-DSA-87 chain; a
+		// node checked only on the P-384 one said nothing of this one
+		// (DIVERGENCE 5.804.12).
+		"this node's ML-DSA-87 certificate": {pki.NodePQCertFile, doctor.NodeCertificate},
 	} {
 		if !files.Exists(held.file) {
 			continue
