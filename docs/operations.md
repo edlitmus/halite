@@ -1052,6 +1052,11 @@ refuses:
   certificate. The hub names such nodes when it starts (`these nodes hold a
   P-256 certificate`). Run the hub with `GODEBUG=tlsauth=all` until each has
   run `halite-node renew --force`.
+- **The API's own serving certificate, if P-256** (`tls_cert`, which you
+  issue). `serve` stops, saying `the serving certificate … holds a P-256
+  certificate`: such an API would listen and then fail every handshake
+  (DIVERGENCE 5.804.11). Issue it again on P-384, or give `halite-api`
+  `GODEBUG=tlsauth=all`.
 - **A server the hub or the API reaches that has only a P-256 or Ed25519
   certificate**: an LDAP directory, an OIDC issuer, a webhook or OTLP
   receiver. Its handshake fails. The OIDC issuers, webhook and OTLP

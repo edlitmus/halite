@@ -473,6 +473,12 @@ func servingCertificate(s *service, args *cli.Args) func(*tls.ClientHelloInfo) (
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	// Under this binary's tlsauth=no256ecc a P-256 serving certificate
+	// loads, the listener comes up, and every handshake then fails with
+	// `certificate is not allowed by GODEBUG setting` (DIVERGENCE 5.804.11).
+	if err := transport.RefusedP256("the serving certificate "+certPath, certs.Load().Leaf); err != nil {
+		cli.Fatalf("%v", err)
+	}
 	return transport.GetLeaf(certs, servingCertificatePQ(s))
 }
 

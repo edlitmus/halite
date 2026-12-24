@@ -1,9 +1,12 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -13,6 +16,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/pki/pkitest"
 )
 
 // `serve` tells a fault a restart cannot fix from one it can, by exit
@@ -64,6 +68,20 @@ func apiFixture(t *testing.T) (root, base string) {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(tlsKey, keyPEM, 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	// A P-256 pair, for the case that serves one: an old CA's own
+	// certificate and key will do.
+	old := pkitest.P256CA(t, "old CA", time.Hour)
+	oldKey, err := pki.EncodeKey(old.Key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "p256.crt"), pki.EncodeCert(old.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "p256.key"), oldKey, 0o600); err != nil {
 		t.Fatal(err)
 	}
 
@@ -221,5 +239,45 @@ func TestAPIUnitStopsOnExitConfigAndRestartsOnOne(t *testing.T) {
 		t.Errorf("RestartPreventExitStatus= names 1, which `serve` uses for a listen address " +
 			"that is not there yet and for a failure while serving; the unit would stop " +
 			"where a restart was the fix")
+	}
+}
+
+// halite-api refuses P-256 certificates (`//go:debug tlsauth=no256ecc`),
+// its own serving certificate included: one that is P-256 loads, the
+// listener comes up, and every handshake then fails with `certificate is
+// not allowed by GODEBUG setting tlsauth=no256ecc` (DIVERGENCE 5.804.11).
+// So `serve` refuses it at start, as the configuration fault it is.
+// Without the check `serve` would serve, so the run is bounded rather than
+// left to the package's timeout.
+func TestAPIServeRefusesAP256ServingCertificate(t *testing.T) {
+	root, base := apiFixture(t)
+	var body strings.Builder
+	for _, line := range strings.SplitAfter(base, "\n") {
+		if !strings.HasPrefix(line, "tls_") {
+			body.WriteString(line)
+		}
+	}
+	body.WriteString("listen: " + freeAddr(t) + "\n")
+	body.WriteString("tls_cert: " + filepath.Join(root, "p256.crt") + "\ntls_key: " + filepath.Join(root, "p256.key") + "\n")
+	config := filepath.Join(root, "api.yaml")
+	if err := os.WriteFile(config, []byte(body.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, os.Args[0], "serve", "--root", root, "--config", config)
+	cmd.Env = append(os.Environ(), reexec+"=1")
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	err := cmd.Run()
+	if ctx.Err() != nil {
+		t.Fatalf("serve was still running after 20s with a P-256 serving certificate:\n%s", stderr.String())
+	}
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) || exit.ExitCode() != cli.ExitConfig {
+		t.Errorf("serve ended with %v, want cli.ExitConfig (%d)\nstderr: %s", err, cli.ExitConfig, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), "holds a P-256 certificate") || !strings.Contains(stderr.String(), "GODEBUG=tlsauth=all") {
+		t.Errorf("serve did not name the P-256 certificate and the remedy:\n%s", stderr.String())
 	}
 }
