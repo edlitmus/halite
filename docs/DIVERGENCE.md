@@ -69639,6 +69639,34 @@ and the API only (5.804.10).
 that refused were found by trying, so others that do the same are not
 known.
 
+### 5.982 The unreleased changelog did not say what an upgrade breaks (2026-12-24)
+
+**The defect.** 0.2.0's CHANGELOG section opened with "Before you
+upgrade: what breaks". `## Unreleased` had none. The upgrade guide
+covered the crypto changes (5.782 to 5.810) and the steps for issue 1209,
+and stopped there. Some sixty later entries refuse or change a
+configuration that 0.2.0 accepted, among them startup refusals (5.870,
+5.858), grants (5.910, 5.839), file owners (5.852), the node's directories
+and logs (5.853, 5.933) and TLS peers (5.804.10). Each said so in its own
+entry, among some three hundred others, and two carry an order that only
+their ledger section stated: start the hub once before `make install`
+(5.852), and grant `event.listen` before the new hub starts (5.910). A
+release cut from this would have shipped prose that omitted its own
+breaking changes.
+
+**The change.** A "Before you upgrade: what breaks" list at the top of
+`## Unreleased`, one item per change with its ledger number, read from
+every entry and checked against its section. `docs/upgrading-from-0.2.0.md`
+gains the items with an order or an upgrade-day step, in its existing
+steps, and a rollback note for 5.852 and 5.853.
+
+**Not verified.** Nothing was run for this: each item restates what its
+section ran or did not. The rollback note is read from 5.852 and 5.853
+together, and neither section ran a rollback. Entries were judged from
+their text; one judged to change nothing an operator configured
+(5.804.14, which acts only on a certificate written while the API runs)
+is not listed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
