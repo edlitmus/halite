@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/edlitmus/halite/internal/atomicfile"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
 	"github.com/edlitmus/halite/internal/doctor"
@@ -240,8 +241,11 @@ func apiCertificateCheck(args *cli.Args, cfg *config.Config) doctor.Check {
 
 // readCertFile reads a certificate named by a configured path rather than
 // by the pki layout.
+// atomicfile.Read, because `keys operator create` and `renew` replace
+// these files by rename, and on Windows a plain read refuses the rename
+// it meets.
 func readCertFile(path string) (*x509.Certificate, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := atomicfile.Read(path)
 	if err != nil {
 		return nil, err
 	}
