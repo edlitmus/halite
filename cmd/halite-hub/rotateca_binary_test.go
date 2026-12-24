@@ -406,7 +406,14 @@ func runRotation(t *testing.T, shared bool) {
 	// Meant for the renewal loop of 5.836, a hub that sees its own bundle
 	// change under it asking the node again and again. Not yet seen to
 	// fail: the one break tried stopped the rotation at begin, earlier.
-	if n := strings.Count(nodeLog.String(), "renewed this node's certificate"); n != renewalsOnSeparateRoots {
+	//
+	// Waited for, not read at once: the node writes the bundle the wait
+	// above watches before it logs the renewal, so on a slow runner the
+	// log can be one line behind. A macOS run counted 2 that way with the
+	// third renewal's reconnect already logged.
+	renewals := func() int { return strings.Count(nodeLog.String(), "renewed this node's certificate") }
+	waitFor("the node to log each renewal", func() bool { return renewals() >= renewalsOnSeparateRoots })
+	if n := renewals(); n != renewalsOnSeparateRoots {
 		t.Errorf("the node renewed %d times across the rotation; on separate roots it renews %d\n--- node ---\n%s",
 			n, renewalsOnSeparateRoots, nodeLog.String())
 	}

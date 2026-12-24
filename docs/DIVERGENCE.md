@@ -64099,6 +64099,19 @@ rather than at each settled point; Windows, where the test skips; native
 macOS and Linux, which this entry was written before CI ran. Items 1 and 4 of
 the issue are open.
 
+**The renewal count read one line early (2026-12-24).** On macOS CI, PR 1251
+failed this test with "the node renewed 2 times across the rotation; on
+separate roots it renews 3". The node log showed the third renewal under way:
+the hub had already asked the node to reconnect with "certificate renewed".
+Only the node's own `renewed this node's certificate` line was missing. The
+node writes the bundle that the `finish` wait watches before it logs the
+renewal (in the same run the second renewal's line came 32 ms after its
+reconnect), and the count was read as soon as that
+wait ended. It is now waited for, bounded like every other wait, and then
+checked to be exact. Reproduced by holding the log line back 3 s in the node:
+both rotation tests failed with the CI message, and with the wait both passed.
+The 3 s delay was then removed.
+
 ### 5.837 `rotate-ca` could not see a certificate kept outside `pki_dir`, and `finish` did not say so (issue 997, item 4)
 
 `keys rotate-ca status` counts the nodes, the hub's own certificate and the
