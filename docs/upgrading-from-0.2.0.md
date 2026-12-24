@@ -1,4 +1,4 @@
-# Upgrading from 0.2.0: the crypto changes, in order
+# Upgrading from 0.2.0, in order
 
 The release after 0.2.0 moves halite to CNSA 1.0 with post-quantum
 signatures beside it (DIVERGENCE 5.782 to 5.809). Most of those changes
@@ -6,6 +6,13 @@ need nothing from an operator. Some do, and some of those are **flag
 days**: a key or a signature that one version needs and the other
 refuses. Done in the wrong order, they take a node off the estate where the
 highstate that would correct it cannot reach it.
+
+Later changes in the same release refuse configurations that 0.2.0
+accepted: file owners, the node's directories and logs, policy grants, and
+TLS peers (DIVERGENCE 5.694 to 5.933). `CHANGELOG.md`'s "Before you upgrade: what
+breaks" lists every one. This page has the ones with an order, or that
+need doing on the day. They were **not** run with the steps below: each
+says which DIVERGENCE section records it, and what that section ran.
 
 This page puts the operator's work in the one order that was run end to
 end, and says which steps were run and which were not. Use it with the
@@ -27,16 +34,20 @@ The short form:
 1. **Before anything:** take `key_algorithm: ecdsa-p256` out of
    `hub.yaml`, fix the trees, and give every node a P-384 signer key
    **beside** the P-256 one. Do not add any ML-DSA-87 line, and no new
-   extension line, yet.
+   extension line, yet. Give the API's role `event.listen`, and look for
+   `quiesce`.
 2. **Upgrade the hub**, then the API, each with `GODEBUG=tlsauth=all` in
-   its environment while the CA is P-256. Keep the old `halite-hub`
+   its environment while the CA is P-256, or while a peer it connects to
+   is. Keep the old `halite-hub`
    binary: until a node is upgraded, only the old binary can sign a job
-   for it.
-3. **Upgrade every node** before its certificate is due for renewal.
+   for it. Start the new hub once **before** running `make install` again.
+3. **Upgrade every node** before its certificate is due for renewal. Its
+   state, cache and logs move.
 4. **Then** move the extensions to the new keys.
 5. **Then** add the ML-DSA-87 signer lines, and remove the P-256 ones.
 6. **Then** rotate the enrollment CA off P-256, and take
-   `GODEBUG=tlsauth=all` out again.
+   `GODEBUG=tlsauth=all` out again, unless a peer outside halite still
+   needs it.
 
 ## Before you start
 
@@ -53,6 +64,9 @@ sample of nodes:
 | Does anything run extensions? | `extension_trust_keys` or `extension_pins` in `hub.yaml` or `node.yaml` | Step 4. |
 | Are any builds `-fips`? | `halite-hub version` says `(fips ...)` | The FIPS lines in step 1. |
 | When is each node's next renewal? | `halite-hub keys show <node>` prints `expires`. A node renews once half its certificate's life has passed: 45 days before it expires, with the default 90-day life | The deadline for step 3. |
+| Does the hub or the API connect to a TLS server outside halite whose certificate is P-256 or Ed25519? | List the LDAP, OIDC, webhook, OTLP and SMTP servers their configuration names, and read each certificate: `openssl x509 -noout -text` on what `openssl s_client` prints | Step 2, "Peers outside halite" (DIVERGENCE 5.804.10). |
+| Does a node or its pillar set `quiesce`, or Salt's `minion_blackout`? | `grep -E 'quiesce\|minion_blackout'` in `node.yaml` and the pillar tree | Step 1, "Quiesce". |
+| Are operator certificates renewed by anything but `halite-hub`, such as Salt's `x509` states? | Your own tree | Step 3, "Operator certificates" (5.804.15). |
 
 Also:
 
@@ -151,6 +165,28 @@ run for this page):
 - Anything that checks a `-fips` binary's `version` for `module v1.0.0`
   must look for `v1.26.0`.
 
+**The API's role** (DIVERGENCE 5.910; not run for this page). The new hub
+authorizes its event stream as the runner `event.listen`, and filters it
+by the caller's scope. The API reads that stream with its own certificate,
+so the API service's role (`cert:CN=api` by default) must hold
+`event.listen` against `*` **before the new hub starts**, or the API's
+event stream is refused. The hub's refusal begins `the event stream is
+event.listen, and`. Handbook chapter 32's `api-service` role already has
+the grant. The name is not new: the 0.2.0 API authorized its own callers'
+streams against it (read from the code at `13efcb54`).
+
+The rest of the policy list in `CHANGELOG.md` (wildcards that no longer
+grant, targeting on pillar, `pillarenv` against `allow_env`) takes effect
+as the hub and the API are upgraded. Read it in this step.
+
+**Quiesce** (DIVERGENCE 5.694, 5.703; not run for this page). A 0.2.0
+node accepted `quiesce` and ignored it. The new node refuses every job
+whose function is not on `quiesce_allowlist`, and with an empty allowlist
+that includes `test.ping`. It reads `quiesce`, and Salt's
+`minion_blackout`, from its pillar as well as from `node.yaml`. Take out
+any you do not mean before the node is upgraded: a quiesce in `node.yaml`
+refuses the job that would remove it, and a pillar cannot lift it.
+
 ### 2. Upgrade the hub, then the API
 
 **With a P-256 CA, set `GODEBUG=tlsauth=all` first**, in the environment of
@@ -180,6 +216,62 @@ As chapter 36 says. At its first start the new hub:
 
 0.2.0 nodes reconnect at once, run jobs and highstates, and check the new
 hub's evidence receipts.
+
+**Then `make install`, and not before** (DIVERGENCE 5.852; this order is
+recorded there and was not run). `make install` run as root now makes the
+configuration root and `pki` root's, and only `pki/hub` the hub's. The new
+hub moves 0.2.0's flat `pki/` into `pki/hub/` at its first start (5.836),
+and it cannot do that once `pki` is root's. `make install` also installs
+the binaries, so do not use it to put the new hub in place:
+
+1. Install the new `halite-hub` with `install` and `mv`, as chapter 36
+   does, and start it once.
+2. Check that `pki/hub/` holds its files and `pki/` holds nothing else of
+   the hub's.
+3. Then run `make install` as root, on this host and on every other host
+   it was used on, to correct the owners.
+
+5.852 gives moving the files by hand as the other way. After `make
+install`, a node runs a `grains.d` program only when it and the directory
+are owned by root or the node's account and neither is writable by group
+or others. Anything else is skipped with a warning, so check `ls -l` of
+`grains.d` on a host where the hub's account once owned it.
+
+**Relays go with their upstream** (DIVERGENCE 5.780, 5.808.3; read from
+the ledger, not run for this page). A middle relay of this build behind an
+older upstream is never told its depth, and refuses every relay behind it.
+An older relay still tells a new upstream that a disconnected node has
+left. Upgrade relays in the same window as the hub they connect to.
+
+**Peers outside halite** (DIVERGENCE 5.804.10). The new hub and
+API refuse a P-256 or Ed25519 certificate on **every** TLS connection,
+including the ones they make to an LDAP, OIDC, webhook or OTLP server.
+`halite-node` is unchanged. 5.804.10 measured, from beastie under the
+new default: github.com, api.github.com and raw.githubusercontent.com
+failed the handshake; pkg.freebsd.org, proxy.golang.org, AWS's STS, KMS and
+Secrets Manager, Google's, Microsoft's and GitHub Actions' OIDC discovery,
+`hooks.slack.com`, `events.pagerduty.com` and `api.honeycomb.io`
+answered. No LDAP or SMTP server was tried. gitfs runs `git`, which is not
+Go, so the setting does not reach it. For a peer that fails, keep
+`GODEBUG=tlsauth=all` in that process's environment, written as above
+(`fips140=on,tlsauth=all` on a `-fips` build), until the peer's
+certificate is neither P-256 nor Ed25519. It is the same setting a P-256
+CA needs, so step 6 takes it out only when both are done.
+
+**The API's readiness** (DIVERGENCE 5.804.18). The new API's `/v1/readyz`
+asks the hub's new `/v1/whoami`, so it is `ready` only when the hub
+accepts the API's operator certificate; before, it meant that the hub
+answered. Once the hub and the API are both upgraded, a probe can go red
+that was green: `503`, and `readiness probe failed` in the API's log.
+Then the hub is refusing the API's certificate. If it, or the CA under
+it, is P-256, the hub and the API need `GODEBUG=tlsauth=all` until step
+6. If it is not an operator's, is revoked, or is from a CA the hub no
+longer trusts, issue it again with `halite-hub keys operator create api`.
+Against a hub without the route, such as 0.2.0, the
+API checks reachability as before and warns once that the hub predates
+the route. That fallback was run against a later build without the route,
+not against 0.2.0, so upgrading the API before the hub is read from that
+run.
 
 **Signing for nodes not yet upgraded.** The new `halite-hub run` refuses
 the P-256 key (`the curve is P-256, and job and tree signing accept only
@@ -236,6 +328,52 @@ in its `pki_dir`; restart it once after the re-issue that first writes the
 pair, since it looks for that pair at startup (5.804.8). A relay gets its
 own ML-DSA-87 pair in `relay_pki_dir` at its next renewal, as a node does,
 and presents it from then on without a restart (5.804.9).
+
+**Operator certificates** (DIVERGENCE 5.804.15; not run against a live
+hub). Nothing renewed an operator's ML-DSA-87 half before this release.
+`halite-hub keys operator renew <name>` renews both halves together when
+either has less than `--within` (default 720h) left, keeping the keys,
+and does nothing otherwise, so a timer or a state can run it daily. Salt's
+`x509.certificate_managed` renews only the P-384 half: the ML-DSA-87 half
+then expires on its own, and from that day a hub under
+`GODEBUG=tlsauth=pq` refuses the operator. Move such a state to the
+command.
+
+**The node's directories move** (DIVERGENCE 5.853). Its defaults are now
+`/var/lib/halite-node` (`/var/db/halite-node` on the BSDs) and
+`/var/cache/halite-node`, root's, beside the hub's. On its first start a
+node whose `node.yaml` does not set `state_dir` moves its own entries out
+of the old state directory (`signed-jobs`, `evidence`, `returns.ndjson`
+and the rest that root left there), and copies `ext` and `ext-work`,
+which the hub used too. It moves only into a directory that is missing or
+empty. If a move fails it stops, and says to move the entry by hand or set
+`state_dir` to the old directory. Nothing moves into the new cache, so
+file backups taken before the upgrade stay in the old one, where
+`file.list_backups` and `file.restore_backup` no longer look: copy any you
+need. `halite-node doctor` has a new check, `state directories`. A node
+whose `node.yaml` sets `state_dir` or `cache_dir` is not changed. The move
+was run on FreeBSD 15.1 in a jail; on Linux and Windows it was read from
+the code, not run. A rollback has to allow for it: [Rolling
+back](#rolling-back), "The node's state directory".
+
+**The logs move** (DIVERGENCE 5.933, 5.886). The FreeBSD rc.d, OpenRC and
+sysvinit node scripts, the FreeBSD highstate script and the operations
+guide's cron line write root's logs to `/var/log/halite-node.log` and
+`/var/log/halite-highstate.log`, not under `/var/log/halite/`. An existing
+`node.log` stays where it is. Repoint anything that reads or rotates the
+old files. The scripts come with `make install-service`, not with the
+binary, and a cron line copied from the operations guide has to be
+changed by hand. The FreeBSD rc.d scripts also refuse to start a service whose log
+is a symbolic link or not a regular file: `is a symbolic link or not a
+regular file; not starting.` 5.933's scripts were checked with `sh -n`
+and not run under rc.subr, OpenRC or sysvinit; 5.886's check was run under
+`sh` with `chown` and `install` recorded, not on FreeBSD as root.
+
+**The systemd units** (DIVERGENCE 5.709). `halite-node.service` and
+`halite-highstate.service` now set `PrivateTmp=no`, so a state that
+manages a file under `/tmp` or `/var/tmp` changes the host's. A node
+upgraded by replacing its binary keeps the old unit: reinstall the units
+with `make install-service`, then `systemctl daemon-reload`.
 
 ### 4. Move the extensions
 
@@ -308,7 +446,9 @@ halite-hub keys rotate-ca finish
   CA in `ca-retired.crt`. A node enrolling from now on pins the new CA:
   change the fingerprint in whatever enrolls nodes.
 - **Then take `GODEBUG=tlsauth=all` out** of the hub's and the API's
-  environment and restart them. If the hub then logs `these nodes hold a
+  environment and restart them, unless a peer outside halite still has a
+  P-256 or Ed25519 certificate (step 2, "Peers outside halite"). If the
+  hub then logs `these nodes hold a
   P-256 certificate`, those nodes have not renewed since 0.2.0: put the
   setting back, run `halite-node renew --force` on each, and try again.
 
@@ -536,6 +676,26 @@ This recovery was not run end to end: the runs stopped at the refusal.
 Whether the nodes reconnect afterwards is therefore shown only by the runs
 of the procedure on a layout that had not been damaged.
 
+### The node's state directory, and the owners `make install` set
+
+Neither was run as a rollback, and no DIVERGENCE section records one. This
+is what the two changes say, read together.
+
+- **The node's state directory** (DIVERGENCE 5.853). An older node's
+  default `state_dir` is the old directory, and the new node's first start
+  moved its entries out of it. Started on that default, the older node
+  finds neither `signed-jobs`, its record of the signed jobs it has run,
+  nor its `evidence` chain. Before it starts, set `state_dir` and
+  `cache_dir` in its `node.yaml` to the new directories, or move the
+  entries back. With `state_dir` set, a new node started again later moves
+  nothing.
+- **The owners** (DIVERGENCE 5.852). Once `make install` has made `pki`
+  root's, the hub's account cannot create files in it, and the older hub
+  keeps its files at the top of `pki` (above). Whether an older hub runs
+  like that was not tried: check it before relying on it. Do not give
+  `pki` back to the hub's account on a host that also runs a node; that is
+  the escalation 5.852 closed.
+
 
 ## What was run, and what was not
 
@@ -558,6 +718,15 @@ behind (seen: the ask at the hub's start); and more than two nodes.
 
 That rollback of the hub to 0.2.0 was run before a hub kept its files in
 `pki/hub/`, and says nothing about the rollback above.
+
+**The later changes** this page names (DIVERGENCE 5.694 to 5.933: the
+API's grant, quiesce, `make install`'s order, relays, peers outside
+halite, readiness, operator renewal, the node's directories, logs and
+units) were added on 2026-12-24 from their DIVERGENCE sections. None was
+run as part of this page; each paragraph says what its section ran. In
+particular nobody has run `make install` after the new hub's first start
+on an upgraded 0.2.0 hub, or upgraded an API from 0.2.0 and watched
+`readyz`.
 
 **The rollback of the `pki/` layout** was run on 2026-12-14, on `beastie`
 (FreeBSD, driven through a Linux compatibility shell), unprivileged, with a
