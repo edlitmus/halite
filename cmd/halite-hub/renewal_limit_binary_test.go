@@ -74,6 +74,7 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 	hubBin, nodeBin := filepath.Join(bin, "halite-hub"), filepath.Join(bin, "halite-node")
 
 	var hubLog lockedBuffer
+	var enrollLog lockedBuffer
 	hubCmd := func(args ...string) (string, error) {
 		out, err := exec.Command(hubBin, append(args, hubArgs...)...).CombinedOutput()
 		return string(out), err
@@ -87,7 +88,9 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 			}
 			time.Sleep(200 * time.Millisecond)
 		}
-		t.Fatalf("waited 90s for %s\n--- hub ---\n%s", what, hubLog.String())
+		// The node's side too: a CI run once failed here with a hub log
+		// that never saw a request, and nothing said why (issue 1244).
+		t.Fatalf("waited 90s for %s\n--- hub ---\n%s\n--- node enroll ---\n%s", what, hubLog.String(), enrollLog.String())
 	}
 
 	hubPKI := pki.RoleFiles(dir+"/hub/pki", pki.RoleHub)
@@ -120,7 +123,6 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 		return err == nil
 	})
 	enroll := exec.Command(nodeBin, append([]string{"enroll", "--wait", "--hub-fingerprint", fingerprint}, nodeArgs...)...)
-	var enrollLog lockedBuffer
 	enroll.Stdout, enroll.Stderr = &enrollLog, &enrollLog
 	if err := enroll.Start(); err != nil {
 		t.Fatal(err)

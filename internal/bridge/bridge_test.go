@@ -589,9 +589,16 @@ func TestARefusalBeforeTheGreetingIsReadStillSaysWhy(t *testing.T) {
 		stderrDone: make(chan struct{}),
 	}
 	go proc.drainStderr(stderr)
-	// Wait for the exit by reading stdout to EOF; Wait would close the
-	// pipes under the drain.
+	// Wait for the exit: stdout to EOF, then the process itself. cmd.Wait
+	// would close the pipes under the drain. EOF alone was not enough on
+	// Windows, where the greeting once met a live stdin after stdout had
+	// closed (issue 1244). The likeliest reading is that the child's
+	// handles do not all close at one instant; that it has exited is the
+	// stronger condition. Not reproduced: one failure in over 30 runs.
 	_, _ = io.Copy(io.Discard, stdout)
+	if _, err := cmd.Process.Wait(); err != nil {
+		t.Fatal(err)
+	}
 
 	err = proc.handshake(context.Background())
 	if err == nil {

@@ -61110,6 +61110,29 @@ in this session. When the toolchain pin next moves, read this issue
 again: a fix in 1.27.x or 1.28 changes the last row, and 1.28's
 `tlssigalgscert` changes what halite's clients send.
 
+#### 5.804.16 Two tests that failed once during issue 1209 (issue 1244, 2026-12-23)
+
+Neither is reproduced, so neither is called a flake here, and neither is
+called fixed.
+
+**`TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit`**
+(fips-test leg, #1238's first run). The failure printed the hub's log,
+which ended at `hub listening`: no enrollment request ever reached the
+hub. The node's own output, which would say why it never asked, was
+captured and not printed. Eight runs under `GOFIPS140=v1.26.0` on
+beastie all passed. The failure message now carries the node's log as
+well; checked by pointing the accept at a name that never enrolls, which
+fails with both logs.
+
+**`TestARefusalBeforeTheGreetingIsReadStillSaysWhy`** (race leg,
+windows-2022, #1236's first run). Its own guard fired: the greeting
+write succeeded, so the extension's stdin was still open after its
+stdout had reached EOF. The test now also waits for the process to have
+exited before writing. That is the likeliest reading, not a measured
+one: there is no Windows machine here, and the failure was one in more
+than 30 runs on main. Twenty `-race` runs pass on FreeBSD, which says
+only that the change breaks nothing there.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
