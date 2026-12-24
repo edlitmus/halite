@@ -61021,6 +61021,24 @@ renewing under a new P-384 key; and skipping the key-match check.
 `x509.certificate_managed`; it has to move to this command before
 2027-03-24. Not run against a live hub yet.
 
+**Run against the live hub, 2026-12-24.** Main at 1afe7d70, as halite,
+against beastie's pki directory, with the hub and halite-api still on
+their 2026-12-23 builds. With the defaults it said nothing to renew for
+`api` and `ed`, both halves having 2142 hours left. With `--within
+2159h` it renewed all four certificates under their old keys, with modes
+and owners kept. The hub then accepted both renewed pairs (`halite-hub
+metrics --as`, 259 series each), base OpenSSL 3.5.9 verified each half
+against its own CA, and halite-api kept reaching the hub: 0 scrape
+failures and 10 requests answered 200 in the next five minutes.
+
+The estate moved the same day: its `halite_operator_certs` state runs
+this command for both operators, unless both halves verify against the
+current CAs and have 30 days left. A dry run through the hub skipped
+both. Two things are still not done. The estate's installed halite-hub
+predates the command and has to be upgraded before a half is next due,
+2027-02-22. And no state run has yet renewed anything, because nothing
+was due.
+
 #### 5.804.18 `readyz` said `ready` while the hub refused the API's certificate (issue 1241, 2026-12-23)
 
 `halite-api`'s `/v1/readyz` asked the hub's `/v1/health`, which needs no
