@@ -65,7 +65,7 @@ sample of nodes:
 | Are any builds `-fips`? | `halite-hub version` says `(fips ...)` | The FIPS lines in step 1. |
 | When is each node's next renewal? | `halite-hub keys show <node>` prints `expires`. A node renews once half its certificate's life has passed: 45 days before it expires, with the default 90-day life | The deadline for step 3. |
 | Does the hub or the API connect to a TLS server outside halite whose certificate is P-256 or Ed25519? | List the LDAP, OIDC, webhook, OTLP and SMTP servers their configuration names, and read each certificate: `openssl x509 -noout -text` on what `openssl s_client` prints | Step 2, "Peers outside halite" (DIVERGENCE 5.804.10). |
-| Does a node or its pillar set `quiesce`, or Salt's `minion_blackout`? | `grep -E 'quiesce\|minion_blackout'` in `node.yaml` and the pillar tree | Step 1, "Quiesce". |
+| Does a node or its pillar set `quiesce`, or Salt's `minion_blackout`? | `grep -E 'quiesce\|minion_blackout'` in `node.yaml` and the pillar tree | Step 1, "Quiesce". | <!-- lexicon:allow -->
 | Are operator certificates renewed by anything but `halite-hub`, such as Salt's `x509` states? | Your own tree | Step 3, "Operator certificates" (5.804.15). |
 
 Also:
@@ -183,7 +183,7 @@ as the hub and the API are upgraded. Read it in this step.
 node accepted `quiesce` and ignored it. The new node refuses every job
 whose function is not on `quiesce_allowlist`, and with an empty allowlist
 that includes `test.ping`. It reads `quiesce`, and Salt's
-`minion_blackout`, from its pillar as well as from `node.yaml`. Take out
+`minion_blackout`, from its pillar as well as from `node.yaml`. Take out <!-- lexicon:allow -->
 any you do not mean before the node is upgraded: a quiesce in `node.yaml`
 refuses the job that would remove it, and a pillar cannot lift it.
 
