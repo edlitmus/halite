@@ -296,7 +296,7 @@ You should see `ready` and a JSON token. Run the one command alice is allowed
 | Symptom | Cause | Fix |
 |---|---|---|
 | `this service needs a serving certificate; set tls_cert and tls_key` | The pair is not configured | Step 3 and 4 |
-| `/v1/readyz` says `not ready` | The API cannot reach the hub (wrong `hub`, firewall, expired operator certificate) | `halite-api doctor` |
+| `/v1/readyz` says `not ready` | The API cannot reach the hub (wrong `hub`, firewall), or the hub refuses its operator certificate (expired, revoked, missing, or from a retired CA); the reason is in the API's log | `halite-api doctor` |
 | `403 no rule in [api-service] permits … against ""` | The API's own role lacks a runner an endpoint uses internally | Add the named runner to `api-service`; restart the hub |
 | `403 no rule in [webops] permits …` | The person's role lacks it | Widen deliberately, or it is working |
 | A policy change has no effect | The hub reads the policy at start; the API reads it again on a change | Restart the hub. The API takes about a second; if it does not, its log says whether the file loaded |

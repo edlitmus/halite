@@ -47,7 +47,10 @@ type stubHub struct {
 	// jobOutage is how many reads of a job are answered as a hub that is
 	// restarting would be, before one succeeds.
 	jobOutage int
-	server    *httptest.Server
+	// whoamiStatus is how the hub answers /v1/whoami; zero is a hub that
+	// predates the route, which answers 404.
+	whoamiStatus int
+	server       *httptest.Server
 }
 
 type stubCall struct {
@@ -67,6 +70,15 @@ func newStubHub(t *testing.T) *stubHub {
 		h.seen = append(h.seen, stubCall{path: r.URL.Path, body: body})
 
 		switch r.URL.Path {
+		case transport.PathWhoami:
+			switch h.whoamiStatus {
+			case 0:
+				w.WriteHeader(http.StatusNotFound)
+			case http.StatusOK:
+				fmt.Fprintln(w, "cert:CN=api")
+			default:
+				writeJSON(w, h.whoamiStatus, transport.Error{Error: "this operator certificate is revoked", Code: transport.CodeRefused})
+			}
 		case transport.PathJobs:
 			_ = json.Unmarshal([]byte(body), &h.submitted)
 			writeJSON(w, http.StatusAccepted, transport.SubmitResponse{

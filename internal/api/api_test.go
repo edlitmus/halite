@@ -12,6 +12,7 @@ import (
 	"github.com/edlitmus/halite/internal/account"
 	"github.com/edlitmus/halite/internal/apitoken"
 	"github.com/edlitmus/halite/internal/policy"
+	"github.com/edlitmus/halite/internal/transport"
 )
 
 // lab is an API server with a local account and a token store.
@@ -371,5 +372,41 @@ func TestAnUnknownAuthBackendIsRefusedByName(t *testing.T) {
 	}
 	if !strings.Contains(body, "not configured with a directory") {
 		t.Errorf("the refusal says %q", body)
+	}
+}
+
+// Readiness asks the hub to accept this service's certificate, not only
+// to answer: health needs no certificate, and said "ready" while the hub
+// refused every real request (issue 1241, DIVERGENCE 5.804.18). A hub
+// that predates the route is asked for health, as before.
+func TestReadinessIsTheHubAcceptingThisServicesCertificate(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		whoami int
+		want   int
+	}{
+		{"accepted", http.StatusOK, http.StatusOK},
+		{"refused", http.StatusForbidden, http.StatusServiceUnavailable},
+		{"no certificate", http.StatusUnauthorized, http.StatusServiceUnavailable},
+		{"a hub that predates the route", 0, http.StatusOK},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			l, hub := executeLab(t, "")
+			hub.whoamiStatus = tc.whoami
+			res, body := l.get(t, PathReadyz, "")
+			if res.StatusCode != tc.want {
+				t.Errorf("readyz answered %d %q, want %d", res.StatusCode, body, tc.want)
+			}
+			if strings.Contains(body, "revoked") || strings.Contains(body, "hub") {
+				t.Errorf("readyz disclosed %q", body)
+			}
+			asked := false
+			for _, call := range hub.seen {
+				asked = asked || call.path == transport.PathWhoami
+			}
+			if !asked {
+				t.Error("readyz did not ask the hub to authenticate it")
+			}
+		})
 	}
 }

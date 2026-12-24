@@ -76,8 +76,11 @@ curl --cacert api.crt https://localhost:4511/v1/readyz      # ready
 ```
 
 These need no authentication and disclose no state. `readyz` answers
-`{"error":"not ready"}` until the API can reach the hub, so it is the right
-probe for a load balancer. The names in the serving certificate's
+`{"error":"not ready"}` until the hub accepts the API's operator
+certificate, which it asks with one request to the hub's `/v1/whoami`, so it
+is the right probe for a load balancer. Against a hub older than that route,
+it checks only that the hub answers, and says so in its log. The names in
+the serving certificate's
 `subjectAltName` are what clients verify (the `CN` is ignored by every
 current client), so put every name and address the API is reached by in it,
 `localhost` and `127.0.0.1` included for testing: a certificate that

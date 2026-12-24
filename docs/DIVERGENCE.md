@@ -61021,6 +61021,51 @@ renewing under a new P-384 key; and skipping the key-match check.
 `x509.certificate_managed`; it has to move to this command before
 2027-03-24. Not run against a live hub yet.
 
+#### 5.804.18 `readyz` said `ready` while the hub refused the API's certificate (issue 1241, 2026-12-23)
+
+`halite-api`'s `/v1/readyz` asked the hub's `/v1/health`, which needs no
+client certificate. So `ready` meant only that a TLS handshake with the
+hub worked. 5.804.9 measured it: with the API's operator pair unusable,
+`readyz` answered `200 ready` while the hub refused every real request.
+
+**The fix.** The hub has a new route, `GET /v1/whoami`, behind the same
+check as every operator route (`s.operator`: a verified certificate, an
+operator's, not from a retired CA, not revoked). It answers with the
+principal and needs no grant, since it tells the caller only what its
+own certificate says. `readyz` asks it, and answers `not ready` when the
+hub refuses. The response still discloses nothing; the reason goes to
+the API's log, as before.
+
+**A hub older than the route** answers 404. `readyz` then falls back to
+`/v1/health`, as before, and warns that it cannot tell whether the hub
+accepts the certificate. Without the fallback, upgrading the API before
+the hub would have taken it out of every load balancer.
+
+**Tests.** `TestReadinessIsTheHubAcceptingThisServicesCertificate`
+(accepted, refused, no certificate, an older hub) runs against the stub
+hub, and `TestWhoamiAnswersAnOperatorAndRefusesACallerWithNoCertificate`
+against the real hub handler. With `readyz` asking `/v1/health` again,
+the first fails ("want 503"). With the route mounted without
+`s.operator`, the second fails.
+
+**Real binaries**, on beastie (FreeBSD 15.2, go1.27.5): this branch's hub
+and API, and 5.804.11's build of each as the older pair, run in the lab
+PKI. "Node pair" is the API started with `--cert` and `--key` naming a
+node's certificate from the same CA. The TLS handshake and `/v1/health`
+both accept that pair, and every operator route refuses it.
+
+| hub | API | pair | `readyz` |
+|---|---|---|---|
+| new | new | operator | `200 ready` |
+| new | new | node | `503 not ready`; `readiness probe failed` in the log |
+| new | old | node | `200 ready`: the defect |
+| old | new | operator or node | `200 ready`, and the warning that the hub predates the route |
+| old | old | either | `200 ready` |
+
+The first run logged the older-hub warning on every probe, which a load
+balancer makes every few seconds. It is now said once per process.
+Measured: six probes, one warning.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

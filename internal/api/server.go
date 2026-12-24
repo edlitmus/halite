@@ -57,6 +57,9 @@ type Server struct {
 	// Hub is how this service reaches the control plane, holding its
 	// own operator certificate.
 	Hub *transport.Client
+	// oldHubSaid is set once readiness has said, once, that the hub
+	// predates /v1/whoami: a load balancer probes every few seconds.
+	oldHubSaid sync.Once
 	// Hooks is the webhook ingress of SPEC 22.2. Nil is no hooks, and
 	// an unconfigured path is a 404 like any other.
 	Hooks *Hooks
@@ -542,12 +545,26 @@ func (s *Server) healthz(w http.ResponseWriter, r *http.Request) {
 
 // readyz says whether the service can do its job, without saying what
 // its job reaches.
+//
+// Its job is to talk to the hub as cert:CN=api, so the hub is asked to
+// accept that certificate. Health alone needs none, and said "ready"
+// while the hub refused every real request: measured with the API's
+// operator pair unusable, so that it presented none (5.804.9, issue
+// 1241, DIVERGENCE 5.804.18). A hub that predates the route is asked for
+// health, as before, and the gap is said in the log.
 func (s *Server) readyz(w http.ResponseWriter, r *http.Request) {
 	if s.Hub == nil {
 		writeError(w, http.StatusServiceUnavailable, "not ready")
 		return
 	}
-	if _, err := s.Hub.Health(r.Context()); err != nil {
+	_, err := s.Hub.Whoami(r.Context())
+	if errors.Is(err, transport.ErrNoWhoami) {
+		s.oldHubSaid.Do(func() {
+			s.warn("readiness checks only that the hub answers: it predates " + transport.PathWhoami + ", so whether it accepts this service's certificate is not known")
+		})
+		_, err = s.Hub.Health(r.Context())
+	}
+	if err != nil {
 		// The reason stays in the log. A probe endpoint that reports
 		// which upstream is unreachable is one that maps the estate
 		// for anyone who can reach it.

@@ -95,6 +95,10 @@ const (
 	PathMine        = "/v1/mine"
 	PathMineGet     = "/v1/mine/get"
 	PathRunners     = "/v1/runners"
+	// PathWhoami answers an operator with the principal its certificate
+	// is, and nothing else: halite-api's readiness asks it, so that
+	// "ready" means the hub accepts the API's certificate (issue 1241).
+	PathWhoami = "/v1/whoami"
 	// PathEvidenceAnchor is where a node reports its evidence head.
 	// SPEC 25.7.
 	PathEvidenceAnchor = "/v1/evidence/anchor"
