@@ -27,6 +27,7 @@ import (
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/runner"
 	"github.com/edlitmus/halite/internal/target"
+	"github.com/edlitmus/halite/internal/tlsauth"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/value"
 )
@@ -85,10 +86,10 @@ func operatorClient(args *cli.Args) *transport.Client {
 		cli.Fatalf("%v", err)
 	}
 	// Said here, not left to the handshake's `bad certificate` (5.804.10).
-	if err := transport.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
+	if err := tlsauth.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
 		cli.Fatalf("%v", err)
 	}
-	if err := transport.RefusedP256("the operator certificate "+certPath, pair.Leaf); err != nil {
+	if err := tlsauth.RefusedP256("the operator certificate "+certPath, pair.Leaf); err != nil {
 		cli.Fatalf("%v", err)
 	}
 	pq := operatorPQPair(certPath, keyPath)

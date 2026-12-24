@@ -1,4 +1,4 @@
-package transport
+package tlsauth
 
 import (
 	"crypto/ecdsa"

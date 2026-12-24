@@ -27,6 +27,7 @@ import (
 	"github.com/edlitmus/halite/internal/pki"
 	"github.com/edlitmus/halite/internal/policy"
 	"github.com/edlitmus/halite/internal/redact"
+	"github.com/edlitmus/halite/internal/tlsauth"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/version"
 	"github.com/edlitmus/halite/internal/yaml"
@@ -378,10 +379,10 @@ func hubClient(s *service, args *cli.Args) (*transport.Client, error) {
 	}
 	// Said here, not left to the handshake's `bad certificate`: this
 	// binary refuses P-256 certificates by default (DIVERGENCE 5.804.10).
-	if err := transport.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas.Load()...); err != nil {
+	if err := tlsauth.RefusedP256("the hub's CA bundle, "+files.Path(pki.CACertFile)+",", cas.Load()...); err != nil {
 		return nil, err
 	}
-	if err := transport.RefusedP256("the operator certificate "+certPath, certs.Load().Leaf); err != nil {
+	if err := tlsauth.RefusedP256("the operator certificate "+certPath, certs.Load().Leaf); err != nil {
 		return nil, err
 	}
 
@@ -476,7 +477,7 @@ func servingCertificate(s *service, args *cli.Args) func(*tls.ClientHelloInfo) (
 	// Under this binary's tlsauth=no256ecc a P-256 serving certificate
 	// loads, the listener comes up, and every handshake then fails with
 	// `certificate is not allowed by GODEBUG setting` (DIVERGENCE 5.804.11).
-	if err := transport.RefusedP256("the serving certificate "+certPath, certs.Load().Leaf); err != nil {
+	if err := tlsauth.RefusedP256("the serving certificate "+certPath, certs.Load().Leaf); err != nil {
 		cli.Fatalf("%v", err)
 	}
 	return transport.GetLeaf(certs, servingCertificatePQ(s))

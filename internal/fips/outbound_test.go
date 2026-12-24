@@ -135,7 +135,7 @@ var outboundExempt = map[string]string{
 	"internal/ldap/testdirectory.go:selfSignedFor": "the test directory's own listener",
 	// Both ends of an in-memory handshake over net.Pipe, asking whether
 	// this process refuses P-256 certificates; nothing leaves the process.
-	"internal/transport/authpolicy.go:probeP256": "an in-memory probe of tlsauth",
+	"internal/tlsauth/tlsauth.go:probeP256": "an in-memory probe of tlsauth",
 }
 
 // **Every outbound client goes through the FIPS helpers**, read from the

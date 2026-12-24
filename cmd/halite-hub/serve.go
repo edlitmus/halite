@@ -37,6 +37,7 @@ import (
 	"github.com/edlitmus/halite/internal/render"
 	"github.com/edlitmus/halite/internal/returner"
 	"github.com/edlitmus/halite/internal/target"
+	"github.com/edlitmus/halite/internal/tlsauth"
 	"github.com/edlitmus/halite/internal/transport"
 	"github.com/edlitmus/halite/internal/version"
 )
@@ -1502,7 +1503,7 @@ func refuseAP256Estate(files pki.Files) {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	if err := transport.RefusedP256("this hub's enrollment CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
+	if err := tlsauth.RefusedP256("this hub's enrollment CA bundle, "+files.Path(pki.CACertFile)+",", cas...); err != nil {
 		cli.Fatalf("%v", err)
 	}
 	if !files.Exists(pki.HubCertFile) {
@@ -1512,7 +1513,7 @@ func refuseAP256Estate(files pki.Files) {
 	if err != nil {
 		return // servingCertificate replaces one it cannot read
 	}
-	if err := transport.RefusedP256("this hub's serving certificate, "+files.Path(pki.HubCertFile)+",", serving); err != nil {
+	if err := tlsauth.RefusedP256("this hub's serving certificate, "+files.Path(pki.HubCertFile)+",", serving); err != nil {
 		cli.Fatalf("%v", err)
 	}
 }
@@ -1524,7 +1525,7 @@ func refuseAP256Estate(files pki.Files) {
 // needs the certificate it holds (5.804.10). Said once at start: nothing
 // else in a running hub would.
 func warnOfP256Nodes(store *keystore.Store, logger *hlog.Logger) {
-	if !transport.RefusesP256() {
+	if !tlsauth.RefusesP256() {
 		return
 	}
 	records, err := store.List()
@@ -1536,7 +1537,7 @@ func warnOfP256Nodes(store *keystore.Store, logger *hlog.Logger) {
 		if rec.State != keystore.Accepted || rec.Cert == "" {
 			continue
 		}
-		if cert, err := pki.DecodeCert([]byte(rec.Cert)); err == nil && transport.IsP256(cert) {
+		if cert, err := pki.DecodeCert([]byte(rec.Cert)); err == nil && tlsauth.IsP256(cert) {
 			nodes = append(nodes, rec.NodeID)
 		}
 	}
