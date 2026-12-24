@@ -619,6 +619,8 @@ An older estate does notice:
 - **A P-256 enrollment CA** stops `serve` with a message naming it.
 - **A node still on a P-256 certificate** is named at the hub's start and
   refused from then on.
+- **An API whose `tls_cert` is P-256** stops at start: it could serve no
+  client. Issue it again on P-384.
 
 The way through is the same for both: `GODEBUG=tlsauth=all` in the process's
 environment (the service unit, or `rc.conf`) until the CA is rotated (`keys

@@ -47,6 +47,7 @@ sample of nodes:
 | Question | How to answer it | If yes |
 |---|---|---|
 | Is the CA P-256? | `openssl x509 -in <pki_dir>/ca.crt -noout -text \| grep 'NIST CURVE'` (`<pki_dir>/hub/ca.crt` once the new hub has started) | Steps 2 and 6. 0.2.0 made P-256 by default, and its example `hub.yaml` set it. |
+| Is the API's `tls_cert` P-256? | `openssl x509 -in <tls_cert> -noout -text \| grep 'NIST CURVE'` | Issue it again on P-384 before step 2, or the new API stops at start; or give it `GODEBUG=tlsauth=all` (DIVERGENCE 5.804.11). |
 | Does `hub.yaml` set `key_algorithm: ecdsa-p256`? | `grep key_algorithm hub.yaml` | Step 1, or the new hub does not start. |
 | Do nodes set `require_job_signature`? | `grep -E 'require_job_signature\|job_signer_keys' node.yaml` on a sample | Steps 1, 3 and 5. |
 | Does anything run extensions? | `extension_trust_keys` or `extension_pins` in `hub.yaml` or `node.yaml` | Step 4. |

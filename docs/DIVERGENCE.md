@@ -60809,6 +60809,57 @@ named:
 - A real 0.2.0 estate upgraded under the new default: the P-256 estates
   here were made by OpenSSL and `pkitest`.
 
+#### 5.804.11 An API with a P-256 serving certificate started, and then served nobody (issue 1209, 2026-12-23)
+
+5.804.10 checked the certificates `halite-hub` and `halite-api` verify:
+the enrollment CA, and an operator's. It did not check one they present.
+For the hub that is harmless, because its serving certificate is halite's
+own and has been P-384 since 5.789. The API's `tls_cert` is the
+operator's, and can be anything.
+
+**Found on the homelab**, while upgrading it to 5.804.10. Before touching
+the live API, its `tls_cert` was read with `openssl x509`: P-256, issued
+by `CN=beastie.edlitmus.info` and not by the halite CA. The same
+certificate shape was then measured in the lab (beastie, FreeBSD 15.2),
+with an OpenSSL-made P-256 pair as `tls_cert`:
+
+| `halite-api` from 5.804.10 | the result |
+|---|---|
+| default (`tlsauth=no256ecc`) | `serve` started; every handshake failed, `openssl s_client` got alert 40, curl `TLS connect error`, and the API logged `tls: certificate is not allowed by GODEBUG setting tlsauth=no256ecc` |
+| `GODEBUG=tlsauth=all` | served, `ecdsa_secp256r1_sha256` |
+
+So an upgraded API would have answered nobody, and said so only per
+handshake, in a log line about a client. The live API was held on its old
+binary until its pair had been issued again on P-384, through the estate
+tree and the pin Prometheus holds; then a highstate installed both and
+restarted it on this release, and the Prometheus job scraping it stayed up.
+
+**The fix.** `servingCertificate` passes the leaf of `tls_cert` to
+`transport.RefusedP256` once it has loaded, and `serve` stops with the
+configuration exit code. The message names the file and gives
+`GODEBUG=tlsauth=all` as the remedy. Measured with this branch's binary
+and the same pair:
+- under the default, `serve` stopped: `the serving certificate … holds a
+  P-256 certificate ("localhost")`;
+- under `tlsauth=all`, the API served, and `readyz` answered `503` over
+  TLS (the lab hub was not running).
+
+**Test.** `TestAPIServeRefusesAP256ServingCertificate` runs a real
+`serve`. With the check deleted it did not fail at once: `serve` went on
+to serve, and the first form of the test, a row in
+`TestAPIServeExitsConfigForAFaultARestartCannotFix`, waited for an exit
+that never came. So the test bounds the run at 20 seconds, and with the
+check deleted it fails there: `serve was still running after 20s`.
+
+**Not covered:**
+- A P-256 pair written over `tls_cert` while the API runs. The reloader
+  takes it, and the API then serves nobody, as before this fix. Only the
+  start is checked.
+- `tls_cert_mldsa87` cannot be P-256: `certreload.NewPQ` already refuses
+  anything but ML-DSA-87.
+- The node's `metrics_listen` certificate is not affected, because
+  `halite-node` keeps Go's default.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
