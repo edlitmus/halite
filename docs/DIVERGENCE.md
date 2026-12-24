@@ -61066,6 +61066,50 @@ The first run logged the older-hub warning on every probe, which a load
 balancer makes every few seconds. It is now said once per process.
 Measured: six probes, one warning.
 
+#### 5.804.17 golang/go#84037, examined against halite's ML-DSA-87 chains (issue 1242, 2026-12-23)
+
+**What the Go issue is.** Go 1.27.5's TLS client leaves ML-DSA out of
+`signature_algorithms_cert`. That backport was there to get past
+middleboxes that drop unknown values in that extension. An OpenSSL 3.5.9
+*server* that holds only an ML-DSA chain then refuses the handshake
+(`tls_choose_sigalg:no suitable signature algorithm`) rather than send
+that chain. Read 2026-12-23: the issue is open; proposed backports are
+CL 873546 and CL 874841; Go 1.28 drops the extension, behind
+`GODEBUG=tlssigalgscert`. A commenter reports that the two CLs on 1.27.5
+interoperate with OpenSSL 3.5.10, and that 1.28rc1 failed again until
+`tlssigalgscert=0` was set. That report has not been checked here.
+
+**The direction that breaks is a Go client to a non-Go server.** Each
+direction in halite:
+
+| client → server | where | measured |
+|---|---|---|
+| halite (Go 1.27.5) → halite hub, API, relay upstream, `metrics_listen` | every halite link | yes: the homelab's `tlsauth=pq` window (5.804.12) negotiated ML-DSA-87 node, operator and API links |
+| OpenSSL 3.5.9 → halite hub | a foreign client | yes: `mldsa87`, verified (5.804.2) |
+| OpenSSL 3.5.9 → halite API, `metrics_listen` | Prometheus, curl, a browser | yes: ML-DSA-87 served and verified (5.804.7) |
+| halite (Go 1.27.5) → an OpenSSL server with an ML-DSA chain | only a TLS proxy in front of the hub or API, or an outbound service (Vault, OIDC, a webhook) that serves ML-DSA | **no** |
+
+halite's servers do not refuse in this way. Each picks its chain with
+`transport.ChooseLeaf` (5.804.7), from the client's ALPN token and
+`ClientHelloInfo.SupportsCertificate`, and then sends it. So halite to
+halite is not affected. That is measured in the first row, not only read
+from the code.
+
+**What applies.** No halite link meets the defect as halite ships.
+The case that would meet it is an OpenSSL-based TLS terminator in front
+of the hub or API that serves *only* an ML-DSA chain. Behind one that
+also holds a P-384 chain, the client is offered P-384, which it accepts,
+because `tlsauth=pq` is not the default. The symptom would be a handshake
+failure, `no suitable signature algorithm`, in the proxy's log. The
+remedy is to give the proxy a P-384 chain as well, or to wait for a Go
+release that fixes it.
+
+**Not done.** The last row was not measured. Building an OpenSSL
+`s_server` with an ML-DSA-87 chain, for a Go client to try, was denied
+in this session. When the toolchain pin next moves, read this issue
+again: a fix in 1.27.x or 1.28 changes the last row, and 1.28's
+`tlssigalgscert` changes what halite's clients send.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
