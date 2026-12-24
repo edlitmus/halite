@@ -36,6 +36,7 @@ var keysUsage = `halite-hub keys — enrollment and the key lifecycle (SPEC sect
   keys token revoke <id>           withdraw a token
   keys token delete <id>...        forget a token, and what it admitted
   keys operator create <name>      issue a certificate for an operator
+  keys operator renew <name>       renew it, both halves, when due
   keys signer create <name>        make a job signing key (SPEC 25.6)
   keys rotate-ca <phase>           replace the enrollment CA (SPEC 7.5);
                                    keys rotate-ca help for the phases
@@ -53,6 +54,12 @@ operator create flags:
   --lifetime <dur>     default 720h
   --admin              also write a bootstrap policy granting this
                        operator everything, if there is no policy yet
+
+operator renew flags:
+  --out <path>         the pair to renew, default as for create
+  --within <dur>       renew when either half has less than this left,
+                       default 720h; otherwise do nothing
+  --lifetime <dur>     the renewed certificates' lifetime, default 2160h
 
 keys flags:
   --state <state>      list only pending, accepted, rejected, revoked, or expired
@@ -598,6 +605,9 @@ func runKeysToken(args *cli.Args) int {
 // no password, no shared secret, and no "trusted because it is running
 // on the hub".
 func runKeysOperator(args *cli.Args) int {
+	if len(args.Positional) >= 2 && args.Positional[1] == "renew" {
+		return runKeysOperatorRenew(args)
+	}
 	if len(args.Positional) < 2 || args.Positional[1] != "create" {
 		fmt.Fprint(os.Stderr, keysUsage)
 		return cli.ExitUsage

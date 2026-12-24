@@ -60987,6 +60987,40 @@ reloader answered with it. So does 5.804.11's
 `TestAPIServeRefusesAP256ServingCertificate`, which now depends on this
 check alone.
 
+#### 5.804.15 Nothing renewed an operator's ML-DSA-87 certificate (issue 1243, 2026-12-23)
+
+An operator's ML-DSA-87 certificate (5.804.6) was made only by `keys
+operator create`, and halite renews no operator certificate. An estate
+that keeps them renewed with Salt's `x509.certificate_managed`, as the
+homelab does for `api` and `ed`, can renew only the P-384 one: the
+ML-DSA-87 half then expires on its own, and from that day a hub under
+`GODEBUG=tlsauth=pq` refuses the operator. On the homelab both halves
+were issued 2026-12-23 for 2160h; the ML-DSA-87 ones expire 2027-03-24
+and nothing would have renewed them.
+
+**The fix.** `halite-hub keys operator renew <name>` renews an existing
+operator's pair when it is due, and does nothing otherwise, so a timer
+or a state can run it every day:
+
+- due when either half has less than `--within` left (default 720h), is
+  not signed by the hub's current CA for it, or, on a hub with an
+  ML-DSA-87 CA, is missing its ML-DSA-87 half;
+- both halves are renewed together, so they keep one expiry, for
+  `--lifetime` (default 2160h), and refused past either CA;
+- each keeps its key, so a copy of the key elsewhere goes on working; a
+  missing ML-DSA-87 half is issued with a new key;
+- a certificate that is not this operator's, or a key that does not
+  match it, is refused and nothing is written: renew keeps the key, so
+  it would certify whatever key was there.
+
+**Tests.** `TestOperatorRenewRenewsBothHalvesWhenDueAndKeepsTheKeys`.
+Broken three ways, each fails it: renewing only the P-384 half;
+renewing under a new P-384 key; and skipping the key-match check.
+
+**Not done.** The homelab estate still renews `api` and `ed` with
+`x509.certificate_managed`; it has to move to this command before
+2027-03-24. Not run against a live hub yet.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),

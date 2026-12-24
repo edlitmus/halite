@@ -19,13 +19,13 @@ themselves; operator certificates do not, and the CAs have no renewal at all.
 |---|---|---|---|
 | **A node's** (`node.crt`) | the node | 90 days (`certificate_lifetime`) | **The node**, at half its life, automatically while `connect` runs |
 | **The hub's serving** (`hub.crt`) | the hub | the same | **The hub**, at half its life, without a restart |
-| **An operator's** (`operator-<name>.crt`) | a person, a CI job, **the API**, a scraper | 30 days by default (`--lifetime`) | **Nobody.** Re-issue it before it expires. |
+| **An operator's** (`operator-<name>.crt`) | a person, a CI job, **the API**, a scraper | 30 days by default (`--lifetime`) | **Nobody**, unless you run `keys operator renew <name>` from a timer or a state: it renews both halves, keeping the keys, when either has under 30 days left (`--within`), and otherwise does nothing. |
 | **The API's serving** (`tls_cert`) | `halite-api` | whatever you issued | **You**: your HTTPS PKI, ACME or a state. Picked up without a restart. |
 | **A node's metrics serving** (`metrics_tls_cert`) | a node, if enabled | whatever you issued | **You** |
 | **The enrollment CA** (`ca.crt`) | the hub; every node pins it | ten years | **You**, with `halite-hub keys rotate-ca` (see section 6). |
 | **A node's ML-DSA-87** (`node-mldsa87.crt`) | the node, from its first renewal after it holds the ML-DSA-87 CA; a relay, in `relay_pki_dir`, the same way | as `node.crt` | **The node**, in the same renewal as `node.crt`. A renewal that cannot get it removes the old one, so the node presents P-384 rather than an expired certificate. |
 | **The hub's ML-DSA-87 serving** (`hub-mldsa87.crt`) | the hub | as `hub.crt` | **The hub**, by the rule for `hub.crt` |
-| **An operator's ML-DSA-87** (`operator-<name>-mldsa87.crt`) | beside each operator certificate | as its P-384 one | **Nobody.** The same `keys operator create` re-issues both. |
+| **An operator's ML-DSA-87** (`operator-<name>-mldsa87.crt`) | beside each operator certificate | as its P-384 one | As its P-384 one: `keys operator create` re-issues both, and `keys operator renew` renews both. Salt's `x509` states can renew only the P-384 one. |
 | **The API's and a node's ML-DSA-87 serving**, optional (`tls_cert_mldsa87`, `metrics_tls_cert_mldsa87`) | `halite-api`, a node | whatever you issued | **You**, as the P-384 one beside it |
 | **The ML-DSA-87 CA** (`ca-mldsa87.crt`) | the hub; every node holds it in `ca.crt` | ten years | **Nobody**: there is no rotation; it is replaced by removing it ([operations](../operations.md#the-ml-dsa-87-ca)) |
 

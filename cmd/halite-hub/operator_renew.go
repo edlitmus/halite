@@ -1,0 +1,175 @@
+package main
+
+import (
+	"crypto"
+	"crypto/x509"
+	"errors"
+	"fmt"
+	"io/fs"
+	"time"
+
+	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/edlitmus/halite/internal/cli"
+	"github.com/edlitmus/halite/internal/pki"
+)
+
+// runKeysOperatorRenew is `keys operator renew <name>`: it renews an
+// operator's existing pair when it is due, and does nothing otherwise, so
+// that a state or a timer can run it every day.
+//
+// Nothing renewed an operator's ML-DSA-87 certificate. halite renews no
+// operator certificate, and an estate that keeps them renewed with
+// Salt's x509.certificate_managed can only make the P-384 one: the
+// ML-DSA-87 half then expired on its own, and a hub under
+// GODEBUG=tlsauth=pq refused that operator from that day (issue 1243,
+// DIVERGENCE 5.804.15).
+//
+// Both halves are renewed together, when either has less than --within
+// left or is not signed by the hub's current CA for it (after `keys
+// rotate-ca`), so that they keep one expiry. Each keeps its key: a copy of
+// the key elsewhere, a scraper's or the API's, goes on working. A hub with
+// an ML-DSA-87 CA and an operator with no ML-DSA-87 half is given one, with
+// a new key, since there is none to keep.
+func runKeysOperatorRenew(args *cli.Args) int {
+	if len(args.Positional) < 3 {
+		cli.Usagef("operator renew needs a name: the operator whose certificate to renew")
+	}
+	name := args.Positional[2]
+	within, err := time.ParseDuration(args.Flag("within", "720h"))
+	if err != nil || within <= 0 {
+		cli.Usagef("--within %q is not a positive duration", args.Flag("within", ""))
+	}
+	lifetime, err := time.ParseDuration(args.Flag("lifetime", "2160h"))
+	if err != nil || lifetime <= 0 {
+		cli.Usagef("--lifetime %q is not a positive duration", args.Flag("lifetime", ""))
+	}
+	if lifetime <= within {
+		cli.Usagef("--lifetime %s is not longer than --within %s, so every renewal would be due again at once",
+			args.Flag("lifetime", "2160h"), args.Flag("within", "720h"))
+	}
+	h := openHub(args, false)
+	issuer, pq := h.issuingCA(), h.pqCA()
+	now := time.Now()
+	for _, ca := range []*pki.CA{issuer, pq} {
+		if ca != nil && now.Add(lifetime).After(ca.Cert.NotAfter) {
+			cli.Usagef("--lifetime %s runs past the CA %q, which expires %s; "+
+				"an operator certificate cannot outlive what signed it",
+				args.Flag("lifetime", "2160h"), ca.Cert.Subject.CommonName, ca.Cert.NotAfter.UTC().Format(time.RFC3339))
+		}
+	}
+	base := args.Flag("out", "")
+	if base == "" {
+		base = h.files.Path("operator-" + name)
+	}
+
+	classical, err := readOperatorHalf(base, name)
+	if err != nil {
+		cli.Fatalf("%v; `halite-hub keys operator create %s` makes a pair", err, name)
+	}
+	pqBase := pki.OperatorPQBase(base)
+	var mldsa *operatorHalf
+	if pq != nil {
+		mldsa, err = readOperatorHalf(pqBase, name)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			cli.Fatalf("%v", err)
+		}
+	}
+
+	why := dueBecause(classical, issuer, within, now, "the P-384 certificate")
+	if why == "" && pq != nil {
+		if mldsa == nil {
+			why = "there is no ML-DSA-87 certificate, and the hub has an ML-DSA-87 CA"
+		} else {
+			why = dueBecause(mldsa, pq, within, now, "the ML-DSA-87 certificate")
+		}
+	}
+	if why == "" {
+		fmt.Printf("operator  %s\n", name)
+		fmt.Printf("current  %s, expires %s; nothing to renew\n", base+".crt", classical.cert.NotAfter.UTC().Format(time.RFC3339))
+		if mldsa != nil {
+			fmt.Printf("current   %s, expires %s\n", pqBase+".crt", mldsa.cert.NotAfter.UTC().Format(time.RFC3339))
+		}
+		return 0
+	}
+
+	der, err := issuer.IssueOperator(classical.key, name, lifetime)
+	if err != nil {
+		cli.Fatalf("%v", err)
+	}
+	if err := atomicfile.Write(base+".crt", pki.EncodeCert(der), 0o644); err != nil {
+		cli.Fatalf("%v", err)
+	}
+	fmt.Printf("operator  %s\n", name)
+	fmt.Printf("because   %s\n", why)
+	fmt.Printf("renewed   %s, same key\n", base+".crt")
+	if pq != nil {
+		if mldsa == nil {
+			if err := writeOperatorPQ(pq, name, lifetime, pqBase); err != nil {
+				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 pair is not written: %v", err)
+			}
+			fmt.Printf("issued    %s, new key\n", pqBase+".crt")
+		} else {
+			pqDER, err := pq.IssueOperatorPQ(mldsa.key, name, lifetime)
+			if err != nil {
+				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 one is not: %v", err)
+			}
+			if err := atomicfile.Write(pqBase+".crt", pki.EncodeCert(pqDER), 0o644); err != nil {
+				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 one is not: %v", err)
+			}
+			fmt.Printf("renewed   %s, same key\n", pqBase+".crt")
+		}
+	}
+	fmt.Printf("expires   %s\n", now.Add(lifetime).UTC().Format(time.RFC3339))
+	return 0
+}
+
+// operatorHalf is one of an operator's pairs, read back.
+type operatorHalf struct {
+	cert *x509.Certificate
+	key  crypto.Signer
+}
+
+// readOperatorHalf reads base.crt and base.key, and refuses anything that
+// is not this operator's certificate with the key that matches it: renew
+// keeps the key, so a mismatched one would be certified as the operator.
+// A pair absent altogether answers fs.ErrNotExist.
+func readOperatorHalf(base, name string) (*operatorHalf, error) {
+	raw, err := atomicfile.Read(base + ".crt")
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("no operator certificate at %s: %w", base+".crt", err)
+		}
+		return nil, err
+	}
+	cert, err := pki.DecodeCert(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", base+".crt", err)
+	}
+	if owner, err := pki.OperatorFromCert(cert); err != nil || owner != name {
+		return nil, fmt.Errorf("%s is not operator %s's certificate", base+".crt", name)
+	}
+	keyPEM, err := atomicfile.Read(base + ".key")
+	if err != nil {
+		return nil, fmt.Errorf("the key beside %s: %w", base+".crt", err)
+	}
+	key, err := pki.DecodeKey(keyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %v", base+".key", err)
+	}
+	if pub, ok := key.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || !pub.Equal(cert.PublicKey) {
+		return nil, fmt.Errorf("%s does not match %s, so it is not renewed: a half-finished create? run `keys operator create %s` again",
+			base+".key", base+".crt", name)
+	}
+	return &operatorHalf{cert: cert, key: key}, nil
+}
+
+// dueBecause says why half must be renewed, or "" when it need not be.
+func dueBecause(half *operatorHalf, ca *pki.CA, within time.Duration, now time.Time, what string) string {
+	if err := half.cert.CheckSignatureFrom(ca.Cert); err != nil {
+		return what + " is not signed by the hub's current CA for it"
+	}
+	if left := half.cert.NotAfter.Sub(now); left < within {
+		return fmt.Sprintf("%s has %s left, less than --within", what, left.Round(time.Hour))
+	}
+	return ""
+}
