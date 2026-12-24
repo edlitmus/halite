@@ -88,8 +88,16 @@ func TestOperatorRenewRenewsBothHalvesWhenDueAndKeepsTheKeys(t *testing.T) {
 
 	// Nothing due: nothing written.
 	before := read(base + ".crt")
-	if res := renew(); res.code != 0 || !strings.Contains(res.stdout, "nothing to renew") {
-		t.Errorf("renew with nothing due: exit %d: %s%s", res.code, res.stdout, res.stderr)
+	// The verdict is its own last line, and each half is on a line of its
+	// own under the same ten-column label as the renewed case: the first
+	// run on a live hub printed the verdict on the P-384 line, one column
+	// short of the ML-DSA-87 line under it.
+	quiet := renew()
+	wantStart := "operator  ed\ncurrent   " + base + ".crt, expires "
+	if quiet.code != 0 || !strings.HasPrefix(quiet.stdout, wantStart) ||
+		!strings.Contains(quiet.stdout, "\ncurrent   "+pqBase+".crt, expires ") ||
+		!strings.HasSuffix(quiet.stdout, "\nnothing to renew\n") {
+		t.Errorf("renew with nothing due: exit %d, want it to start %q, list the ML-DSA-87 half, and end with the verdict:\n%s%s", quiet.code, wantStart, quiet.stdout, quiet.stderr)
 	}
 	if !bytes.Equal(read(base+".crt"), before) {
 		t.Error("renew rewrote a certificate that was not due")

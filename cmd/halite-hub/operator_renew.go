@@ -85,10 +85,11 @@ func runKeysOperatorRenew(args *cli.Args) int {
 	}
 	if why == "" {
 		fmt.Printf("operator  %s\n", name)
-		fmt.Printf("current  %s, expires %s; nothing to renew\n", base+".crt", classical.cert.NotAfter.UTC().Format(time.RFC3339))
+		fmt.Printf("current   %s, expires %s\n", base+".crt", classical.cert.NotAfter.UTC().Format(time.RFC3339))
 		if mldsa != nil {
 			fmt.Printf("current   %s, expires %s\n", pqBase+".crt", mldsa.cert.NotAfter.UTC().Format(time.RFC3339))
 		}
+		fmt.Println("nothing to renew")
 		return 0
 	}
 

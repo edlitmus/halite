@@ -61039,6 +61039,11 @@ predates the command and has to be upgraded before a half is next due,
 2027-02-22. And no state run has yet renewed anything, because nothing
 was due.
 
+The first run also showed the "nothing to renew" output was misaligned:
+the verdict sat on the P-384 line, one column short of the ML-DSA-87
+line under it. The verdict now has its own last line, and the test
+asserts the layout. Broken back to the old format, the test fails.
+
 #### 5.804.18 `readyz` said `ready` while the hub refused the API's certificate (issue 1241, 2026-12-23)
 
 `halite-api`'s `/v1/readyz` asked the hub's `/v1/health`, which needs no
