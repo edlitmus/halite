@@ -8,10 +8,13 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"fmt"
 	"math/big"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -196,5 +199,85 @@ func TestTheDiskIsNotReadOnEveryHandshake(t *testing.T) {
 	clock = clock.Add(Interval + time.Second)
 	if r.Load() == before {
 		t.Error("the replaced pair was not picked up once the interval had passed")
+	}
+}
+
+// writePairOn is writePair on a chosen curve.
+func writePairOn(t *testing.T, curve elliptic.Curve, certPath, keyPath string) string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(curve, rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 96))
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{
+		SerialNumber: serial,
+		Subject:      pkix.Name{CommonName: "localhost"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     time.Now().Add(time.Hour),
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, err := x509.MarshalECPrivateKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(keyPath, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return serial.String()
+}
+
+const p256Child = "HALITE_TEST_CERTRELOAD_P256_CHILD"
+
+// In a process that refuses P-256 certificates (tlsauth=no256ecc, the
+// default of halite-hub and halite-api), a P-256 pair is refused at start
+// and, written over a working pair, is refused at the reload too: the
+// working pair is kept, and the refusal is said once. It used to be taken
+// up, and the process then served nobody (DIVERGENCE 5.804.14, issue
+// 1240). This test binary keeps Go's default, under which the other tests
+// here serve P-256 pairs, so it runs itself again under the setting.
+func TestAP256PairIsRefusedWhereThisProcessRefusesP256(t *testing.T) {
+	if os.Getenv(p256Child) == "" {
+		cmd := exec.Command(os.Args[0], "-test.run", "^TestAP256PairIsRefusedWhereThisProcessRefusesP256$", "-test.count=1")
+		cmd.Env = append(os.Environ(), p256Child+"=1", "GODEBUG=tlsauth=no256ecc")
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("under tlsauth=no256ecc:\n%s", out)
+		}
+		return
+	}
+	dir := t.TempDir()
+	certPath, keyPath := filepath.Join(dir, "tls.crt"), filepath.Join(dir, "tls.key")
+
+	writePairOn(t, elliptic.P256(), certPath, keyPath)
+	if _, err := New(certPath, keyPath, nil, nil); err == nil || !strings.Contains(err.Error(), "holds a P-256 certificate") {
+		t.Errorf("a P-256 pair at start gave %v", err)
+	}
+
+	first := writePairOn(t, elliptic.P384(), certPath, keyPath)
+	var warnings []string
+	r, err := New(certPath, keyPath, nil, func(msg string, kv ...any) { warnings = append(warnings, fmt.Sprint(msg, kv)) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.recheck = 0
+	writePairOn(t, elliptic.P256(), certPath, keyPath)
+	for i := 0; i < 3; i++ {
+		if got := r.Load().Leaf.SerialNumber.String(); got != first {
+			t.Fatalf("with a P-256 pair on disk the reloader answered %s, not the P-384 %s", got, first)
+		}
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "holds a P-256 certificate") {
+		t.Errorf("the P-256 pair was said %d times: %q", len(warnings), warnings)
 	}
 }

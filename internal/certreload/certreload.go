@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/pki"
+	"github.com/edlitmus/halite/internal/tlsauth"
 )
 
 // Reloader serves a TLS certificate from disk and reads it again when
@@ -255,6 +256,14 @@ func (r *Reloader) parse(certPEM, keyPEM []byte) (tls.Certificate, error) {
 	pair, err := tls.X509KeyPair(certPEM, keyPEM)
 	if err == nil && r.mldsa87 && !pki.IsMLDSA87(pair.Leaf.PublicKey) {
 		err = fmt.Errorf("%s holds a %T key, not ML-DSA-87", r.certFile, pair.Leaf.PublicKey)
+	}
+	// A pair this process could not use: under tlsauth=no256ecc, the
+	// default of halite-hub and halite-api, a P-256 certificate is neither
+	// served nor presented (5.804.10). Refused here, at start and at every
+	// reload, so a P-256 pair written over a working one keeps the working
+	// one, said once, rather than serving nobody (DIVERGENCE 5.804.14).
+	if err == nil {
+		err = tlsauth.RefusedP256(r.certFile, pair.Leaf)
 	}
 	return pair, err
 }

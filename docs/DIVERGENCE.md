@@ -60950,6 +60950,43 @@ check ran. It listens on a free address instead, and the run is bounded at
 - deleting the operator command's CA check failed its CA-bundle case;
 - deleting the check on its own certificate failed its certificate case.
 
+#### 5.804.14 A P-256 pair written over a working one was taken up, and served nobody (issue 1240, 2026-12-23)
+
+5.804.11 made `halite-api` refuse a P-256 `tls_cert` at start. The pair
+is also read again while the API runs (certreload, 5.248), and the reload
+did not check: a P-256 pair written over a P-384 one was loaded, and
+under the API's `tlsauth=no256ecc` every handshake then failed. 5.804.11
+recorded the gap. Measured on beastie in the lab, with the API build of
+5.804.11 started on a P-384 pair and a P-256 pair renamed over it:
+
+| | after the P-256 pair was written |
+|---|---|
+| 5.804.11's build | `openssl s_client`: alert 40; curl `TLS connect error`; seven `certificate is not allowed by GODEBUG setting tlsauth=no256ecc` in its log |
+| this change | still served the P-384 pair; one warning, `… holds a P-256 certificate ("localhost"), and this process refuses P-256 certificates …` |
+
+**The fix.** `certreload`'s parse, which every reloader runs at start
+and on every change, refuses a P-256 pair in a process that refuses
+P-256 (`tlsauth.RefusedP256`). A refused pair is handled as any pair
+that will not load: an error at start, and at a reload the previous pair
+kept, with one warning. The probe moved from `transport` to
+`internal/tlsauth` to make that possible, since `transport` imports
+`certreload`.
+
+This covers every pair halite reloads: the API's serving pair, its
+operator pair to the hub, and a relay's upstream pair. A node's pair
+is not affected: `halite-node` keeps Go's default, which accepts P-256. The
+API's own start-up checks of its serving and operator certificates were
+taken out, because a P-256 pair now fails earlier, in `certreload`, with
+the same words.
+
+**Tests.** `TestAP256PairIsRefusedWhereThisProcessRefusesP256` runs its
+binary again under `GODEBUG=tlsauth=no256ecc`. The other tests in the
+package serve P-256 pairs under Go's default, and are the control. With
+the check deleted it fails: the P-256 pair was accepted at start, and the
+reloader answered with it. So does 5.804.11's
+`TestAPIServeRefusesAP256ServingCertificate`, which now depends on this
+check alone.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
