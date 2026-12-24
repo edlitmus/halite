@@ -185,3 +185,34 @@ func TestAnUnpinnedNodeIsNotVouchedForByAStaleRetiredCA(t *testing.T) {
 		t.Fatalf("an unpinned node took a CA file without the pinned CA (exit %d): %s", r.code, r.stderr)
 	}
 }
+
+// The node's ML-DSA-87 certificate is checked as its P-384 one is: renewed
+// with it, presented on the hub's ML-DSA-87 chain, and silent in doctor
+// until this row (DIVERGENCE 5.804.12). One with an hour left is named and
+// does not pass. An ML-DSA-87 certificate stands in for it: the row asks
+// only that it is read and its expiry reported.
+func TestNodeDoctorReportsTheMLDSA87Certificate(t *testing.T) {
+	pq, err := pki.NewPQCA("node1.example", time.Hour)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// In node/, where a node has kept its files since 5.836, and where the
+	// ML-DSA-87 pair is first written.
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "node"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "node", pki.NodePQCertFile), pki.EncodeCert(pq.Cert.Raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := nodeCertificateCheck(mustParse(t, "--pki-dir", dir), nodeForEvidence(t, "")).Run(context.Background())
+	if !strings.Contains(res.Detail, "this node's ML-DSA-87 certificate") {
+		t.Errorf("doctor does not name the ML-DSA-87 certificate: %s %q", res.Status, res.Detail)
+	}
+	if strings.Contains(res.Detail, "could not be read") {
+		t.Errorf("doctor could not read the ML-DSA-87 certificate: %q", res.Detail)
+	}
+	if res.Status == doctor.Pass {
+		t.Errorf("an ML-DSA-87 certificate with an hour left passed: %q", res.Detail)
+	}
+}

@@ -1087,11 +1087,15 @@ v1.0.0, as every one before 2026-12-08 was, panics at start under `pq`,
 because that module has no ML-DSA. One on v1.26.0 runs: a hub, a node and
 an operator did, together.
 
-What was run, all on FreeBSD (DIVERGENCE 5.804.6 to 5.804.10):
-- under `pq`: a hub with a node, an operator, the API and a relay;
-- under the `no256ecc` default: the same estate.
+What was run (DIVERGENCE 5.804.6 to 5.804.12):
+- under `pq`, on FreeBSD in a lab: a hub with a node, an operator, the API
+  and a relay;
+- under `pq`, on a real estate: a FreeBSD hub, the API, an operator, three
+  FreeBSD nodes and one Ubuntu 24.04 node, every node through a test
+  highstate;
+- under the `no256ecc` default: the lab estate, and the real one since.
 
-Nothing has run under either on Linux, Windows or macOS.
+No hub has run under either on Linux, and nothing on Windows or macOS.
 
 ## FIPS builds
 
