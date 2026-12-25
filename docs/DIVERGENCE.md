@@ -61044,6 +61044,22 @@ the verdict sat on the P-384 line, one column short of the ML-DSA-87
 line under it. The verdict now has its own last line, and the test
 asserts the layout. Broken back to the old format, the test fails.
 
+**It renewed a P-256 key (the 0.2.0 upgrade run in the lab, 2026-12-24).**
+On an operator a 0.2.0 hub had made, renew printed `because the P-384
+certificate has 720h0m0s left, less than --within`, then renewed it, `same
+key`. `openssl` showed the certificate was P-256. Renew keeps the key, and
+nothing checked what the key was: `keys operator create` always makes a P-384
+one, and node issuance refuses P-256 through `pki.CheckIssuableKey`, but the
+operator path certifies any key it is handed. The result was a fresh 90-day
+P-256 certificate that the hub refuses once `GODEBUG=tlsauth=all` comes out.
+Every 0.2.0 operator was affected: its certificate lasts 30 days, so it is
+always inside the 720h default. Renew now refuses a key `pki.AlgorithmOf`
+would not name, writes nothing, and points at `keys operator create`.
+`TestOperatorRenewRefusesAP256KeyAndWritesNothing` failed on the old code
+(exit 0, the certificate rewritten) and passes now. The gate is in renew
+rather than in `IssueOperator`, because the ML-DSA-87 path calls that too, and
+tests issue P-256 operator certificates on purpose to check refusals.
+
 #### 5.804.18 `readyz` said `ready` while the hub refused the API's certificate (issue 1241, 2026-12-23)
 
 `halite-api`'s `/v1/readyz` asked the hub's `/v1/health`, which needs no
