@@ -190,8 +190,16 @@ release: make-supports-bang
 # audit, the command matrix -- and the cache does not notice a file that
 # did not exist when the result was recorded. It cached a pass over
 # thirteen settings that had just started being read.
+# TEST_TIMEOUT is RACE_TIMEOUT's twin for the suite without the detector
+# (DIVERGENCE 5.986). cmd/halite-node runs its 275 tests one after
+# another, about 570 s on beastie and 474-562 s on CI's plain legs on
+# 2026-12-25, so go test's default ten minutes left macOS a 10% margin,
+# and the macOS leg timed out there on 2026-12-24. Every plain full-suite
+# run passes it, and internal/buildpolicy fails when one does not.
+TEST_TIMEOUT = 20m
+
 test:
-	@env $(DEV_ENV) go test -count=1 ./...
+	@env $(DEV_ENV) go test -count=1 -timeout $(TEST_TIMEOUT) ./...
 
 # Runs the unit suite with TMPDIR pointing at an empty directory and fails
 # listing what the tests left in it (issue 1046). Not part of `check`: it
@@ -222,7 +230,7 @@ chaos:
 # targeting matcher are where a defect becomes a wrong change on a host.
 # SPEC section 31.
 cover:
-	@env $(DEV_ENV) go test -coverprofile=cover.out ./... >/dev/null
+	@env $(DEV_ENV) go test -timeout $(TEST_TIMEOUT) -coverprofile=cover.out ./... >/dev/null
 	@go tool cover -func=cover.out | tail -1
 	@echo "--- correctness core ---"
 	@env $(DEV_ENV) go test -cover \
@@ -547,7 +555,7 @@ fips-verify:
 # that and for test keys under 112 bits (DIVERGENCE 5.809); `doctor`
 # warns where a process runs it.
 fips-test:
-	env $(FIPS_ENV) go test -count=1 ./...
+	env $(FIPS_ENV) go test -count=1 -timeout $(TEST_TIMEOUT) ./...
 
 # fips-cross is the release set, and it is Linux only (SPEC 27.4, decided
 # 2026-09-25). The comment here used to say "only the tier 1 platforms",

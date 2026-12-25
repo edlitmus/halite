@@ -69966,6 +69966,80 @@ through, and what was run is the returner they call, not their startup.
 `config.Load` does not refuse a bad value, as above. The FIPS build was not
 run, on this host or on `ref-salt1`.
 
+### 5.986 Two node tests failed on slow runners for reasons in the tests, and the plain suite outgrew ten minutes (issue 1244, 2026-12-25)
+
+A sweep of CI's failed and rerun runs, 2026-12-18 to 2026-12-24, for
+failures outside the code the run was testing. Three findings, each
+reproduced or measured before it was changed.
+
+**`TestParallelJobsOverlapOnTheNodeAndSerialJobsDoNot`** (freebsd leg,
+2026-12-18). The test decided "the jobs overlapped" from the wall time:
+two one-second jobs under 1800 ms. The failing run's own timeline shows
+both jobs entered at +2 ms and +3 ms, so they did overlap, and the pair
+still took 3.16 s on that runner. The wall time measured the runner as
+well as the executor. The test now counts how many jobs are inside
+their function at once: two is overlap and one is serial, whatever the
+clock does. Checked three ways on beastie. As written it passes. With
+two seconds of sleep added before the elapsed reading it still passes,
+where the old check would fail. With `parallel_jobs: false` in the
+overlap case it fails, saying "at most 1 of two one-second jobs ran at
+once".
+
+**`TestAResumeAfterAHubCrashDoesNotRepeatFinishedSteps`** (freebsd leg,
+2026-12-18). The test stopped the hub as soon as step3 had started on
+the node. But the node can be running a step's job before the hub has
+recorded its jid. `orchRunner.dispatching` writes the step first and
+`dispatched` writes the jid after, and the comment on `dispatching`
+says so. A hub stopped in that gap leaves the step "Dispatching its
+job; no outcome is recorded yet", and `orch resume --from step4` is then
+refused, correctly: whether the job reached a node is not recorded. The
+failing run's record shows exactly that state, and 60 s of refused
+resumes. The test now also waits for the record to say "Dispatched as
+job" before stopping the hub, because the in-flight-with-a-jid case is
+the one it means to test. Reproduced on beastie by adding a 3 s sleep at
+the top of `dispatched` (not committed). The old test then printed the
+same record and 389 refused resumes before failing. The new one passes.
+
+**The plain suite outgrew go test's default ten minutes.**
+`cmd/halite-node` runs its 275 tests one after another:
+- 571 s on beastie on 2026-12-25, of which 22 tests take 526 s. The
+  slowest is `TestAJobThatOutlivesItsExpiryStaysPartialWhenItsReturnArrives`
+  at 86 s. It waits out the hub's settle tick, a fixed minute in
+  `maintain`, with no setting to shorten it.
+- 474-562 s on CI's plain legs in the three green main runs before this
+  change; macOS was the slowest, at 540-562 s.
+- The macOS leg timed out there on 2026-12-24 (`panic: test timed out
+  after 10m0s`).
+
+The race legs had already met this and pass `RACE_TIMEOUT` (5.764). The
+Makefile now sets `TEST_TIMEOUT = 20m`. `make test`, `make cover` and
+`make fips-test` pass it, as do the Windows and macOS plain legs, which
+call go test themselves. The Linux and FreeBSD legs get it through `make
+test`, and the fips leg through `make fips-test`.
+`TestEveryPlainSuiteRunPassesTheTestTimeout` holds every line that tests
+`./...` without `-race` to that value, as the race check does. It was
+checked by dropping the macOS leg's flag and by giving `make test` 10m:
+each fails.
+
+This raises a hang detector's limit; it does not make the package
+faster. Running the slow binary tests in parallel, or giving the settle
+tick a setting, would. Neither is done: the first needs every binary lab
+to be shown independent of the others, and the second is a product
+setting added for a test.
+
+**Not reproduced, and left alone:**
+- `TestFollowingEventStreamsTakeNoSlot` (internal/transport, race leg on
+  macOS, 2026-12-18): "timed out waiting for every watcher's stream to
+  be open", at its fixed 5 s. Fifty `-race` runs on beastie pass, at
+  about 0.8 s each.
+- #1244's own two tests have had their diagnostics and the Windows
+  change since 5.804.16, and neither has failed since.
+- One macOS failure on 2026-12-24 (`fix/operator-renew-output`, first
+  attempt): its log could no longer be fetched.
+
+**Not run:** the new timeout on CI before this change merges, and any
+platform but FreeBSD for the two test changes.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

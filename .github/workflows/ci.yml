@@ -324,7 +324,7 @@ jobs:
         shell: powershell
         env:
           CGO_ENABLED: 0
-        run: .github/run-as-standard-user.ps1 test -count=1 ./...
+        run: .github/run-as-standard-user.ps1 test -count=1 -timeout 20m ./...
 
       # macOS does not go through make either, for a different reason
       # than Windows: Apple ships GNU Make 3.81, the last GPLv2 release,
@@ -338,7 +338,7 @@ jobs:
         if: runner.os == 'macOS'
         env:
           CGO_ENABLED: 0
-        run: go test -count=1 ./...
+        run: go test -count=1 -timeout 20m ./...
 
   # The race detector, on every change rather than when somebody
   # remembers. It has been run on FreeBSD and on Linux for a long time;
