@@ -69851,7 +69851,7 @@ served under `sha384`, or a `sha256`-signed tree served by a `sha384`
 hub, which is read from the code; a FIPS build; and the mixed fleet
 beyond the one test. No CHANGELOG entry: no behaviour changed.
 
-### 5.983 The cached pillar's key came from HKDF-SHA-256 in a SHA-384 profile (2026-12-25)
+### 5.984 The cached pillar's key came from HKDF-SHA-256 in a SHA-384 profile (2026-12-25)
 
 **The defect.** `internal/pillarstore` sealed a node's last known good
 pillar under an AES-256-GCM key from `hkdf.Key(sha256.New, der, ...)`, the

@@ -2728,7 +2728,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 | File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available. A deployment following the CNSA 1.0 profile sets `hash_type: sha384` (section 13.5, DIVERGENCE 5.983) |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |
-| Key derivation | HKDF-SHA-256, and HKDF-SHA-384 for the last known good pillar below |
+| Key derivation | HKDF-SHA-384, for the last known good pillar below, the only HKDF in the tree; the encrypted pillar row names HKDF-SHA-256, for code not yet built |
 | Last known good pillar on a node | HKDF-SHA-384 from the node's private key, AES-256-GCM with bound AAD |
 | Encrypted pillar | ECDH P-256 or RSA-OAEP for key establishment, HKDF-SHA-256, AES-256-GCM with bound AAD |
 | Signatures on jobs and tree manifests | ECDSA P-384 over SHA-384, and beside it ML-DSA-87 (FIPS 204, pure, empty context) over the same message unhashed; a node that trusts any ML-DSA-87 key requires both, from one signer (section 25.6, DIVERGENCE 5.801). A P-384 signature over SHA-256 is refused (DIVERGENCE 5.786), and so is a P-256 key, as a trusted key or a key to sign with (5.789), and an ML-DSA-44 or -65 key (5.801). Extension bundles are ECDSA P-384 over SHA-384 too, over a SHA-384 root (section 24.4, DIVERGENCE 5.791), with ML-DSA-87 beside it under the same rule (5.802), and release artifacts ECDSA P-384 over SHA-384 from a KMS key (section 4.3, DIVERGENCE 5.789) |

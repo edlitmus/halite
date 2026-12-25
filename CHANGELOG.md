@@ -22,7 +22,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 ## Unreleased
 
 - **A node's cached pillar is sealed under an HKDF-SHA-384 key** instead of
-  HKDF-SHA-256, to match the CNSA 1.0 profile (5.983). A cache written by an
+  HKDF-SHA-256, to match the CNSA 1.0 profile (5.984). A cache written by an
   earlier build does not open. The first pillar fetch after the upgrade
   re-seals it, so nothing is needed from you, but a node that is offline until
   then has no cached pillar, and a run that needs one fails as it would on a

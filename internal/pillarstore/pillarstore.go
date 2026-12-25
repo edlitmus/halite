@@ -7,7 +7,7 @@
 // approved in FIPS mode, so this adds nothing to SPEC section 4's list.
 // SHA-384 rather than SHA-256 because the profile is CNSA 1.0 (DIVERGENCE
 // 5.783); a file sealed under the earlier SHA-256 key does not open, and is
-// replaced by the next successful fetch (DIVERGENCE 5.983).
+// replaced by the next successful fetch (DIVERGENCE 5.984).
 //
 // What this protects against is a copy of the file: a backup, a disk image,
 // a read through a directory somebody opened up. It does not protect against
