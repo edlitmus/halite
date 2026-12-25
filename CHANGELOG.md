@@ -30,7 +30,7 @@ is a pre-release in `release.yml`, so it is marked as one.
   be used` once per use until the fetch succeeds. Upgrade a node while its hub
   is reachable.
 
-- **The webhook returner can sign with HMAC-SHA-384.** `returner_webhook_hash: sha384` (default `sha256`) puts `sha384=<hex>` in `X-Halite-Signature`; `sha256` is the bare hex it always was, byte for byte, so no receiver changes unless you opt in. Change the receiver first. Any other value stops the node or hub at startup, naming the key. The API's webhook ingress verifies SHA-256 only. The receiver example in handbook chapter 23 verifies both. 5.983.
+- **The webhook returner can sign with HMAC-SHA-384.** `returner_webhook_hash: sha384` (default `sha256`) puts `sha384=<hex>` in `X-Halite-Signature`; `sha256` is the bare hex it always was, byte for byte, so no receiver changes unless you opt in. Change the receiver first. Any other value stops the node or hub at startup, naming the key. The API's webhook ingress verifies SHA-256 only. The receiver example in handbook chapter 23 verifies both. 5.985.
 
 ## 0.3.0 — 2026-12-24
 

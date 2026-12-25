@@ -69902,7 +69902,7 @@ FIPS build was not run: `crypto/hkdf` with SHA-384 is approved there, and
 package's 3-byte test key among what it refuses) concerns the key's length,
 not the hash, and was not re-measured.
 
-### 5.983 The webhook returner could sign only with HMAC-SHA-256 (2026-12-25)
+### 5.985 The webhook returner could sign only with HMAC-SHA-256 (2026-12-25)
 
 **The defect.** The crypto profile is CNSA 1.0 with post-quantum hybrids,
 chosen in 5.783, and CNSA 1.0's hash is SHA-384. The webhook returner's

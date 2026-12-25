@@ -268,7 +268,7 @@ func Sign(secret, stamp string, body []byte) string {
 // extra header it never reads would leave it comparing a SHA-384 digest
 // to a SHA-256 one and calling every delivery forged with no hint why.
 // The API's hook ingress already strips a leading `sha256=`; it does not
-// verify any other hash (DIVERGENCE 5.983).
+// verify any other hash (DIVERGENCE 5.985).
 //
 // A receiver should pin the hash it expects rather than take the prefix
 // as an instruction. The secret is the same for both, so the prefix gives
