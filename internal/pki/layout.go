@@ -76,7 +76,9 @@ func whoOwns(name string) ownership {
 		return ownedByHub
 	}
 	switch {
-	case strings.HasPrefix(name, "node."):
+	// node- as well as node.: the ML-DSA-87 pair is node-mldsa87.*, and
+	// with node. alone a rolled-back node's pair stayed at the top level.
+	case strings.HasPrefix(name, "node."), strings.HasPrefix(name, "node-"):
 		return ownedByNode
 	case strings.HasPrefix(name, "ca-"),
 		strings.HasPrefix(name, "hub."),
