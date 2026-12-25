@@ -61532,6 +61532,31 @@ command; that file is not changed here.
   script was not run against a real release.
 - Linux, FreeBSD and Windows. CI is the first run there.
 
+#### 5.807.1 Both KMS keys signed a dist for the first time, a local one (2026-12-25)
+
+The first item under "Not run" above has now been run, on a local dist and
+not on a release. The owner ran `make release-sign` with the real KMS keys
+on beastie (FreeBSD 15.2) on 2026-12-25, over a `make dist` built at 21:06
+on 2026-12-24. That dist's FreeBSD amd64 `halite-hub` reports
+`0.3.0+39b7a831c027`, the merge of #1257 and the tip of `main` that day.
+`make release-verify` then printed:
+
+```
+SHA256SUMS and 90 artifacts in dist verify against contrib/keys/halite-release.pub (SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150) and contrib/keys/halite-release-mldsa87.pub (SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3)
+```
+
+Neither committed public key was modified in that checkout. A signature
+that verifies against them came from the KMS keys they name, so `relsign
+sign` has driven both keys end to end. The ML-DSA-87 half goes through
+μ, as described above.
+
+**Still not run:** signing what `release.yml` built for a tag, which is
+what a release publishes. The path is the same and the artifacts differ.
+`make release-publish` and `verify-release.yml` with the ML-DSA flag are
+also still unrun. Nobody looked at the KMS side, such as CloudTrail,
+either. What is known comes from the verify output and the files in
+`dist`.
+
 ### 5.808 A job sent while a relay was down did not match its nodes, so none were reported absent (2026-12-10)
 
 Issue 718, the relay row (`internal/hub/fleet.go`, `relay.go`, `queue.go`, `subscribe.go`).
