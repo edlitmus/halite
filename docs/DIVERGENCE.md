@@ -64049,6 +64049,21 @@ else's files could be.
   with `fileperm`.
 - The fleet was not touched, and neither was the live hub or node on this host.
 
+**A node's ML-DSA-87 pair was not migrated (the 0.2.0 upgrade run in the lab,
+2026-12-24).** A node was rolled back with `undo-pki-layout`, which moved
+all of `pki/node/` to the top level, and then started on the new build again.
+The migration moved `node.crt` and `node.key` back, but left
+`node-mldsa87.crt` and `.key` at the top, so doctor reported no ML-DSA-87
+certificate. `whoOwns` gave the node every name beginning `node.` and the hub
+names beginning `hub.` or `hub-`; the node's ML-DSA-87 files begin `node-`,
+so they belonged to nobody and were never moved. A first upgrade from 0.2.0
+could not show this, because 0.2.0 made no such files. Only rolling forward
+again does. `TestEveryClassifiedNameIsOneThisPackageWrites` was meant to hold
+every name the package writes, and it lacked these two and the hub's two
+ML-DSA-87 certificates. With the four names added, and with
+`TestANodesMLDSA87PairMovesWithTheRestOfItsFiles` (the lab's case, on
+files), both tests failed on the old code and pass with `node-` added.
+
 #### 5.836.1 The rollback of the layout, run: an older hub does not refuse, it makes a new CA (issue 1038, 2026-12-14)
 
 5.836 listed a rollback as "not run" and guessed that an older hub "would

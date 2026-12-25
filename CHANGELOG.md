@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **A node rolled back and upgraded again now moves its ML-DSA-87 pair into `pki/node/`** with the rest of its files. It was left at the top of `pki_dir`, and doctor reported no ML-DSA-87 certificate. (5.836)
 - **A P-256 certificate written over `halite-api`'s working one is refused while it runs,** and the working one is kept, with one warning. It used to be taken up, and the API then served nobody. A relay's upstream pair is checked the same way. (5.804.14)
 - **New: `halite-hub keys operator renew <name>` renews an operator's certificate when it is due, both halves, keeping the keys.** It does nothing when neither half has less than `--within` (default 720h) left, so a timer or a state can run it daily. Nothing renewed an operator's ML-DSA-87 certificate before, and Salt's `x509` states cannot. (5.804.15)
 - **`halite-api`'s `/v1/readyz` now means the hub accepts the API's certificate.** It used to mean only that the hub answered, and said `ready` while the hub refused every request. It asks the hub's new `/v1/whoami` route. Against an older hub it checks reachability as before, and says so in its log. (5.804.18)

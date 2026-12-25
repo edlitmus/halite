@@ -323,11 +323,38 @@ func TestEveryClassifiedNameIsOneThisPackageWrites(t *testing.T) {
 		CACertFile: sharedByBoth, CARetiredFile: sharedByBoth,
 		CANextKeyFile: ownedByHub, CAPrevKeyFile: ownedByHub, CARotationFile: ownedByHub,
 		PQCAKeyFile: ownedByHub, HubPQKeyFile: ownedByHub,
+		PQCACertFile: ownedByHub, HubPQCertFile: ownedByHub,
+		NodePQKeyFile: ownedByNode, NodePQCertFile: ownedByNode,
 		"stray": ownedByNobody,
 	}
 	for name, who := range want {
 		if got := whoOwns(name); got != who {
 			t.Errorf("%s is owned by %d, want %d", name, got, who)
+		}
+	}
+}
+
+// A node rolled back with `undo-pki-layout` and then started on a new build
+// again has its ML-DSA-87 pair at the top level as well as its P-384 one.
+// The migration moved node.* and left node-mldsa87.* behind, so doctor saw
+// no ML-DSA-87 certificate (the 0.2.0 upgrade run in the lab, 2026-12-24).
+func TestANodesMLDSA87PairMovesWithTheRestOfItsFiles(t *testing.T) {
+	root := t.TempDir()
+	names := []string{NodeKeyFile, NodeCertFile, NodePQKeyFile, NodePQCertFile}
+	for _, name := range names {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	files := open(t, root, RoleNode)
+
+	for _, name := range names {
+		if got, err := os.ReadFile(files.Path(name)); err != nil || string(got) != name {
+			t.Errorf("%s in %s: %q (%v), want it moved there", name, files.Dir, got, err)
+		}
+		if _, err := os.Lstat(filepath.Join(root, name)); err == nil {
+			t.Errorf("%s is still at the top of %s", name, root)
 		}
 	}
 }
