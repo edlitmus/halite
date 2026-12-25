@@ -489,6 +489,44 @@ between the two is a `doctor` warning. The FIPS set is Linux only
 binaries, and the systemd drop-ins that enforce the mode are installed
 separately because they change what a unit runs.
 
+### The CNSA profile and `hash_type`
+
+halite's crypto profile is CNSA 1.0 with post-quantum hybrids beside it
+(DIVERGENCE 5.783). One setting in that profile is left to the operator.
+`hash_type`, the digest the file server publishes with each file and the
+one a node checks a transfer against, defaults to `sha256`, as Salt's
+does. CNSA 1.0 names SHA-384. A deployment following the profile sets:
+
+```yaml
+hash_type: sha384
+```
+
+in `hub.yaml` and in every node's `node.yaml`. That brings the file
+server closer to the profile. It does not make an estate CNSA-compliant
+by itself, and nothing in halite says that it does.
+
+Change the hub and the nodes together. A node checks each file against
+the algorithm the hub names with it, not against its own setting, so a
+node that has not changed yet still receives and checks every file. But
+it asks "do I already have this?" with a digest in its own algorithm,
+the hub never matches it, and the node is sent every file in full on
+every run until the two agree. A signed tree keeps the `hash_type` it
+was signed with (`halite-hub tree manifest --hash-type`, which defaults
+to the hub's), and a node checks each file against that, so a tree
+signed under `sha256` still verifies after the change. Its node asks
+with a `sha256` digest, though, so it too is sent every file until the
+tree is signed again under `sha384`. `hash_type` does not choose the hash of
+a `source_hash` (read from the digest itself) or of `file.get_hash`
+(its `form` argument). DIVERGENCE 5.983.
+
+> **What has and has not been run.** A hub on `sha384` serving a node on
+> `sha384`, and one on `sha256`, through the real file handler in a test
+> (`TestHashTypeSha384CarriesAFileEndToEndAndAMixedFleetStillVerifies`
+> in `internal/hub/files_test.go`). **Not run:** a hub and a node as
+> separate processes on real hosts with `hash_type: sha384` in their
+> configuration files, and a signed tree under it: what this section says
+> about signed trees is read from the code, not observed.
+
 Each release publishes the set as its own archives,
 `halite-<version>-linux-amd64-fips.tar.gz` and `…-linux-arm64-fips.tar.gz`,
 for releases after v0.1.0 (which has none). Inside, `bin/` holds

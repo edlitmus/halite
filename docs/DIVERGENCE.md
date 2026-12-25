@@ -69780,6 +69780,77 @@ halite, quiesce, `grains.d` ownership, the `halite_highstate` script, a
 symbolic-link log, or rolling back a hub, an API or a shared host; the
 guide's last section lists them.
 
+### 5.983 hash_type stays sha256, and the CNSA profile's sha384 is shown end to end (2026-12-25)
+
+**The decision.** Issue 937 item 3. CNSA 1.0 names SHA-384, and the
+crypto profile is CNSA 1.0 with post-quantum hybrids (5.783). The owner
+chose on 2026-12-25 to keep `hash_type`'s default at `sha256`, which is
+Salt's, and to document that a deployment following the profile sets
+`hash_type: sha384`. The documentation says that this brings the file
+server closer to the profile, not that it makes an estate compliant.
+
+**What `hash_type` controls**, read from the code before anything was
+written about it:
+- the hub's file server: the `X-Halite-Hash` and `ETag` it sends with a
+  file (`internal/hub/files.go`, `s.HashType` from `hash_type` in
+  `cmd/halite-hub/serve.go`), the listing it serves, and the default of
+  `halite-hub tree manifest --hash-type` (`cmd/halite-hub/treecmd.go`).
+  A value the file server cannot publish stops the hub at start
+  (`fileserver.CheckHashType`, 5.469).
+- a connected node: only the entity tag it sends for a file it already
+  has (`internal/fileserver/remote.go`, set in
+  `cmd/halite-node/enroll.go`). The body is checked against the algorithm
+  the hub names in `X-Halite-Hash`, whatever the node's own setting is.
+  A signed tree is checked against its manifest's `hash_type`.
+- not a masterless node: `fileserver.NewFetcher` is always sha256 and
+  nothing sets it from the configuration.
+- not `file.managed`'s `source_hash`, whose algorithm comes from the
+  digest or its length; not `file.get_hash`, which takes `form`; and not
+  any `internal/builtin` function: none of them reads the setting.
+
+So a hub and its nodes need not agree for a file to be served and
+checked, and a fleet half-way through the change works. What it costs is
+the entity tag. A node on `sha256` asks with a sha256 digest, a hub on
+`sha384` never matches it, and the node gets every file in full on every
+run until the two agree. The cached file's name does not depend on the
+hash. Signed objects are filed under the manifest's `hash_type`.
+
+**The test.**
+`TestHashTypeSha384CarriesAFileEndToEndAndAMixedFleetStillVerifies`
+(`internal/hub/files_test.go`) runs a hub on `sha384` through the real
+file handler with an enrolled node. A node on `sha384` caches the file
+and its second fetch, from a new `Remote` reading the cached copy, is a
+304. A node on `sha256` caches it too, and is sent the body twice. A body
+changed in transit, with the published digest kept, is refused. The
+digest is checked to be 96 hex characters. The existing
+`TestEveryOfferedHashTypeCarriesAFileToTheNodeChecked` (5.469) already
+covered a single fetch under each algorithm with both sides the same.
+Broken on purpose three ways, each failing the test: the node checking
+the body with its own `hash_type` (the `sha256` node refused the file);
+the node skipping the digest compare (the changed body was cached); and
+the hub's `ETag` changed so no tag matches (the `sha384` node got two
+bodies and no 304).
+
+**Found and not fixed.** `Remote.Hash` returns the node's own
+`hash_type` as the algorithm beside a digest it remembered from the
+hub's header. With a hub on `sha384` and a node on `sha256` it returned
+`sha256` with a 96-character digest, in a scratch test not kept. Nothing
+in the tree calls `FileFetcher.Hash` except the node's tracing wrapper,
+so nothing acts on the wrong label today. It is its own fix. A node,
+unlike the hub, does not refuse an unknown `hash_type` at start: it
+only stops sending an entity tag (5.469 says so).
+
+**Documented** in the `hash_type` key's text (so
+`docs/configuration.md`, regenerated), SPEC 13.5 and the 25.3 table,
+handbook chapter 10's "Hash." item and a new section in chapter 28,
+"The CNSA profile and `hash_type`".
+
+**Not run:** a hub and a node as separate processes on real hosts with
+`hash_type: sha384` in their configuration files; a signed tree made or
+served under `sha384`, or a `sha256`-signed tree served by a `sha384`
+hub, which is read from the code; a FIPS build; and the mixed fleet
+beyond the one test. No CHANGELOG entry: no behaviour changed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

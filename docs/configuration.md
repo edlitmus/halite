@@ -271,9 +271,9 @@ Set by the loader to whatever file it actually read, so a program can report its
 
 *all three programs · `sha256` · SPEC section 13.5*
 
-sha256, sha384, sha512, or sha3-256.
+sha256, sha384, sha512, or sha3-256; the CNSA profile uses sha384.
 
-The digest used for file server manifests and change detection. `sha256` unless an estate has a reason; the weaker options are not offered.
+The digest the hub's file server publishes with each file and listing, and the one a node checks a transfer against before caching it. `sha256` is the default, as in Salt, and stays so. A deployment following halite's CNSA 1.0 profile sets `hash_type: sha384`, which is the hash CNSA 1.0 names; that brings the file server closer to the profile and does not by itself make an estate CNSA-compliant. Set it on the hub and on every node together. A node checks each body against the algorithm the hub names, not its own setting, so a node that has not changed yet is still served and still checks; but the entity tag it sends is in its own algorithm, the hub never matches it, and it is sent every file in full until the two agree (DIVERGENCE 5.983). It does not choose the hash of a `source_hash`, which is read from the digest, of `file.get_hash`, which takes `form`, or of a signed tree, which is the manifest's own `hash_type` (`halite-hub tree manifest --hash-type`, defaulting to this). A masterless node reads its own tree and does not use it. The weaker options are not offered.
 
 ### `pki_dir`
 

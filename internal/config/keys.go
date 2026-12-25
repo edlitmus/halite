@@ -173,7 +173,7 @@ var Keys = []Key{
 	{"gitfs_env_denylist", hubOnly, "", "Git refs the file server refuses to expose.", "13.3"},
 	{"gitfs_base", hubOnly, "main", "The branch that becomes the base environment.", "13.3"},
 	{"gitfs_verify_signatures", hubOnly, "false", "Serve a ref only if its tip carries a trusted signature.", "13.3"},
-	{"hash_type", all, "sha256", "sha256, sha384, sha512, or sha3-256.", "13.5"},
+	{"hash_type", all, "sha256", "sha256, sha384, sha512, or sha3-256; the CNSA profile uses sha384.", "13.5"},
 
 	// Grains, mine, scheduler, beacons, reactor.
 	{"grains", nodeOnly, "", "Static grains merged last, so they can override.", "14.2"},
