@@ -56,6 +56,7 @@ func (n *node) openReturner(post func(context.Context, *job.Return) error) {
 		URL:         n.cfg.String("returner_webhook_url", ""),
 		CAFile:      n.cfg.String("returner_webhook_ca_file", ""),
 		Secret:      returnerSecret(n),
+		Hash:        n.cfg.String("returner_webhook_hash", "sha256"),
 		MaxAttempts: int(n.cfg.Int("returner_webhook_attempts", 5)),
 		SpoolDir:    filepath.Join(stateDir, "returner-spool"),
 		SpoolMax:    n.cfg.Int("returner_spool_max_size", 256<<20),

@@ -193,11 +193,17 @@ returner_spool_max_size: 268435456
 
 It does three things together, and the third is the one that matters:
 
-1. **Signs** every request: an HMAC-SHA-256 of the timestamp, a `.`, and the
+1. **Signs** every request: an HMAC of the timestamp, a `.`, and the
    raw body, keyed with the shared secret, in `X-Halite-Signature`, with
    `X-Halite-Timestamp` and an `X-Halite-Nonce`. The nonce is not random. It is the first 16 bytes of the SHA-256 of the timestamp and the body, in hex. A retry in the same second repeats it. A receiver can
    therefore tell the request is genuine, unmodified and fresh. `X-Halite-Node`
    and `X-Halite-Kind` say who it concerns and what it is.
+   The HMAC is SHA-256, as bare hex, unless `returner_webhook_hash: sha384`
+   says otherwise, which is the hash the CNSA 1.0 profile asks for. The
+   header then reads `sha384=<hex>`, so the receiver can see which hash to
+   verify with. Change the receiver first: one that compares the header to a
+   bare SHA-256 digest refuses every `sha384=` delivery. The API's webhook
+   *ingress* verifies SHA-256 only.
 2. **Retries with backoff** (1, 2, 4 and 8 seconds, up to
    `returner_webhook_attempts` tries), except on a `4xx` other than `408` and
    `429`. Such a `4xx` means the receiver understood and refused. Retrying
@@ -232,14 +238,17 @@ signature, and the spool ended empty. The receiver:
 # with these headers:
 #
 #     X-Halite-Timestamp   when it was signed
-#     X-Halite-Signature   hex HMAC-SHA-256, keyed with the shared secret, of
-#                          the timestamp, a ".", and the raw body
+#     X-Halite-Signature   hex HMAC, keyed with the shared secret, of the
+#                          timestamp, a ".", and the raw body: bare hex for
+#                          SHA-256 (returner_webhook_hash, the default), or
+#                          sha384=<hex> for SHA-384
 #     X-Halite-Nonce       a digest of the timestamp and body, not random
 #     X-Halite-Node, X-Halite-Kind   which node, and what kind of record
 #
 # Verify BEFORE parsing the body, with a constant-time comparison, and refuse
 # a timestamp that is too old. This receiver does the first two; a real one
-# does the third too.
+# does the third too, and accepts only the one hash its estate configured:
+# this one takes both so the example shows both.
 import hashlib
 import hmac
 import http.server
@@ -249,14 +258,18 @@ import sys
 
 secret = open(sys.argv[1]).read().strip().encode()
 
+# The text before the "=" names the hash; a bare digest is SHA-256.
+HASHES = {"": hashlib.sha256, "sha384": hashlib.sha384}
+
 
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
         stamp = self.headers.get("X-Halite-Timestamp", "")
-        got = self.headers.get("X-Halite-Signature", "")
-        want = hmac.new(secret, stamp.encode() + b"." + body, hashlib.sha256).hexdigest()
-        if not hmac.compare_digest(got, want):
+        algorithm, _, got = self.headers.get("X-Halite-Signature", "").rpartition("=")
+        digest = HASHES.get(algorithm)
+        want = digest and hmac.new(secret, stamp.encode() + b"." + body, digest).hexdigest()
+        if not want or not hmac.compare_digest(got, want):
             self.send_response(401)
             self.end_headers()
             return
@@ -323,7 +336,7 @@ wants to tell somebody sends an `halite/audit/…` event
 - Change it at runtime with `schedule.*`; `save` to persist.
 - A **returner** says where results go: `local` by default; `webhook` for
   your own system.
-- The **webhook returner** signs (HMAC-SHA-256 over `timestamp.body`),
+- The **webhook returner** signs (HMAC over `timestamp.body`, SHA-256 or SHA-384),
   retries, and spools to disk; the backlog goes out oldest first.
 - `event_return` on the hub ships the **event stream** to a returner, from an
   offset it remembers.

@@ -2211,7 +2211,7 @@ material gap in Salt where all reaction requires the master.
 | `local_cache` | Full. The hub's job cache. |
 | `syslog` | Full. Local socket and RFC 5424 over TLS. |
 | `file` | Full. NDJSON with rotation. |
-| `webhook` | Full. HTTP POST with HMAC-SHA-256 body signing, retry with backoff, and a durable spool so a returner outage does not lose returns. |
+| `webhook` | Full. HTTP POST with HMAC body signing (SHA-256, or SHA-384 by `returner_webhook_hash`), retry with backoff, and a durable spool so a returner outage does not lose returns. |
 | `smtp` | Full. `net/smtp`. |
 | `mysql`, `postgres`, `sqlite`, `redis`, `elasticsearch`, `influxdb`, `mongo`, `carbon`, `splunk`, `sentry`, `slack`, `pagerduty`, `kafka`, `sqs`, `sns`, `cloudwatch` | Bridged. Section 24. A reference bridge for `postgres` and one for `sqs` ship in-tree as worked examples. |
 

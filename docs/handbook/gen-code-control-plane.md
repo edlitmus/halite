@@ -413,7 +413,8 @@ The shape is deliberately narrow. A returner takes a finished return and puts it
 - `New` (func): New builds the named returner.
 - `Options` (type): Options is everything a returner might be configured with.
 - `Returner` (type): Returner is one destination.
-- `Sign` (func): Sign is the HMAC-SHA-256 over the timestamp and the body.
+- `Sign` (func): Sign is the HMAC-SHA-256 over the timestamp and the body, in hex.
+- `SignatureValue` (func): SignatureValue is what goes in X-Halite-Signature for the named hash.
 - `Unavailable` (func): Unavailable is a returner that is configured and not present.
 
 ## `internal/beacon`

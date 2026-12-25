@@ -69902,6 +69902,70 @@ FIPS build was not run: `crypto/hkdf` with SHA-384 is approved there, and
 package's 3-byte test key among what it refuses) concerns the key's length,
 not the hash, and was not re-measured.
 
+### 5.983 The webhook returner could sign only with HMAC-SHA-256 (2026-12-25)
+
+**The defect.** The crypto profile is CNSA 1.0 with post-quantum hybrids,
+chosen in 5.783, and CNSA 1.0's hash is SHA-384. The webhook returner's
+`X-Halite-Signature` was HMAC-SHA-256 with no way to ask for anything
+else. SPEC 20.3 and the receiver example said SHA-256 because it was the
+only thing there was. Issue 937, item 3, asked for the option; Ed decided
+on 2026-12-25 to add it and keep SHA-256 the default, so that a receiver
+that works today keeps working.
+
+**The change.** `returner_webhook_hash`, `sha256` (the default) or
+`sha384`, read by the node and by the hub's `event_return`. A value that is
+neither is refused when the returner is built, which is at process start, and
+the error names the key and both values; `halite-node` and `halite-hub`
+stop with it, as they do for an `http://` url or a missing secret.
+It is not refused in `config.Load`: the key is read where the other
+webhook keys are, so a node whose `returner` is not `webhook` does not look
+at it, as it does not look at `returner_webhook_url`.
+
+*The wire format.* With `sha256` the header is the bare hex it has always
+been, byte for byte: `TestTheDefaultSignatureIsTheBareSHA256ItAlwaysWas`
+pins a vector that Python's `hmac` computed and that `Sign` returned before
+the change. With `sha384` it is `sha384=<hex>`. A prefix was chosen over a
+second header for a reason about what a receiver that has not been updated
+does. One that reads only `X-Halite-Signature` and compares it to a bare
+digest refuses a prefixed value at once, for a reason a person finds by
+looking at the header. With a separate `X-Halite-Hash` it would compare a
+SHA-384 digest against a SHA-256 one and call every delivery forged, with
+nothing on the page to say why. The API's hook ingress already strips a
+leading `sha256=` (`verifySignature`), so a prefix is a form this tree
+already reads. A receiver should pin the hash it expects, not obey the
+prefix: the secret is the same, so the prefix gives an attacker nothing to
+forge, but a receiver that accepts either did not decide.
+
+*Callers.* `Sign` is unchanged, still SHA-256 and exported; its two callers
+are in `returner_test.go`. `SignatureValue(hash, secret, stamp, body)` is
+what `postOnce` calls and what a receiver written in this tree should call.
+The receiver example `contrib/examples/handbook/automation/webhook-receiver.py`
+and its byte-for-byte copy in handbook chapter 23 verify both.
+
+*What was left alone.* Nothing else signs a webhook: `hmac.New` appears in
+the API's hook ingress (verifies), `internal/render`, `internal/template`,
+`internal/awsauth`, `internal/account` and `internal/builtin/crypto.go`
+(none of them a webhook). **The hook ingress verifies HMAC-SHA-256 only.**
+A returner set to `sha384` and pointed at `/v1/hook/...` is refused with
+`the signature did not verify`, and the chapter 23 sentence that one
+verifier serves both is true for the default only. Teaching the ingress
+SHA-384 is a change to what an authenticated hook accepts and is left for
+its own entry. The sentence now says so, and so do
+the key's documentation and `docs/command-reference.md`.
+
+**Not run:** no real third-party receiver (GitHub-style middleware, an
+alerting product, a SIEM) was tried with a `sha384=` value, and none of
+them is known to accept it. The Python example was run: the real returner,
+set to `""`, `sha256` and `sha384`, delivered three returns to
+`webhook-receiver.py` on this host (python3, `hashlib`) over TLS from a
+self-signed CA, and all three were accepted; the same three with the wrong
+secret were refused and spooled. That is one machine, one receiver and one
+version of Python. A node and a hub were not started with the new key in a
+configuration file: the node and hub read it with `cfg.String` and pass it
+through, and what was run is the returner they call, not their startup.
+`config.Load` does not refuse a bad value, as above. The FIPS build was not
+run, on this host or on `ref-salt1`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -5,11 +5,13 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
+	"crypto/sha512"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"hash"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -37,6 +39,12 @@ func init() {
 		}
 		if opts.Secret == "" {
 			return nil, fmt.Errorf("the webhook returner needs a secret to sign with")
+		}
+		if opts.Hash == "" {
+			opts.Hash = HashSHA256
+		}
+		if _, err := hashFor(opts.Hash); err != nil {
+			return nil, err
 		}
 		if opts.SpoolDir == "" {
 			opts.SpoolDir = filepath.Join(opts.StateDir, "returner-spool")
@@ -181,7 +189,11 @@ func (r *webhookReturner) postOnce(ctx context.Context, kind string, body []byte
 	req.Header.Set(NonceHeader, nonce)
 	// Over the timestamp and the raw bytes together, so a captured
 	// signature cannot be replayed with a fresh timestamp.
-	req.Header.Set(SignatureHeader, Sign(r.opts.Secret, stamp, body))
+	signature, err := SignatureValue(r.opts.Hash, r.opts.Secret, stamp, body)
+	if err != nil {
+		return false, err
+	}
+	req.Header.Set(SignatureHeader, signature)
 	if r.opts.NodeID != "" {
 		req.Header.Set("X-Halite-Node", printableASCII(r.opts.NodeID))
 	}
@@ -217,13 +229,65 @@ func (r *webhookReturner) postOnce(ctx context.Context, kind string, body []byte
 // redirect back to postOnce as an answer, and nothing is sent to Location.
 func refuseRedirects(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-// Sign is the HMAC-SHA-256 over the timestamp and the body.
+// The hashes returner_webhook_hash names.
+const (
+	HashSHA256 = "sha256"
+	HashSHA384 = "sha384"
+)
+
+func hashFor(name string) (func() hash.Hash, error) {
+	switch name {
+	case "", HashSHA256:
+		return sha256.New, nil
+	case HashSHA384:
+		return sha512.New384, nil
+	}
+	return nil, fmt.Errorf("returner_webhook_hash is %q; it must be %s or %s",
+		name, HashSHA256, HashSHA384)
+}
+
+// Sign is the HMAC-SHA-256 over the timestamp and the body, in hex.
 //
 // Exported because a receiver written in this tree — a test, a bridge —
 // must verify with the same function that signed, and two
 // implementations of a signature are one implementation and one bug.
+// It is what the default hash puts on the wire, byte for byte, and what
+// it has put there since the returner existed.
 func Sign(secret, stamp string, body []byte) string {
-	mac := hmac.New(sha256.New, []byte(secret))
+	return hexMAC(sha256.New, secret, stamp, body)
+}
+
+// SignatureValue is what goes in X-Halite-Signature for the named hash.
+//
+// sha256 is the bare hex it always was, so a receiver that works today
+// keeps working with no change. Any other hash is written `<name>=<hex>`,
+// the way GitHub writes `sha256=`, so the value says what verifies it and
+// a receiver is not left to guess from the length. A prefix and not a
+// second header because a receiver that reads only X-Halite-Signature and
+// compares it to a bare digest refuses a prefixed value outright, where an
+// extra header it never reads would leave it comparing a SHA-384 digest
+// to a SHA-256 one and calling every delivery forged with no hint why.
+// The API's hook ingress already strips a leading `sha256=`; it does not
+// verify any other hash (DIVERGENCE 5.983).
+//
+// A receiver should pin the hash it expects rather than take the prefix
+// as an instruction. The secret is the same for both, so the prefix gives
+// an attacker nothing to forge, but a receiver that accepts either is a
+// receiver that did not decide.
+func SignatureValue(hashName, secret, stamp string, body []byte) (string, error) {
+	newHash, err := hashFor(hashName)
+	if err != nil {
+		return "", err
+	}
+	digest := hexMAC(newHash, secret, stamp, body)
+	if hashName == "" || hashName == HashSHA256 {
+		return digest, nil
+	}
+	return hashName + "=" + digest, nil
+}
+
+func hexMAC(newHash func() hash.Hash, secret, stamp string, body []byte) string {
+	mac := hmac.New(newHash, []byte(secret))
 	mac.Write([]byte(stamp))
 	mac.Write([]byte("."))
 	mac.Write(body)

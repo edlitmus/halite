@@ -82,6 +82,7 @@ type Options struct {
 	URL         string
 	CAFile      string
 	Secret      string
+	Hash        string // HMAC hash: sha256 when empty, or sha384
 	Timeout     time.Duration
 	MaxAttempts int
 	SpoolDir    string

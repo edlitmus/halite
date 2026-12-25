@@ -1409,6 +1409,7 @@ func (h *hubContext) eventReturner(server *hub.Server) *hub.EventReturn {
 		URL:         h.cfg.String("returner_webhook_url", ""),
 		CAFile:      h.cfg.String("returner_webhook_ca_file", ""),
 		Secret:      hubReturnerSecret(h),
+		Hash:        h.cfg.String("returner_webhook_hash", "sha256"),
 		MaxAttempts: int(h.cfg.Int("returner_webhook_attempts", 5)),
 		SpoolDir:    filepath.Join(stateDir, "event-return-spool"),
 		SpoolMax:    h.cfg.Int("returner_spool_max_size", 256<<20),
