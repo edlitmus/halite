@@ -929,7 +929,9 @@ returner_spool_max_size: 268435456
 The signature is HMAC-SHA-256 over the timestamp and the raw body
 together, in `X-Halite-Signature` with `X-Halite-Timestamp` — the same
 construction the API's webhook ingress verifies, so an estate that has
-written one verifier has written both.
+written one verifier has written both. `returner_webhook_hash: sha384`
+signs with HMAC-SHA-384 instead and sends `sha384=<hex>`; the ingress
+verifies SHA-256 only.
 
 A delivery that fails is retried with backoff and then spooled to disk.
 The backlog goes out ahead of new returns, so the receiver sees them in

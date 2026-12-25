@@ -690,11 +690,15 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"returner_webhook_secret": {
 		Group:  "Returners",
-		Detail: "The HMAC-SHA-256 signing secret, so the receiver can tell a real delivery from anything else that found the URL. Prefer the file form.",
+		Detail: "The HMAC signing secret (SHA-256 unless `returner_webhook_hash` says otherwise), so the receiver can tell a real delivery from anything else that found the URL. Prefer the file form.",
 	},
 	"returner_webhook_secret_file": {
 		Group:  "Returners",
 		Detail: "A file holding the secret, mode 600.",
+	},
+	"returner_webhook_hash": {
+		Group:  "Returners",
+		Detail: "The hash of the HMAC in `X-Halite-Signature`: `sha256`, which is bare hex and what every release before this key sent, or `sha384`, written `sha384=<hex>` so the receiver can see what to verify with. SHA-384 is the one the CNSA 1.0 profile asks for. Change the receiver first: one that compares the header to a bare SHA-256 digest refuses every `sha384=` delivery, and a return the receiver refuses with a 4xx is spooled and then discarded at the next drain. The API's own hook ingress verifies SHA-256 only. Any other value stops the process at startup, naming this key.",
 	},
 	"returner_webhook_attempts": {
 		Group:  "Returners",
