@@ -2,9 +2,12 @@
 // encrypted, so that the node can keep converging while its hub cannot be
 // reached. SPEC 12.8.
 //
-// The key is derived from the node's private key with HKDF-SHA-256 and the
+// The key is derived from the node's private key with HKDF-SHA-384 and the
 // sealing is AES-256-GCM. Both are in the standard library and both are
 // approved in FIPS mode, so this adds nothing to SPEC section 4's list.
+// SHA-384 rather than SHA-256 because the profile is CNSA 1.0 (DIVERGENCE
+// 5.783); a file sealed under the earlier SHA-256 key does not open, and is
+// replaced by the next successful fetch (DIVERGENCE 5.984).
 //
 // What this protects against is a copy of the file: a backup, a disk image,
 // a read through a directory somebody opened up. It does not protect against
@@ -18,6 +21,7 @@ import (
 	"crypto/hkdf"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -60,8 +64,9 @@ type Store struct {
 	NodeID string
 	// KeyDER returns the node's private key. A function because a renewal
 	// can replace the key under a running process. A file sealed under the
-	// old key then simply fails to open, and is ErrNone until the next
-	// successful fetch.
+	// old key then fails to open: Load returns an error that is not
+	// ErrNone, the node logs it and goes on as though it had no copy, and
+	// the next successful fetch replaces the file.
 	KeyDER func() ([]byte, error)
 }
 
@@ -75,7 +80,7 @@ func (s *Store) aead() (cipher.AEAD, error) {
 	if err != nil {
 		return nil, fmt.Errorf("reading this node's key: %w", err)
 	}
-	key, err := hkdf.Key(sha256.New, der, nil, info, 32)
+	key, err := hkdf.Key(sha512.New384, der, nil, info, 32)
 	if err != nil {
 		return nil, err
 	}

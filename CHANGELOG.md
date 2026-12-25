@@ -19,6 +19,17 @@ which reached 0.12.0 before it was deleted (decided 2026-09-25). `v0.*`
 is a pre-release in `release.yml`, so it is marked as one.
 **1.0.0 still waits on SPEC section 32's phase 6 exit criteria.**
 
+## Unreleased
+
+- **A node's cached pillar is sealed under an HKDF-SHA-384 key** instead of
+  HKDF-SHA-256, to match the CNSA 1.0 profile (5.984). A cache written by an
+  earlier build does not open. The first pillar fetch after the upgrade
+  re-seals it, so nothing is needed from you, but a node that is offline until
+  then has no cached pillar, and a run that needs one fails as it would on a
+  node that never had a copy. The node logs `the last known good pillar cannot
+  be used` once per use until the fetch succeeds. Upgrade a node while its hub
+  is reachable.
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

@@ -515,7 +515,7 @@ Import path `github.com/edlitmus/halite/internal/pillarstore`.
 
 Package pillarstore keeps a node's last known good pillar on its disk, encrypted, so that the node can keep converging while its hub cannot be reached. SPEC 12.8.
 
-The key is derived from the node's private key with HKDF-SHA-256 and the sealing is AES-256-GCM. Both are in the standard library and both are approved in FIPS mode, so this adds nothing to SPEC section 4's list.
+The key is derived from the node's private key with HKDF-SHA-384 and the sealing is AES-256-GCM. Both are in the standard library and both are approved in FIPS mode, so this adds nothing to SPEC section 4's list. SHA-384 rather than SHA-256 because the profile is CNSA 1.0 (DIVERGENCE 5.783); a file sealed under the earlier SHA-256 key does not open, and is replaced by the next successful fetch (DIVERGENCE 5.984).
 
 What this protects against is a copy of the file: a backup, a disk image, a read through a directory somebody opened up. It does not protect against an attacker who can read node.key, who can in any case ask the hub for this pillar and be given it.
 
