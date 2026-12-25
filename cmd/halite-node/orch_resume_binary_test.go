@@ -202,6 +202,28 @@ func TestAResumeAfterAHubCrashDoesNotRepeatFinishedSteps(t *testing.T) {
 	var orchLog syncBuffer
 	start(&orchLog, hubBin, append([]string{"orch", "run", "deploy", "--as", "ed"}, hubArgs...)...)
 	waitFor("step3 to start on the node", func() bool { return counts()["step3-started"] == 1 })
+	// The node can be running step3 before the hub has recorded its jid
+	// (orchRunner.dispatching). A hub stopped in that gap leaves the
+	// step "Dispatching", and a resume past it is rightly refused. That
+	// case is not this test's. Once on FreeBSD CI the stop landed in the
+	// gap, and every `--from step4` below was refused for 60s (issue 1244,
+	// DIVERGENCE 5.986).
+	// So wait for the record to name the job first.
+	waitFor("step3's job to be in the run's record", func() bool {
+		out, err := operator("orch", "list", "--as", "ed", "--out", "json")
+		if err != nil {
+			return false
+		}
+		var listed map[string]json.RawMessage
+		if json.Unmarshal([]byte(out), &listed) != nil || len(listed) != 1 {
+			return false
+		}
+		for jid := range listed {
+			shown, err := operator("orch", "show", jid, "--as", "ed")
+			return err == nil && strings.Contains(shown, "Dispatched as job")
+		}
+		return false
+	})
 
 	stopHub()
 	// step3 finishes on the node while the hub is down; its return is

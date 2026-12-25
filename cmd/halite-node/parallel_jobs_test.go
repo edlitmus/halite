@@ -162,8 +162,8 @@ func TestJobsRunOneAtATimeByDefault(t *testing.T) {
 }
 
 // The whole path, from the stream to the return: with parallel_jobs, two
-// one-second jobs of different families finish in about one second; with
-// it off, the same two take about two.
+// one-second jobs of different families run at the same time; with it
+// off, the second starts only after the first has finished.
 //
 // Once in CI (issue 808) the parallel case took 2.001s, and the failure
 // said only that. It could not tell a job that waited for the other from
@@ -186,7 +186,7 @@ func TestParallelJobsOverlapOnTheNodeAndSerialJobsDoNot(t *testing.T) {
 		n.refusals = make(chan *job.Return, 4)
 		timeline := &jobTimeline{}
 		bothStarted := make(chan struct{})
-		var startedCount atomic.Int32
+		var startedCount, running, mostAtOnce atomic.Int32
 		for _, module := range []string{"napa", "napb"} {
 			n.registry.Exec.Add(exec.Module{
 				Sig: signature.Signature{Module: module, Function: "nap", Doc: "sleeps for a second"},
@@ -195,7 +195,15 @@ func TestParallelJobsOverlapOnTheNodeAndSerialJobsDoNot(t *testing.T) {
 					if startedCount.Add(1) == 2 {
 						close(bothStarted)
 					}
+					now := running.Add(1)
+					for {
+						most := mostAtOnce.Load()
+						if now <= most || mostAtOnce.CompareAndSwap(most, now) {
+							break
+						}
+					}
 					time.Sleep(time.Second)
+					running.Add(-1)
 					timeline.note(module + ".nap left")
 					return true, nil
 				},
@@ -246,10 +254,15 @@ func TestParallelJobsOverlapOnTheNodeAndSerialJobsDoNot(t *testing.T) {
 		elapsed := timeline.since()
 		close(stop)
 
-		overlapped := elapsed < 1800*time.Millisecond
+		// Overlap is two jobs inside their functions at once, not a short
+		// wall time. Once on FreeBSD CI both jobs were entered within a
+		// millisecond of each other and the pair still took 3.16s, so the
+		// old `elapsed < 1.8s` failed a run that had overlapped (issue 1244,
+		// DIVERGENCE 5.986).
+		overlapped := mostAtOnce.Load() == 2
 		if overlapped != tc.wantOverlap {
-			t.Errorf("config %q: two one-second jobs took %v; want overlap=%v\n%s%s%s",
-				tc.config, elapsed, tc.wantOverlap, timeline, returnTimes(got), <-snapshot)
+			t.Errorf("config %q: at most %d of two one-second jobs ran at once, in %v; want overlap=%v\n%s%s%s",
+				tc.config, mostAtOnce.Load(), elapsed, tc.wantOverlap, timeline, returnTimes(got), <-snapshot)
 		}
 	}
 }

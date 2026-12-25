@@ -68,3 +68,63 @@ func TestEveryRaceRunPassesTheSameTimeout(t *testing.T) {
 		}
 	}
 }
+
+// **Every plain full-suite run passes the Makefile's TEST_TIMEOUT**
+// (DIVERGENCE 5.986), as every race run passes RACE_TIMEOUT. The plain
+// suite outgrew go test's default ten minutes the same way the race suite
+// had: cmd/halite-node took 474-562 s on CI's plain legs and timed out
+// on macOS on 2026-12-24, its 275 tests running one after another. The
+// suite is started from `make test`, `make cover`, `make fips-test` and
+// the Windows and macOS legs in ci.yml, which call go test themselves.
+//
+// A run is a line that tests ./... without -race. Targeted runs (a -run
+// filter on one package, a fuzz target) are left alone: they are not the
+// suite, and their own limits are their own.
+func TestEveryPlainSuiteRunPassesTheTestTimeout(t *testing.T) {
+	read := func(rel ...string) string {
+		t.Helper()
+		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, rel...)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	makefile := read("Makefile")
+	pinned := regexp.MustCompile(`(?m)^TEST_TIMEOUT\s*=\s*([0-9]+[hms])\s*$`).FindStringSubmatch(makefile)
+	if pinned == nil {
+		t.Fatal("the Makefile sets no TEST_TIMEOUT")
+	}
+	want := pinned[1]
+
+	suite := regexp.MustCompile(`(?m)^[^#\n]*\btest\b[^\n]*\s\./\.\.\.(?:\s|$)[^\n]*$`)
+	race := regexp.MustCompile(`-race\b`)
+	timeout := regexp.MustCompile(`-timeout\s+(\$\(TEST_TIMEOUT\)|[0-9]+[hms])(?:\s|$)`)
+	for _, file := range []struct {
+		name string
+		text string
+		min  int
+	}{
+		{"Makefile", makefile, 3},
+		{".github/workflows/ci.yml", read(".github", "workflows", "ci.yml"), 2},
+	} {
+		found := 0
+		for _, line := range suite.FindAllString(file.text, -1) {
+			if race.MatchString(line) {
+				continue
+			}
+			found++
+			m := timeout.FindStringSubmatch(line)
+			switch {
+			case m == nil:
+				t.Errorf("%s runs the suite on go test's default ten minutes:\n\t%s", file.name, line)
+			case m[1] != want && m[1] != "$(TEST_TIMEOUT)":
+				t.Errorf("%s passes -timeout %s and the Makefile's TEST_TIMEOUT is %s:\n\t%s",
+					file.name, m[1], want, line)
+			}
+		}
+		if found < file.min {
+			t.Errorf("%s: found %d plain suite runs, want at least %d; the pattern no longer finds them",
+				file.name, found, file.min)
+		}
+	}
+}
