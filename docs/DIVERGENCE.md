@@ -61539,7 +61539,10 @@ not on a release. The owner ran `make release-sign` with the real KMS keys
 on beastie (FreeBSD 15.2) on 2026-12-25, over a `make dist` built at 21:06
 on 2026-12-24. That dist's FreeBSD amd64 `halite-hub` reports
 `0.3.0+39b7a831c027`, the merge of #1257 and the tip of `main` that day.
-`make release-verify` then printed:
+That is also the commit `v0.3.0` names: the owner pushed the tag at 19:05
+PST on 2026-12-24, and release run 51714206718 passed all six jobs and made
+a draft pre-release with 37 assets and no signatures. `make release-verify`
+then printed:
 
 ```
 SHA256SUMS and 90 artifacts in dist verify against contrib/keys/halite-release.pub (SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150) and contrib/keys/halite-release-mldsa87.pub (SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3)
@@ -61550,8 +61553,16 @@ that verifies against them came from the KMS keys they name, so `relsign
 sign` has driven both keys end to end. The ML-DSA-87 half goes through
 μ, as described above.
 
-**Still not run:** signing what `release.yml` built for a tag, which is
-what a release publishes. The path is the same and the artifacts differ.
+**The signed dist is not the release.** The commit is the same, but every
+one of the 90 lines in the local `SHA256SUMS` differs from the draft's.
+The likeliest reason is the version stamp: the local build has the
+`+39b7a831c027` suffix. Nobody has compared the binaries to confirm it. So
+the signatures from this run cannot be uploaded to the draft. The owner
+has to sign the workflow's `dist-ubuntu-24.04` artifact, which expires
+three days after the run.
+
+**Still not run:** signing what `release.yml` built for the tag, which is
+what the release publishes. The path is the same and the artifacts differ.
 `make release-publish` and `verify-release.yml` with the ML-DSA flag are
 also still unrun. Nobody looked at the KMS side, such as CloudTrail,
 either. What is known comes from the verify output and the files in
