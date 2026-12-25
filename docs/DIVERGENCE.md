@@ -61568,6 +61568,51 @@ also still unrun. Nobody looked at the KMS side, such as CloudTrail,
 either. What is known comes from the verify output and the files in
 `dist`.
 
+#### 5.807.2 v0.3.0 is the first release signed with both keys (2026-12-25)
+
+The owner signed the `dist-ubuntu-24.04` artifact of release run
+51714206718 with both KMS keys, uploaded the signatures to the draft,
+and ran `make release-publish TAG=v0.3.0`. That covers the three items
+5.807.1 left unrun. The release was published at 2026-12-25T19:10:02Z
+as a pre-release with 111 assets, 74 of them signatures. Of those, 37 are
+P-384 `.sig` and 37 are ML-DSA-87 `.mldsa87.sig`: `SHA256SUMS` plus
+36 archives and SBOMs, each signed by both keys. `verify-release.yml`
+run 51834300731 started on publication and passed. Its
+`verify-signatures.sh` step printed:
+
+```
+SHA256SUMS and the 36 published artifacts in /tmp/tmp.CyjSnTbHuB verify against contrib/keys/halite-release.pub (SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150) and contrib/keys/halite-release-mldsa87.pub (SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3)
+```
+
+The signing credentials came from an assumed role, as v0.2.0's did, not
+from SSO. The owner has since set up SSO for the `halite` AWS profile,
+but no release has been signed through it yet. Issue 311 stays open for
+that.
+
+**Still not run:** nothing has checked the KMS side, such as CloudTrail.
+What is known comes from the workflow logs and the release's assets.
+
+**5.807.1's guess about the mismatch was wrong.** It said the 90 local
+digests most likely differed from the draft's because of the version
+stamp. They do not differ there: the released FreeBSD amd64 `halite-hub`
+also reports `0.3.0+39b7a831c027`. `go version -m` shows where the two
+builds really differ, in the main module's version that Go records from
+the VCS:
+
+```
+release:  mod  github.com/edlitmus/halite  v0.3.0
+local:    mod  github.com/edlitmus/halite  v0.12.1-0.20261225010116-39b7a831c027
+```
+
+The clone the local dist was built in still holds the proof of concept's
+tags, `v0.7.0` to `v0.12.0`. Those are not on GitHub, and they outrank
+`v0.3.0`, so Go records a pseudo-version above `v0.12.0`. A runner's
+checkout has none of them. That clone therefore cannot be the "third
+builder" `docs/releasing.md` describes: `cmp dist/SHA256SUMS` against the
+release would fail for a reason that has nothing to do with the build.
+That last point was not tested: no build was rerun with the old tags
+deleted.
+
 ### 5.808 A job sent while a relay was down did not match its nodes, so none were reported absent (2026-12-10)
 
 Issue 718, the relay row (`internal/hub/fleet.go`, `relay.go`, `queue.go`, `subscribe.go`).
