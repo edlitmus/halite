@@ -61592,6 +61592,27 @@ that.
 **Still not run:** nothing has checked the KMS side, such as CloudTrail.
 What is known comes from the workflow logs and the release's assets.
 
+**5.807.1's guess about the mismatch was wrong.** It said the 90 local
+digests most likely differed from the draft's because of the version
+stamp. They do not differ there: the released FreeBSD amd64 `halite-hub`
+also reports `0.3.0+39b7a831c027`. `go version -m` shows where the two
+builds really differ, in the main module's version that Go records from
+the VCS:
+
+```
+release:  mod  github.com/edlitmus/halite  v0.3.0
+local:    mod  github.com/edlitmus/halite  v0.12.1-0.20261225010116-39b7a831c027
+```
+
+The clone the local dist was built in still holds the proof of concept's
+tags, `v0.7.0` to `v0.12.0`. Those are not on GitHub, and they outrank
+`v0.3.0`, so Go records a pseudo-version above `v0.12.0`. A runner's
+checkout has none of them. That clone therefore cannot be the "third
+builder" `docs/releasing.md` describes: `cmp dist/SHA256SUMS` against the
+release would fail for a reason that has nothing to do with the build.
+That last point was not tested: no build was rerun with the old tags
+deleted.
+
 ### 5.808 A job sent while a relay was down did not match its nodes, so none were reported absent (2026-12-10)
 
 Issue 718, the relay row (`internal/hub/fleet.go`, `relay.go`, `queue.go`, `subscribe.go`).
