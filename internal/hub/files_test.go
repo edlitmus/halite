@@ -241,3 +241,92 @@ func TestEveryOfferedHashTypeCarriesAFileToTheNodeChecked(t *testing.T) {
 		t.Errorf("a file the hub could not hash was sent: %q, digest %q", body, digest)
 	}
 }
+
+// countingFetch counts the bodies a node was sent and the 304s it got.
+type countingFetch struct {
+	fileserver.Fetch
+	bodies, notModified int
+}
+
+func (c *countingFetch) FetchFile(ctx context.Context, env, path, etag string) ([]byte, string, bool, error) {
+	body, digest, notModified, err := c.Fetch.FetchFile(ctx, env, path, etag)
+	if err == nil && notModified {
+		c.notModified++
+	} else if err == nil {
+		c.bodies++
+	}
+	return body, digest, notModified, err
+}
+
+// `hash_type: sha384` is what a deployment following the CNSA profile
+// sets, so it is shown here doing everything sha256 does through the
+// real hub handler: a node configured the same way caches the file
+// checked against the hub's sha384 digest, and the second fetch is a 304
+// because the entity tag it sends names sha384 too.
+//
+// And what a fleet looks like half-way through the change. The node
+// checks the body against the algorithm the hub names in X-Halite-Hash,
+// not its own setting, so a node still on sha256 is served and verifies
+// correctly; but the entity tag it sends is a sha256 digest the hub
+// never matches, so it is sent the whole body on every fetch. Correct
+// and slower, which is why the hub and its nodes are changed together.
+// DIVERGENCE 5.983.
+func TestHashTypeSha384CarriesAFileEndToEndAndAMixedFleetStillVerifies(t *testing.T) {
+	const body = "worker_processes 4;\n"
+	l := newLab(t).withFiles(t, map[string]string{"web/nginx.conf": body})
+	l.server.HashType = "sha384"
+	node := l.enrolled(t, "web1.example")
+
+	for _, nodeHashType := range []string{"sha384", "sha256"} {
+		t.Run("node "+nodeHashType, func(t *testing.T) {
+			counted := &countingFetch{Fetch: node}
+			cacheDir := t.TempDir()
+			for range 2 {
+				// A fresh Remote each time, so the second fetch takes its
+				// entity tag from the cached file rather than from memory,
+				// as a node that restarted between runs does.
+				remote := fileserver.NewRemote(counted, cacheDir, []string{"base"})
+				remote.HashType = nodeHashType
+				path, err := remote.Fetch("base", "salt://web/nginx.conf")
+				if err != nil {
+					t.Fatalf("the node did not cache it: %v", err)
+				}
+				got, err := os.ReadFile(path)
+				if err != nil || string(got) != body {
+					t.Fatalf("cached %q, %v", got, err)
+				}
+			}
+			wantBodies, wantNotModified := 1, 1
+			if nodeHashType != "sha384" {
+				wantBodies, wantNotModified = 2, 0
+			}
+			if counted.bodies != wantBodies || counted.notModified != wantNotModified {
+				t.Errorf("hub on sha384, node on %s: %d bodies and %d not-modified, want %d and %d",
+					nodeHashType, counted.bodies, counted.notModified, wantBodies, wantNotModified)
+			}
+		})
+	}
+
+	// A body that does not match the published sha384 digest is refused:
+	// the check is a sha384 check, not a formality.
+	_, digest, _, err := node.FetchFile(context.Background(), "base", "web/nginx.conf", "")
+	if err != nil || !strings.HasPrefix(digest, "sha384:") || len(strings.TrimPrefix(digest, "sha384:")) != 96 {
+		t.Fatalf("the hub published %q, %v; want a sha384 digest", digest, err)
+	}
+	tampered := fileserver.NewRemote(tamperingFetch{node}, t.TempDir(), []string{"base"})
+	tampered.HashType = "sha384"
+	if _, err := tampered.Fetch("base", "salt://web/nginx.conf"); err == nil {
+		t.Error("a body that does not match the hub's sha384 digest was cached")
+	}
+}
+
+// tamperingFetch changes one byte of every body and keeps the digest.
+type tamperingFetch struct{ fileserver.Fetch }
+
+func (f tamperingFetch) FetchFile(ctx context.Context, env, path, etag string) ([]byte, string, bool, error) {
+	body, digest, notModified, err := f.Fetch.FetchFile(ctx, env, path, etag)
+	if len(body) > 0 {
+		body = append([]byte{body[0] ^ 1}, body[1:]...)
+	}
+	return body, digest, notModified, err
+}

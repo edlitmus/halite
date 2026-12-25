@@ -193,7 +193,9 @@ The guarantees you get from the server itself:
 - **Hash.** SHA-256 by default (`hash_type`); sha384, sha512 and sha3-256
   are available. MD5 and SHA-1 are accepted only to check a `source_hash`
   published by an upstream that offers nothing better, and each use logs
-  a warning. In FIPS mode they are refused.
+  a warning. In FIPS mode they are refused. A deployment following the
+  CNSA 1.0 profile sets `hash_type: sha384` on the hub and on every node
+  at the same time; see [chapter 28](28-hardening.md#the-cnsa-profile-and-hash_type).
 - **`_halite/` is reserved.** It holds a signed tree's `manifest.json` and
   `manifest.sig`, and nothing else. If it holds anything else, in any root of
   the environment, the hub refuses the whole environment to every node,

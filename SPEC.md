@@ -1547,7 +1547,10 @@ value rather than hardcoded to `aws`.
 - File hashing with SHA-256 by default. `hash_type` accepts `sha256`, `sha384`, `sha512`, and
   `sha3-256`. MD5 and SHA-1 are available for `source_hash` verification against an upstream that
   publishes only those, and their use emits a warning naming the file. In FIPS mode they are
-  refused (27.4).
+  refused (27.4). The default stays SHA-256 for compatibility with Salt; a deployment following
+  the CNSA 1.0 profile sets `hash_type: sha384` on the hub and its nodes together. A node checks a
+  transfer against the algorithm the hub names, so a node not yet changed still verifies, but its
+  entity tag never matches and it is sent every file in full until both agree (DIVERGENCE 5.983).
 - A manifest endpoint returns the path list with hashes and sizes for a subtree, so a node
   performs one round trip instead of one per file. `file.recurse` over a large tree is
   consequently much faster than in Salt.
@@ -2722,7 +2725,7 @@ Every cryptographic primitive used, so that a FIPS assessment has one table to r
 |---|---|
 | Transport | TLS 1.3: `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384`, and outside FIPS mode `TLS_CHACHA20_POLY1305_SHA256`, which Go chooses when a side lacks AES hardware; key exchange X25519MLKEM768 (a hybrid post-quantum group, which a default build negotiates), SecP384r1MLKEM1024, ML-KEM-1024 or P-384; in FIPS mode SecP384r1MLKEM1024, ML-KEM-1024 or P-384, and a FIPS hub and node negotiate SecP384r1MLKEM1024. X25519 and P-256 are not offered in either build. One list holds on the hub port, the node's connections and enrolment, the API listener and `metrics_listen` (DIVERGENCE 5.783). halite's clients of other services (LDAP, OIDC, SMTP, syslog, webhooks, remote sources, OTLP, AWS) take Go's defaults outside FIPS mode, which include X25519 and P-256 for a server that offers nothing better, and the FIPS list in it (DIVERGENCE 5.796). A default refusing those was set and taken out again: it cut off GitHub (DIVERGENCE 5.981, 5.981.1) |
 | Peer identity | X.509 with ECDSA P-384 keys; an enrollment CA made before DIVERGENCE 5.724 may itself be P-256 until `keys rotate-ca` replaces it (section 7.1); or RSA-3072 and RSA-4096 with RSA-PSS. The hub's port also presents an ML-DSA-87 chain, an ML-DSA-87 CA and serving certificate, to a client that trusts that CA and asks for it, and nodes and operators hold an ML-DSA-87 certificate from that CA beside their P-384 one, presented on that chain (section 7.6, DIVERGENCE 5.804 to 5.804.7). `halite-hub` and `halite-api` refuse P-256 and Ed25519 certificates from any peer by default (`tlsauth=no256ecc`, section 7.1, DIVERGENCE 5.804.10) |
-| File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available |
+| File and content integrity | SHA-256 default; SHA-384, SHA-512, SHA3-256 available. A deployment following the CNSA 1.0 profile sets `hash_type: sha384` (section 13.5, DIVERGENCE 5.983) |
 | Message authentication | HMAC-SHA-256 for webhooks, bootstrap tokens, and returner signing |
 | Password storage | PBKDF2-HMAC-SHA-512 |
 | Key derivation | HKDF-SHA-256 |
