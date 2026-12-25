@@ -2,8 +2,15 @@ package pillarstore
 
 import (
 	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hkdf"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/sha512"
 	"encoding/json"
 	"errors"
+	"hash"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -107,5 +114,77 @@ func TestAMissingOrClearedStoreIsErrNone(t *testing.T) {
 	}
 	if _, err := s.Load("base", false); !errors.Is(err, ErrNone) {
 		t.Errorf("cleared store: %v", err)
+	}
+}
+
+// sealWith writes a file the way Save does, under a key derived with the given
+// hash, so that a test can say which derivation made it without calling the
+// code under test to do so.
+func sealWith(t *testing.T, s *Store, newHash func() hash.Hash, key, env string, all bool) {
+	t.Helper()
+	plain, err := json.Marshal(record())
+	if err != nil {
+		t.Fatal(err)
+	}
+	derived, err := hkdf.Key(newHash, []byte(key), nil, info, 32)
+	if err != nil {
+		t.Fatal(err)
+	}
+	block, err := aes.NewCipher(derived)
+	if err != nil {
+		t.Fatal(err)
+	}
+	aead, err := cipher.NewGCM(block)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonce := make([]byte, aead.NonceSize())
+	if _, err := rand.Read(nonce); err != nil {
+		t.Fatal(err)
+	}
+	out := aead.Seal(append([]byte(magic), nonce...), nonce, plain, s.additional(env, all))
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(s.path(env, all), out, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// The key CNSA 1.0 wants is SHA-384. Sealing independently with it and opening
+// through Load fails if the derivation goes back to sha256.New.
+func TestTheKeyIsDerivedWithSHA384(t *testing.T) {
+	s := store(t, "n1", "key")
+	sealWith(t, s, sha512.New384, "key", "base", false)
+	got, err := s.Load("base", false)
+	if err != nil {
+		t.Fatalf("a file sealed under an HKDF-SHA-384 key did not open: %v", err)
+	}
+	if !bytes.Contains(got.Pillar, []byte(canary)) {
+		t.Errorf("record did not survive: %+v", got)
+	}
+}
+
+// A cache written before the move to SHA-384 must not open, must not panic and
+// must not hand back stale data. What Load returns for it is a failure to open,
+// not ErrNone: the node logs it and carries on as though it had no copy, and
+// the next successful fetch overwrites the file at the same path.
+func TestACacheSealedUnderTheSHA256KeyDoesNotOpenAndIsReplacedBySave(t *testing.T) {
+	s := store(t, "n1", "key")
+	sealWith(t, s, sha256.New, "key", "base", false)
+
+	got, err := s.Load("base", false)
+	if err == nil || got != nil {
+		t.Fatalf("an old cache opened: %+v, %v", got, err)
+	}
+	if errors.Is(err, ErrNone) {
+		t.Errorf("an old cache gave ErrNone, which the node would not log: %v", err)
+	}
+
+	if err := s.Save("base", false, record()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Load("base", false); err != nil {
+		t.Errorf("a fetch after the upgrade did not restore the cache: %v", err)
 	}
 }

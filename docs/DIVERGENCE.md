@@ -69851,6 +69851,57 @@ served under `sha384`, or a `sha256`-signed tree served by a `sha384`
 hub, which is read from the code; a FIPS build; and the mixed fleet
 beyond the one test. No CHANGELOG entry: no behaviour changed.
 
+### 5.983 The cached pillar's key came from HKDF-SHA-256 in a SHA-384 profile (2026-12-25)
+
+**The defect.** `internal/pillarstore` sealed a node's last known good
+pillar under an AES-256-GCM key from `hkdf.Key(sha256.New, der, ...)`, the
+node's private key DER being the input. The rest of the profile is CNSA 1.0
+with post-quantum hybrids (5.783) and its signatures are over SHA-384
+(5.786); this derivation was not. SPEC 25.3 and the package comment
+both said HKDF-SHA-256, so the two agreed with each other and with the code,
+and the defect was only that the choice was never made against the profile.
+The encrypted-pillar envelope (SPEC 25.3, ECDH or RSA-OAEP, HKDF-SHA-256) is
+a different key and a different code path and is not changed here.
+
+**The change.** The derivation is `hkdf.Key(sha512.New384, ...)`. `info`
+and the file magic stay as they were: the hash already changes the key, so a
+version bump would only add a second way to say the same thing. The file
+name in `path()` is a SHA-256 of the environment, which is a name and not a
+key, and is left alone, so a new file replaces the old one at the same path.
+SPEC 25.3's two rows, the paragraph in 12.8 and the package comment, which
+the handbook's generated chapter copies, now say SHA-384.
+
+**What an old cache does.** The package comment said a file sealed under an
+old key "is ErrNone until the next successful fetch". It is not: `Load`
+reads the file, finds the magic, and `aead.Open` fails, so `Load` returns
+`does not open under this node's key: cipher: message authentication
+failed`, which is not `ErrNone`. For the node the result is the same: in
+`lastKnownGoodPillar` any error returns no pillar, and a non-`ErrNone` one
+is logged first as `the last known good pillar cannot be used`. A run
+during an outage then fails as it would for a node with no copy, and no
+stale data is served. The next successful fetch calls `keepPillar`, whose
+`Save` overwrites the file under the new key. There is no fallback to the
+old key: it would keep a SHA-256-derived key openable, which is what this
+removes, and the only thing it could rescue is a cache that the next
+successful fetch replaces anyway. The comment is corrected.
+
+**What was measured.** `TestTheKeyIsDerivedWithSHA384` seals a file with an
+independent SHA-384 derivation and opens it through `Load`;
+`TestACacheSealedUnderTheSHA256KeyDoesNotOpenAndIsReplacedBySave` seals one
+with an independent SHA-256 derivation and expects a failure to open that is
+not `ErrNone`, no record, and a good `Load` after a `Save`. With `sha256.New`
+put back in the code, both fail (the first with `message authentication
+failed`, the second because the old file opened); with SHA-384 both pass.
+
+**Not run.** Nothing was run against a real node: the first fetch after an
+upgrade re-sealing a cache that an earlier build wrote, and the warning line
+appearing in a real log during an outage before that fetch, are read from
+the code and exercised only through `Store`, not through `halite-node`. The
+FIPS build was not run: `crypto/hkdf` with SHA-384 is approved there, and
+`fips140=only`'s 112-bit minimum for an HKDF key (5.809 lists this
+package's 3-byte test key among what it refuses) concerns the key's length,
+not the hash, and was not re-measured.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
