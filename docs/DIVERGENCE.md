@@ -69660,12 +69660,44 @@ every entry and checked against its section. `docs/upgrading-from-0.2.0.md`
 gains the items with an order or an upgrade-day step, in its existing
 steps, and a rollback note for 5.852 and 5.853.
 
-**Not verified.** Nothing was run for this: each item restates what its
-section ran or did not. The rollback note is read from 5.852 and 5.853
-together, and neither section ran a rollback. Entries were judged from
-their text; one judged to change nothing an operator configured
-(5.804.14, which acts only on a certificate written while the API runs)
-is not listed.
+**Not verified, when written.** Nothing was run for the first draft: each
+item restated what its section ran or did not, and the rollback note was
+read from 5.852 and 5.853 together. Entries were judged from their text;
+one judged to change nothing an operator configured (5.804.14, which acts
+only on a certificate written while the API runs) is not listed.
+
+**Then run, 2026-12-24.** The guide was followed in a Vultr lab from the
+published 0.2.0 archive to main at `e4df5e3a`: a FreeBSD 15.1 host with
+the hub, the API and a node, and a FreeBSD 14.5 node requiring signed
+jobs, through step 6, "Verify", and a rollback of the 14.5 node and
+forward again. It found nine places where the draft, or the guide before
+it, was wrong, and the guide now says what the run showed:
+- `keys signer create` without `--out` moved the running 0.2.0 hub's
+  `pki/` into `pki/hub/`, and left the key on the hub;
+- the old binary signs for 0.2.0 nodes only with `--pki-dir
+  <pki_dir>/hub`;
+- the troubleshooting row for a 0.2.0 node quoted a new node's refusal;
+  the 0.2.0 node says `the job's signature is not base64: illegal base64
+  data at input byte 140`;
+- `make install` also replaces `halite-node`, `halite-api` and every
+  service script, keeping no copy;
+- `keys operator renew` renewed a 0.2.0 operator's P-256 key and called
+  it P-384 (refused from PR 1255 on); `keys operator create` is the step;
+- the hub logs an `event.listen` refusal as `event stream refused by
+  policy`, and the API's client sees HTTP 200 and no error;
+- taking `GODEBUG=tlsauth=all` out stops an API whose serving
+  certificate is 0.2.0's P-256 one;
+- a node rolled back to 0.2.0 after steps 5 and 6 refuses step 5's
+  ML-DSA-87 signer line and its pre-rotation `hub_fingerprint`, because
+  0.2.0 does not read `ca-retired.crt`;
+- going forward again leaves `node-mldsa87.crt` and `.key` at the top of
+  `pki/`, which the guide now says to move by hand. That migration is a
+  code defect, left to its own entry.
+
+The run did not reach extensions, KMS, FIPS, relays, peers outside
+halite, quiesce, `grains.d` ownership, the `halite_highstate` script, a
+symbolic-link log, or rolling back a hub, an API or a shared host; the
+guide's last section lists them.
 
 ## 6. Everything else not started
 

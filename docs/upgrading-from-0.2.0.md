@@ -11,8 +11,10 @@ Later changes in the same release refuse configurations that 0.2.0
 accepted: file owners, the node's directories and logs, policy grants, and
 TLS peers (DIVERGENCE 5.694 to 5.933). `CHANGELOG.md`'s "Before you upgrade: what
 breaks" lists every one. This page has the ones with an order, or that
-need doing on the day. They were **not** run with the steps below: each
-says which DIVERGENCE section records it, and what that section ran.
+need doing on the day. Each says which DIVERGENCE section records it.
+The whole page was then run from the 0.2.0 release on FreeBSD 15.1 and
+14.5 on 2026-12-24, and each step says what that run showed; the end of
+the page lists what it did not reach.
 
 This page puts the operator's work in the one order that was run end to
 end, and says which steps were run and which were not. Use it with the
@@ -40,14 +42,16 @@ The short form:
    its environment while the CA is P-256, or while a peer it connects to
    is. Keep the old `halite-hub`
    binary: until a node is upgraded, only the old binary can sign a job
-   for it. Start the new hub once **before** running `make install` again.
+   for it, with `--pki-dir <pki_dir>/hub`. Start the new hub once
+   **before** running `make install` again, and copy the old node and API
+   binaries first: `make install` replaces them.
 3. **Upgrade every node** before its certificate is due for renewal. Its
    state, cache and logs move.
 4. **Then** move the extensions to the new keys.
 5. **Then** add the ML-DSA-87 signer lines, and remove the P-256 ones.
-6. **Then** rotate the enrollment CA off P-256, and take
-   `GODEBUG=tlsauth=all` out again, unless a peer outside halite still
-   needs it.
+6. **Then** rotate the enrollment CA off P-256, re-issue a P-256 API
+   serving certificate on P-384, and take `GODEBUG=tlsauth=all` out
+   again, unless a peer outside halite still needs it.
 
 ## Before you start
 
@@ -79,6 +83,10 @@ Also:
 - **The old `halite-hub` binary kept** where an operator can run it, for
   example `/usr/local/bin/halite-hub.0.2.0`. Step 2 says why. Chapter 36's
   `install` and `mv` already keep it.
+- **Copies of the old `halite-node` and `halite-api` binaries and of the
+  service scripts**, too, for example `halite-node.0.2.0`. Step 2's `make
+  install` replaces all three binaries and every rc.d script in place and
+  keeps no copy (lab run, 2026-12-24).
 
 ## Procedure
 
@@ -94,11 +102,24 @@ halite: key_algorithm "ecdsa-p256" is P-256, and this build issues only ecdsa-p3
 The 0.2.0 hub does not need the line either: P-256 was its default.
 
 **Signer keys, if nodes require signatures.** Make the new key now, with
-the new `halite-hub` (run it from the archive; it need not be installed):
+the new `halite-hub` (run it from the archive; it need not be installed),
+**always with `--out`**, and on a machine that is not the hub:
 
 ```sh
-halite-hub keys signer create ops
+halite-hub keys signer create ops --out /path/off/the/hub/ops
 ```
+
+Without `--out` it writes to `<pki_dir>/hub/signer-ops.key`, and to get
+there it moves the 0.2.0 hub's flat `pki/` into `pki/hub/` **under the
+running 0.2.0 hub**. The lab run of 2026-12-24 showed it on a copy of the
+hub's `pki/`: `ca.key`, `hub.*` and `operator-*` moved, and the 0.2.0
+binary then said `halite: reading /root/sim/pki/ca.key: open
+/root/sim/pki/ca.key: no such file or directory`. A 0.2.0 hub restarted
+after that makes a new CA (the warning above). It also leaves the private
+key on the hub. With `--out` the run left `pki/` untouched. `--out` names
+the files without their extension: `--out /root/signer/ops384` wrote
+`ops384.key` and `ops384.pub`, and `--out .../signer-ops.key` wrote
+`signer-ops.key.key`.
 
 It writes one `.key` file holding a P-384 key and an ML-DSA-87 key, and a
 `.pub` file of **two lines**. Add **only the first line**, the P-384 one,
@@ -165,15 +186,28 @@ run for this page):
 - Anything that checks a `-fips` binary's `version` for `module v1.0.0`
   must look for `v1.26.0`.
 
-**The API's role** (DIVERGENCE 5.910; not run for this page). The new hub
-authorizes its event stream as the runner `event.listen`, and filters it
-by the caller's scope. The API reads that stream with its own certificate,
-so the API service's role (`cert:CN=api` by default) must hold
-`event.listen` against `*` **before the new hub starts**, or the API's
-event stream is refused. The hub's refusal begins `the event stream is
-event.listen, and`. Handbook chapter 32's `api-service` role already has
-the grant. The name is not new: the 0.2.0 API authorized its own callers'
-streams against it (read from the code at `13efcb54`).
+**The API's role** (DIVERGENCE 5.910). The new hub authorizes its event
+stream as the runner `event.listen`, and filters it by the caller's scope.
+The API reads that stream with its own certificate, so the API service's
+role (`cert:CN=api` by default) must hold `event.listen` against `*`
+**before the new hub starts**, or the API's event stream is refused.
+0.2.0's chapter 32 `api-service` role already has the grant, so this
+matters only for a role written otherwise. The name is not new: the 0.2.0
+API authorized its own callers' streams against it.
+
+The refusal is easy to miss, because the client sees no error. In the
+lab run of 2026-12-24, with the grant taken out, a client of the API's
+stream got HTTP 200 and then only the comment `: the hub ended this
+stream; reconnect with Last-Event-ID to carry on`. The reason is in the
+logs. The hub's says:
+
+```
+{"component":"hub","level":"warn","msg":"event stream refused by policy","principal":"cert:CN=api","reason":"no rule in [api-service] permits event.listen against \"\"",...}
+```
+
+and the API's says `the event stream ended`, with the error
+`/v1/events: the event stream is event.listen, and no rule in
+[api-service] permits event.listen against ""`.
 
 The rest of the policy list in `CHANGELOG.md` (wildcards that no longer
 grant, targeting on pillar, `pillarenv` against `allow_env`) takes effect
@@ -218,7 +252,8 @@ As chapter 36 says. At its first start the new hub:
 hub's evidence receipts.
 
 **Then `make install`, and not before** (DIVERGENCE 5.852; this order is
-recorded there and was not run). `make install` run as root now makes the
+recorded there, and the lab run of 2026-12-24 ran it on a FreeBSD 15.1 host
+with the hub, the API and a node). `make install` run as root now makes the
 configuration root and `pki` root's, and only `pki/hub` the hub's. The new
 hub moves 0.2.0's flat `pki/` into `pki/hub/` at its first start (5.836),
 and it cannot do that once `pki` is root's. `make install` also installs
@@ -230,6 +265,21 @@ the binaries, so do not use it to put the new hub in place:
    the hub's.
 3. Then run `make install` as root, on this host and on every other host
    it was used on, to correct the owners.
+
+In the lab that left the configuration root and `pki` root's and
+`pki/hub` the hub account's, as 5.852 says. **It also replaced
+`halite-node` and `halite-api`** in `/usr/local/bin`, keeping no copy, and
+every rc.d script: `halite_api`, `halite_highstate`, `halite_hub` and
+`halite_node`. So, on a host that runs the hub and the API or a node:
+
+- the node there runs the new binary from its next restart, before step
+  3, with the new script's log path (step 3 says what moves);
+- the API there runs the new binary from its next restart;
+- the 0.2.0 `halite-node` and `halite-api` are gone unless you copied
+  them first ("Before you start").
+
+On a node-only host, `make install-service` installs the `halite_hub` and
+`halite_api` scripts as well as the node's.
 
 5.852 gives moving the files by hand as the other way. After `make
 install`, a node runs a `grains.d` program only when it and the directory
@@ -271,20 +321,46 @@ Against a hub without the route, such as 0.2.0, the
 API checks reachability as before and warns once that the hub predates
 the route. That fallback was run against a later build without the route,
 not against 0.2.0, so upgrading the API before the hub is read from that
-run.
+run. In the lab run of 2026-12-24, with the hub upgraded first,
+`readyz` answered `ready` once the hub and the API both ran the new build
+with `GODEBUG=tlsauth=all`.
+
+**Do not restart a 0.2.0 API between the two upgrades.** The new hub's
+first start moves the API's operator pair out of `pki/` into `pki/hub/`.
+In the lab the running 0.2.0 API went on presenting the pair it held in
+memory, and logged `the client certificate on disk cannot be loaded; the
+previous one is still being presented`. A 0.2.0 API started in that
+window looks for the pair in `pki/` and does not find it (not tried). The
+new API found it in `pki/hub/`. After `make install` (above) a restart
+starts the new API, which is this step.
 
 **Signing for nodes not yet upgraded.** The new `halite-hub run` refuses
 the P-256 key (`the curve is P-256, and job and tree signing accept only
 P-384`), and it signs a P-384 key over SHA-384, which a 0.2.0 node cannot
 check. **Sign jobs for 0.2.0 nodes with the old binary**, which works
-through the new hub:
+through the new hub, **with `--pki-dir <pki_dir>/hub`**. The new hub's
+first start moved the operator pairs into `pki/hub/`, and the old binary
+looks in `pki/`. Without the flag, with or without `GODEBUG`, the lab run
+of 2026-12-24 got (exit 1):
+
+```
+halite: reading /usr/local/etc/halite/pki/operator-ed.crt: open /usr/local/etc/halite/pki/operator-ed.crt: no such file or directory
+```
+
+With it, for example `halite-hub.0.2.0 run h14 test.ping --as ed
+--sign-key <key> --pki-dir /usr/local/etc/halite/pki/hub`, the P-256 key
+and the new key's P-384 half both answered `True`, and a signed highstate
+succeeded.
 
 | Signed by | Key | 0.2.0 node | New node |
 |---|---|---|---|
-| old `halite-hub` | P-256 | accepted | refused (P-256 key skipped) |
-| old `halite-hub` | new key (its P-384 half) | accepted | refused: signed over SHA-256 |
+| old `halite-hub` | P-256 | accepted | refused: `the signature does not verify against any of this node's 1 trusted signer key(s)` (the P-256 key was skipped) |
+| old `halite-hub` | new key (its P-384 half) | accepted | refused: `the job is signed over SHA-256 with a P-384 key, which a signer older than this node makes` |
 | new `halite-hub` | P-256 | not sent: the CLI refuses the key | not sent |
-| new `halite-hub` | new key | refused | accepted |
+| new `halite-hub` | new key | refused: `the job's signature is not base64: illegal base64 data at input byte 140` | accepted |
+
+Each refusal reaches the operator after `refused: this node requires a
+signature for test.ping (every job): `; the texts are the lab run's.
 
 So while the estate is mixed, a signed job goes to old nodes from the old
 binary and to new nodes from the new one. Target them apart: `halite-hub
@@ -329,13 +405,27 @@ pair, since it looks for that pair at startup (5.804.8). A relay gets its
 own ML-DSA-87 pair in `relay_pki_dir` at its next renewal, as a node does,
 and presents it from then on without a restart (5.804.9).
 
-**Operator certificates** (DIVERGENCE 5.804.15; not run against a live
-hub). Nothing renewed an operator's ML-DSA-87 half before this release.
-`halite-hub keys operator renew <name>` renews both halves together when
-either has less than `--within` (default 720h) left, keeping the keys,
-and does nothing otherwise, so a timer or a state can run it daily. Salt's
-`x509.certificate_managed` renews only the P-384 half: the ML-DSA-87 half
-then expires on its own, and from that day a hub under
+**Operator certificates** (DIVERGENCE 5.804.15). **A 0.2.0 operator's
+first certificate on the new hub comes from `halite-hub keys operator
+create <name>`, not from `renew`.** `create` replaces the pair with a new
+P-384 key and adds the ML-DSA-87 half; whatever presents the old pair
+needs the new one. `renew` keeps the key, and a 0.2.0 operator's key is
+P-256. In the lab run of 2026-12-24 the build then on main renewed one
+anyway: it said `because the P-384 certificate has 720h0m0s left, less
+than --within` and `renewed /usr/local/etc/halite/pki/hub/operator-ed.crt,
+same key`, and `openssl` read the result as `NIST CURVE: P-256`, a key
+the hub refuses once `GODEBUG=tlsauth=all` comes out. A 0.2.0 operator
+certificate lives 30 days, so with the 720h default it is always due.
+From PR 1255 on, `renew` refuses a P-256 key and names `keys operator
+create`. Step 6's `create` for each operator is what corrected it in the
+lab.
+
+After that, `halite-hub keys operator renew <name>` renews both halves
+together when either has less than `--within` (default 720h) left,
+keeping the keys, and does nothing otherwise, so a timer or a state can
+run it daily. Nothing renewed an operator's ML-DSA-87 half before this
+release. Salt's `x509.certificate_managed` renews only the P-384 half:
+the ML-DSA-87 half then expires on its own, and from that day a hub under
 `GODEBUG=tlsauth=pq` refuses the operator. Move such a state to the
 command.
 
@@ -352,8 +442,10 @@ file backups taken before the upgrade stay in the old one, where
 `file.list_backups` and `file.restore_backup` no longer look: copy any you
 need. `halite-node doctor` has a new check, `state directories`. A node
 whose `node.yaml` sets `state_dir` or `cache_dir` is not changed. The move
-was run on FreeBSD 15.1 in a jail; on Linux and Windows it was read from
-the code, not run. A rollback has to allow for it: [Rolling
+was run on FreeBSD 15.1 in a jail, and in the lab run of 2026-12-24 on a
+FreeBSD 15.1 node sharing the hub's host and a FreeBSD 14.5 node (both
+moved to `/var/db/halite-node`); on Linux and Windows it was read from the
+code, not run. A rollback has to allow for it: [Rolling
 back](#rolling-back), "The node's state directory".
 
 **The logs move** (DIVERGENCE 5.933, 5.886). The FreeBSD rc.d, OpenRC and
@@ -365,9 +457,12 @@ old files. The scripts come with `make install-service`, not with the
 binary, and a cron line copied from the operations guide has to be
 changed by hand. The FreeBSD rc.d scripts also refuse to start a service whose log
 is a symbolic link or not a regular file: `is a symbolic link or not a
-regular file; not starting.` 5.933's scripts were checked with `sh -n`
-and not run under rc.subr, OpenRC or sysvinit; 5.886's check was run under
-`sh` with `chown` and `install` recorded, not on FreeBSD as root.
+regular file; not starting.` In the lab run of 2026-12-24 the FreeBSD
+`halite_node` script, under rc.subr on 15.1 and 14.5, wrote
+`/var/log/halite-node.log` and left `/var/log/halite/node.log` in place.
+Not run: the `halite_highstate` script and its log, OpenRC, sysvinit, and
+the refusal of a symbolic link, which 5.886 ran only under `sh` with
+`chown` and `install` recorded.
 
 **The systemd units** (DIVERGENCE 5.709). `halite-node.service` and
 `halite-highstate.service` now set `PrivateTmp=no`, so a state that
@@ -442,9 +537,36 @@ halite-hub keys rotate-ca finish
   and `status` does not name it. Issue each one again before `finish`.
 - Copy the new `ca.crt` to every `halite-api`, and rotate each relay's CA
   on the relay.
-- A node keeps working on its old `hub_fingerprint`, because it matches a
-  CA in `ca-retired.crt`. A node enrolling from now on pins the new CA:
-  change the fingerprint in whatever enrolls nodes.
+- A node of the new build keeps working on its old `hub_fingerprint`,
+  because it matches a CA in `ca-retired.crt`. **A 0.2.0 binary does not
+  read `ca-retired.crt`,** so a node rolled back to 0.2.0 after this step
+  refuses to start on the old fingerprint ([Rolling back](#rolling-back),
+  "A node rolled back after step 5 or 6"). A node enrolling from now on
+  pins the new CA: change the fingerprint in whatever enrolls nodes, and
+  in each node's `node.yaml` if you may roll it back.
+- **Re-issue the API's serving certificate on P-384 first**, if it is
+  still 0.2.0's P-256 one (0.2.0's chapter 32 made it with `prime256v1`,
+  and "Before you start" allowed `GODEBUG` instead). In the lab run of
+  2026-12-24 the API did not start once the setting came out:
+
+  ```
+  halite: /usr/local/etc/halite/pki/api.crt holds a P-256 certificate ("halite-lab-freebsd15"), and this process refuses P-256 certificates: GODEBUG tlsauth=no256ecc, the default of halite-hub and halite-api (DIVERGENCE 5.804.10), so nothing that depends on it can connect; start this process with GODEBUG=tlsauth=all until it is replaced by a P-384 one, a CA by `halite-hub keys rotate-ca`
+  ```
+
+  A certificate made on `secp384r1` fixed it. Handbook chapter 32, step 3,
+  has the recipe:
+
+  ```sh
+  openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
+      -keyout /etc/halite/pki/api.key -out /etc/halite/pki/api.crt \
+      -days 365 -subj "/CN=$(hostname)" \
+      -addext "subjectAltName=DNS:$(hostname),DNS:api.example.com,DNS:localhost,IP:127.0.0.1"
+  sudo chown halite /etc/halite/pki/api.key && sudo chmod 0600 /etc/halite/pki/api.key
+  ```
+
+  Use the paths `tls_cert` and `tls_key` name (`/usr/local/etc/halite/...`
+  on FreeBSD), and the names your clients use. A certificate from your
+  own CA must not be P-256 or Ed25519 either.
 - **Then take `GODEBUG=tlsauth=all` out** of the hub's and the API's
   environment and restart them, unless a peer outside halite still has a
   P-256 or Ed25519 certificate (step 2, "Peers outside halite"). If the
@@ -472,8 +594,11 @@ halite-hub keys rotate-ca finish
 |---|---|---|
 | The new hub does not start: `key_algorithm "ecdsa-p256" is P-256` | Step 1 skipped | Remove the line |
 | A 0.2.0 node does not start: `job signing is ECDSA`, or `an Ed25519 public key is 32` | An ML-DSA-87 or P-384 line reached a node before its upgrade | Remove the line on the node by hand, or upgrade it |
-| An upgraded node refuses every signed job | It has no P-384 key in `job_signer_keys`, or the job was signed by the old binary | Add the P-384 line by hand; sign with the new binary |
-| A 0.2.0 node refuses a signed job: `does not verify against any` | Signed by the new binary | Sign with the old binary until the node is upgraded |
+| An upgraded node refuses every signed job: `the signature does not verify against any of this node's 1 trusted signer key(s)`, or `the job is signed over SHA-256 with a P-384 key` | It has no P-384 key in `job_signer_keys`, or the job was signed by the old binary | Add the P-384 line by hand; sign with the new binary |
+| A 0.2.0 node refuses a signed job: `the job's signature is not base64: illegal base64 data at input byte 140` | Signed by the new binary | Sign with the old binary, with `--pki-dir <pki_dir>/hub`, until the node is upgraded |
+| The old binary exits 1: `halite: reading <pki_dir>/operator-<name>.crt: open ...: no such file or directory` | The new hub moved the operator pairs into `pki/hub/` | Give the old binary `--pki-dir <pki_dir>/hub` |
+| After `GODEBUG=tlsauth=all` comes out, the API does not start: `halite: <pki_dir>/api.crt holds a P-256 certificate` | Its serving certificate is still 0.2.0's P-256 one | Issue it again on P-384 (step 6), or put the setting back |
+| A rolled-back 0.2.0 node does not start, and rc.d says only `could not enrol (exit 1); not starting` | Step 5's ML-DSA-87 signer line, or a `hub_fingerprint` from before step 6 | [Rolling back](#rolling-back), "A node rolled back after step 5 or 6" |
 | A 0.2.0 node's renewal is refused: `the request's key is P-256` | Expected once the hub is upgraded | Upgrade the node before its certificate expires |
 | `rotate-ca finish` is refused | Something holds a certificate from the old CA | `rotate-ca status` names it; operators need a new certificate |
 | An older hub logs `created a new enrollment CA` (level `warn`) and every node logs `x509: certificate signed by unknown authority` | The older hub started on a `pki/` whose files had been moved into `pki/hub/`, and made a new CA beside it | Stop it at once. [Rolling back](#rolling-back), "If the older hub already started" |
@@ -601,7 +726,26 @@ exercised.
 When it was done in this way, the older binaries came up on the same CA (the
 hub's `ca.key` checksum and the `ca_fingerprint` in its log were unchanged),
 the node reconnected, and `renew --force` exited 0. Starting the **new**
-binaries again then migrated the same files again with no conflict.
+binaries again then migrated the same files again with no conflict. Those
+runs had no ML-DSA-87 node pair.
+
+**A node with an ML-DSA-87 pair** (from step 3's second renewal on) is
+not moved back whole when it goes forward again. In the lab run of
+2026-12-24, `undo-pki-layout` moved `node/node-mldsa87.crt` and `.key` to
+the top of `pki/` with the rest; the new node, started again, moved
+`ca-retired.crt`, `ca.crt`, `node.crt`, `node.key`, the renewed keys and
+`template-random.key` into `pki/node/`, and **left `node-mldsa87.crt` and
+`node-mldsa87.key` at the top**. `halite-node doctor` then named no
+ML-DSA-87 certificate. Move the pair into `pki/node/` by hand, with the
+node stopped:
+
+```sh
+cd <pki_dir>
+mv node-mldsa87.crt node-mldsa87.key node/
+```
+
+That command was not run in the lab, and what the node's next renewal
+does with a pair left at the top was not watched.
 
 ### Shared host
 
@@ -676,20 +820,53 @@ This recovery was not run end to end: the runs stopped at the refusal.
 Whether the nodes reconnect afterwards is therefore shown only by the runs
 of the procedure on a layout that had not been damaged.
 
-### The node's state directory, and the owners `make install` set
+### A node rolled back after step 5 or 6
 
-Neither was run as a rollback, and no DIVERGENCE section records one. This
-is what the two changes say, read together.
+Run in the lab on 2026-12-24 for one node (FreeBSD 14.5, requiring
+signed jobs), after steps 5 and 6. `halite-node undo-pki-layout` worked as
+"The command" above prints. The 0.2.0 node then refused to start twice,
+and each time `service halite_node start` showed only:
+
+```
+/usr/local/etc/rc.d/halite_node: WARNING: halite_node could not enrol (exit 1); not starting
+```
+
+The reason was in `/var/log/halite-node.log`, or from running the binary
+by hand:
+
+1. **Step 5's ML-DSA-87 signer line.**
+   `halite: job_signer_keys: the key for ops384 is *mldsa.PublicKey and job signing is ECDSA`.
+   Remove that line from `job_signer_keys` and keep the P-384 one.
+2. **The fingerprint from before step 6.** 0.2.0 does not read
+   `ca-retired.crt`:
+   `halite: the hub CA's fingerprint is dc:79:... and this node expects 53:a4:...; refusing to enrol`.
+   Set `hub_fingerprint` in `node.yaml` to the new CA's fingerprint,
+   from `halite-hub keys fingerprint`.
+
+With both done the node ran. Jobs signed by the old binary with the new
+key's P-384 half (and `--pki-dir <pki_dir>/hub`) succeeded, and `renew
+--force` exited 0 and gave a P-384 certificate. It logged `the hub's
+receipt does not verify against the CA this node pins; it is not filed`
+for a receipt, which was not followed up. Going forward again needs the
+ML-DSA-87 pair moved by hand (above), and the ML-DSA-87 signer line put
+back.
+
+Not run: the hub, the API or a shared host rolled back after step 5 or 6.
+
+### The node's state directory, and the owners `make install` set
 
 - **The node's state directory** (DIVERGENCE 5.853). An older node's
   default `state_dir` is the old directory, and the new node's first start
-  moved its entries out of it. Started on that default, the older node
-  finds neither `signed-jobs`, its record of the signed jobs it has run,
-  nor its `evidence` chain. Before it starts, set `state_dir` and
-  `cache_dir` in its `node.yaml` to the new directories, or move the
-  entries back. With `state_dir` set, a new node started again later moves
-  nothing.
-- **The owners** (DIVERGENCE 5.852). Once `make install` has made `pki`
+  moved its entries out of it, so the older node would find neither
+  `signed-jobs`, its record of the signed jobs it has run, nor its
+  `evidence` chain there. Before it starts, set `state_dir` and
+  `cache_dir` in its `node.yaml` to the new directories. In the lab
+  rollback above that is what was done, and the 0.2.0 node kept its
+  evidence record in `/var/db/halite-node/evidence`. Moving the entries
+  back instead was not tried. With `state_dir` set, a new node started
+  again later moves nothing.
+- **The owners** (DIVERGENCE 5.852). Not run as a rollback, and no
+  DIVERGENCE section records one. Once `make install` has made `pki`
   root's, the hub's account cannot create files in it, and the older hub
   keeps its files at the top of `pki` (above). Whether an older hub runs
   like that was not tried: check it before relying on it. Do not give
@@ -714,19 +891,46 @@ Not run: FreeBSD and Linux (the steps are the same programs, but this
 estate is mostly FreeBSD and none of it was run there); the API; a relay;
 extension bundles; KMS signers; FIPS builds; the trees and
 monitoring changes in step 1; the hub's 10-minute retry of a node that is
-behind (seen: the ask at the hub's start); and more than two nodes.
+behind (seen: the ask at the hub's start); and more than two nodes. The
+lab run of 2026-12-24, below, covers FreeBSD, the API and the retry.
 
 That rollback of the hub to 0.2.0 was run before a hub kept its files in
 `pki/hub/`, and says nothing about the rollback above.
 
-**The later changes** this page names (DIVERGENCE 5.694 to 5.933: the
-API's grant, quiesce, `make install`'s order, relays, peers outside
-halite, readiness, operator renewal, the node's directories, logs and
-units) were added on 2026-12-24 from their DIVERGENCE sections. None was
-run as part of this page; each paragraph says what its section ran. In
-particular nobody has run `make install` after the new hub's first start
-on an upgraded 0.2.0 hub, or upgraded an API from 0.2.0 and watched
-`readyz`.
+**The lab run of 2026-12-24** followed this page from the published 0.2.0
+release archive (checksum, release signature and attestation verified) to
+`main` at `e4df5e3a`, on two Vultr instances: FreeBSD 15.1-RELEASE-p8
+running the hub, the API and node `h15` on one shared `pki_dir`, and
+FreeBSD 14.5-RELEASE-p5 running node `h14` with `require_job_signature:
+true`. The estate was made by 0.2.0 with a P-256 CA, a P-256 API
+`tls_cert` and `key_algorithm` set. Run, in this page's order:
+
+- "Before you start" and its backups; step 1's `key_algorithm`, signer
+  key (with `--out`; without it on a copy of `pki/`), the P-384 and
+  ML-DSA-87 lines on a 0.2.0 node, and the API's `event.listen` grant
+  taken out and put back;
+- step 2: `GODEBUG` through `rc.conf`, the new hub's first start, the
+  refusals without `GODEBUG`, signing from both binaries to both kinds
+  of node (all four rows of the table), `make install` after the first
+  start, the API's upgrade and `readyz`;
+- step 3: both nodes, their state, `pki/` and log moving, the P-256
+  signer key skipped, the renewal at the hub's 10-minute retry, and
+  `keys operator renew` on a 0.2.0 operator;
+- steps 5 and 6, `rotate-ca` to `finish`, taking `GODEBUG` out, and
+  "Verify" (`mismatched: []`, both `ca.crt` files, signed jobs and
+  highstates, `verify-evidence`, `doctor`);
+- the rollback of `h14` to 0.2.0 after step 6, and forward again.
+
+What it found is written into the steps above, each marked "the lab run
+of 2026-12-24". Not exercised: step 4's extensions; KMS signers; FIPS
+builds; relays; LDAP, OIDC and other peers outside halite; the trees and
+monitoring items in step 1, including the `trust_keys_skipped` metrics;
+`grains.d` ownership; quiesce; rolling back the hub, the API or a shared
+host; the `key_algorithm` refusal against the live hub (it was removed
+first); the `halite_highstate` script and its log; the refusal of a
+symbolic-link log; and the 10-minute retry for more than two nodes.
+The other later items (5.694 to 5.933) that the run did not reach are as
+their DIVERGENCE sections record them.
 
 **The rollback of the `pki/` layout** was run on 2026-12-14, on `beastie`
 (FreeBSD, driven through a Linux compatibility shell), unprivileged, with a

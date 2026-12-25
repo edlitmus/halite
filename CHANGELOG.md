@@ -112,7 +112,10 @@ so are the items here that have an order, marked *(guide)*.
     new hub once first**, so that it moves its 0.2.0 flat `pki_dir` into
     `pki/hub` (5.836); afterwards it cannot. The node skips a `grains.d` program
     unless it and the directory are root's or the node's, and writable by
-    neither group nor others (5.852) *(guide)*.
+    neither group nor others (5.852) *(guide)*. `make install` also replaces
+    `halite-node`, `halite-api` and every service script in place, keeping no
+    copy, so copy the old binaries first; a node on the hub's host runs the new
+    build from its next restart (the guide's lab run, 2026-12-24).
   - The node's `state_dir` and `cache_dir` default to `/var/lib/halite-node`
     (`/var/db/halite-node` on the BSDs) and `/var/cache/halite-node`. Its first
     start moves its state out of the old directory unless `node.yaml` sets
@@ -139,10 +142,12 @@ so are the items here that have an order, marked *(guide)*.
   - `halite-api`'s `/v1/readyz` answers 503 once the hub refuses the API's
     operator certificate, where it used to answer `ready`: check the probe
     after upgrading both (5.804.18) *(guide)*.
-  - Nothing renews an operator's ML-DSA-87 half but `halite-hub keys operator
-    renew`. An estate that renews operator certificates with Salt's `x509`
-    states renews only the P-384 half: move to the command (5.804.15)
-    *(guide)*.
+  - A 0.2.0 operator's key is P-256: give each operator a new pair with
+    `halite-hub keys operator create <name>` once, not `renew`, which keeps
+    the key. After that, nothing renews an operator's ML-DSA-87 half but
+    `halite-hub keys operator renew`; an estate that renews operator
+    certificates with Salt's `x509` states renews only the P-384 half, so move
+    to the command (5.804.15) *(guide)*.
   - With EKS Pod Identity, a plain-HTTP `AWS_CONTAINER_CREDENTIALS_FULL_URI` is
     refused unless it names loopback, `localhost` or one of the container
     credential addresses the entry lists: use HTTPS (5.738).
