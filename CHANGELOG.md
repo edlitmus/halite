@@ -58,6 +58,14 @@ is a pre-release in `release.yml`, so it is marked as one.
   declared `fsevents` beacon is gone; a configuration that names it stopped the node before and
   still does, now as an unknown beacon. (5.990, #1268)
 
+- **An `inotify` beacon on Linux.** Salt's `inotify` beacon, with the same configuration and
+  the same events (`change: IN_MODIFY`, tagged with the directory), checked against pyinotify,
+  the library Salt's beacon uses. A configuration that names it no longer stops the node.
+  Overflow of the kernel's queue between polls is reported as one `overflow` event with
+  `gap: True`, and a watch refused at `fs.inotify.max_user_watches` as `watch_limit`. Salt's
+  top-level `coalesce` is refused; use `coalesce_window`. The same refusal now applies to any
+  setting beside `files` in `kqueue`. (5.991, #1269)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
