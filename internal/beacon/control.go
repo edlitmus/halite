@@ -93,6 +93,8 @@ func (e *Engine) Modify(name string, config *value.Map) error {
 		return err
 	}
 
+	var replaced []*Instance
+	defer func() { e.release(replaced...) }()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i, existing := range e.Instances {
@@ -106,6 +108,7 @@ func (e *Engine) Modify(name string, config *value.Map) error {
 		if !in.saidEnabled {
 			in.Disabled = existing.Disabled
 		}
+		replaced = append(replaced, existing)
 		e.Instances[i] = in
 		e.logf("info", "beacon modified", "beacon", name)
 		return nil
@@ -115,12 +118,15 @@ func (e *Engine) Modify(name string, config *value.Map) error {
 
 // Delete removes a beacon.
 func (e *Engine) Delete(name string) error {
+	var removed []*Instance
+	defer func() { e.release(removed...) }()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	for i, in := range e.Instances {
 		if in.Name != name {
 			continue
 		}
+		removed = append(removed, in)
 		e.Instances = append(e.Instances[:i], e.Instances[i+1:]...)
 		e.logf("info", "beacon deleted", "beacon", name)
 		return nil
@@ -156,8 +162,11 @@ func (e *Engine) SetEnabled(name string, on bool) error {
 
 // Reset drops every beacon.
 func (e *Engine) Reset() error {
+	var removed []*Instance
+	defer func() { e.release(removed...) }()
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	removed = e.Instances
 	e.Instances = nil
 	e.logf("warn", "every beacon was removed")
 	return nil
