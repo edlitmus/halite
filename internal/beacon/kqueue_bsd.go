@@ -7,13 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"syscall"
 
 	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/regexcompat"
 	"github.com/edlitmus/halite/internal/value"
 )
 
@@ -57,29 +55,13 @@ const kqueueWatched = syscall.NOTE_WRITE | syscall.NOTE_EXTEND | syscall.NOTE_AT
 
 // kqueueRoot is one configured path.
 type kqueueRoot struct {
-	path            string
-	mask            map[string]bool
-	recurse         bool
-	autoAdd         bool
-	excludePrefix   []string
-	excludePatterns []*regexp.Regexp
+	path    string
+	mask    map[string]bool
+	recurse bool
+	autoAdd bool
+	pathExcludes
 }
 
-func (r *kqueueRoot) excluded(path string) bool {
-	for _, p := range r.excludePrefix {
-		if strings.HasPrefix(path, p) {
-			return true
-		}
-	}
-	for _, re := range r.excludePatterns {
-		if re.MatchString(path) {
-			return true
-		}
-	}
-	return false
-}
-
-// kqueueWatch is one open descriptor.
 type kqueueWatch struct {
 	fd   int
 	path string
@@ -196,46 +178,6 @@ func (r *kqueueRoot) read(settings *value.Map) error {
 			return fmt.Errorf("%q is not a kqueue setting; the settings are mask, recurse, auto_add and exclude", key)
 		}
 	}
-	return nil
-}
-
-// addExclude reads one `exclude` item as Salt does: a mapping whose
-// `regex` is true is a regular expression, a string with `*` is a glob
-// in which `*` crosses directories (fnmatch, not filepath.Match), and
-// anything else is a path prefix.
-func (r *kqueueRoot) addExclude(item any) error {
-	if m, ok := item.(*value.Map); ok {
-		for _, e := range m.Entries() {
-			pattern := value.KeyString(e.Key)
-			opts, _ := e.Val.(*value.Map)
-			isRegex := false
-			if opts != nil {
-				if v, ok := opts.Get("regex"); ok {
-					isRegex = value.Truthy(v)
-				}
-			}
-			if !isRegex {
-				return r.addExclude(pattern)
-			}
-			re, err := regexcompat.Compile(pattern)
-			if err != nil {
-				return fmt.Errorf("exclude %q: %w", pattern, err)
-			}
-			r.excludePatterns = append(r.excludePatterns, re)
-		}
-		return nil
-	}
-	s := value.KeyString(item)
-	if !strings.Contains(s, "*") {
-		r.excludePrefix = append(r.excludePrefix, s)
-		return nil
-	}
-	// shortcut: only `*` and `?` are translated, not fnmatch's [seq]; add
-	// it if a configuration needs it.
-	quoted := regexp.QuoteMeta(s)
-	quoted = strings.ReplaceAll(quoted, `\*`, ".*")
-	quoted = strings.ReplaceAll(quoted, `\?`, ".")
-	r.excludePatterns = append(r.excludePatterns, regexp.MustCompile("^"+quoted+"$"))
 	return nil
 }
 

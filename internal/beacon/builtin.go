@@ -72,6 +72,16 @@ func New() *Registry {
 			Close:     closeKqueue,
 		},
 		Module{
+			Name: "fanotify",
+			Doc: "Fire when anything changes under a path, on its whole filesystem, " +
+				"reported by the kernel through fanotify; notification events only. " +
+				"`mounts` maps each path to `mask` and `exclude`. Needs root and Linux 5.9.",
+			Platforms: []string{"linux"},
+			Fn:        fanotifyBeacon,
+			Close:     closeFanotify,
+			Usable:    fanotifyUsable,
+		},
+		Module{
 			Name: "cert_info",
 			Doc: "Fire when a certificate expires within `notify_days`. `files` is a " +
 				"list of PEM certificate paths.",
@@ -98,16 +108,13 @@ func registerPending(r *Registry) {
 	pending := func(name, doc, when string, platforms ...string) Module {
 		return Module{Name: name, Doc: doc, Platforms: platforms, Pending: when}
 	}
-	// Their syscalls are not the blocker: inotify's are in the standard
-	// library on Linux, and golang.org/x/sys, which has fanotify's, is on
-	// SPEC 4.2's allowlist and vendored. Each is simply not written yet.
+	// Its syscalls are not the blocker: inotify's are in the standard
+	// library on Linux. It is simply not written yet.
 	const inotifyWhen = "a later change (issue 1269); `filechanges` polls today"
-	const fanotifyWhen = "a later change (issue 1270), which also vendors golang.org/x/sys/unix; `filechanges` polls today"
 	const readers = "a later phase, with a portable reader for it"
 
 	r.Add(
 		pending("inotify", "Watch files and directories through inotify.", inotifyWhen, "linux"),
-		pending("fanotify", "Watch a whole mount, or permission events, through fanotify.", fanotifyWhen, "linux"),
 		pending("watchdirs", "Watch directories through ReadDirectoryChangesW.", "phase 5, with Windows parity", "windows"),
 		pending("swapusage", "Fire when swap in use is above a threshold.", readers),
 		pending("cpuusage", "Fire when processor use is above a threshold.", readers),
