@@ -344,12 +344,15 @@ func (in *Instance) allow(now time.Time) bool {
 	in.bucketMu.Lock()
 	defer in.bucketMu.Unlock()
 	limit := in.rateLimit()
+	// Never less than one whole token, which is what an event costs: held
+	// at a limit below one, the bucket could never pay for any.
+	capacity := max(limit, 1)
 	if in.filled.IsZero() {
-		in.filled, in.tokens = now, limit
+		in.filled, in.tokens = now, capacity
 	}
 	in.tokens += now.Sub(in.filled).Seconds() * limit
-	if in.tokens > limit {
-		in.tokens = limit
+	if in.tokens > capacity {
+		in.tokens = capacity
 	}
 	in.filled = now
 	if in.tokens < 1 {

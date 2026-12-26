@@ -70170,6 +70170,30 @@ The grain now reads `hw.memsize` first. FreeBSD has no `hw.memsize`
 also take this path. On those, `hw.memsize` is assumed absent, which
 leaves their behaviour unchanged. That is not checked on any of them.
 
+### 5.990 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
+
+Each beacon instance has a token bucket, and it held at most `rate_limit`
+tokens. An event costs one. At `rate_limit: 0.5`, meant as one event every two
+seconds, the bucket stopped filling at half a token, and every event was
+refused for as long as the node ran. A debug line and
+`halite_beacon_rate_limited_total` were the only signs. Measured before the
+change: 0 of 100 events a minute apart were let through.
+
+The bucket now holds the limit or one token, whichever is more, and starts
+full. The hub's shared bucket already had that floor (5.233); the beacon's is
+a fourth copy that 5.233 did not count. It stays separate, because the shared
+one takes its burst as a whole number and a beacon's limit need not be one.
+Limits of 1 and above behave as they did.
+
+`TestARateLimitLetsThroughTheRateItNames` offers 100 events on a clock the test
+moves: at 0.5, all pass a minute apart, 50 pass a second apart, and 1 passes in
+an instant. It fails with the old cap, with the floor left out of the starting
+fill, and with a capacity of one for every limit. The existing test of the
+limit set 0.001 and asked only that something was refused, which a bucket that
+refuses everything satisfies.
+
+**Not run:** a node with this setting and a hub. The test drives the engine.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

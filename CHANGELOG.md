@@ -51,6 +51,10 @@ is a pre-release in `release.yml`, so it is marked as one.
   `mem_total` on a Mac gets a larger number after the upgrade. Other platforms are unchanged.
   (5.989)
 
+- **A beacon's `rate_limit` below 1 works.** It let nothing through at all, so `rate_limit: 0.5`
+  silenced the beacon. It now means one event every two seconds. A beacon you had configured
+  that way starts firing after the upgrade. (5.990)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
