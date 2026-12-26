@@ -19,7 +19,7 @@ import (
 // happened when it returns, so every change after it must be reported.
 func kernelSource(t *testing.T, dirs ...watchedDir) *dirSource {
 	t.Helper()
-	s := newDirSource(dirs, 100_000, func() bool { return false }, openDirWatch)
+	s := newDirSource(dirs, 100_000, func() bool { return false }, func() uint64 { return 0 }, openDirWatch)
 	t.Cleanup(s.close)
 	expectSaid(t, s.poll(1000))
 	return s
@@ -183,7 +183,7 @@ func TestAFileOrAMissingPathIsAnError(t *testing.T) {
 	file := filepath.Join(dir, "plain")
 	must(t, os.WriteFile(file, nil, 0o644))
 	s := newDirSource([]watchedDir{everyChange(file), everyChange(filepath.Join(dir, "missing"))},
-		10, func() bool { return false }, openDirWatch)
+		10, func() bool { return false }, func() uint64 { return 0 }, openDirWatch)
 	defer s.close()
 	events := s.poll(10)
 	expectSaid(t, events, "error "+file, "error "+filepath.Join(dir, "missing"))

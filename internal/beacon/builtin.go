@@ -64,6 +64,15 @@ func New() *Registry {
 			Fn: fileChanges,
 		},
 		Module{
+			Name: "kqueue",
+			Doc: "Fire when a watched file or directory changes, reported by the kernel " +
+				"through kqueue. `files` maps each path to `mask`, `recurse`, `auto_add` " +
+				"and `exclude`, in the shape of Salt's inotify beacon.",
+			Platforms: []string{"freebsd", "darwin"},
+			Fn:        kqueueBeacon,
+			Close:     closeKqueue,
+		},
+		Module{
 			Name: "cert_info",
 			Doc: "Fire when a certificate expires within `notify_days`. `files` is a " +
 				"list of PEM certificate paths.",
@@ -87,6 +96,7 @@ func New() *Registry {
 			Interval:  time.Second,
 			Notifier:  true,
 			Validate:  validateWatchDirs,
+			Close:     closeWatchDirs,
 		},
 	)
 	registerPending(r)
@@ -103,13 +113,16 @@ func registerPending(r *Registry) {
 	pending := func(name, doc, when string, platforms ...string) Module {
 		return Module{Name: name, Doc: doc, Platforms: platforms, Pending: when}
 	}
-	const syscalls = "a later phase, with the raw system calls for it; `filechanges` polls today"
+	// Their syscalls are not the blocker: inotify's are in the standard
+	// library on Linux, and golang.org/x/sys, which has fanotify's, is on
+	// SPEC 4.2's allowlist and vendored. Each is simply not written yet.
+	const inotifyWhen = "a later change (issue 1269); `filechanges` polls today"
+	const fanotifyWhen = "a later change (issue 1270), which also vendors golang.org/x/sys/unix; `filechanges` polls today"
 	const readers = "a later phase, with a portable reader for it"
 
 	r.Add(
-		pending("inotify", "Watch files and directories through inotify.", syscalls, "linux"),
-		pending("fanotify", "Watch a whole mount, or permission events, through fanotify.", syscalls, "linux"),
-		pending("fsevents", "Watch files through FSEvents.", "phase 5, with macOS parity", "darwin"),
+		pending("inotify", "Watch files and directories through inotify.", inotifyWhen, "linux"),
+		pending("fanotify", "Watch a whole mount, or permission events, through fanotify.", fanotifyWhen, "linux"),
 		pending("swapusage", "Fire when swap in use is above a threshold.", readers),
 		pending("cpuusage", "Fire when processor use is above a threshold.", readers),
 		pending("network_info", "Fire on interface counter thresholds.", readers),
@@ -292,7 +305,7 @@ func serviceState(c *exec.Context, in *Instance) ([]Event, error) {
 //
 // The portable beacon of SPEC 16.2: polling on hash and metadata, for
 // the platforms with no native notifier and for this build, which has
-// one on Windows (watchdirs) and no inotify.
+// kqueue on FreeBSD and macOS, watchdirs on Windows, and no inotify.
 func fileChanges(c *exec.Context, in *Instance) ([]Event, error) {
 	paths, err := stringList(in, "files")
 	if err != nil {

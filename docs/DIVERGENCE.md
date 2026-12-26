@@ -70151,6 +70151,27 @@ neither host, so both are checked against psutil's formula, not against
 psutil. SPEC 16.2's `memusage` row also promises "absolute thresholds",
 and the beacon takes only `percent`. That is not changed here.
 
+### 5.988.1 A beacon's error is an event after all (2026-12-26)
+
+5.988 said the handbook was wrong to say a failing beacon "fires an error
+event", and that the engine only logs the warning `a beacon failed`. The
+handbook had been right. `once` in `internal/beacon/engine.go` logs the
+warning and then offers `Event{Suffix: "error"}`, with a comment saying
+why: a watcher that has stopped watching must not look like a quiet one.
+5.988 read only the log line, and changed a correct sentence in chapter 19
+to a wrong one.
+
+It was seen on the bus while building the kqueue beacon (5.990). A lab
+node from that branch, on beastie, with `memusage` configured without
+`percent`, put `halite/beacon/kqlab/memusage/error` on the bus every two
+seconds, with the error that the beacon needs `percent`, beside the log
+line. Chapter 19 now says the beacon fires
+`halite/beacon/<node>/memusage/error`.
+
+A correction is a conclusion too, and this one came from reading half a
+function.
+
+
 ### 5.989 The `mem_total` grain on macOS was not the machine's memory (issue 1267, 2026-12-26)
 
 The BSD grains read `hw.physmem` and fell back to `hw.memsize` only when
@@ -70170,12 +70191,82 @@ The grain now reads `hw.memsize` first. FreeBSD has no `hw.memsize`
 also take this path. On those, `hw.memsize` is assumed absent, which
 leaves their behaviour unchanged. That is not checked on any of them.
 
-### 5.990 Windows gets a beacon the kernel notifies, `watchdirs` (issue 1272, 2026-12-26)
+### 5.990 FreeBSD had no kernel file notification, and macOS's was a framework this build cannot call (issues 1268 and 1271, 2026-12-26)
 
-SPEC 16.2 named it and the registry held it as pending. Its reason for
-waiting, and that of `inotify` and `fanotify`, was out of date: SPEC 4.2 has
-admitted `golang.org/x/sys` since, and `windows` is vendored. The two that
-still wait now say that what is missing is the beacon.
+SPEC 16.2 listed a native file notifier for Linux (`inotify`,
+`fanotify`), Windows (`watchdirs`) and macOS (`fsevents`). FreeBSD, tier
+1 and most of the estate, had only `filechanges`, which polls. The macOS
+row named "FSEvents through the kernel queue interface", which is two
+mechanisms: FSEvents is a CoreServices framework and needs cgo, which no
+build here has, and the kernel queue is kqueue. Ed decided on
+2026-12-26 that macOS uses kqueue, shared with FreeBSD. SPEC 16.2 now has
+one `kqueue` row for both, and no `fsevents` row. Salt has neither
+beacon, so no Salt configuration is broken by the name.
+
+**The beacon.** One kqueue per instance, with `EVFILT_VNODE` on every
+watched file and directory, read without blocking on each poll. A file's
+note waits in the kernel until it is read, so a file written and put back
+inside one interval is still reported, where `filechanges` compares
+digests and sees nothing. A directory's note means its entries changed,
+and the beacon rescans it to say which: `create` and `delete`, as Salt's
+inotify beacon reports a directory watch. An entry created and removed
+inside one interval is therefore not reported, because both scans see the
+same listing. The configuration is Salt's inotify shape (`files` mapping
+each path to `mask`, `recurse`, `auto_add` and `exclude`), and the mask
+names are kqueue's: `write`, `extend`, `attrib`, `link`, `rename`,
+`delete`, `revoke`, and `create` from the rescan. A deleted or renamed
+root is looked for on every poll and watched again when it returns. A
+watch that cannot be opened with `EMFILE` or `ENFILE` is a `watch_limit`
+event naming the path, once a poll, until it opens.
+
+**The engine had nowhere to keep it.** Every beacon before this one was a
+pure function of the node's state, so an instance held nothing between
+polls and nothing was closed when one went away. `Instance.Hold` now
+keeps a resource, and a module's `Close` releases it when the instance is
+modified, deleted, reset, or the engine stops. A poll in flight holds the
+instance's lock, so the release waits for it. A released instance refuses
+to open again, so a poll that was running when its beacon was replaced
+cannot leave a queue behind.
+
+**The pending reasons were out of date.** `inotify` and `fanotify` said
+they waited for "the phase that admits golang.org/x/sys, which SPEC 4.2
+records as an open question". `golang.org/x/sys` is on the allowlist and
+vendored at v0.47.0; inotify's calls are in the standard library on
+Linux. They now name issues 1269 and 1270.
+`docs/command-reference.md` said the same, and also listed `fsevents` as
+if Salt had one.
+
+**Measured.** The tests drive real kqueue in a temporary directory, need
+no root, and run in the plain suite: create, write, a write put back, a
+rename, a delete reported once, recurse with and without `auto_add`, a
+root deleted and recreated, a root that does not exist yet, the three
+kinds of `exclude`, a refused configuration, every descriptor closed on
+release, and `watch_limit` in a child process under a five-descriptor
+limit (18 of 20 files reported, each once). One more runs the beacon
+under the engine with the registry this build ships, and checks that
+`beacons.delete` closes the queue. They pass on beastie (FreeBSD 15.2,
+`/tmp` on ZFS) and on mini-me (macOS 27.3, arm64, APFS). The engine's
+Close is checked on its four paths. A lab hub and node built from this
+branch, on beastie, put `create`, `write` and `delete` on the bus under
+`halite/beacon/kqlab/kqueue/<directory>`.
+
+Fourteen fixes were each undone and a test failed: the engine's four
+release paths, nine in the beacon, and the registry's `Close`. The
+deletion guard is the one worth noting. On beastie the directory's note always came first, its
+rescan closed the file's watch, and the file's own note was never read,
+so removing the guard broke nothing. The kernel promises no order, so a
+test now hands the notes over file first, and without the guard it
+reports the deletion twice.
+
+**Not run:** UFS, or any filesystem but ZFS and APFS; an Intel Mac; a
+tree large enough to reach a real descriptor limit, rather than a lowered
+one; `revoke` and `link`, which no test produces; a node left running with
+the beacon for longer than the lab's 20 seconds.
+
+### 5.991 Windows gets a beacon the kernel notifies, `watchdirs` (issue 1272, 2026-12-26)
+
+SPEC 16.2 named it and the registry held it as pending. Nothing blocked it:
+`golang.org/x/sys/windows` is vendored, as 5.990 found for the Linux beacons.
 
 **The configuration is Salt's `watchdog` beacon's**, read from
 `salt/beacons/watchdog.py` upstream and not run: `directories`, each with an
@@ -70220,6 +70311,18 @@ second older, wherever that one stands. A file created, deleted and created
 again reached the bus as created twice and then deleted, for a file that was
 there. A change is now folded only into the one just before it on its path.
 
+These apply to a beacon marked `Module.Notifier`, which is this one alone.
+`kqueue` (5.990) has no such mark, and `main`'s engine, run with a stand-in
+for its queue, reported a state run's own change after the run.
+
+**One way to keep a watch open.** This was written with a mechanism of its
+own, and the kqueue beacon merged first with `Instance.Hold` and
+`Module.Close`. It now uses those. Two things follow. `beacons.delete` and
+`beacons.modify` wait for a poll in flight, which on a dead network path can
+be most of a minute, and nothing else in the engine waits with them. And
+`beacons.disable` does not wait: it marks the beacon, and the backlog is
+forgotten by whoever next touches it.
+
 **The tag had to be made one the bus takes.** The bus refuses `..`, and
 `v1..2.txt` is an ordinary file name, so its event would have been refused and
 lost. `filechanges` puts a path in its tag unaltered and has that defect
@@ -70231,11 +70334,15 @@ create, modify, move, delete, the error and the gap for a directory deleted
 and remade, and `beacons.modify` refusing a bad mask. With
 `disable_during_state_run`, 40 `state.apply` runs each rewrote a file in the
 watched directory and none was reported; a write by hand after them was.
+After the move to `Hold` and `Close` the same was run again, with 10 state
+runs, and with the beacon disabled, enabled and deleted while files changed.
 
 **The tests were broken on purpose**, 28 ways, one at a time. Three survived
 at first: the zero-byte check, whose absence gave the right event with the
 wrong reason; the drop counter; and the count carried for folded repeats. Each
-now has a test that fails without it.
+now has a test that fails without it. The part rewritten for `Hold` and
+`Close` was broken 16 more ways. One survived, a poll of a deleted beacon
+reporting an error, and is now asserted.
 
 **Not covered.** A network share, a volume that is not NTFS, a volume with
 8.3 names off, and any Windows but the one above; CI's `windows-2022` leg runs
@@ -70519,7 +70626,7 @@ What is **not** built in beacons:
   `btmp`, `sh`, and the four platform notifiers. Each is registered and
   answers with when it arrives, so a configuration naming one is refused
   with a reason rather than skipped. `proc` and `ps` have left this list
-  — see 5.62 — and so has `watchdirs`, 5.990.
+  — see 5.62 — and so has `watchdirs`, 5.991.
 - **Beacons through pillar.** SPEC 16.1 names three sources: the
   configuration file, `beacons.d`, and pillar. The first two work; a
   beacon delivered through pillar does not.

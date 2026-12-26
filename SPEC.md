@@ -1810,7 +1810,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `fanotify` | Linux | For whole-mount and permission-event watching, where `inotify` cannot scale |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
 | `watchdirs` | Windows | `ReadDirectoryChangesW`, with overflow detection that reports a gap, and a check on every poll that the path still names the directory being watched |
-| `fsevents` | macOS | FSEvents through the kernel queue interface |
+| `kqueue` | FreeBSD, macOS | `EVFILT_VNODE` through the standard library's `syscall` package, in the configuration shape of Salt's `inotify` beacon: a descriptor per watched file and directory, directories rescanned on their note for created and deleted entries, and a watch that cannot be opened reported as `watch_limit` rather than skipped. It replaces an `fsevents` row: the FSEvents framework needs cgo, and this build has none (decided 2026-12-26, issue 1271) |
 | `diskusage` | All | Filesystem statistics |
 | `load` | Linux, BSD, macOS | Load average with `1m`, `5m`, `15m` thresholds and comparison operators |
 | `memusage` | All | Percentage or absolute thresholds |
@@ -1837,7 +1837,7 @@ halite adds `recurse`, off by default as Salt's watch is. An event carries Salt'
 (`created`, `modified`, `deleted`, `moved`), and `dest` for a move. A `gap` event names a directory
 whose changes may have been missed, and why.
 
-A beacon the kernel notifies reports changes rather than a condition, so its controls differ.
+`watchdirs` reports changes rather than a condition, so its controls differ.
 `onchangeonly` is not applied, `delay` is refused, and `disable_during_state_run` is decided when the
 change happens rather than when it is collected. Changes over the rate limit wait, up to `queue_depth`,
 instead of being dropped. A repeat is folded only into the change just before it on the same

@@ -61,14 +61,17 @@ func watchDirs(_ *exec.Context, in *Instance) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	src := in.sourceOr(func() source {
-		return newDirSource(dirs, in.queueDepth(), in.isQuiet, openDirWatch)
+	var out []Event
+	err = in.Hold(func() (any, error) {
+		return newDirSource(dirs, in.queueDepth(), in.isQuiet, in.epoch.Load, openDirWatch), nil
+	}, func(r any) error {
+		out = r.(*dirSource).poll(in.available())
+		return nil
 	})
-	if src == nil {
-		return nil, nil
-	}
-	return src.(*dirSource).poll(in.available()), nil
+	return out, err
 }
+
+func closeWatchDirs(r any) { r.(*dirSource).close() }
 
 func validateWatchDirs(in *Instance) error {
 	_, err := parseWatchDirs(in)
@@ -256,6 +259,7 @@ type dirFeed struct {
 	// The rest is guarded by src.mu.
 	abandoned bool
 	failure   error
+	epoch     uint64
 	// renamedFrom is the first half of a rename whose second half has
 	// not come. The two can fall either side of a buffer's end.
 	renamedFrom    string
@@ -302,11 +306,21 @@ func (f *dirFeed) unwanted() bool {
 	if f.abandoned || f.src.closed {
 		return true
 	}
+	f.catchUp()
 	if f.src.quiet() {
 		f.renamedFrom = ""
 		return true
 	}
 	return false
+}
+
+// catchUp forgets what this feed and its source hold from before the
+// beacon was last disabled. The caller holds src.mu.
+func (f *dirFeed) catchUp() {
+	f.src.catchUp()
+	if f.epoch != f.src.seen {
+		f.epoch, f.renamedFrom = f.src.seen, ""
+	}
 }
 
 // lost records that notifications were dropped before this side saw
@@ -363,6 +377,9 @@ func (f *dirFeed) say(change, name, dest string) {
 type dirSource struct {
 	open  dirOpener
 	quiet func() bool
+	// epoch moves on each time the beacon is disabled, and seen is the
+	// one the backlog belongs to.
+	epoch func() uint64
 	limit int
 	// dirs is touched only by poll, of which the engine runs one at a
 	// time.
@@ -370,9 +387,10 @@ type dirSource struct {
 
 	// mu guards the rest, and is never held over a system call: a
 	// network path that has gone away can take most of a minute to open,
-	// and the engine calls close and discard with its own lock held.
+	// and the readers of the other directories must not wait for it.
 	mu      sync.Mutex
 	closed  bool
+	seen    uint64
 	backlog []*waiting
 	// newest is the last change waiting for each path, which is the only
 	// one a repeat may be folded into without changing the order.
@@ -403,8 +421,8 @@ type droppedChanges struct {
 	count int
 }
 
-func newDirSource(dirs []watchedDir, limit int, quiet func() bool, open dirOpener) *dirSource {
-	s := &dirSource{open: open, quiet: quiet, limit: limit, newest: map[string]*waiting{}}
+func newDirSource(dirs []watchedDir, limit int, quiet func() bool, epoch func() uint64, open dirOpener) *dirSource {
+	s := &dirSource{open: open, quiet: quiet, epoch: epoch, seen: epoch(), limit: limit, newest: map[string]*waiting{}}
 	for _, d := range dirs {
 		s.dirs = append(s.dirs, &dirState{watchedDir: d})
 	}
@@ -435,23 +453,22 @@ func (s *dirSource) tend(d *dirState) {
 		d.interrupted = why.Error()
 	}
 
-	feed := &dirFeed{src: s, dir: d.watchedDir}
+	s.mu.Lock()
+	s.catchUp()
+	feed := &dirFeed{src: s, dir: d.watchedDir, epoch: s.seen}
+	s.mu.Unlock()
 	watch, err := s.open(d.watchedDir, feed)
 
 	s.mu.Lock()
-	closed := s.closed
-	if !closed && err == nil {
+	s.catchUp()
+	if err == nil {
 		d.watch, d.feed = watch, feed
 	}
-	quiet := !closed && s.quiet()
-	if !closed && !quiet {
+	if !s.quiet() {
 		s.report(d, err)
 	}
 	s.mu.Unlock()
 
-	if closed && err == nil {
-		watch.close()
-	}
 	if err != nil && d.interrupted == "" {
 		d.interrupted = err.Error()
 	}
@@ -482,6 +499,7 @@ func (s *dirSource) report(d *dirState, err error) {
 func (s *dirSource) stopped(f *dirFeed) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	f.catchUp()
 	if f.renamedFrom != "" && f.renamePolledAt {
 		f.settleRename()
 	}
@@ -548,6 +566,7 @@ func (s *dirSource) countDropped(w *waiting) {
 func (s *dirSource) take(budget int) []Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.catchUp()
 	var out []Event
 	for len(out) < budget && len(s.dropped) > 0 {
 		d := s.dropped[0]
@@ -571,28 +590,29 @@ func (s *dirSource) take(budget int) []Event {
 	return out
 }
 
-// discard forgets what is waiting, for a beacon being disabled.
-func (s *dirSource) discard() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
+// catchUp forgets what was waiting when the beacon was last disabled.
+// The caller holds mu.
+func (s *dirSource) catchUp() {
+	now := s.epoch()
+	if now == s.seen {
+		return
+	}
+	s.seen = now
 	s.backlog, s.dropped = nil, nil
 	s.newest = map[string]*waiting{}
 }
 
-// close lets every directory go. One that is being opened now is let go
-// by the poll that is opening it.
+// close lets every directory go. The engine calls it between polls, so
+// nothing is being opened meanwhile, and a reader still finishing finds
+// the source closed.
 func (s *dirSource) close() {
 	s.mu.Lock()
 	s.closed = true
-	var watches []dirWatch
+	s.mu.Unlock()
 	for _, d := range s.dirs {
 		if d.watch != nil {
-			watches = append(watches, d.watch)
+			d.watch.close()
 		}
-	}
-	s.mu.Unlock()
-	for _, w := range watches {
-		w.close()
 	}
 }
 

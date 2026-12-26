@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -185,7 +186,7 @@ func (f *fakeDirs) open(_ watchedDir, feed *dirFeed) (dirWatch, error) {
 }
 
 func sourceOver(f *fakeDirs, limit int, dirs ...watchedDir) *dirSource {
-	return newDirSource(dirs, limit, func() bool { return false }, f.open)
+	return newDirSource(dirs, limit, func() bool { return false }, func() uint64 { return 0 }, f.open)
 }
 
 func everyChange(path string) watchedDir {
@@ -333,7 +334,7 @@ func TestAnUnwatchableDirectorySaysSoOnceAndTheRestStillWork(t *testing.T) {
 	f := &fakeDirs{}
 	refuseMissing := true
 	s := newDirSource([]watchedDir{everyChange(`C:\missing`), everyChange(`C:\here`)}, 100,
-		func() bool { return false },
+		func() bool { return false }, func() uint64 { return 0 },
 		func(d watchedDir, feed *dirFeed) (dirWatch, error) {
 			if refuseMissing && d.path == `C:\missing` {
 				return nil, bad
@@ -604,31 +605,93 @@ func TestTheWatchIsReleasedWhenTheBeaconGoes(t *testing.T) {
 		if len(f.opened) != 1 {
 			t.Errorf("a poll after %s opened the directory again", name)
 		}
+		// Nor call its own removal a failure of the beacon.
+		expectQueued(t, e)
 	}
 }
 
-// The awkward moment: the beacon is deleted while a poll is inside the
-// open, which on a dead network path takes the best part of a minute.
-// The delete must not wait for it, and the handle must not outlive it.
-func TestAWatchOpenedWhileTheBeaconIsDeletedIsReleased(t *testing.T) {
-	in := watchdirsInstance(t, oneDirectory)
-	e, _ := watchdirsEngine(t, in)
-	opening, proceed := make(chan struct{}), make(chan struct{})
-	w := &fakeWatch{}
+// stuckOpen makes the next open wait to be told, as one on a dead network
+// path does for the best part of a minute.
+func stuckOpen(w dirWatch) (opening, proceed chan struct{}) {
+	opening, proceed = make(chan struct{}), make(chan struct{})
 	openDirWatch = func(watchedDir, *dirFeed) (dirWatch, error) {
 		close(opening)
 		<-proceed
 		return w, nil
 	}
-	polled := make(chan struct{})
+	return opening, proceed
+}
+
+// promptly fails rather than hanging the suite when do waits for a lock.
+func promptly(t *testing.T, what string, do func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { defer close(done); do() }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("%s waited for a poll in flight", what)
+	}
+}
+
+// The awkward moment: the beacon is deleted while a poll is inside the
+// open. The delete waits for that poll, so the handle cannot outlive the
+// beacon, and nothing else in the engine waits with it.
+func TestAWatchOpenedWhileTheBeaconIsDeletedIsReleased(t *testing.T) {
+	in := watchdirsInstance(t, oneDirectory)
+	e, _ := watchdirsEngine(t, in)
+	w := &fakeWatch{}
+	opening, proceed := stuckOpen(w)
+	polled, deleted := make(chan struct{}), make(chan error, 1)
 	go func() { defer close(polled); e.once(in) }()
 	<-opening
-	if err := e.Delete("watchdirs"); err != nil {
-		t.Fatal(err)
-	}
+	go func() { deleted <- e.Delete("watchdirs") }()
+	promptly(t, "beacons.list", func() {
+		for e.List().Len() != 0 {
+			runtime.Gosched()
+		}
+	})
 	close(proceed)
 	<-polled
+	if err := <-deleted; err != nil {
+		t.Fatal(err)
+	}
 	if w.closed.Load() == 0 {
 		t.Error("the handle outlived the beacon")
 	}
+}
+
+// Turning a beacon off is what an operator does during an incident, and
+// an unreachable server may be the incident.
+func TestDisablingDoesNotWaitForAPollInFlight(t *testing.T) {
+	in := watchdirsInstance(t, oneDirectory)
+	e, _ := watchdirsEngine(t, in)
+	opening, proceed := stuckOpen(&fakeWatch{})
+	polled := make(chan struct{})
+	go func() { defer close(polled); e.once(in) }()
+	<-opening
+	promptly(t, "beacons.disable", func() {
+		if err := e.SetEnabled("", false); err != nil {
+			t.Error(err)
+		}
+	})
+	close(proceed)
+	<-polled
+}
+
+// Half of a rename from before the beacon was disabled must not be
+// finished, or given up on, by what comes after.
+func TestDisablingForgetsHalfARename(t *testing.T) {
+	in := watchdirsInstance(t, oneDirectory)
+	e, f := watchdirsEngine(t, in)
+	e.once(in)
+	f.feeds[0].deliver([]notification{{actionRenamedOld, "old"}})
+	for _, on := range []bool{false, true} {
+		if err := e.SetEnabled("watchdirs", on); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.feeds[0].deliver([]notification{{actionAdded, "new"}})
+	e.once(in)
+	expectQueued(t, e, "beacon/watchdirs/C:/conf/new")
 }

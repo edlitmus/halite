@@ -2,6 +2,7 @@ package beacon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sync"
 	"time"
@@ -96,7 +97,6 @@ func (e *Engine) Run(ctx context.Context) error {
 	if err := e.check(); err != nil {
 		return err
 	}
-	defer e.retireAll()
 
 	e.queue = newCoalescingQueue(e.totalDepth())
 	go e.queue.wake(ctx, 50*time.Millisecond)
@@ -108,9 +108,23 @@ func (e *Engine) Run(ctx context.Context) error {
 		e.pollDue()
 		select {
 		case <-ctx.Done():
+			e.mu.Lock()
+			all := append([]*Instance(nil), e.Instances...)
+			e.mu.Unlock()
+			e.release(all...)
 			return nil
 		case <-ticker.C:
 		}
+	}
+}
+
+// release closes what each instance holds open. It is called without
+// e.mu held: a poll in flight keeps the instance's own lock until it
+// returns, and nothing else should wait behind that.
+func (e *Engine) release(ins ...*Instance) {
+	for _, in := range ins {
+		mod, _ := e.Registry.Lookup(in.Name)
+		in.releaseResource(mod.Close)
 	}
 }
 
@@ -233,20 +247,7 @@ func (e *Engine) adopt(in *Instance) {
 	in.quiet = func() bool {
 		return in.held.Load() || (in.DisableDuringStateRun && e.stateRunning())
 	}
-	in.sourceMu.Lock()
-	in.retired = false
-	in.sourceMu.Unlock()
 	in.hold(in.Disabled || e.paused)
-}
-
-// retireAll lets go of whatever the beacons hold open, when the engine
-// stops.
-func (e *Engine) retireAll() {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, in := range e.Instances {
-		in.retire()
-	}
 }
 
 // once is one poll of one beacon, with the SPEC 16.3 controls applied.
@@ -266,6 +267,11 @@ func (e *Engine) once(in *Instance) {
 	}
 
 	events, err := mod.Fn(e.Context(), in)
+	if errors.Is(err, errClosed) {
+		// Replaced or removed while it ran: the new instance, if any,
+		// speaks for this beacon now.
+		return
+	}
 	if err != nil {
 		e.logf("warn", "a beacon failed", "beacon", in.Name, "error", err.Error())
 		e.observe("failed", in.Name, 1)

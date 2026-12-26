@@ -9,13 +9,15 @@
 // on -- and it means a beacon and the state that acts on the same fact
 // cannot disagree about what the fact is.
 //
-// watchdirs is the exception: the kernel tells it what changed, which no
-// module reports. See Module.Notifier for what that alters.
+// kqueue and watchdirs are the exceptions: the kernel tells them what
+// changed, which no module reports. See Instance.Hold for how a beacon
+// keeps a watch between polls.
 package beacon
 
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -64,6 +66,11 @@ type Module struct {
 	// Platforms restricts the beacon; empty means every platform.
 	Platforms []string
 	Fn        Func
+	// Close releases what the beacon holds open between polls, which
+	// Instance.Hold opened: a kernel queue and its descriptors. The
+	// engine calls it once when the instance is modified, deleted,
+	// reset, or the engine stops. Nil for a beacon that holds nothing.
+	Close func(resource any)
 	// Interval is how often to poll when the configuration does not say,
 	// for a beacon whose poll is cheap. Zero takes DefaultInterval.
 	Interval time.Duration
@@ -192,60 +199,68 @@ type Instance struct {
 	// held is Disabled or a paused engine, where a notifier's own
 	// goroutine can read it without the engine's lock.
 	held atomic.Bool
+	// epoch counts the times it was silenced. What a notifier has waiting
+	// from an earlier epoch is to be forgotten.
+	epoch atomic.Uint64
 
-	// sourceMu guards what a notifier keeps open between polls. retired
-	// means the instance is finished with, so that a poll already in
-	// flight does not open it again.
-	sourceMu sync.Mutex
-	source   source
-	retired  bool
+	// resMu guards res, what the beacon holds open between polls, and
+	// closed, which says it has been released for good. A poll in
+	// flight when the instance is replaced holds resMu, so the release
+	// waits for it rather than closing a descriptor under it.
+	resMu  sync.Mutex
+	res    any
+	closed bool
 }
 
-// source is what a notifier keeps open between polls. Neither method may
-// block: the engine calls both with its lock held.
-type source interface {
-	// discard forgets what is waiting to be collected.
-	discard()
-	close()
+// errClosed is a poll of an instance that was released while it ran.
+var errClosed = errors.New("this beacon was removed or reconfigured while it polled")
+
+// Hold runs use with the resource this instance keeps between polls,
+// opening it with open on the first poll. Once the instance has been
+// released it returns errClosed, so a poll that was in flight when the
+// beacon was replaced does not open a watch that nobody will close.
+func (in *Instance) Hold(open func() (any, error), use func(any) error) error {
+	in.resMu.Lock()
+	defer in.resMu.Unlock()
+	if in.closed {
+		return errClosed
+	}
+	if in.res == nil {
+		r, err := open()
+		if err != nil {
+			return err
+		}
+		in.res = r
+	}
+	return use(in.res)
 }
 
-// sourceOr returns the instance's source, making it the first time, or
-// nil once the instance is finished with.
-func (in *Instance) sourceOr(create func() source) source {
-	in.sourceMu.Lock()
-	defer in.sourceMu.Unlock()
-	if in.retired {
-		return nil
+// releaseResource closes what the instance holds, once.
+func (in *Instance) releaseResource(closeFn func(any)) {
+	in.resMu.Lock()
+	defer in.resMu.Unlock()
+	if in.closed {
+		return
 	}
-	if in.source == nil {
-		in.source = create()
+	in.closed = true
+	if in.res != nil && closeFn != nil {
+		closeFn(in.res)
 	}
-	return in.source
-}
-
-// retire closes the source and keeps it closed.
-func (in *Instance) retire() {
-	in.sourceMu.Lock()
-	defer in.sourceMu.Unlock()
-	in.retired = true
-	if in.source != nil {
-		in.source.close()
-		in.source = nil
-	}
+	in.res = nil
 }
 
 // hold stops or restarts a notifier's listening. What is already waiting
 // goes too: an operator who silences a beacon during an incident does not
 // want the incident read back when it is turned on again.
+//
+// Only marked here, and acted on by whoever next touches what is
+// waiting. A poll keeps resMu while it opens a directory, which on a dead
+// network path is most of a minute, and the engine calls this with its
+// own lock held.
 func (in *Instance) hold(on bool) {
 	in.held.Store(on)
-	if !on {
-		return
-	}
-	in.sourceMu.Lock()
-	defer in.sourceMu.Unlock()
-	if in.source != nil {
-		in.source.discard()
+	if on {
+		in.epoch.Add(1)
 	}
 }
 
