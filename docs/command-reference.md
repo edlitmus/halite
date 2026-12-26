@@ -1226,15 +1226,14 @@ reached by `halite/beacon/*/diskusage/**`.
 | beacons through pillar | same | not built |
 | `inotify`, `fanotify` | `filechanges` polls instead | not built |
 | `watchdirs`, `eventlog` | same | phase 5, Windows |
-| `fsevents` | same | phase 5, macOS |
+| `inotify`'s configuration, on FreeBSD and macOS, where Salt's `inotify` does not run | `kqueue`, kernel notification through kqueue; mask names are kqueue's (`write`, not `modify`) | works |
 | `swapusage`, `cpuusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | same | not built |
 | `journald`, `pkg` | same | phase 5, Linux |
 | `proc`, `ps` | same | works |
 
 `beacons.list available=True` says why each one that is not built is
-waiting. For `inotify` and `fanotify` it says `golang.org/x/sys` has
-not been admitted, which is out of date: that is the one vendored
-dependency now, and what is missing is the beacon.
+waiting. For `inotify` and `fanotify` it names the issue that builds each
+(1269 and 1270); `golang.org/x/sys` is admitted, and is not the blocker.
 
 A beacon that this build does not have, or that is declared and not
 built, stops the node rather than being skipped: a watcher that is

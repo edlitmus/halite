@@ -2,7 +2,7 @@
 
 <!-- abstract: Watchers on the node that put an event on the bus when something changes: configuration, every built beacon with real output, the loop-prevention controls, and runtime management. -->
 <!-- kind: guide -->
-<!-- index: beacon; beacons; diskusage; filechanges; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
+<!-- index: beacon; beacons; diskusage; filechanges; kqueue; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
 
 A **beacon** is a small watcher that runs on a node and fires an event
 when something it watches changes. It is the *senses* of the automation
@@ -141,10 +141,64 @@ filechanges:
  "path": "/tmp/halite-watched.txt", "size": 4}
 ```
 
-This build watches by **polling** on every platform; the efficient
-kernel-notification beacons (`inotify`, `fanotify`, `fsevents`) are not
-built, so very short intervals on large file sets cost CPU. For
-configuration files, an interval of a few seconds is ample.
+`filechanges` watches by **polling**, so very short intervals on large file
+sets cost CPU. For configuration files, an interval of a few seconds is
+ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead. On
+Linux, `inotify` and `fanotify` are not built yet.
+
+### `kqueue`: the kernel says a file changed
+
+FreeBSD and macOS only. The kernel reports each change to a watched file or
+directory, and keeps each report until the beacon reads it on its next
+interval. A file written and put back inside one interval is still reported as written, which `filechanges`, comparing
+digests, cannot see.
+
+The configuration is the shape of Salt's `inotify` beacon. `files` maps each
+path to its settings:
+
+```yaml
+kqueue:
+  - files:
+      /usr/local/etc/nginx:
+        mask: [create, delete, write]
+        recurse: True
+        auto_add: True
+        exclude:
+          - /usr/local/etc/nginx/cache
+          - '*.swp'
+  - interval: 5
+```
+
+An event, in the shape a lab node put on the bus (the path is this example's):
+
+```json
+{"change": "write", "path": "/usr/local/etc/nginx/nginx.conf"}
+```
+
+The tag is the directory the change happened in:
+`halite/beacon/<node>/kqueue/usr/local/etc/nginx`. A watched directory
+reports its entries arriving (`create`) and leaving (`delete`), and changes
+to the files directly in it. A rename inside a watched directory is a
+`delete` and a `create`.
+
+- **`mask`**: which changes to report. The default is `create`, `delete`
+  and `write`. The others are `extend`, `attrib`, `link`, `rename` and
+  `revoke`. They are kqueue's own names, not inotify's: `modify` is
+  `write`.
+- **`recurse`**: also watch the subdirectories there at the start.
+  **`auto_add`** with it watches the subdirectories created later.
+- **`exclude`**: a path prefix; a pattern with `*`, which crosses `/`; or a
+  regular expression, written `{pattern: {regex: True}}`.
+
+A watched path that is deleted is reported, and watched again when it comes
+back, so a configuration file replaced by an editor or a package keeps being
+watched. A path that does not exist yet is watched once it appears.
+
+**Each watched file and directory holds a file descriptor** for as long as
+the beacon runs. A watch the node cannot open for want of one is reported as
+`watch_limit`, with the path, on every interval until it opens. Prefer a few
+directories to a whole tree. An entry created and removed inside one interval
+is not reported: the directory looks the same at both scans.
 
 ### `load`: the load average
 
@@ -288,7 +342,6 @@ stops the node starting:
 | Beacon | Platform | Status |
 |---|---|---|
 | `inotify`, `fanotify` | Linux | Not built; use `filechanges`. |
-| `fsevents` | macOS | Not built; use `filechanges`. |
 | `watchdirs`, `eventlog` | Windows | Not built. |
 | `journald`, `pkg` | Linux | Not built. |
 | `cpuusage`, `swapusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | various | Not built. |
@@ -361,7 +414,7 @@ reviewed, versioned and applied to every node that should have it.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
-- Nine ship: `diskusage`, `filechanges`, `load`, `service`, `proc`, `ps`,
+- Ten ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `load`, `service`, `proc`, `ps`,
   `cert_info`, `status`, `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and
