@@ -55,6 +55,10 @@ is a pre-release in `release.yml`, so it is marked as one.
   silenced the beacon. It now means one event every two seconds. A beacon you had configured
   that way starts firing after the upgrade. (5.990)
 
+- **A beacon event for a name holding `..`, such as `v1..2.txt`, reaches the bus.** The hub
+  refused its tag and the event was lost. Each `..` in the tag is now `__`, and the event's
+  data keeps the name as it is. (5.991)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

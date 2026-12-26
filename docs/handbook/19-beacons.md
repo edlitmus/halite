@@ -99,6 +99,9 @@ reactor can listen to exactly one filesystem, one file or one service:
 The root filesystem is `root`, not an empty string, because a tag that ends
 at the beacon's own name could not be reached by `halite/beacon/*/diskusage/**`.
 
+A tag cannot hold `..`, so a file called `v1..2.txt` has `v1__2.txt` in its tag.
+Take the name from the event's data, not from the tag.
+
 ## The beacons that ship
 
 Each of these was configured on a node as above and the event shown is the

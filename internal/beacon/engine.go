@@ -3,6 +3,7 @@ package beacon
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -321,7 +322,12 @@ func (e *Engine) offer(in *Instance, ev Event) {
 	}
 	tag := TagPrefix + in.Name
 	if ev.Suffix != "" {
-		tag += "/" + ev.Suffix
+		// The bus refuses a tag holding `..`, and a refused event is lost.
+		// `v1..2` is an ordinary file name. Changed here and not in the
+		// Suffix, because `onchangeonly` and `delay` tell one thing from
+		// another by the Suffix, and `v1__2` may be watched as well. The
+		// event's data keeps the name as it is.
+		tag += "/" + strings.ReplaceAll(ev.Suffix, "..", "__")
 	}
 	dropped := e.queue.push(queued{
 		tag:    tag,

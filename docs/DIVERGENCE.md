@@ -70194,6 +70194,33 @@ refuses everything satisfies.
 
 **Not run:** a node with this setting and a hub. The test drives the engine.
 
+### 5.991 A file name holding `..` cost a beacon its event (2026-12-26)
+
+The engine put what a beacon watches into the event's tag unaltered, and the
+hub's bus refuses a tag holding `..`. `v1..2.txt` is an ordinary file name. The
+hub answered 400, which a node takes as permanent, so the event was logged as
+"a beacon event could not be sent" and not kept for later. Under
+`onchangeonly` the beacon had already remembered it and did not say it again.
+
+Reproduced with the real `filechanges`, engine, client and hub in one test:
+`the tag "halite/beacon/web1.example/filechanges/…/v1..2.txt" contains ".."`.
+
+Each `..` in the tag is now `__`. The event's data keeps the name unaltered.
+The change is made where the engine builds the tag, so it covers every beacon,
+and not in `pathSuffix`: `onchangeonly` and `delay` tell one thing from another
+by that suffix, so `v1..2` and `v1__2` watched together would have shared one
+memory and both fired on every poll. They do share a tag now, and `path` tells
+them apart. The bus's rule is unchanged, because it is what keeps a node inside
+its own namespace.
+
+`TestAFileNameWithTwoDotsStillReachesTheBus` fails without the replacement, and
+`TestTwoNamesWithOneTagKeepSeparateMemories` fails with it moved ahead of the
+memory.
+
+**Still lost:** a name holding a control character, and a path that makes the
+tag longer than 512 bytes. The bus's check refused both, given the tags the
+engine built. Neither is fixed here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
