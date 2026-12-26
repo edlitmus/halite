@@ -235,6 +235,23 @@ func (in *Instance) due(now time.Time) bool {
 	return now.Sub(in.polledAt) >= in.interval()
 }
 
+// untilDue is how long until this beacon is due; zero or less is now.
+func (in *Instance) untilDue(now time.Time) time.Duration {
+	in.bucketMu.Lock()
+	defer in.bucketMu.Unlock()
+	if in.polledAt.IsZero() {
+		return 0
+	}
+	return in.interval() - now.Sub(in.polledAt)
+}
+
+// inFlight reports whether a poll of this beacon is running.
+func (in *Instance) inFlight() bool {
+	in.bucketMu.Lock()
+	defer in.bucketMu.Unlock()
+	return in.polling
+}
+
 // claim marks the beacon in flight, or reports that it already is.
 func (in *Instance) claim() bool {
 	in.bucketMu.Lock()

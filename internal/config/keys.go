@@ -187,7 +187,7 @@ var Keys = []Key{
 	{"schedule", nodeOnly, "", "Scheduled jobs.", "20.1"},
 	{"timezone", nodeOnly, "<the node's local zone>", "The time zone schedules evaluate in, as an IANA name. Each job may override it.", "20.1"},
 	{"beacons", nodeOnly, "", "Beacon configuration.", "16.1"},
-	{"beacon_tick", nodeOnly, "250ms", "How often the beacon loop looks for a beacon that is due; an interval is honoured to within it.", "16.1"},
+	{"beacon_tick", nodeOnly, "250ms", "How soon the beacon loop looks again at a beacon whose previous poll is still running; otherwise it sleeps until the next beacon is due.", "16.1"},
 	{"output", nodeOnly, "nested", "The output format of a command, when --out is not given.", "26.1"},
 	{"reactor", hubOnly, "", "Event tag globs to reaction SLS.", "18.1"},
 	{"reactor_workers", hubOnly, "2 x NumCPU", "Reactor worker pool size.", "18.2"},

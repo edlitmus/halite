@@ -71,13 +71,20 @@ is a pre-release in `release.yml`, so it is marked as one.
   top-level `coalesce` is refused; use `coalesce_window`. The same refusal now applies to any
   setting beside `files` in `kqueue`. (5.992, #1269)
 
+- **A node with beacons no longer wakes 24 times a second between polls.** The beacon engine
+  ticked every 250 ms and its queue woke every 50 ms whatever the beacons' intervals. That was
+  most of what a node with one beacon spent: about 0.19% of a core for one `diskusage` beacon at
+  60 s, now 0.017%. The loop now sleeps until the next beacon is due, and `beacons.add`,
+  `beacons.modify` and `beacons.enable` wake it. `beacon_tick` now only sets how soon a beacon
+  whose poll is still running is looked at again. A node with all nine built beacons still uses
+  about 0.58% on FreeBSD, above SPEC 30's 0.5%. (5.993, #1280)
 - **`filechanges` no longer reports what a state run changed.** With `onchangeonly` and
   `disable_during_state_run` it was silent during the run and reported the run's own edit at the
   next poll, so a reactor that answers it with a state run was triggered twice for one edit. The
   node now reads the files as a run starts, which reports what anybody else changed, and again
   after it in silence. A state run waits for that first reading, for ten seconds at most. An edit
   made by somebody else during the run is not reported. Runs typed on the machine
-  (`halite-node call state.apply`) are not covered. (5.993, #1276)
+  (`halite-node call state.apply`) are not covered. (5.994, #1276)
 
 ## 0.3.0 — 2026-12-24
 

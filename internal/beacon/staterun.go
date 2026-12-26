@@ -90,8 +90,8 @@ func (e *Engine) StateRunStarting() {
 }
 
 // StateRunEnded tells the engine that a state run has finished. The
-// reading after the last one is taken at the next tick: until it is,
-// anybody's edit is taken for the run's.
+// reading after the last one is taken at once, by waking the loop: until
+// it is, anybody's edit is taken for the run's.
 func (e *Engine) StateRunEnded() {
 	if e.stateRunning() {
 		return
@@ -101,6 +101,7 @@ func (e *Engine) StateRunEnded() {
 	for _, in := range e.Instances {
 		if _, unsettled := in.run.look(); unsettled {
 			in.markPolled(time.Time{})
+			e.nudge()
 		}
 	}
 }

@@ -70433,7 +70433,77 @@ where inotify does not see another client's changes. Whether CI's Linux
 runners allow an unprivileged user namespace, which decides whether the
 watch-limit test runs or skips there, is known only from CI's log.
 
-### 5.993 `filechanges` reported a state run's own edit, just after the run (issue 1276, 2026-12-26)
+### 5.993 A node with one beacon woke 24 times a second for nothing (issue 1280, 2026-12-26)
+
+SPEC 30's node idle rows had never been measured. This measured them for
+hours, not a long soak, and found that most of what a node with a beacon
+spent was not the beacon.
+
+**What was measured first.** Four production nodes on v0.3.0, sampled with
+`ps` every 5 minutes for 6 hours: beastie 0.26% of a core, mail 0.23%,
+system76-pc 0.065%, r720 0.045%, 19 to 29 MiB. The two busiest are the two
+with a `diskusage` beacon. A lab node on beastie (FreeBSD 15.2), on its own
+lab hub, one hour per phase: no beacons 0.011%, `diskusage` only 0.200%,
+all nine built beacons 0.523%. That put the cost on `diskusage`, about
+120 ms of CPU per poll, and #1280 was filed saying so.
+
+**It was not `diskusage`.** A benchmark of the poll through the node's
+dispatcher cost 4.1 ms of the process's own CPU. `truss -c` on a node
+polling every 5 s showed one fork of `df` per poll and almost nothing else
+beside the runtime's `kevent` and `_umtx_op`. A CPU profile of a node built
+from source had no hot spot in halite code. Polling 12 times as often cost
+about 1.5 times as much. Most of the cost was fixed, not per poll.
+
+**It was the engine waking.** `coalescingQueue.wake` broadcast every 50 ms
+for the engine's life, empty queue or not, which woke the forwarding
+goroutine twenty times a second. The loop ticked every 250 ms whatever
+the intervals. With the waker gone and `beacon_tick` at 5 s, the same node
+fell from 0.21% to 0.025% (120 s runs, `diskusage` at 60 s).
+
+**The fix.** `pop` sets a one-shot timer for the moment the head event's
+coalescing window closes, and the waker is gone. The loop sleeps until the
+next beacon is due. `beacons.add`, `beacons.modify` and `beacons.enable`
+wake it early, through a channel of one. A beacon whose poll is still
+running is looked at again after `beacon_tick`, which is all that setting
+now means; its documentation says so.
+
+Four tests in `internal/beacon/idle_test.go`, each failing with its fix
+undone:
+
+- loop ticking at 250 ms again: "the loop read the clock 8 times in two
+  seconds with nothing due";
+- `Add` without the nudge: "a beacon added to a sleeping engine was not
+  polled within two seconds";
+- `SetEnabled` without the nudge: "a beacon enabled on a sleeping engine
+  was not polled within two seconds";
+- `pop` with no timer for the window: "nothing came off the queue in
+  5.006618072s".
+
+**Measured after.** The lab node, 300 s per run after a 30 s warm-up:
+
+| Lab node | CPU in 300 s | Share of a core |
+|---|---|---|
+| v0.3.0, `diskusage` at 60 s | 0.58 s | 0.193% |
+| this change, `diskusage` at 60 s | 0.05 s | 0.017% |
+| v0.3.0, all nine | 1.51 s | 0.503% |
+| this change, all nine | 1.73 s | 0.577% |
+
+**Nine beacons still miss SPEC 30's 0.5%.** The build with this change is
+`main`, where `memusage` works (5.988) instead of failing at once, and
+reads memory through up to four `sysctl` processes a poll. Measured
+in-process, one poll of each costs, in milliseconds of the process's own
+CPU: diskusage 4.1, load 2.1, memusage 11.1, service 3.7, proc 10.4,
+ps 11.2, filechanges 0.1, cert_info 1.0, status 3.3. That is about 47 ms
+a round. The node spends about 350 ms a round. The other 300 ms or so is
+outside the beacon functions and is not explained. Building a context
+for each poll and sending an event for each reading are the leads, and
+neither is measured.
+
+**Not run:** Linux and macOS for any of this, a soak of days, and SPEC 30's
+"10 beacons", which cannot be configured: one instance per module, and
+nine are built.
+
+### 5.994 `filechanges` reported a state run's own edit, just after the run (issue 1276, 2026-12-26)
 
 SPEC 16.3 says `disable_during_state_run` "prevents the state run from
 triggering itself". The engine skipped the beacon's polls during a run and
@@ -70498,6 +70568,15 @@ nothing, so it is gone.
   is fixed here.
 - Nothing here was run on FreeBSD, Linux or macOS but the builds and
   `go vet`.
+
+**The end of a run has to wake the loop.** This was written against a loop
+that ticked every quarter second. 5.993 made it sleep until the next beacon
+is due, and the two merged without a conflict there: the run's end made the
+beacon due, and nothing told the loop, so the silent reading could wait for
+the rest of the interval and take an edit by hand for the run's. The end of
+the last run now wakes the loop, as `beacons.add` does. The test gives the
+beacon an interval of an hour; without the wake-up it fails with "the
+baseline after the run was not taken within two seconds".
 
 ## 6. Everything else not started
 

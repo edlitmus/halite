@@ -574,7 +574,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"beacon_tick": {
 		Group:  "Scheduling and beacons",
-		Detail: "How often the loop looks for a beacon whose interval has elapsed. A beacon fires to within this of its interval, so the default is short; raising it saves wake-ups on a node with only slow beacons. Empty or 0 takes the default.",
+		Detail: "How soon the loop looks again at a beacon whose previous poll has not finished. Otherwise the loop sleeps until the next beacon is due, and a beacons.add, beacons.modify or beacons.enable wakes it, so an idle node does not wake between polls. Until issue 1280 this was a tick the loop took every 250ms whatever the intervals. Empty or 0 takes the default.",
 	},
 	"reactor": {
 		Group:  "Reactors",

@@ -152,7 +152,7 @@ func TestOverlappingAndBackToBackRunsLeaveOneBaseline(t *testing.T) {
 	wantFired(t, "an edit after the baseline", n.poll(), 1)
 }
 
-// The baseline is taken at the next tick. Left to the interval, an edit
+// The baseline is due at once. Left to the interval, an edit
 // made in the minute after a run would be taken for the run's.
 func TestTheEndOfTheLastRunMakesTheBaselineDue(t *testing.T) {
 	n := newRunningNode(t, true)
@@ -167,6 +167,43 @@ func TestTheEndOfTheLastRunMakesTheBaselineDue(t *testing.T) {
 	n.end()
 	if !n.in.due(n.now()) {
 		t.Error("the baseline was left to the interval")
+	}
+}
+
+// The loop sleeps until the next beacon is due, so being made due is not
+// enough: the end of the run has to wake it.
+func TestTheEndOfTheLastRunWakesASleepingEngine(t *testing.T) {
+	n := newRunningNode(t, true)
+	n.Engine.queue = nil
+	n.Now = nil
+	n.in.Interval = time.Hour
+	n.Tick = time.Millisecond
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = n.Run(ctx) }()
+
+	n.waitForReads(t, 1, "the first poll")
+	time.Sleep(300 * time.Millisecond) // asleep until the hour is up
+	n.start()
+	n.waitForReads(t, 2, "the reading before the run")
+	n.end()
+	n.waitForReads(t, 3, "the baseline after the run")
+}
+
+func (n *runningNode) waitForReads(t *testing.T, want int, what string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		n.mu.Lock()
+		reads := n.reads
+		n.mu.Unlock()
+		if reads >= want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s was not taken within two seconds: %d readings, want %d", what, reads, want)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
