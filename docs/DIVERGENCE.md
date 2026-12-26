@@ -70347,7 +70347,7 @@ an fsid and file handles too, but none was marked); a kernel between
 moves across two watched paths; `access`, `open`, `open_exec`,
 `close_*`, `attrib` and the `_self` events, which no test produces.
 
-### 5.991 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
+### 5.992 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
 
 Each beacon instance has a token bucket, and it held at most `rate_limit`
 tokens. An event costs one. At `rate_limit: 0.5`, meant as one event every two
@@ -70371,7 +70371,7 @@ refuses everything satisfies.
 
 **Not run:** a node with this setting and a hub. The test drives the engine.
 
-### 5.992 A file name holding `..` cost a beacon its event (2026-12-26)
+### 5.993 A file name holding `..` cost a beacon its event (2026-12-26)
 
 The engine put what a beacon watches into the event's tag unaltered, and the
 hub's bus refuses a tag holding `..`. `v1..2.txt` is an ordinary file name. The
@@ -70390,9 +70390,10 @@ memory and both fired on every poll. They do share a tag now, and `path` tells
 them apart. The bus's rule is unchanged, because it is what keeps a node inside
 its own namespace.
 
-The `kqueue` beacon tags an event with the directory it happened in, so a
-directory called `v1..2` would have lost every event. That is read from the
-code: it goes through the same place in the engine, and was not run.
+The `kqueue` beacon tags an event with the directory it happened in, and
+`fanotify` with the path it was told to watch, so a directory called `v1..2`
+would have lost every event. That is read from the code: both go through the
+same place in the engine, and neither was run with such a name.
 
 `TestAFileNameWithTwoDotsStillReachesTheBus` fails without the replacement, and
 `TestTwoNamesWithOneTagKeepSeparateMemories` fails with it moved ahead of the
@@ -70402,7 +70403,7 @@ memory.
 tag longer than 512 bytes. The bus's check refused both, given the tags the
 engine built. Neither is fixed here.
 
-### 5.993 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
+### 5.994 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
 
 `beacons.save` wrote `interval` and `delay` as whole seconds. `500ms` was
 written as `interval: 0`, which the loader takes as unset, so a beacon polling
