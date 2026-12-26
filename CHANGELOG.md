@@ -63,6 +63,13 @@ is a pre-release in `release.yml`, so it is marked as one.
   root and Linux 5.9. Notification events only: it never asks to allow or deny an open. A full
   kernel queue is reported as an `overflow` event. `beacons.list available=True` now says, under
   `unusable`, why a beacon cannot run on the node it is asked on. (5.991, #1270)
+- **An `inotify` beacon on Linux.** Salt's `inotify` beacon, with the same configuration and
+  the same events (`change: IN_MODIFY`, tagged with the directory), checked against pyinotify,
+  the library Salt's beacon uses. A configuration that names it no longer stops the node.
+  Overflow of the kernel's queue between polls is reported as one `overflow` event with
+  `gap: True`, and a watch refused at `fs.inotify.max_user_watches` as `watch_limit`. Salt's
+  top-level `coalesce` is refused; use `coalesce_window`. The same refusal now applies to any
+  setting beside `files` in `kqueue`. (5.992, #1269)
 
 - **`filechanges` no longer reports what a state run changed.** With `onchangeonly` and
   `disable_during_state_run` it was silent during the run and reported the run's own edit at the
@@ -70,7 +77,7 @@ is a pre-release in `release.yml`, so it is marked as one.
   node now reads the files as a run starts, which reports what anybody else changed, and again
   after it in silence. A state run waits for that first reading, for ten seconds at most. An edit
   made by somebody else during the run is not reported. Runs typed on the machine
-  (`halite-node call state.apply`) are not covered. (5.992, #1276)
+  (`halite-node call state.apply`) are not covered. (5.993, #1276)
 
 ## 0.3.0 — 2026-12-24
 
