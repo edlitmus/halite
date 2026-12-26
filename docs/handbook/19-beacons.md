@@ -2,7 +2,7 @@
 
 <!-- abstract: Watchers on the node that put an event on the bus when something changes: configuration, every built beacon with real output, the loop-prevention controls, and runtime management. -->
 <!-- kind: guide -->
-<!-- index: beacon; beacons; diskusage; filechanges; kqueue; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
+<!-- index: beacon; beacons; diskusage; filechanges; kqueue; load; memusage; proc; ps; service; cert_info; status; watchdirs; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
 
 A **beacon** is a small watcher that runs on a node and fires an event
 when something it watches changes. It is the *senses* of the automation
@@ -102,7 +102,8 @@ at the beacon's own name could not be reached by `halite/beacon/*/diskusage/**`.
 ## The beacons that ship
 
 Each of these was configured on a node as above and the event shown is the
-one that appeared on the bus.
+one that appeared on the bus. (For `watchdirs`, a Windows node, and the paths
+are shortened.)
 
 ### `diskusage`: a filesystem is too full
 
@@ -143,8 +144,9 @@ filechanges:
 
 `filechanges` watches by **polling**, so very short intervals on large file
 sets cost CPU. For configuration files, an interval of a few seconds is
-ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead. On
-Linux, `inotify` and `fanotify` are not built yet.
+ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead, and on
+Windows `watchdirs` does. On Linux, `inotify` and `fanotify` are not built
+yet.
 
 ### `kqueue`: the kernel says a file changed
 
@@ -199,6 +201,61 @@ the beacon runs. A watch the node cannot open for want of one is reported as
 `watch_limit`, with the path, on every interval until it opens. Prefer a few
 directories to a whole tree. An entry created and removed inside one interval
 is not reported: the directory looks the same at both scans.
+
+### `watchdirs`: something in a directory changed (Windows)
+
+Windows itself reports each change, so one that is undone a moment later is
+still seen, and nothing is read from disk to find it. The settings are those
+of Salt's `watchdog` beacon, plus `recurse`.
+
+```yaml
+watchdirs:
+  - directories:
+      'C:\inetpub\conf':
+        mask:
+          - create
+          - modify
+          - delete
+          - move
+      'D:\drop':
+        recurse: True
+  - disable_during_state_run: True
+```
+
+```json
+{"change": "moved", "path": "C:\\inetpub\\conf\\a b.txt",
+ "dest": "C:\\inetpub\\conf\\v1..2.txt"}
+```
+
+- `change` is `created`, `modified`, `deleted` or `moved`. `mask` picks among
+  them and defaults to all four. A file moved in from another directory is
+  `created`, and one moved out is `deleted`.
+- One write is often two `modified` changes. They arrive as one event with
+  `_count: 2`.
+- Without `recurse: True`, only the directory's own entries are watched.
+- Paths must be absolute. The tag uses forward slashes:
+  `halite/beacon/web1.lab/watchdirs/C:/inetpub/conf/a b.txt`. A tag cannot hold
+  `..` or run on for ever, so those dots become underscores and a very deep
+  path is cut short. Take the file name from `path`, not from the tag.
+- The default interval is one second. It is how often changes are collected,
+  not how often the disk is read.
+
+**A `gap` event means changes may have been missed**, so a reactor that must
+not miss one should look at the whole directory when it sees one. Its tag ends
+`watchdirs/gap`, and it carries `directory` and `reason`. It fires when more
+changed at once than Windows keeps, when more was waiting than `queue_depth`
+allows (with `dropped`, the count), and when a directory that was deleted or
+replaced is watched again. A directory that cannot be watched fires
+`watchdirs/error` once, and is tried again on every poll.
+
+Some common settings behave differently here. `onchangeonly` does nothing,
+because two writes to one file are two changes. `coalesce_window` does nothing
+either: only repeats that directly follow each other become one event, so that
+changes arrive in the order they happened. `delay` is refused. Changes
+over `rate_limit` wait for the next poll and are not dropped. With
+`disable_during_state_run`, what changes *during* the run is forgotten, and
+what changed before it is still reported. Disabling the beacon forgets what was
+waiting.
 
 ### `load`: the load average
 
@@ -343,7 +400,7 @@ stops the node starting:
 | Beacon | Platform | Status |
 |---|---|---|
 | `inotify`, `fanotify` | Linux | Not built; use `filechanges`. |
-| `watchdirs`, `eventlog` | Windows | Not built. |
+| `eventlog` | Windows | Not built. |
 | `journald`, `pkg` | Linux | Not built. |
 | `cpuusage`, `swapusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | various | Not built. |
 
@@ -415,8 +472,9 @@ reviewed, versioned and applied to every node that should have it.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
-- Ten ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `load`, `service`, `proc`, `ps`,
-  `cert_info`, `status`, `memusage`; the
+- Eleven ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS),
+  `watchdirs` (Windows), `load`, `service`, `proc`, `ps`, `cert_info`,
+  `status` and `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and
   `disable_during_state_run` keep a beacon-reactor loop from running away; the

@@ -70263,6 +70263,97 @@ tree large enough to reach a real descriptor limit, rather than a lowered
 one; `revoke` and `link`, which no test produces; a node left running with
 the beacon for longer than the lab's 20 seconds.
 
+### 5.991 Windows gets a beacon the kernel notifies, `watchdirs` (issue 1272, 2026-12-26)
+
+SPEC 16.2 named it and the registry held it as pending. Nothing blocked it:
+`golang.org/x/sys/windows` is vendored, as 5.990 found for the Linux beacons.
+
+**The configuration is Salt's `watchdog` beacon's**, read from
+`salt/beacons/watchdog.py` upstream and not run: `directories`, each with an
+optional `mask`, and `path` and `change` in the event. Three things are
+halite's own: `recurse`, `dest` on a move, and refusing a setting it does not
+know, where Salt ignores it.
+
+**What the kernel does was measured before anything was written**, on Windows
+11 Pro 10.0.26320.10270, NTFS, as an ordinary user:
+
+| Done | Reported |
+|---|---|
+| a file moved out of the directory, then back in | removed; then added and modified |
+| renamed over an existing file | removed, old name, new name, modified, in one buffer |
+| an ACL or read-only change | modified |
+| a file read | nothing |
+| 500 files against a 4 KiB buffer | one record, then **success with zero bytes** |
+| the watched directory renamed, and another made in its place | **nothing**; the handle goes on reporting the renamed one |
+| the watched directory deleted | the delete succeeds, and the read ends with `ERROR_ACCESS_DENIED` |
+| a file opened by its 8.3 name | **the 8.3 name**, `AVERYL~1.TEX` |
+| a handle opened on a file | the open succeeds, and the read fails with `ERROR_INVALID_PARAMETER` |
+
+`ERROR_NOTIFY_ENUM_DIR`, documented for an overflow, was not seen. It is
+handled the same way as zero bytes. The buffers in `watchdirs_test.go` are
+the ones captured here.
+
+**Loss is said.** A `gap` event names the directory and the reason when the
+kernel's buffer overflows, when the backlog passes `queue_depth`, and when a
+directory is watched again after an interruption. Every poll opens the path
+and compares the volume and file index with the handle's, which is the only
+thing that notices a directory renamed away.
+
+**The engine was built for readings, and five of its controls were wrong for a
+change.** `onchangeonly` would have swallowed the second write to a file.
+`delay` would have held every change for ever, so it is refused. The rate
+limit drops what it refuses, so a poll now takes no more than the limit will
+pass and the rest wait. And `disable_during_state_run` was asked at the poll,
+which for a notifier reports the run's own changes at the first poll after it;
+it is now asked as each change arrives. The fifth was found by reading, after
+the suite had passed: the queue folds an event into an identical one up to a
+second older, wherever that one stands. A file created, deleted and created
+again reached the bus as created twice and then deleted, for a file that was
+there. A change is now folded only into the one just before it on its path.
+
+These apply to a beacon marked `Module.Notifier`, which is this one alone.
+`kqueue` (5.990) has no such mark, and `main`'s engine, run with a stand-in
+for its queue, reported a state run's own change after the run.
+
+**One way to keep a watch open.** This was written with a mechanism of its
+own, and the kqueue beacon merged first with `Instance.Hold` and
+`Module.Close`. It now uses those. Two things follow. `beacons.delete` and
+`beacons.modify` wait for a poll in flight, which on a dead network path can
+be most of a minute, and nothing else in the engine waits with them. And
+`beacons.disable` does not wait: it marks the beacon, and the backlog is
+forgotten by whoever next touches it.
+
+**The tag had to be made one the bus takes.** The bus refuses `..`, and
+`v1..2.txt` is an ordinary file name, so its event would have been refused and
+lost. `filechanges` puts a path in its tag unaltered and has that defect
+still.
+
+**Shown end to end.** On the same machine, a hub and an enrolled node, both on
+localhost and neither elevated, with events read by `halite-hub event listen`:
+create, modify, move, delete, the error and the gap for a directory deleted
+and remade, and `beacons.modify` refusing a bad mask. With
+`disable_during_state_run`, 40 `state.apply` runs each rewrote a file in the
+watched directory and none was reported; a write by hand after them was.
+After the move to `Hold` and `Close` the same was run again, with 10 state
+runs, and with the beacon disabled, enabled and deleted while files changed.
+
+**The tests were broken on purpose**, 28 ways, one at a time. Three survived
+at first: the zero-byte check, whose absence gave the right event with the
+wrong reason; the drop counter; and the count carried for folded repeats. Each
+now has a test that fails without it. The part rewritten for `Hold` and
+`Close` was broken 16 more ways. One survived, a poll of a deleted beacon
+reporting an error, and is now asserted.
+
+**Not covered.** A network share, a volume that is not NTFS, a volume with
+8.3 names off, and any Windows but the one above; CI's `windows-2022` leg runs
+the same tests, and had not when this was written. The node was not run as a
+service. A change made in the last instant of a state run, and seen by the
+node after the run ended, would be reported: 40 runs did not produce one, and
+nothing rules it out. A state run that removes and remakes the watched
+directory can end in a `gap` event after it. `rate_limit` below 1 lets nothing
+through at all, for this beacon and every other (0 of 100 events a minute
+apart at 0.5, on `main` too), and is not fixed here.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
@@ -70528,13 +70619,14 @@ What is **not** built in beacons:
   which this build does not admit. `filechanges` polls on digest and
   metadata, which is the portable answer SPEC 16.2 names for exactly
   this case; it is slower, and a change that is reverted between two
-  polls is one it never sees.
+  polls is one it never sees. (`golang.org/x/sys` has since been
+  admitted. What is missing is the two beacons: 5.990.)
 - **Fifteen of SPEC 16.2's inventory**: `swapusage`, `cpuusage`,
   `network_info`, `network_settings`, `pkg`, `journald`, `log`, `wtmp`,
   `btmp`, `sh`, and the four platform notifiers. Each is registered and
   answers with when it arrives, so a configuration naming one is refused
   with a reason rather than skipped. `proc` and `ps` have left this list
-  — see 5.62.
+  — see 5.62 — and so has `watchdirs`, 5.991.
 - **Beacons through pillar.** SPEC 16.1 names three sources: the
   configuration file, `beacons.d`, and pillar. The first two work; a
   beacon delivered through pillar does not.

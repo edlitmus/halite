@@ -78,6 +78,7 @@ func (e *Engine) Add(name string, config *value.Map) error {
 			return fmt.Errorf("%s is already configured; `beacons.modify` changes one", name)
 		}
 	}
+	e.adopt(in)
 	e.Instances = append(e.Instances, in)
 	e.logf("info", "beacon added", "beacon", name)
 	return nil
@@ -108,6 +109,7 @@ func (e *Engine) Modify(name string, config *value.Map) error {
 		if !in.saidEnabled {
 			in.Disabled = existing.Disabled
 		}
+		e.adopt(in)
 		replaced = append(replaced, existing)
 		e.Instances[i] = in
 		e.logf("info", "beacon modified", "beacon", name)
@@ -146,6 +148,9 @@ func (e *Engine) SetEnabled(name string, on bool) error {
 	defer e.mu.Unlock()
 	if name == "" {
 		e.paused = !on
+		for _, in := range e.Instances {
+			in.hold(in.Disabled || e.paused)
+		}
 		e.logf("info", "beacons paused", "paused", e.paused)
 		return nil
 	}
@@ -154,6 +159,7 @@ func (e *Engine) SetEnabled(name string, on bool) error {
 			continue
 		}
 		in.Disabled = !on
+		in.hold(in.Disabled || e.paused)
 		e.logf("info", "beacon enabled state changed", "beacon", name, "enabled", on)
 		return nil
 	}

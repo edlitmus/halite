@@ -205,6 +205,7 @@ func (e *Engine) check() error {
 		if err := e.checkOne(in); err != nil {
 			return err
 		}
+		e.adopt(in)
 		if in.Disabled {
 			e.logf("info", "beacon disabled by configuration", "beacon", in.Name)
 		}
@@ -223,7 +224,30 @@ func (e *Engine) checkOne(in *Instance) error {
 		return fmt.Errorf("the %s beacon is declared and not built yet: it arrives in %s",
 			in.Name, mod.Pending)
 	}
-	return checkPlatform(mod)
+	if err := checkPlatform(mod); err != nil {
+		return err
+	}
+	if mod.Notifier && in.Delay > 0 {
+		return fmt.Errorf("beacon %s: `delay` waits for a condition to last, and this beacon reports changes, which do not", in.Name)
+	}
+	if mod.Validate != nil {
+		if err := mod.Validate(in); err != nil {
+			return fmt.Errorf("beacon %s: %w", in.Name, err)
+		}
+	}
+	return nil
+}
+
+// adopt gives an accepted instance what it needs from this engine. The
+// caller holds mu.
+func (e *Engine) adopt(in *Instance) {
+	mod, _ := e.Registry.Lookup(in.Name)
+	in.defaultInterval = mod.Interval
+	in.clock = e.now
+	in.quiet = func() bool {
+		return in.held.Load() || (in.DisableDuringStateRun && e.stateRunning())
+	}
+	in.hold(in.Disabled || e.paused)
 }
 
 // once is one poll of one beacon, with the SPEC 16.3 controls applied.
@@ -232,11 +256,13 @@ func (e *Engine) once(in *Instance) {
 	// does not poll the instant the run ends and then again on its
 	// own interval.
 	in.markPolled(e.now())
-	if in.DisableDuringStateRun && e.stateRunning() {
-		return
-	}
 	mod, ok := e.Registry.Lookup(in.Name)
 	if !ok {
+		return
+	}
+	// A notifier has already forgotten what the run did, and what it
+	// still holds happened before.
+	if in.DisableDuringStateRun && !mod.Notifier && e.stateRunning() {
 		return
 	}
 
@@ -261,6 +287,13 @@ func (e *Engine) once(in *Instance) {
 	in.started = true
 	now := e.now()
 	for _, ev := range events {
+		if ev.dropped > 0 {
+			e.observe("dropped", in.Name, ev.dropped)
+		}
+		if mod.Notifier {
+			e.offer(in, ev)
+			continue
+		}
 		if !e.held(in, ev, now) {
 			continue
 		}
@@ -343,13 +376,20 @@ func (e *Engine) offer(in *Instance, ev Event) {
 	if ev.Suffix != "" {
 		tag += "/" + ev.Suffix
 	}
-	dropped := e.queue.push(queued{
+	item := queued{
 		tag:    tag,
 		data:   ev.Data,
 		key:    in.Name + "\x00" + digest(ev),
 		at:     e.now(),
 		window: in.coalesceWindow(),
-	})
+		count:  ev.Count,
+	}
+	if mod, ok := e.Registry.Lookup(in.Name); ok && mod.Notifier {
+		// It has folded its own repeats, the ones next to each other, so
+		// there is no twin to wait for.
+		item.ordered, item.window = true, 0
+	}
+	dropped := e.queue.push(item)
 	e.observe("fired", in.Name, 1)
 	if dropped > 0 {
 		e.logf("warn", "the beacon queue overflowed", "beacon", in.Name, "dropped", dropped)
@@ -363,6 +403,17 @@ func (e *Engine) offer(in *Instance, ev Event) {
 func (in *Instance) allow(now time.Time) bool {
 	in.bucketMu.Lock()
 	defer in.bucketMu.Unlock()
+	in.refill(now)
+	if in.tokens < 1 {
+		return false
+	}
+	in.tokens--
+	return true
+}
+
+// refill adds the tokens earned since the last time. The caller holds
+// bucketMu.
+func (in *Instance) refill(now time.Time) {
 	limit := in.rateLimit()
 	if in.filled.IsZero() {
 		in.filled, in.tokens = now, limit
@@ -372,11 +423,6 @@ func (in *Instance) allow(now time.Time) bool {
 		in.tokens = limit
 	}
 	in.filled = now
-	if in.tokens < 1 {
-		return false
-	}
-	in.tokens--
-	return true
 }
 
 // forward sends what the queue holds, once each event's coalescing

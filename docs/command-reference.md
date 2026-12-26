@@ -1225,8 +1225,9 @@ reached by `halite/beacon/*/diskusage/**`.
 | `/etc/halite/beacons.d/` | same | works |
 | beacons through pillar | same | not built |
 | `inotify`, `fanotify` | `filechanges` polls instead | not built |
-| `watchdirs`, `eventlog` | same | phase 5, Windows |
 | `inotify`'s configuration, on FreeBSD and macOS, where Salt's `inotify` does not run | `kqueue`, kernel notification through kqueue; mask names are kqueue's (`write`, not `modify`) | works |
+| `watchdog`, on Windows | `watchdirs`, with the same `directories` and `mask`, and `recurse` added | works |
+| `eventlog` | same | phase 5, Windows |
 | `swapusage`, `cpuusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | same | not built |
 | `journald`, `pkg` | same | phase 5, Linux |
 | `proc`, `ps` | same | works |
