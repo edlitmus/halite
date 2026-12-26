@@ -81,6 +81,7 @@ func (e *Engine) Add(name string, config *value.Map) error {
 	e.adopt(in)
 	e.Instances = append(e.Instances, in)
 	e.logf("info", "beacon added", "beacon", name)
+	e.nudge()
 	return nil
 }
 
@@ -113,6 +114,7 @@ func (e *Engine) Modify(name string, config *value.Map) error {
 		replaced = append(replaced, existing)
 		e.Instances[i] = in
 		e.logf("info", "beacon modified", "beacon", name)
+		e.nudge()
 		return nil
 	}
 	return fmt.Errorf("%s is not configured on this node", name)
@@ -152,6 +154,7 @@ func (e *Engine) SetEnabled(name string, on bool) error {
 			in.hold(in.Disabled || e.paused)
 		}
 		e.logf("info", "beacons paused", "paused", e.paused)
+		e.nudge()
 		return nil
 	}
 	for _, in := range e.Instances {
@@ -161,6 +164,7 @@ func (e *Engine) SetEnabled(name string, on bool) error {
 		in.Disabled = !on
 		in.hold(in.Disabled || e.paused)
 		e.logf("info", "beacon enabled state changed", "beacon", name, "enabled", on)
+		e.nudge()
 		return nil
 	}
 	return fmt.Errorf("%s is not configured on this node", name)

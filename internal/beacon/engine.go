@@ -48,8 +48,9 @@ type Engine struct {
 	// Now is the clock, for the tests.
 	Now func() time.Time
 
-	// Tick is how often the loop looks for due beacons. Zero takes a
-	// quarter second.
+	// Tick is how soon the loop looks again at a beacon whose previous
+	// poll is still running. Zero takes a quarter second. The loop
+	// otherwise sleeps until the next beacon is due.
 	Tick time.Duration
 
 	queue *coalescingQueue
@@ -57,6 +58,8 @@ type Engine struct {
 	// paused is `beacons.disable`: every beacon held without any of
 	// them being forgotten.
 	paused bool
+	// kick wakes the loop when the configured set changes.
+	kick chan struct{}
 }
 
 func (e *Engine) now() time.Time {
@@ -99,13 +102,16 @@ func (e *Engine) Run(ctx context.Context) error {
 	}
 
 	e.queue = newCoalescingQueue(e.totalDepth())
-	go e.queue.wake(ctx, 50*time.Millisecond)
 	go e.forward(ctx)
 
-	ticker := time.NewTicker(e.tick())
-	defer ticker.Stop()
+	// The loop sleeps until the next beacon is due, and a change to the
+	// configured set wakes it early. It ticked every quarter second,
+	// which with the queue's own waker was most of what an idle node
+	// with one beacon spent: about 0.2% of a core, against 0.01% for
+	// the diskusage poll itself (issue 1280).
+	timer := time.NewTimer(0)
+	defer timer.Stop()
 	for {
-		e.pollDue()
 		select {
 		case <-ctx.Done():
 			e.mu.Lock()
@@ -113,9 +119,62 @@ func (e *Engine) Run(ctx context.Context) error {
 			e.mu.Unlock()
 			e.release(all...)
 			return nil
-		case <-ticker.C:
+		case <-timer.C:
+		case <-e.kicked():
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+		}
+		e.pollDue()
+		timer.Reset(e.untilNext(e.now()))
+	}
+}
+
+// kicked is the channel a change to the configured set signals.
+func (e *Engine) kicked() <-chan struct{} {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.kick == nil {
+		e.kick = make(chan struct{}, 1)
+	}
+	return e.kick
+}
+
+// nudge wakes the loop to look again, after a change to the configured
+// set. The caller holds e.mu.
+func (e *Engine) nudge() {
+	if e.kick == nil {
+		e.kick = make(chan struct{}, 1)
+	}
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
+}
+
+// untilNext is how long the loop may sleep before a beacon is due. A
+// beacon whose last poll is still running is looked at again after the
+// tick, which is what `beacon_tick` now sets; nothing configured, or
+// everything disabled, sleeps until a change wakes the loop.
+func (e *Engine) untilNext(now time.Time) time.Duration {
+	const idle = time.Hour
+	next := idle
+	for _, in := range e.live() {
+		wait := in.untilDue(now)
+		if in.inFlight() && wait < e.tick() {
+			wait = e.tick()
+		}
+		if wait < next {
+			next = wait
 		}
 	}
+	if next < 0 {
+		next = 0
+	}
+	return next
 }
 
 // release closes what each instance holds open. It is called without
@@ -128,8 +187,8 @@ func (e *Engine) release(ins ...*Instance) {
 	}
 }
 
-// tick is how often the loop looks for work. A beacon's interval is
-// honoured to within this, which is why it is short.
+// tick is how soon the loop looks again at a beacon whose poll is still
+// running.
 func (e *Engine) tick() time.Duration {
 	if e.Tick > 0 {
 		return e.Tick

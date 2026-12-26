@@ -81,12 +81,14 @@ func (q *coalescingQueue) push(item queued) int {
 }
 
 // pop blocks until an event's window has closed, or the context ends.
+//
+// The head becomes ready with the clock rather than with an event, so
+// nothing else signals the condition when its window closes: pop sets a
+// timer for that moment. A waker that broadcast every 50 ms did this
+// before, and woke an idle node twenty times a second for nothing; it
+// was most of what a node with one beacon spent (issue 1280).
 func (q *coalescingQueue) pop(ctx context.Context, now func() time.Time) (queued, bool) {
-	stop := context.AfterFunc(ctx, func() {
-		q.mu.Lock()
-		q.cond.Broadcast()
-		q.mu.Unlock()
-	})
+	stop := context.AfterFunc(ctx, q.broadcast)
 	defer stop()
 
 	q.mu.Lock()
@@ -95,34 +97,26 @@ func (q *coalescingQueue) pop(ctx context.Context, now func() time.Time) (queued
 		if ctx.Err() != nil {
 			return queued{}, false
 		}
-		if len(q.items) > 0 && q.items[0].ready(now()) {
-			item := q.items[0]
-			q.items = q.items[1:]
-			return item, true
+		if len(q.items) == 0 {
+			q.cond.Wait()
+			continue
 		}
+		head := q.items[0]
+		t := now()
+		if head.ready(t) {
+			q.items = q.items[1:]
+			return head, true
+		}
+		timer := time.AfterFunc(head.window-t.Sub(head.at), q.broadcast)
 		q.cond.Wait()
+		timer.Stop()
 	}
 }
 
-// wake releases a waiter whose head-of-queue window has closed.
-//
-// The head becomes ready with the clock rather than with an event, so
-// nothing signals the condition when a window closes. One waker
-// running for the engine's lifetime does it, rather than a goroutine
-// per wait.
-func (q *coalescingQueue) wake(ctx context.Context, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ticker.C:
-			q.mu.Lock()
-			q.cond.Broadcast()
-			q.mu.Unlock()
-		case <-ctx.Done():
-			return
-		}
-	}
+func (q *coalescingQueue) broadcast() {
+	q.mu.Lock()
+	q.cond.Broadcast()
+	q.mu.Unlock()
 }
 
 // Len reports the depth, for a metric and for a test.
