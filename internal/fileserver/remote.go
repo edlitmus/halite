@@ -75,6 +75,10 @@ type Remote struct {
 // second request in one run does not re-read the file to hash it.
 type digestCache struct {
 	mu sync.Mutex
+	// by holds two kinds of entry, apart because no cache path begins with
+	// an algorithm name and a colon: a plain path maps to
+	// "algorithm:digest" (Remote), and "algorithm:path" maps to a bare
+	// digest (a signed tree's objects).
 	by map[string]string
 	// retryAt is when to ask the hub again after it did not answer.
 	//
@@ -341,12 +345,13 @@ func (r *Remote) Hash(env, uri string) (string, string, error) {
 		}
 	}
 	r.cache.mu.Lock()
-	digest, ok := r.cache.by[path]
+	tagged, ok := r.cache.by[path]
 	r.cache.mu.Unlock()
 	if ok {
-		return r.hashType(), digest, nil
+		algorithm, digest, _ := strings.Cut(tagged, ":")
+		return algorithm, digest, nil
 	}
-	digest, err = hashOf(path, r.hashType())
+	digest, err := hashOf(path, r.hashType())
 	if err != nil {
 		return "", "", err
 	}
@@ -415,7 +420,7 @@ func (r *Remote) cacheUnsigned(env, rel string) (string, error) {
 	}
 	r.noteAnswered()
 	if notModified {
-		r.remember(path, strings.TrimPrefix(etag, r.hashType()+":"))
+		r.remember(path, r.hashType(), strings.TrimPrefix(etag, r.hashType()+":"))
 		return path, nil
 	}
 
@@ -450,17 +455,21 @@ func (r *Remote) cacheUnsigned(env, rel string) (string, error) {
 	if err := writeAtomic(path, body, 0o600); err != nil {
 		return "", err
 	}
-	r.remember(path, want)
+	r.remember(path, algorithm, want)
 	return path, nil
 }
 
-func (r *Remote) remember(path, digest string) {
+// remember records what path was verified as, with the algorithm of that
+// check. The hub's digest is in the hub's `hash_type`, which need not be
+// this node's, and Hash once labelled it with the node's: "sha256" beside
+// a 96-hex SHA-384 digest (issue 1264, DIVERGENCE 5.987).
+func (r *Remote) remember(path, algorithm, digest string) {
 	if digest == "" {
 		return
 	}
 	r.cache.mu.Lock()
 	defer r.cache.mu.Unlock()
-	r.cache.by[path] = digest
+	r.cache.by[path] = algorithm + ":" + digest
 }
 
 // cachePath is where a file lands, refusing anything that would put it

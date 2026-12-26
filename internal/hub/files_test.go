@@ -2,6 +2,9 @@ package hub
 
 import (
 	"context"
+	"crypto/sha256"
+	"crypto/sha512"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -303,6 +306,24 @@ func TestHashTypeSha384CarriesAFileEndToEndAndAMixedFleetStillVerifies(t *testin
 			if counted.bodies != wantBodies || counted.notModified != wantNotModified {
 				t.Errorf("hub on sha384, node on %s: %d bodies and %d not-modified, want %d and %d",
 					nodeHashType, counted.bodies, counted.notModified, wantBodies, wantNotModified)
+			}
+
+			// Hash's pair must be true together: the label names the
+			// algorithm that made the digest. It once labelled the hub's
+			// sha384 digest with the node's sha256 (issue 1264). Through
+			// its own Remote, because Hash fetches and the counts above
+			// are settled.
+			remote := fileserver.NewRemote(node, cacheDir, []string{"base"})
+			remote.HashType = nodeHashType
+			algorithm, digest, err := remote.Hash("base", "salt://web/nginx.conf")
+			if err != nil {
+				t.Fatal(err)
+			}
+			sum256, sum384 := sha256.Sum256([]byte(body)), sha512.Sum384([]byte(body))
+			want := map[string]string{"sha256": hex.EncodeToString(sum256[:]), "sha384": hex.EncodeToString(sum384[:])}[algorithm]
+			if want == "" || digest != want {
+				t.Errorf("hub on sha384, node on %s: Hash said %s:%s, which is not the body's %s digest",
+					nodeHashType, algorithm, digest, algorithm)
 			}
 		})
 	}

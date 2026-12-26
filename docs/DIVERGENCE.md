@@ -70040,6 +70040,51 @@ setting added for a test.
 **Not run:** the new timeout on CI before this change merges, and any
 platform but FreeBSD for the two test changes.
 
+### 5.987 A node labelled the hub's digest with its own hash, and took any `hash_type` without a word (issue 1264, 2026-12-25)
+
+Both were found and left unfixed in 5.983. Neither matters while the hub
+and its nodes use the same `hash_type`, which is the default.
+
+**The label.** `Remote` remembers what each cached file was verified
+as. After a transfer, that is the digest the hub published, in the
+hub's algorithm. After a 304, it is the node's own digest, in the
+node's algorithm. The cache held the digest alone, and `Remote.Hash`
+labelled every hit with the node's `hash_type`. With the hub on `sha384`
+and the node on `sha256`, it returned `sha256` beside a 96-hex SHA-384
+digest. The cache now holds `algorithm:digest`, the entity tag's form,
+and `Hash` returns the pair it was verified as. The same map also holds
+a signed tree's objects, under `algorithm:path` keys with bare digests;
+the two kinds cannot meet, because no cache path begins with an
+algorithm and a colon. That shape is now written on the field.
+
+`TestHashTypeSha384CarriesAFileEndToEndAndAMixedFleetStillVerifies`
+now asks each node's `Hash` after its fetches. It checks the pair
+against the body with `crypto/sha256` and `crypto/sha512` directly: the
+digest must be the body's digest under the algorithm named. Run against
+the unfixed `remote.go`, it fails: "Hash said
+sha256:d1356b4b…dff9b, which is not the body's sha256 digest". The only
+caller of `FileFetcher.Hash` is still the node's tracing wrapper, so
+nothing acted on the wrong pair before this.
+
+**The setting.** The hub refuses an unknown `hash_type` at start. A node
+took it as written. A typo such as `sha-384` made every entity tag
+empty, so the hub sent every file in full on every run, and nothing
+said why. `nodeHashType` now checks the value with the hub's own
+`fileserver.CheckHashType`. On a value it cannot use, the node warns,
+naming the value and the hashes it accepts, and asks with `sha256`. It
+does not refuse to start. A node that cannot start cannot be given the
+corrected setting by its hub, and this setting decides only whether a
+transfer can be skipped: every body is still checked against the
+algorithm the hub names. `TestANodesUnusableHashTypeWarnsAndFallsBackToSHA256`
+covers two unusable values and three usable ones. With the check
+disabled, it fails on both unusable values.
+
+**Not run:** a real node started with a bad `hash_type`, to see the
+warning in its log; and the label on a real mixed fleet. Both are
+covered through the functions the node calls, not through a running
+node. `useHubTree` runs once per process, so the warning appears once
+at start; that is read from its callers, not observed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

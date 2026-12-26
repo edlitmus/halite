@@ -32,6 +32,12 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 - **The webhook returner can sign with HMAC-SHA-384.** `returner_webhook_hash: sha384` (default `sha256`) puts `sha384=<hex>` in `X-Halite-Signature`; `sha256` is the bare hex it always was, byte for byte, so no receiver changes unless you opt in. Change the receiver first. Any other value stops the node or hub at startup, naming the key. The API's webhook ingress verifies SHA-256 only. The receiver example in handbook chapter 23 verifies both. 5.985.
 
+- **A node warns about a `hash_type` it cannot use, and asks the hub with sha256.** It used to
+  take any value silently, and a typo such as `sha-384` made the hub send every file in full
+  on every run. The hub already refused one at start. Look for `hash_type is not usable` in a
+  node's log. Also, `Remote.Hash` no longer labels the hub's digest with the node's algorithm
+  on a fleet whose hub and nodes use different ones. (5.987)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
