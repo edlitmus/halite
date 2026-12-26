@@ -70263,6 +70263,90 @@ tree large enough to reach a real descriptor limit, rather than a lowered
 one; `revoke` and `link`, which no test produces; a node left running with
 the beacon for longer than the lab's 20 seconds.
 
+### 5.991 Linux had no whole-filesystem watch, and the probe for one said yes to a node that could not mark (issue 1270, 2026-12-26)
+
+SPEC 16.2 had a `fanotify` row and the registry declared it pending.
+Linux had `filechanges`, which polls, and nothing that scales past a
+watch per directory.
+
+**What was built.** Each configured path's filesystem is marked once,
+with `FAN_MARK_FILESYSTEM`. `FAN_MARK_MOUNT` is the older mark, and it
+cannot report create, delete or the moves, which are most of what a
+watch is for. Events are reported for paths under the configured one.
+`FAN_REPORT_DFID_NAME` names each event's directory by file handle and
+its entry by name, so the beacon needs Linux 5.9. The handle is opened
+again with `open_by_handle_at`, against a descriptor on the filesystem
+that is opened for the poll and closed after it. A descriptor held
+between polls would keep the filesystem from unmounting:
+`TestLiveFanotifyDoesNotKeepItsFilesystemFromUnmounting` unmounts a
+watched tmpfs. With the descriptors kept open, that umount fails with
+"device or resource busy".
+
+The configuration is `mounts`, a mapping of path to `mask` and
+`exclude`. The exclude matching is the `kqueue` beacon's (5.990), moved
+to `internal/beacon/exclude.go` so both use one. fanotify's calls are
+not in the standard library's `syscall` package, so
+`golang.org/x/sys/unix` is vendored. The module was already on the
+allowlist in SPEC 4.2, at the same version, and the justification there
+now names Linux fanotify.
+
+**Notification events only.** A permission event (`FAN_OPEN_PERM` and
+the rest) holds the process that caused it until the listener answers.
+This beacon reads its queue once an interval, so a slow or stopped node
+would hang every process on the filesystem. Whether to offer them at
+all, and how, is left to the owner. Nothing here asks for one.
+
+**The probe.** A beacon module can now say whether it can run on the
+node (`Module.Usable`). `beacons.list available=True` reports the answer
+as `unusable`. It does not stop the node starting. The first probe asked
+only `fanotify_init`, and on system76-pc, as a user, it said yes. Since
+Linux 5.13 an unprivileged user may create a FID-reporting group; it is
+the filesystem mark that needs `CAP_SYS_ADMIN`. The probe now marks `/`
+and closes at once. The beacon's own mark maps `EPERM` to the same
+message. `TestTheFanotifyBeaconSaysItNeedsCapSysAdmin` failed on the
+first probe ("fanotifyUsable() = <nil>"), which is how this was found.
+
+**Measured.** On system76-pc (Ubuntu 24.04, kernel 6.18.7), each live
+test mounts a tmpfs of its own in a fresh directory, marks only that,
+and unmounts it after. As root all pass:
+
+- create, modify, delete, the moves, and a directory create;
+- a change outside the watched path not reported;
+- three kinds of `exclude`;
+- release closing the queue's descriptor;
+- the watched tmpfs unmounting;
+- a change in a directory removed before the poll, reported with
+  `unresolved`;
+- an overflow. 17384 creates past a 16384-event queue gave 16384 events
+  and then the `overflow` event.
+
+As a user, the refusal names `CAP_SYS_ADMIN`, from the beacon and from
+`beacons.list available=True`. Each of eight fixes was undone, and its
+test failed each time:
+
+- overflow: "17384 creates past a 16384-event queue were reported
+  without an overflow (16384 events)";
+- path filter: "a change outside the watched path was reported";
+- exclude: "an excluded change was reported";
+- release: "1 descriptors are still open after release";
+- descriptor per poll: "the watched tmpfs did not unmount: device or
+  resource busy";
+- unresolved: the event in the removed directory missing;
+- probe: "fanotifyUsable() = <nil>";
+- `FAN_ONDIR`: the directory's `create` missing.
+
+The descriptor break left its tmpfs mounted, because the test's own
+unmount was the thing it broke. It was unmounted by hand, and its empty
+directory removed. After every run, no test tmpfs was left mounted. The
+live tests join the fleet `linux` leg's `-run` filter and its trigger
+paths, so CI runs them as root.
+
+**Not run:** a filesystem other than tmpfs (ext4, XFS and btrfs report
+an fsid and file handles too, but none was marked); a kernel between
+5.9 and 6.18; a node running the beacon, as opposed to the tests; the
+moves across two watched paths; `access`, `open`, `open_exec`,
+`close_*`, `attrib` and the `_self` events, which no test produces.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

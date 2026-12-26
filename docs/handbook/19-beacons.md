@@ -2,7 +2,7 @@
 
 <!-- abstract: Watchers on the node that put an event on the bus when something changes: configuration, every built beacon with real output, the loop-prevention controls, and runtime management. -->
 <!-- kind: guide -->
-<!-- index: beacon; beacons; diskusage; filechanges; kqueue; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
+<!-- index: beacon; beacons; diskusage; filechanges; kqueue; fanotify; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
 
 A **beacon** is a small watcher that runs on a node and fires an event
 when something it watches changes. It is the *senses* of the automation
@@ -144,7 +144,8 @@ filechanges:
 `filechanges` watches by **polling**, so very short intervals on large file
 sets cost CPU. For configuration files, an interval of a few seconds is
 ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead. On
-Linux, `inotify` and `fanotify` are not built yet.
+Linux, `fanotify` below watches a whole filesystem as root, and `inotify`
+is not built yet.
 
 ### `kqueue`: the kernel says a file changed
 
@@ -199,6 +200,60 @@ the beacon runs. A watch the node cannot open for want of one is reported as
 `watch_limit`, with the path, on every interval until it opens. Prefer a few
 directories to a whole tree. An entry created and removed inside one interval
 is not reported: the directory looks the same at both scans.
+
+### `fanotify`: everything under a path, on Linux
+
+Linux 5.9 or later, and root: marking a filesystem needs `CAP_SYS_ADMIN`.
+`beacons.list available=True` says which is missing on a node that cannot
+run it. One mark covers a whole filesystem, so a tree of any size costs no
+more than one directory, which is where a watch per directory stops
+scaling.
+
+`mounts` maps each path to its settings. Changes are reported for that path
+and everything under it, on the filesystem it is on:
+
+```yaml
+fanotify:
+  - mounts:
+      /srv:
+        mask: [create, delete, modify, moved_from, moved_to]
+        exclude:
+          - /srv/cache
+          - '*.tmp'
+  - interval: 5
+```
+
+An event, in the shape the beacon reported on a test tmpfs (the path is
+this example's):
+
+```json
+{"change": "create", "path": "/srv/www/index.html"}
+```
+
+The tag is the configured path: `halite/beacon/<node>/fanotify/srv`. A
+directory's own events carry `"dir": true`.
+
+- **`mask`**: which changes to report. The default is `create`, `delete`
+  and `modify`. The others are `access`, `attrib`, `close_write`,
+  `close_nowrite`, `open`, `open_exec`, `delete_self`, `moved_from`,
+  `moved_to` and `move_self`. A rename is `moved_from` and `moved_to`.
+- **`exclude`**: as for `kqueue`.
+
+**Notification events only.** fanotify can also ask a listener to allow or
+deny an open, and the process waits for the answer. A node reads its queue
+once an interval, and a slow or stopped node would hang every process
+touching the filesystem, so this beacon does not ask for them.
+
+When the kernel's queue fills between polls (16384 events by default,
+`fs.fanotify.max_queued_events`), it drops the rest, and the beacon reports
+an `overflow` event for each configured path: changes are missing, and
+which ones is not known. A change in a directory that was removed before
+the poll read it is still reported, with the entry's name for `path` and
+an `unresolved` field saying why.
+
+The beacon holds no descriptor on a watched filesystem between polls, so it
+can still be unmounted. A node's own writes under a watched path are
+reported too: exclude its directories, or set `disable_during_state_run`.
 
 ### `load`: the load average
 
@@ -342,7 +397,7 @@ stops the node starting:
 
 | Beacon | Platform | Status |
 |---|---|---|
-| `inotify`, `fanotify` | Linux | Not built; use `filechanges`. |
+| `inotify` | Linux | Not built; use `filechanges`, or `fanotify` as root. |
 | `watchdirs`, `eventlog` | Windows | Not built. |
 | `journald`, `pkg` | Linux | Not built. |
 | `cpuusage`, `swapusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | various | Not built. |
@@ -415,7 +470,7 @@ reviewed, versioned and applied to every node that should have it.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
-- Ten ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `load`, `service`, `proc`, `ps`,
+- Eleven ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `fanotify` (Linux, as root), `load`, `service`, `proc`, `ps`,
   `cert_info`, `status`, `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and
