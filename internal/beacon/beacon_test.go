@@ -332,7 +332,7 @@ func TestAnUnknownOrUnbuiltBeaconIsRefused(t *testing.T) {
 		t.Error("an unknown beacon was accepted")
 	}
 
-	e.Instances = []*Instance{instance("inotify")}
+	e.Instances = []*Instance{instance("swapusage")}
 	err := e.Run(context.Background())
 	if err == nil {
 		t.Fatal("a declared-and-unbuilt beacon was accepted")
