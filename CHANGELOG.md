@@ -58,13 +58,19 @@ is a pre-release in `release.yml`, so it is marked as one.
   declared `fsevents` beacon is gone; a configuration that names it stopped the node before and
   still does, now as an unknown beacon. (5.990, #1268)
 
+- **A `fanotify` beacon on Linux.** It watches everything under a path, on its whole
+  filesystem, with one kernel mark, so a large tree costs no more than one directory. It needs
+  root and Linux 5.9. Notification events only: it never asks to allow or deny an open. A full
+  kernel queue is reported as an `overflow` event. `beacons.list available=True` now says, under
+  `unusable`, why a beacon cannot run on the node it is asked on. (5.991, #1270)
+
 - **`filechanges` no longer reports what a state run changed.** With `onchangeonly` and
   `disable_during_state_run` it was silent during the run and reported the run's own edit at the
   next poll, so a reactor that answers it with a state run was triggered twice for one edit. The
   node now reads the files as a run starts, which reports what anybody else changed, and again
   after it in silence. A state run waits for that first reading, for ten seconds at most. An edit
   made by somebody else during the run is not reported. Runs typed on the machine
-  (`halite-node call state.apply`) are not covered. (5.991, #1276)
+  (`halite-node call state.apply`) are not covered. (5.992, #1276)
 
 ## 0.3.0 — 2026-12-24
 

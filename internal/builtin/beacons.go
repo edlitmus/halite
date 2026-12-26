@@ -220,6 +220,11 @@ func listBeacons(c *exec.Context, args *value.Map) (any, error) {
 			if mod.Pending != "" {
 				entry.Set("pending", mod.Pending)
 			}
+			if mod.Usable != nil {
+				if err := mod.Usable(); err != nil {
+					entry.Set("unusable", err.Error())
+				}
+			}
 			out.Set(name, entry)
 		}
 		return out, nil

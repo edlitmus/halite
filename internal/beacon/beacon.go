@@ -59,6 +59,11 @@ type Module struct {
 	// engine calls it once when the instance is modified, deleted,
 	// reset, or the engine stops. Nil for a beacon that holds nothing.
 	Close func(resource any)
+	// Usable, when set, asks the system whether the beacon can run here,
+	// and is what `beacons.list available=True` reports as `unusable`. It
+	// does not stop a node starting: a beacon that cannot run says why
+	// in its error event each interval instead.
+	Usable func() error
 	// SettlesAfterStateRun marks a beacon whose reading a state run
 	// changes by doing its job, and no value of which is itself a
 	// problem. With `onchangeonly` and `disable_during_state_run` it
