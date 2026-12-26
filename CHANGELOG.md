@@ -38,6 +38,14 @@ is a pre-release in `release.yml`, so it is marked as one.
   node's log. Also, `Remote.Hash` no longer labels the hub's digest with the node's algorithm
   on a fleet whose hub and nodes use different ones. (5.987)
 
+- **The `memusage` beacon works.** It failed on every interval on every platform, logging
+  `status.meminfo did not report a total and an available figure`, and never fired.
+  `status.meminfo` now returns `mem_available`, read at the call, and the beacon compares
+  total less available against `percent`, figured as psutil figures it on Linux, FreeBSD,
+  macOS and Windows, so a threshold from Salt means the same thing. A beacon you had
+  configured starts firing at its threshold after the upgrade. On ZFS hosts the ARC counts as
+  in use. (5.988, #1267)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

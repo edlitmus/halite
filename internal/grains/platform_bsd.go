@@ -151,6 +151,67 @@ func collectCPU(g *value.Map) {
 	g.Set("cpu_flags", orEmpty(flags))
 }
 
+// MemoryAvailable reports memory available for new work, in MiB, read now
+// rather than at boot as the grains are. Each formula is psutil's, which
+// is what Salt's memusage beacon reads, so a threshold carried over from
+// Salt means the same thing here (psutil 5.9.8, _psbsd.py and _psosx.py).
+// It is false where no formula is known (OpenBSD, NetBSD, DragonFly,
+// Solaris), rather than a guess.
+func MemoryAvailable() (int64, bool) {
+	switch runtime.GOOS {
+	case "freebsd":
+		// Free, inactive and cache pages. v_cache_count is gone since
+		// FreeBSD 12, and reads as zero there, which is what psutil adds.
+		pageSize := sysctlInt("vm.stats.vm.v_page_size")
+		free := sysctlString("vm.stats.vm.v_free_count")
+		if pageSize == 0 || free == "" {
+			return 0, false
+		}
+		pages := sysctlInt("vm.stats.vm.v_free_count") + sysctlInt("vm.stats.vm.v_inactive_count") +
+			sysctlInt("vm.stats.vm.v_cache_count")
+		return pages * pageSize / (1024 * 1024), true
+	case "darwin":
+		out, err := exec.Command("vm_stat").Output()
+		if err != nil {
+			return 0, false
+		}
+		return darwinAvailable(string(out))
+	}
+	return 0, false
+}
+
+// darwinAvailable reads psutil's free_count + inactive_count out of
+// vm_stat, whose first line gives the page size ("Mach Virtual Memory
+// Statistics: (page size of 16384 bytes)"). vm_stat prints "Pages free" as
+// free_count less speculative_count (system_cmds vm_stat.c), so the
+// speculative pages are added back to reach psutil's figure.
+func darwinAvailable(vmStat string) (int64, bool) {
+	var pageSize, pages int64
+	var seen int
+	for _, line := range strings.Split(vmStat, "\n") {
+		if _, rest, ok := strings.Cut(line, "page size of "); ok {
+			if f := strings.Fields(rest); len(f) > 0 {
+				pageSize, _ = strconv.ParseInt(f[0], 10, 64)
+			}
+			continue
+		}
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || (k != "Pages free" && k != "Pages inactive" && k != "Pages speculative") {
+			continue
+		}
+		n, err := strconv.ParseInt(strings.TrimSuffix(strings.TrimSpace(v), "."), 10, 64)
+		if err != nil {
+			return 0, false
+		}
+		pages += n
+		seen++
+	}
+	if pageSize == 0 || seen != 3 {
+		return 0, false
+	}
+	return pages * pageSize / (1024 * 1024), true
+}
+
 func collectMemory(g *value.Map) {
 	// Salt reports these in mebibytes.
 	bytes := sysctlInt("hw.physmem")

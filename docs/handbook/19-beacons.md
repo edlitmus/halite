@@ -256,18 +256,27 @@ status:
 
 ### `memusage`: memory in use
 
-Documented to fire when memory in use is above `percent`.
+Fires when the share of memory in use is at or above `percent`. The event
+carries `percent_used` and `threshold`.
 
-> **Known defect:** on every platform this build supports, `memusage`
-> fires an error event instead:
-> `status.meminfo did not report a total and an available figure`. The
-> `status.meminfo` function it reads returns only total memory and total
-> swap, with no figure for memory available, so the beacon cannot compute
-> a percentage. It was found by running the beacon on a node; its test had
-> supplied an answer the real function does not give. Until it is fixed
-> (the ledger records it), watch memory with a `status` beacon calling
-> `status.meminfo` plus your own arithmetic, or with the metrics endpoint
-> ([chapter 34](34-monitoring.md)).
+Memory in use is total memory less memory *available*, which the node reads
+at every interval through `status.meminfo`'s `mem_available`. Available
+memory is figured the way psutil figures it, so a threshold carried over
+from Salt's `memusage` beacon means the same thing here:
+
+- **Linux:** the kernel's `MemAvailable`.
+- **FreeBSD:** free, inactive and cache pages.
+- **macOS:** free, speculative and inactive pages, from `vm_stat`.
+- **Windows:** `GlobalMemoryStatusEx`'s available physical memory.
+
+Page cache and the ZFS ARC count differently. Cache the kernel can
+reclaim counts as available. The ARC is wired memory on FreeBSD, so it
+counts as in use, and a ZFS host with a large ARC can show a high figure
+while it is healthy.
+
+On OpenBSD, NetBSD, DragonFly and Solaris no formula is built. There the
+node logs the warning "a beacon failed" on every interval, with an error
+that names the platform, and the beacon fires no event.
 
 ## Not built
 
@@ -353,7 +362,7 @@ reviewed, versioned and applied to every node that should have it.
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
 - Nine ship: `diskusage`, `filechanges`, `load`, `service`, `proc`, `ps`,
-  `cert_info`, `status`, `memusage` (the last with a known defect); the
+  `cert_info`, `status`, `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and
   `disable_during_state_run` keep a beacon-reactor loop from running away; the

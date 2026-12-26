@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/edlitmus/halite/internal/exec"
+	"github.com/edlitmus/halite/internal/grains"
 	"github.com/edlitmus/halite/internal/signature"
 	"github.com/edlitmus/halite/internal/states"
 	"github.com/edlitmus/halite/internal/value"
@@ -316,14 +317,21 @@ func registerStatusModule(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "status", Function: "meminfo",
-				Doc:      "Return this node's memory totals, in mebibytes.",
+				Doc:      "Return this node's memory totals, in mebibytes, and `mem_available`, the memory available now, where the platform reports it.",
 				TestMode: signature.TestNotApplicable,
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
 				total, _ := c.Grains.Get("mem_total")
 				swap, _ := c.Grains.Get("swap_total")
-				return value.MapOf("mem_total", total, "swap_total", swap), nil
+				out := value.MapOf("mem_total", total, "swap_total", swap)
+				// Read at the call rather than from the grains, which are
+				// collected once: the memusage beacon asks every interval, and
+				// a figure from boot would never change (issue 1267).
+				if avail, ok := grains.MemoryAvailable(); ok {
+					out.Set("mem_available", avail)
+				}
+				return out, nil
 			},
 		},
 		exec.Module{

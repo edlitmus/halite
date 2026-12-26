@@ -224,6 +224,19 @@ func collectMemory(g *value.Map) {
 	g.Set("swap_total", swap)
 }
 
+// MemoryAvailable reports memory available for new work, in MiB, read now
+// rather than at boot as the grains are: GlobalMemoryStatusEx's
+// ullAvailPhys, which is also what psutil reports on Windows.
+func MemoryAvailable() (int64, bool) {
+	var status memoryStatusEx
+	status.length = uint32(unsafe.Sizeof(status))
+	proc := windows.NewLazySystemDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
+	if r, _, _ := proc.Call(uintptr(unsafe.Pointer(&status))); r == 0 {
+		return 0, false
+	}
+	return int64(status.availPhys >> 20), true
+}
+
 // memoryStatusEx is MEMORYSTATUSEX from sysinfoapi.h.
 type memoryStatusEx struct {
 	length               uint32
