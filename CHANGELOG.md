@@ -46,6 +46,11 @@ is a pre-release in `release.yml`, so it is marked as one.
   configured starts firing at its threshold after the upgrade. On ZFS hosts the ARC counts as
   in use. (5.988, #1267)
 
+- **The `mem_total` grain on macOS is the machine's memory.** It read `hw.physmem`, which on a
+  16 GiB Mac mini says 3578 MiB. It now reads `hw.memsize`. A template or a target that uses
+  `mem_total` on a Mac gets a larger number after the upgrade. Other platforms are unchanged.
+  (5.989)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

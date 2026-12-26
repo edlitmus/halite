@@ -70137,12 +70137,38 @@ beacon "fires an error event". The engine logs a beacon's error as the
 warning `a beacon failed` and fires nothing (`internal/beacon/engine.go`).
 Chapter 19 now says so for the platforms that have no formula.
 
-**Not run:** macOS and Windows. Their code is vetted but has run only
-where CI's macOS and Windows legs run the new test. `vm_stat`'s format is
-taken from Apple's source, not from a capture, so the macOS parser has
-no fixture. The CI run is the first time it meets the real tool. SPEC
-16.2's `memusage` row also promises "absolute thresholds", and the beacon
-takes only `percent`. That is not changed here.
+**macOS and Windows.** CI's Windows leg ran the new test and passed. Its
+macOS leg failed: the beacon fired nothing at 0%, because memory in use
+came out negative. That was a second defect, in the `mem_total` grain,
+not in this one's figure (5.989). On mini-me, a Mac mini on macOS 27.3
+(arm64), the test then passed, with `mem_total` 16384 MiB and 75.8% in
+use. The `vm_stat` parser is held to output captured on mini-me
+(`internal/grains/testdata`). With the speculative line dropped from the
+parse, that test fails (3936 against 3948 MiB).
+
+**Not run:** psutil itself on macOS or FreeBSD. It is installed on
+neither host, so both are checked against psutil's formula, not against
+psutil. SPEC 16.2's `memusage` row also promises "absolute thresholds",
+and the beacon takes only `percent`. That is not changed here.
+
+### 5.989 The `mem_total` grain on macOS was not the machine's memory (issue 1267, 2026-12-26)
+
+The BSD grains read `hw.physmem` and fell back to `hw.memsize` only when
+the first was zero. macOS answers `hw.physmem` with a figure that is not
+the machine's memory. On mini-me (a 16 GiB Mac mini, macOS 27.3, arm64),
+`hw.physmem` is 3752493056 and `hw.memsize` is 17179869184. So
+`mem_total` said 3578 MiB on a 16384 MiB machine, and a template that
+sizes anything from it sized it for less than a quarter of the machine.
+It was found by the `memusage` test of 5.988 on CI's macOS leg, where
+memory available came out larger than the total.
+
+The grain now reads `hw.memsize` first. FreeBSD has no `hw.memsize`
+(`sysctl: unknown oid`), so it reads `hw.physmem` as before. On mini-me,
+`mem_total` is now 16384 MiB.
+
+**Not run:** an Intel Mac, and OpenBSD, NetBSD and DragonFly, which
+also take this path. On those, `hw.memsize` is assumed absent, which
+leaves their behaviour unchanged. That is not checked on any of them.
 
 ## 6. Everything else not started
 

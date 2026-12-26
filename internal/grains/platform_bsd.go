@@ -213,10 +213,14 @@ func darwinAvailable(vmStat string) (int64, bool) {
 }
 
 func collectMemory(g *value.Map) {
-	// Salt reports these in mebibytes.
-	bytes := sysctlInt("hw.physmem")
+	// Salt reports these in mebibytes. hw.memsize first: macOS answers
+	// hw.physmem too, with a figure that is not the machine's memory
+	// (3752493056 on a 16 GiB Mac mini on macOS 27.3, where hw.memsize is
+	// 17179869184; issue 1267). FreeBSD has no hw.memsize, and reads
+	// hw.physmem as before.
+	bytes := sysctlInt("hw.memsize")
 	if bytes == 0 {
-		bytes = sysctlInt("hw.memsize")
+		bytes = sysctlInt("hw.physmem")
 	}
 	g.Set("mem_total", bytes/(1024*1024))
 
