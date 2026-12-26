@@ -45,6 +45,18 @@ func (r *watchRoot) excluded(path string) bool {
 // readWatchRoots reads `files` for the beacon named, whose masks are
 // masks and whose default is defaults.
 func readWatchRoots(in *Instance, beacon string, masks, defaults []string) ([]*watchRoot, error) {
+	// A setting taken and not used would be trusted for years, so
+	// anything beside `files` is refused. Salt's `coalesce` is the one an
+	// old configuration carries.
+	for _, e := range in.Args.Entries() {
+		switch key := value.KeyString(e.Key); key {
+		case "files":
+		case "coalesce":
+			return nil, fmt.Errorf("the %s beacon does not take Salt's `coalesce`; `coalesce_window` collapses identical events for every beacon", beacon)
+		default:
+			return nil, fmt.Errorf("%q is not a setting of the %s beacon; it takes `files`, and the controls every beacon takes", key, beacon)
+		}
+	}
 	raw, ok := in.Arg("files")
 	if !ok {
 		return nil, fmt.Errorf("the %s beacon needs `files`, a mapping of path to its settings", beacon)
@@ -96,7 +108,7 @@ func (r *watchRoot) read(settings *value.Map, beacon string, masks []string) err
 			for _, n := range list {
 				name := value.KeyString(n)
 				if !known[name] {
-					return fmt.Errorf("%q is not a %s mask; the masks are %s", name, beacon, names)
+					return fmt.Errorf("%q is not a mask of the %s beacon; the masks are %s", name, beacon, names)
 				}
 				r.mask[name] = true
 			}
