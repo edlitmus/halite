@@ -70221,6 +70221,27 @@ memory.
 tag longer than 512 bytes. The bus's check refused both, given the tags the
 engine built. Neither is fixed here.
 
+### 5.992 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
+
+`beacons.save` wrote `interval` and `delay` as whole seconds. `500ms` was
+written as `interval: 0`, which the loader takes as unset, so a beacon polling
+twice a second polled once a minute after the next restart. `1500ms` became one
+second. A `delay` of `500ms` was written as 0 and stopped applying.
+
+A whole number of seconds is still written as Salt's bare number. Anything else
+is written as a duration, `500ms`, which the loader already read.
+
+`TestASavedDurationIsTheOneThatWasRunning` reads each value back through the
+YAML the node writes. It failed for `500ms` and `1.5s` before the change, for
+both settings, and fails again with either one put back.
+
+**Still lost:** `beacons.save` does not write `rate_limit`, `coalesce_window`,
+`queue_depth` or `emitatstartup` at all. A beacon added with all four was saved
+as its interval alone. Not fixed here.
+
+**Not run:** a node saved and restarted. The test covers the encoder and the
+loader, not the file between them.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

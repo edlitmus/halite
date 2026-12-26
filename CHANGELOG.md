@@ -59,6 +59,11 @@ is a pre-release in `release.yml`, so it is marked as one.
   refused its tag and the event was lost. Each `..` in the tag is now `__`, and the event's
   data keeps the name as it is. (5.991)
 
+- **`beacons.save` keeps an `interval` or `delay` that is not whole seconds.** `500ms` was
+  written as 0, and the beacon polled once a minute after a restart. A `beacons.d/99-runtime.yaml`
+  already saved with `interval: 0` stays wrong until you correct the interval in that file and
+  restart the node. (5.992)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
