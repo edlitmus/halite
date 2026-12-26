@@ -185,7 +185,7 @@ reviewer, and an amendment to this section.
 
 | Module | Tier | Justification | Exit plan |
 |---|---|---|---|
-| `golang.org/x/sys` | 1 | Windows, BSD, and Solaris syscalls and Win32 API bindings are impractical to hand-roll and change with OS releases. Maintained by the Go team under the Go proposal and review process. Pure Go, no cgo. | None required. Reviewed on each bump. |
+| `golang.org/x/sys` | 1 | Windows, BSD, and Solaris syscalls, Linux fanotify, and Win32 API bindings are impractical to hand-roll and change with OS releases. Maintained by the Go team under the Go proposal and review process. Pure Go, no cgo. | None required. Reviewed on each bump. |
 | `golang.org/x/term` | 2 | Terminal size and raw mode for CLI prompts, on platforms where `x/sys` alone is awkward. | Removable; drop the interactive prompt. |
 
 Everything else is the standard library. Notably, these are implemented in-house rather than
