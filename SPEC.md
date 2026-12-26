@@ -1806,7 +1806,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 
 | Beacon | Platform | Implementation |
 |---|---|---|
-| `inotify` | Linux | Raw `inotify` syscalls through `golang.org/x/sys/unix`, with recursive watch management, watch-limit awareness, and overflow detection that reports a gap rather than silently missing events |
+| `inotify` | Linux | Raw `inotify` syscalls through the standard library's `syscall` package, in the configuration and event shape of Salt's `inotify` beacon (pyinotify's event names, its `auto_add` listing of a new directory), with recursive watch management, a watch the kernel refuses reported as `watch_limit`, and queue overflow reported as a gap rather than silently missing events |
 | `fanotify` | Linux | Whole-filesystem watching where `inotify` cannot scale: `FAN_MARK_FILESYSTEM` on each configured path's filesystem, events reported for paths under it, named through `FAN_REPORT_DFID_NAME`, so Linux 5.9 or later and `CAP_SYS_ADMIN`. `mounts` maps each path to `mask` and `exclude`. Notification events only: a permission event holds the process that caused it until the listener answers, and a node that answers once an interval could hang the host (left to the owner, issue 1270). A full queue is reported as `overflow` |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
 | `watchdirs` | Windows | `ReadDirectoryChangesW`, with overflow detection that reports a gap, and a check on every poll that the path still names the directory being watched |

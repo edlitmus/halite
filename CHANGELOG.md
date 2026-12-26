@@ -63,12 +63,19 @@ is a pre-release in `release.yml`, so it is marked as one.
   root and Linux 5.9. Notification events only: it never asks to allow or deny an open. A full
   kernel queue is reported as an `overflow` event. `beacons.list available=True` now says, under
   `unusable`, why a beacon cannot run on the node it is asked on. (5.991, #1270)
+- **An `inotify` beacon on Linux.** Salt's `inotify` beacon, with the same configuration and
+  the same events (`change: IN_MODIFY`, tagged with the directory), checked against pyinotify,
+  the library Salt's beacon uses. A configuration that names it no longer stops the node.
+  Overflow of the kernel's queue between polls is reported as one `overflow` event with
+  `gap: True`, and a watch refused at `fs.inotify.max_user_watches` as `watch_limit`. Salt's
+  top-level `coalesce` is refused; use `coalesce_window`. The same refusal now applies to any
+  setting beside `files` in `kqueue`. (5.992, #1269)
 
 - **`watchdirs`, a beacon for Windows that the kernel notifies.** It reports files and
   directories created, modified, deleted and moved, with the settings of Salt's `watchdog`
   beacon and a `recurse` option. When changes may have been missed it fires a `gap` event
   that says why. `onchangeonly` and `coalesce_window` do nothing for it and `delay` is
-  refused, because it reports changes and not a condition. (5.992)
+  refused, because it reports changes and not a condition. (5.993)
 
 ## 0.3.0 — 2026-12-24
 

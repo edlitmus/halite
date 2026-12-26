@@ -9,8 +9,8 @@
 // on -- and it means a beacon and the state that acts on the same fact
 // cannot disagree about what the fact is.
 //
-// kqueue, fanotify and watchdirs are the exceptions: the kernel tells
-// them what changed, which no module reports. See Instance.Hold for how a beacon
+// kqueue, inotify, fanotify and watchdirs are the exceptions: the kernel
+// tells them what changed, which no module reports. See Instance.Hold for how a beacon
 // keeps a watch between polls.
 package beacon
 

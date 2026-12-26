@@ -83,6 +83,16 @@ func New() *Registry {
 			Usable:    fanotifyUsable,
 		},
 		Module{
+			Name: "inotify",
+			Doc: "Fire when a watched file or directory changes, reported by the kernel " +
+				"through inotify, as Salt's inotify beacon does. `files` maps each path to " +
+				"`mask`, `recurse`, `auto_add` and `exclude`; `change` is the event's name, " +
+				"as `IN_MODIFY`.",
+			Platforms: []string{"linux"},
+			Fn:        inotifyBeacon,
+			Close:     closeInotify,
+		},
+		Module{
 			Name: "cert_info",
 			Doc: "Fire when a certificate expires within `notify_days`. `files` is a " +
 				"list of PEM certificate paths.",
@@ -123,13 +133,9 @@ func registerPending(r *Registry) {
 	pending := func(name, doc, when string, platforms ...string) Module {
 		return Module{Name: name, Doc: doc, Platforms: platforms, Pending: when}
 	}
-	// Its syscalls are not the blocker: inotify's are in the standard
-	// library on Linux. It is simply not written yet.
-	const inotifyWhen = "a later change (issue 1269); `filechanges` polls today"
 	const readers = "a later phase, with a portable reader for it"
 
 	r.Add(
-		pending("inotify", "Watch files and directories through inotify.", inotifyWhen, "linux"),
 		pending("swapusage", "Fire when swap in use is above a threshold.", readers),
 		pending("cpuusage", "Fire when processor use is above a threshold.", readers),
 		pending("network_info", "Fire on interface counter thresholds.", readers),
@@ -312,8 +318,8 @@ func serviceState(c *exec.Context, in *Instance) ([]Event, error) {
 //
 // The portable beacon of SPEC 16.2: polling on hash and metadata, for
 // the platforms with no native notifier and for this build, which has
-// kqueue on FreeBSD and macOS, watchdirs on Windows, fanotify for root
-// on Linux, and no inotify.
+// kqueue on FreeBSD and macOS, watchdirs on Windows, inotify on Linux,
+// and fanotify there for root.
 func fileChanges(c *exec.Context, in *Instance) ([]Event, error) {
 	paths, err := stringList(in, "files")
 	if err != nil {
