@@ -1112,9 +1112,9 @@ cron, and the beacons that turn a local condition into an event.
 
 *`halite-node` · `250ms` · SPEC section 16.1*
 
-How often the beacon loop looks for a beacon that is due; an interval is honoured to within it.
+How soon the beacon loop looks again at a beacon whose previous poll is still running; otherwise it sleeps until the next beacon is due.
 
-How often the loop looks for a beacon whose interval has elapsed. A beacon fires to within this of its interval, so the default is short; raising it saves wake-ups on a node with only slow beacons. Empty or 0 takes the default.
+How soon the loop looks again at a beacon whose previous poll has not finished. Otherwise the loop sleeps until the next beacon is due, and a beacons.add, beacons.modify or beacons.enable wakes it, so an idle node does not wake between polls. Until issue 1280 this was a tick the loop took every 250ms whatever the intervals. Empty or 0 takes the default.
 
 ### `beacons`
 
