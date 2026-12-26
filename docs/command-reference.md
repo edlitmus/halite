@@ -1224,7 +1224,8 @@ reached by `halite/beacon/*/diskusage/**`.
 | `beacons.save`, `reset` | same | works |
 | `/etc/halite/beacons.d/` | same | works |
 | beacons through pillar | same | not built |
-| `inotify`, `fanotify` | `filechanges` polls instead | not built |
+| `inotify` | `filechanges` polls instead, or `fanotify` as root | not built |
+| no equivalent | `fanotify`, everything under a path on its whole filesystem, as root on Linux 5.9 or later; notification events only | works |
 | `inotify`'s configuration, on FreeBSD and macOS, where Salt's `inotify` does not run | `kqueue`, kernel notification through kqueue; mask names are kqueue's (`write`, not `modify`) | works |
 | `watchdog`, on Windows | `watchdirs`, with the same `directories` and `mask`, and `recurse` added | works |
 | `eventlog` | same | phase 5, Windows |
@@ -1233,8 +1234,10 @@ reached by `halite/beacon/*/diskusage/**`.
 | `proc`, `ps` | same | works |
 
 `beacons.list available=True` says why each one that is not built is
-waiting. For `inotify` and `fanotify` it names the issue that builds each
-(1269 and 1270); `golang.org/x/sys` is admitted, and is not the blocker.
+waiting. For `inotify` it names the issue that builds it (1269); its
+syscalls are in the standard library, and are not the blocker. For a built
+beacon that cannot run on the node, such as `fanotify` without root, it says
+why under `unusable`.
 
 A beacon that this build does not have, or that is declared and not
 built, stops the node rather than being skipped: a watcher that is

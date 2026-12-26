@@ -9,8 +9,8 @@
 // on -- and it means a beacon and the state that acts on the same fact
 // cannot disagree about what the fact is.
 //
-// kqueue and watchdirs are the exceptions: the kernel tells them what
-// changed, which no module reports. See Instance.Hold for how a beacon
+// kqueue, fanotify and watchdirs are the exceptions: the kernel tells
+// them what changed, which no module reports. See Instance.Hold for how a beacon
 // keeps a watch between polls.
 package beacon
 
@@ -71,6 +71,11 @@ type Module struct {
 	// engine calls it once when the instance is modified, deleted,
 	// reset, or the engine stops. Nil for a beacon that holds nothing.
 	Close func(resource any)
+	// Usable, when set, asks the system whether the beacon can run here,
+	// and is what `beacons.list available=True` reports as `unusable`. It
+	// does not stop a node starting: a beacon that cannot run says why
+	// in its error event each interval instead.
+	Usable func() error
 	// Interval is how often to poll when the configuration does not say,
 	// for a beacon whose poll is cheap. Zero takes DefaultInterval.
 	Interval time.Duration
