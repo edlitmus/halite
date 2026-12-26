@@ -52,6 +52,11 @@ type Engine struct {
 	// quarter second.
 	Tick time.Duration
 
+	// beforeRun is how long a state run waits for the beacons to be read
+	// before it starts. Zero takes readBeforeRun.
+	beforeRun time.Duration
+
+	// queue is set by Run, under mu.
 	queue *coalescingQueue
 	mu    sync.Mutex
 	// paused is `beacons.disable`: every beacon held without any of
@@ -98,7 +103,10 @@ func (e *Engine) Run(ctx context.Context) error {
 		return err
 	}
 
-	e.queue = newCoalescingQueue(e.totalDepth())
+	depth := e.totalDepth()
+	e.mu.Lock()
+	e.queue = newCoalescingQueue(depth)
+	e.mu.Unlock()
 	go e.queue.wake(ctx, 50*time.Millisecond)
 	go e.forward(ctx)
 
@@ -232,18 +240,34 @@ func (e *Engine) once(in *Instance) {
 	// does not poll the instant the run ends and then again on its
 	// own interval.
 	in.markPolled(e.now())
+	in.run.turns() <- struct{}{}
+	defer func() { <-in.run.turns() }()
+	// Asked once the turn is held: a run that started while this waited
+	// for one has been past already.
 	if in.DisableDuringStateRun && e.stateRunning() {
 		return
 	}
+	e.poll(in)
+}
+
+// poll reads one beacon and says what there is to say. The caller holds
+// its turn.
+func (e *Engine) poll(in *Instance) {
 	mod, ok := e.Registry.Lookup(in.Name)
 	if !ok {
 		return
 	}
 
+	abandoned, unsettled := in.run.look()
 	events, err := mod.Fn(e.Context(), in)
 	if errors.Is(err, errClosed) {
 		// Replaced or removed while it ran: the new instance, if any,
 		// speaks for this beacon now.
+		return
+	}
+	// A state run went on without waiting for this reading, which may
+	// hold what it changed.
+	if now, _ := in.run.look(); now != abandoned {
 		return
 	}
 	if err != nil {
@@ -254,6 +278,15 @@ func (e *Engine) once(in *Instance) {
 		// and a watcher that has stopped watching must not look like
 		// one.
 		e.offer(in, Event{Suffix: "error", Data: map[string]any{"error": err.Error()}})
+		return
+	}
+
+	if unsettled {
+		if in.run.move(abandoned, false) {
+			for _, ev := range events {
+				e.remember(in, ev)
+			}
+		}
 		return
 	}
 
@@ -326,10 +359,13 @@ func (e *Engine) remember(in *Instance, ev Event) {
 // Zero before Run has built the queue, which is the honest answer: a
 // queue that does not exist holds nothing.
 func (e *Engine) Depth() int {
-	if e.queue == nil {
+	e.mu.Lock()
+	queue := e.queue
+	e.mu.Unlock()
+	if queue == nil {
 		return 0
 	}
-	return e.queue.Len()
+	return queue.Len()
 }
 
 // offer applies the rate limit and puts the event on the queue.

@@ -59,6 +59,15 @@ type Module struct {
 	// engine calls it once when the instance is modified, deleted,
 	// reset, or the engine stops. Nil for a beacon that holds nothing.
 	Close func(resource any)
+	// SettlesAfterStateRun marks a beacon whose reading a state run
+	// changes by doing its job, and no value of which is itself a
+	// problem. With `onchangeonly` and `disable_during_state_run` it
+	// takes the first reading after a run as where to compare from, and
+	// says nothing about it.
+	//
+	// filechanges only. A service a run left stopped or a disk it filled
+	// is news whoever did it, and a silent reading would hide it.
+	SettlesAfterStateRun bool
 	// Pending says when a declared-but-unbuilt beacon arrives, and is
 	// the whole message an operator gets. SPEC 16.2 is an inventory,
 	// and a name missing from the registry is indistinguishable from a
@@ -169,6 +178,9 @@ type Instance struct {
 	resMu  sync.Mutex
 	res    any
 	closed bool
+
+	// run is what a state run means for this instance's next reading.
+	run runMark
 }
 
 // errClosed is a poll of an instance that was released while it ran.

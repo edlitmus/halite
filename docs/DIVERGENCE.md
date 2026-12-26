@@ -70263,6 +70263,70 @@ tree large enough to reach a real descriptor limit, rather than a lowered
 one; `revoke` and `link`, which no test produces; a node left running with
 the beacon for longer than the lab's 20 seconds.
 
+### 5.991 `filechanges` reported a state run's own edit, just after the run (issue 1276, 2026-12-26)
+
+SPEC 16.3 says `disable_during_state_run` "prevents the state run from
+triggering itself". The engine skipped the beacon's polls during a run and
+did nothing else, so the reading kept for `onchangeonly` was the one from
+before it. The first poll after the run compared against that and reported
+the run's edit. A run that fell between two polls, which at the default
+interval of a minute is most of them, was never noticed at all.
+
+**Handbook chapter 24 had seen it and explained it.** Its first scenario
+records two applies for one edit, says the beacon "was silent only *during*
+the run", and concludes that a reaction "settles after one echo". Each
+sentence was true, and together they made a defect read as how the design
+works. The test, `TestABeaconIsSuppressedDuringAStateRun`, checked the
+silence during the run and then required an event after it.
+
+**The fix is to bracket the run.** The node tells the engine when a run
+starts and ends. As it starts, the engine reads the beacon and reports as
+usual, so an edit made since the last poll is not lost. After the last run
+in progress ends, it reads again, remembers, and says nothing. The run
+waits for the first reading, for ten seconds at most: a file on a mount
+that has gone away can hold a read for ever, and must not hold the node's
+state runs with it. A reading the run did not wait for is thrown away
+whenever it finishes.
+
+**Only `filechanges` does this**, and only with both settings
+(`Module.SettlesAfterStateRun`). A service a run left stopped, or a disk it
+filled, is news whoever did it, and a silent reading would hide it.
+
+**Measured**, on Windows 11 Pro 10.0.26320, with a hub and a node on
+localhost, `filechanges` at a two-second interval, `main`'s node (98872b73)
+beside this one:
+
+| | `main` | this |
+|---|---|---|
+| applies after one hand edit, with chapter 24's reactor | 2 | 1 |
+| 15 hand edits, each followed at once by a run: hand edits reported | 1 | 15 |
+| the same: times the run's own edit was reported | 1 | 0 |
+| a hand edit four seconds after the runs | reported | reported |
+
+The second row was not looked for. An edit followed by a run before the
+next poll used to be lost, because the poll saw only what the run left.
+
+**The code was broken on purpose**, 25 ways, one at a time. Three survived
+at first. Nothing at the node's level held that the end of a run is told to
+the engine, nor that the node counts a run before it tells it, and tests do
+now. The third was a branch for overlapping runs whose removal changed
+nothing, so it is gone.
+
+**Not covered:**
+
+- `halite-node call state.apply` and `halite-node state apply` run in a
+  process of their own, which the agent cannot see. In the lab, that run's
+  edit was reported. The hub's jobs and the node's schedule both go through
+  `runStateJob`, and are covered.
+- An edit by somebody else during the run, or before the reading after it,
+  is taken for the run's.
+- With `delay` set, an edit whose delay has not passed when a run starts is
+  not reported.
+- `kqueue` (5.990) has the same defect, because the kernel keeps its notes
+  until the next poll. It is not fixed here.
+- Nothing here was run on FreeBSD, Linux or macOS but the builds and
+  `go vet`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

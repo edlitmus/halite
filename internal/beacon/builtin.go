@@ -60,7 +60,8 @@ func New() *Registry {
 			Name: "filechanges",
 			Doc: "Fire when a watched file's digest, size, or mode changes, or when it " +
 				"appears or is removed. `files` is a list of paths.",
-			Fn: fileChanges,
+			Fn:                   fileChanges,
+			SettlesAfterStateRun: true,
 		},
 		Module{
 			Name: "kqueue",

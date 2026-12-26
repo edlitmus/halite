@@ -58,6 +58,14 @@ is a pre-release in `release.yml`, so it is marked as one.
   declared `fsevents` beacon is gone; a configuration that names it stopped the node before and
   still does, now as an unknown beacon. (5.990, #1268)
 
+- **`filechanges` no longer reports what a state run changed.** With `onchangeonly` and
+  `disable_during_state_run` it was silent during the run and reported the run's own edit at the
+  next poll, so a reactor that answers it with a state run was triggered twice for one edit. The
+  node now reads the files as a run starts, which reports what anybody else changed, and again
+  after it in silence. A state run waits for that first reading, for ten seconds at most. An edit
+  made by somebody else during the run is not reported. Runs typed on the machine
+  (`halite-node call state.apply`) are not covered. (5.991, #1276)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
