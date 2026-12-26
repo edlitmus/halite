@@ -7,14 +7,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"syscall"
 
 	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/value"
 )
 
 // The kqueue beacon: file notification from the kernel on FreeBSD and
@@ -55,35 +52,11 @@ var kqueueMasks = []struct {
 const kqueueWatched = syscall.NOTE_WRITE | syscall.NOTE_EXTEND | syscall.NOTE_ATTRIB |
 	syscall.NOTE_LINK | syscall.NOTE_RENAME | syscall.NOTE_DELETE | syscall.NOTE_REVOKE
 
-// kqueueRoot is one configured path.
-type kqueueRoot struct {
-	path            string
-	mask            map[string]bool
-	recurse         bool
-	autoAdd         bool
-	excludePrefix   []string
-	excludePatterns []*regexp.Regexp
-}
-
-func (r *kqueueRoot) excluded(path string) bool {
-	for _, p := range r.excludePrefix {
-		if strings.HasPrefix(path, p) {
-			return true
-		}
-	}
-	for _, re := range r.excludePatterns {
-		if re.MatchString(path) {
-			return true
-		}
-	}
-	return false
-}
-
 // kqueueWatch is one open descriptor.
 type kqueueWatch struct {
 	fd   int
 	path string
-	root *kqueueRoot
+	root *watchRoot
 	// tag is the event suffix: the directory the change happened in,
 	// as Salt's inotify beacon tags it.
 	tag string
@@ -96,15 +69,15 @@ type kqueueWatch struct {
 // kqueueWatcher is what an instance holds between polls.
 type kqueueWatcher struct {
 	kq     int
-	roots  []*kqueueRoot
+	roots  []*watchRoot
 	byFD   map[int]*kqueueWatch
 	byPath map[string]*kqueueWatch
 	// missing is roots that do not exist yet, or went away, and are
 	// looked for on every poll.
-	missing map[*kqueueRoot]bool
+	missing map[*watchRoot]bool
 	// retry is paths whose watch could not be opened for want of a
 	// descriptor, tried again on every poll.
-	retry map[string]*kqueueRoot
+	retry map[string]*watchRoot
 	// events collects what this poll will report.
 	events []Event
 }
@@ -112,7 +85,7 @@ type kqueueWatcher struct {
 func kqueueBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 	var out []Event
 	err := in.Hold(func() (any, error) {
-		roots, err := kqueueConfig(in)
+		roots, err := readWatchRoots(in, "kqueue", kqueueMaskNames(), []string{"create", "delete", "write"})
 		if err != nil {
 			return nil, err
 		}
@@ -130,137 +103,7 @@ func kqueueBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 
 func closeKqueue(r any) { r.(*kqueueWatcher).close() }
 
-// kqueueConfig reads `files` in Salt's inotify shape: a mapping of path
-// to `mask`, `recurse`, `auto_add` and `exclude`.
-func kqueueConfig(in *Instance) ([]*kqueueRoot, error) {
-	raw, ok := in.Arg("files")
-	if !ok {
-		return nil, fmt.Errorf("the kqueue beacon needs `files`, a mapping of path to its settings")
-	}
-	files, ok := raw.(*value.Map)
-	if !ok || files.Len() == 0 {
-		return nil, fmt.Errorf("`files` is a mapping of path to its settings, as `/etc/nginx: {mask: [write]}`")
-	}
-	var roots []*kqueueRoot
-	for _, e := range files.Entries() {
-		path := filepath.Clean(value.KeyString(e.Key))
-		if !filepath.IsAbs(path) {
-			return nil, fmt.Errorf("%s: the kqueue beacon watches absolute paths", path)
-		}
-		root := &kqueueRoot{path: path, mask: map[string]bool{"create": true, "delete": true, "write": true}}
-		settings, _ := e.Val.(*value.Map)
-		if e.Val != nil && settings == nil {
-			return nil, fmt.Errorf("%s: its settings are a mapping of mask, recurse, auto_add and exclude", path)
-		}
-		if settings != nil {
-			if err := root.read(settings); err != nil {
-				return nil, fmt.Errorf("%s: %w", path, err)
-			}
-		}
-		roots = append(roots, root)
-	}
-	return roots, nil
-}
-
-func (r *kqueueRoot) read(settings *value.Map) error {
-	for _, e := range settings.Entries() {
-		switch key := value.KeyString(e.Key); key {
-		case "mask":
-			names, ok := e.Val.([]any)
-			if !ok {
-				return fmt.Errorf("`mask` is a list of %s", kqueueMaskNames())
-			}
-			r.mask = map[string]bool{}
-			for _, n := range names {
-				name := value.KeyString(n)
-				if !kqueueMaskKnown(name) {
-					return fmt.Errorf("%q is not a kqueue mask; the masks are %s", name, kqueueMaskNames())
-				}
-				r.mask[name] = true
-			}
-		case "recurse":
-			r.recurse = value.Truthy(e.Val)
-		case "auto_add":
-			r.autoAdd = value.Truthy(e.Val)
-		case "exclude":
-			list, ok := e.Val.([]any)
-			if !ok {
-				return fmt.Errorf("`exclude` is a list of paths, globs, or `{pattern: {regex: true}}`")
-			}
-			for _, item := range list {
-				if err := r.addExclude(item); err != nil {
-					return err
-				}
-			}
-		default:
-			return fmt.Errorf("%q is not a kqueue setting; the settings are mask, recurse, auto_add and exclude", key)
-		}
-	}
-	return nil
-}
-
-// addExclude reads one `exclude` item as Salt does: a mapping whose
-// `regex` is true is a regular expression, a string with `*` is a glob
-// in which `*` crosses directories (fnmatch, not filepath.Match), and
-// anything else is a path prefix.
-func (r *kqueueRoot) addExclude(item any) error {
-	if m, ok := item.(*value.Map); ok {
-		for _, e := range m.Entries() {
-			pattern := value.KeyString(e.Key)
-			opts, _ := e.Val.(*value.Map)
-			isRegex := false
-			if opts != nil {
-				if v, ok := opts.Get("regex"); ok {
-					isRegex = value.Truthy(v)
-				}
-			}
-			if !isRegex {
-				return r.addExclude(pattern)
-			}
-			re, err := regexcompat.Compile(pattern)
-			if err != nil {
-				return fmt.Errorf("exclude %q: %w", pattern, err)
-			}
-			r.excludePatterns = append(r.excludePatterns, re)
-		}
-		return nil
-	}
-	s := value.KeyString(item)
-	if !strings.Contains(s, "*") {
-		r.excludePrefix = append(r.excludePrefix, s)
-		return nil
-	}
-	// shortcut: only `*` and `?` are translated, not fnmatch's [seq]; add
-	// it if a configuration needs it.
-	quoted := regexp.QuoteMeta(s)
-	quoted = strings.ReplaceAll(quoted, `\*`, ".*")
-	quoted = strings.ReplaceAll(quoted, `\?`, ".")
-	r.excludePatterns = append(r.excludePatterns, regexp.MustCompile("^"+quoted+"$"))
-	return nil
-}
-
-func kqueueMaskKnown(name string) bool {
-	if name == "create" {
-		return true
-	}
-	for _, m := range kqueueMasks {
-		if m.name == name {
-			return true
-		}
-	}
-	return false
-}
-
-func kqueueMaskNames() string {
-	names := []string{"create"}
-	for _, m := range kqueueMasks {
-		names = append(names, m.name)
-	}
-	sort.Strings(names)
-	return strings.Join(names, ", ")
-}
-
-func newKqueueWatcher(roots []*kqueueRoot) (*kqueueWatcher, error) {
+func newKqueueWatcher(roots []*watchRoot) (*kqueueWatcher, error) {
 	kq, err := syscall.Kqueue()
 	if err != nil {
 		return nil, fmt.Errorf("kqueue: %w", err)
@@ -271,8 +114,8 @@ func newKqueueWatcher(roots []*kqueueRoot) (*kqueueWatcher, error) {
 		roots:   roots,
 		byFD:    map[int]*kqueueWatch{},
 		byPath:  map[string]*kqueueWatch{},
-		missing: map[*kqueueRoot]bool{},
-		retry:   map[string]*kqueueRoot{},
+		missing: map[*watchRoot]bool{},
+		retry:   map[string]*watchRoot{},
 	}
 	for _, root := range roots {
 		if !w.watchRoot(root) {
@@ -286,7 +129,7 @@ func newKqueueWatcher(roots []*kqueueRoot) (*kqueueWatcher, error) {
 }
 
 // watchRoot watches one configured path, and reports whether it exists.
-func (w *kqueueWatcher) watchRoot(root *kqueueRoot) bool {
+func (w *kqueueWatcher) watchRoot(root *watchRoot) bool {
 	info, err := os.Stat(root.path)
 	if err != nil {
 		return false
@@ -301,7 +144,7 @@ func (w *kqueueWatcher) watchRoot(root *kqueueRoot) bool {
 
 // watchDir watches a directory and the files directly in it, and its
 // subdirectories when the root recurses.
-func (w *kqueueWatcher) watchDir(path string, root *kqueueRoot, tag string) {
+func (w *kqueueWatcher) watchDir(path string, root *watchRoot, tag string) {
 	wd := w.watch(path, root, tag, true)
 	if wd == nil {
 		return
@@ -329,7 +172,7 @@ func (w *kqueueWatcher) watchChild(parent *kqueueWatch, path string, isDir, init
 }
 
 // watch opens one descriptor and registers it.
-func (w *kqueueWatcher) watch(path string, root *kqueueRoot, tag string, dir bool) *kqueueWatch {
+func (w *kqueueWatcher) watch(path string, root *watchRoot, tag string, dir bool) *kqueueWatch {
 	if existing, ok := w.byPath[path]; ok {
 		return existing
 	}
@@ -375,7 +218,7 @@ func (w *kqueueWatcher) unwatch(path string) {
 	}
 }
 
-func (w *kqueueWatcher) emit(root *kqueueRoot, tag, path, change string, extra map[string]any) {
+func (w *kqueueWatcher) emit(root *watchRoot, tag, path, change string, extra map[string]any) {
 	if change != "watch_limit" && !root.mask[change] {
 		return
 	}
@@ -532,4 +375,14 @@ func (w *kqueueWatcher) close() {
 	}
 	w.byFD, w.byPath = nil, nil
 	syscall.Close(w.kq)
+}
+
+// kqueueMaskNames is every mask the kqueue beacon takes: a note's name,
+// and `create`, which a directory's rescan reports.
+func kqueueMaskNames() []string {
+	names := []string{"create"}
+	for _, m := range kqueueMasks {
+		names = append(names, m.name)
+	}
+	return names
 }
