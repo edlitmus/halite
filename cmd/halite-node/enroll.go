@@ -852,6 +852,26 @@ func (n *node) attachToHub(args *cli.Args, client *transport.Client) {
 	}
 }
 
+// nodeHashType is the `hash_type` a node asks "do I already have this?"
+// with, or sha256 when the configured one is not a hash it can compute.
+//
+// The hub refuses an unknown value at start (serve.go). A node did not
+// look: a typo such as `sha-384` left every entity tag empty, so the hub
+// sent every file in full on every run, and nothing said why (issue
+// 1264, DIVERGENCE 5.987). It warns and falls back rather than stopping,
+// because a node that cannot start cannot be fixed by the hub that would
+// deliver the corrected setting, and the setting decides only whether a
+// transfer can be skipped: every body is checked against the hub's own
+// algorithm whatever this says.
+func nodeHashType(configured string, warn func(string, ...any)) string {
+	if err := fileserver.CheckHashType(configured); err != nil {
+		warn("hash_type is not usable, so this node asks the hub about its cached files with sha256",
+			"hash_type", configured, "error", err.Error())
+		return "sha256"
+	}
+	return configured
+}
+
 // useHubTree points the node at the file server rather than at its own
 // directories.
 //
@@ -866,7 +886,7 @@ func (n *node) useHubTree(client *transport.Client) {
 	n.link().set(client)
 	cacheDir := nodeCacheDir(n.cfg)
 	remote := fileserver.NewRemote(n.link(), cacheDir, nil)
-	remote.HashType = n.cfg.String("hash_type", "sha256")
+	remote.HashType = nodeHashType(n.cfg.String("hash_type", "sha256"), n.log.Warn)
 	remote.Unreachable = transport.Unreachable
 	remote.Warn = n.log.Warn
 
