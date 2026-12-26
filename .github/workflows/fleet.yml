@@ -84,6 +84,10 @@ on:
       - "internal/extension/sync.go"
       - "internal/extension/runtime.go"
       - "internal/bridge/sandbox_unix.go"
+      # The fanotify beacon marking a tmpfs it mounts (TestLiveFanotify,
+      # issue 1270); it needs CAP_SYS_ADMIN, so root.
+      - "internal/beacon/fanotify*.go"
+      - "internal/beacon/exclude.go"
       # ssh_auth and ssh_known_hosts writing another account's files as
       # root, through a ~/.ssh or a `config` directory the account linked
       # (TestLiveSSHRefuses, TestLiveSSHConfig; DIVERGENCE 5.349, 5.569).
@@ -618,7 +622,7 @@ jobs:
           { sudo -E env "PATH=$PATH" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
               HALITE_REBOOT_LIVE=1 \
               HALITE_KERNELPKG_LIVE=1 \
-              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox|TestLiveAnExtensionRunsAsExtensionUser' ./internal/builtin/ ./cmd/halite-api/ ./internal/atomicfile/ ./internal/rendersandbox/ ./internal/extension/ 2>&1 && status=0 || status=$?
+              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox|TestLiveAnExtensionRunsAsExtensionUser|TestLiveFanotify' ./internal/builtin/ ./cmd/halite-api/ ./internal/atomicfile/ ./internal/rendersandbox/ ./internal/extension/ ./internal/beacon/ 2>&1 && status=0 || status=$?
             echo "$status" > /tmp/live.status; } | tee /tmp/live.txt
           test -s /tmp/live.status || { echo "the suite recorded no status"; exit 1; }
           exit "$(cat /tmp/live.status)"
