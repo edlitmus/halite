@@ -1,6 +1,7 @@
 package builtin
 
 import (
+	osexec "os/exec"
 	"runtime"
 	"testing"
 
@@ -29,6 +30,16 @@ func TestTheMemusageBeaconMeasuresThisMachinesMemory(t *testing.T) {
 	collected, _ := grains.Collect(grains.Options{NodeID: "memusage-test"})
 	c := beaconContext()
 	c.Grains = collected
+	total, _ := collected.Get("mem_total")
+	avail, _ := grains.MemoryAvailable()
+	t.Logf("mem_total %v MiB, mem_available %d MiB", total, avail)
+	if runtime.GOOS == "darwin" {
+		// The first macOS run had more memory available than in total;
+		// these are the raw figures behind both, kept in the log.
+		sysctl, _ := osexec.Command("sysctl", "hw.physmem", "hw.memsize").CombinedOutput()
+		vmStat, _ := osexec.Command("vm_stat").CombinedOutput()
+		t.Logf("sysctl:\n%s\nvm_stat:\n%s", sysctl, vmStat)
+	}
 
 	mod, ok := beacon.New().Lookup("memusage")
 	if !ok || mod.Fn == nil {
