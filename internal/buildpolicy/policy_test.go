@@ -87,7 +87,7 @@ func TestLexiconAllowMarkerSuppressesOneLine(t *testing.T) {
 // AllowedModules is the dependency allowlist of SPEC section 4.2. Adding
 // one requires an ADR, a named reviewer, and an amendment to that section.
 var AllowedModules = map[string]string{
-	"golang.org/x/sys":  "tier 1: Windows, BSD, and Solaris syscalls, maintained by the Go team, pure Go",
+	"golang.org/x/sys":  "tier 1: Windows, BSD, and Solaris syscalls, Linux fanotify, maintained by the Go team, pure Go",
 	"golang.org/x/term": "tier 2: terminal size and raw mode for CLI prompts; removable",
 }
 

@@ -58,6 +58,12 @@ is a pre-release in `release.yml`, so it is marked as one.
   declared `fsevents` beacon is gone; a configuration that names it stopped the node before and
   still does, now as an unknown beacon. (5.990, #1268)
 
+- **A `fanotify` beacon on Linux.** It watches everything under a path, on its whole
+  filesystem, with one kernel mark, so a large tree costs no more than one directory. It needs
+  root and Linux 5.9. Notification events only: it never asks to allow or deny an open. A full
+  kernel queue is reported as an `overflow` event. `beacons.list available=True` now says, under
+  `unusable`, why a beacon cannot run on the node it is asked on. (5.991, #1270)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

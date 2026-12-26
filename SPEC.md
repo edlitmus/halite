@@ -185,7 +185,7 @@ reviewer, and an amendment to this section.
 
 | Module | Tier | Justification | Exit plan |
 |---|---|---|---|
-| `golang.org/x/sys` | 1 | Windows, BSD, and Solaris syscalls and Win32 API bindings are impractical to hand-roll and change with OS releases. Maintained by the Go team under the Go proposal and review process. Pure Go, no cgo. | None required. Reviewed on each bump. |
+| `golang.org/x/sys` | 1 | Windows, BSD, and Solaris syscalls, Linux fanotify, and Win32 API bindings are impractical to hand-roll and change with OS releases. Maintained by the Go team under the Go proposal and review process. Pure Go, no cgo. | None required. Reviewed on each bump. |
 | `golang.org/x/term` | 2 | Terminal size and raw mode for CLI prompts, on platforms where `x/sys` alone is awkward. | Removable; drop the interactive prompt. |
 
 Everything else is the standard library. Notably, these are implemented in-house rather than
@@ -1807,7 +1807,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | Beacon | Platform | Implementation |
 |---|---|---|
 | `inotify` | Linux | Raw `inotify` syscalls through `golang.org/x/sys/unix`, with recursive watch management, watch-limit awareness, and overflow detection that reports a gap rather than silently missing events |
-| `fanotify` | Linux | For whole-mount and permission-event watching, where `inotify` cannot scale |
+| `fanotify` | Linux | Whole-filesystem watching where `inotify` cannot scale: `FAN_MARK_FILESYSTEM` on each configured path's filesystem, events reported for paths under it, named through `FAN_REPORT_DFID_NAME`, so Linux 5.9 or later and `CAP_SYS_ADMIN`. `mounts` maps each path to `mask` and `exclude`. Notification events only: a permission event holds the process that caused it until the listener answers, and a node that answers once an interval could hang the host (left to the owner, issue 1270). A full queue is reported as `overflow` |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
 | `watchdirs` | Windows | `ReadDirectoryChangesW` |
 | `kqueue` | FreeBSD, macOS | `EVFILT_VNODE` through the standard library's `syscall` package, in the configuration shape of Salt's `inotify` beacon: a descriptor per watched file and directory, directories rescanned on their note for created and deleted entries, and a watch that cannot be opened reported as `watch_limit` rather than skipped. It replaces an `fsevents` row: the FSEvents framework needs cgo, and this build has none (decided 2026-12-26, issue 1271) |
