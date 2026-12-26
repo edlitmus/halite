@@ -13,6 +13,7 @@ package beacon
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -53,6 +54,11 @@ type Module struct {
 	// Platforms restricts the beacon; empty means every platform.
 	Platforms []string
 	Fn        Func
+	// Close releases what the beacon holds open between polls, which
+	// Instance.Hold opened: a kernel queue and its descriptors. The
+	// engine calls it once when the instance is modified, deleted,
+	// reset, or the engine stops. Nil for a beacon that holds nothing.
+	Close func(resource any)
 	// Pending says when a declared-but-unbuilt beacon arrives, and is
 	// the whole message an operator gets. SPEC 16.2 is an inventory,
 	// and a name missing from the registry is indistinguishable from a
@@ -156,6 +162,50 @@ type Instance struct {
 	// else.
 	polledAt time.Time
 	polling  bool
+	// resMu guards res, what the beacon holds open between polls, and
+	// closed, which says it has been released for good. A poll in
+	// flight when the instance is replaced holds resMu, so the release
+	// waits for it rather than closing a descriptor under it.
+	resMu  sync.Mutex
+	res    any
+	closed bool
+}
+
+// errClosed is a poll of an instance that was released while it ran.
+var errClosed = errors.New("this beacon was removed or reconfigured while it polled")
+
+// Hold runs use with the resource this instance keeps between polls,
+// opening it with open on the first poll. Once the instance has been
+// released it returns errClosed, so a poll that was in flight when the
+// beacon was replaced does not open a watch that nobody will close.
+func (in *Instance) Hold(open func() (any, error), use func(any) error) error {
+	in.resMu.Lock()
+	defer in.resMu.Unlock()
+	if in.closed {
+		return errClosed
+	}
+	if in.res == nil {
+		r, err := open()
+		if err != nil {
+			return err
+		}
+		in.res = r
+	}
+	return use(in.res)
+}
+
+// releaseResource closes what the instance holds, once.
+func (in *Instance) releaseResource(closeFn func(any)) {
+	in.resMu.Lock()
+	defer in.resMu.Unlock()
+	if in.closed {
+		return
+	}
+	in.closed = true
+	if in.res != nil && closeFn != nil {
+		closeFn(in.res)
+	}
+	in.res = nil
 }
 
 // due reports whether this beacon's interval has elapsed.
