@@ -329,8 +329,9 @@ counts as in use, and a ZFS host with a large ARC can show a high figure
 while it is healthy.
 
 On OpenBSD, NetBSD, DragonFly and Solaris no formula is built. There the
-node logs the warning "a beacon failed" on every interval, with an error
-that names the platform, and the beacon fires no event.
+node logs the warning "a beacon failed" on every interval, and the beacon
+fires `halite/beacon/<node>/memusage/error`, with an error that names the
+platform.
 
 ## Not built
 

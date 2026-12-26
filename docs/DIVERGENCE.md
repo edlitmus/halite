@@ -70151,6 +70151,27 @@ neither host, so both are checked against psutil's formula, not against
 psutil. SPEC 16.2's `memusage` row also promises "absolute thresholds",
 and the beacon takes only `percent`. That is not changed here.
 
+### 5.988.1 A beacon's error is an event after all (2026-12-26)
+
+5.988 said the handbook was wrong to say a failing beacon "fires an error
+event", and that the engine only logs the warning `a beacon failed`. The
+handbook had been right. `once` in `internal/beacon/engine.go` logs the
+warning and then offers `Event{Suffix: "error"}`, with a comment saying
+why: a watcher that has stopped watching must not look like a quiet one.
+5.988 read only the log line, and changed a correct sentence in chapter 19
+to a wrong one.
+
+It was seen on the bus while building the kqueue beacon (5.990). A lab
+node from that branch, on beastie, with `memusage` configured without
+`percent`, put `halite/beacon/kqlab/memusage/error` on the bus every two
+seconds, with the error that the beacon needs `percent`, beside the log
+line. Chapter 19 now says the beacon fires
+`halite/beacon/<node>/memusage/error`.
+
+A correction is a conclusion too, and this one came from reading half a
+function.
+
+
 ### 5.989 The `mem_total` grain on macOS was not the machine's memory (issue 1267, 2026-12-26)
 
 The BSD grains read `hw.physmem` and fell back to `hw.memsize` only when
