@@ -1810,7 +1810,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `fanotify` | Linux | For whole-mount and permission-event watching, where `inotify` cannot scale |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
 | `watchdirs` | Windows | `ReadDirectoryChangesW` |
-| `fsevents` | macOS | FSEvents through the kernel queue interface |
+| `kqueue` | FreeBSD, macOS | `EVFILT_VNODE` through the standard library's `syscall` package, in the configuration shape of Salt's `inotify` beacon: a descriptor per watched file and directory, directories rescanned on their note for created and deleted entries, and a watch that cannot be opened reported as `watch_limit` rather than skipped. It replaces an `fsevents` row: the FSEvents framework needs cgo, and this build has none (decided 2026-12-26, issue 1271) |
 | `diskusage` | All | Filesystem statistics |
 | `load` | Linux, BSD, macOS | Load average with `1m`, `5m`, `15m` thresholds and comparison operators |
 | `memusage` | All | Percentage or absolute thresholds |
