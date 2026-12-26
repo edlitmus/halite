@@ -425,7 +425,9 @@ Package beacon is the input side of the automation loop: SPEC section 16's watch
 
 A beacon here is a function over the node's own execution modules rather than a separate reader of the system. \`diskusage\` asks \`disk.usage\`, \`load\` asks \`status.loadavg\`. That keeps a beacon portable for free -- it works on whatever platform its module works on -- and it means a beacon and the state that acts on the same fact cannot disagree about what the fact is.
 
-**Files:** `beacon.go`, `builtin.go`, `control.go`, `engine.go`, `platform.go`, `process.go`, `queue.go`; with tests.
+watchdirs is the exception: the kernel tells it what changed, which no module reports. See Module.Notifier for what that alters.
+
+**Files:** `beacon.go`, `builtin.go`, `control.go`, `engine.go`, `platform.go`, `process.go`, `queue.go`, `watchdirs.go`, `watchdirs_other.go`, `watchdirs_windows.go`; with tests.
 
 **Exports.**
 

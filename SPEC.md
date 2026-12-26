@@ -1809,7 +1809,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `inotify` | Linux | Raw `inotify` syscalls through `golang.org/x/sys/unix`, with recursive watch management, watch-limit awareness, and overflow detection that reports a gap rather than silently missing events |
 | `fanotify` | Linux | For whole-mount and permission-event watching, where `inotify` cannot scale |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
-| `watchdirs` | Windows | `ReadDirectoryChangesW` |
+| `watchdirs` | Windows | `ReadDirectoryChangesW`, with overflow detection that reports a gap, and a check on every poll that the path still names the directory being watched |
 | `fsevents` | macOS | FSEvents through the kernel queue interface |
 | `diskusage` | All | Filesystem statistics |
 | `load` | Linux, BSD, macOS | Load average with `1m`, `5m`, `15m` thresholds and comparison operators |
@@ -1830,6 +1830,18 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `status` | All | Periodic emission of selected status fields, for pull-style monitoring |
 | `sh` | Linux | Shell command execution auditing |
 | `avahi_announce`, `bonjour_announce`, `twilio_txt_msg`, `telegram_bot_msg`, `salt_monitor`, `adb`, `haproxy`, `sensehat`, `smartos_imgadm`, `napalm_beacon` | — | Dropped. Bridged if a site needs one. |
+
+`watchdirs` takes the schema of Salt's `watchdog` beacon under its own name: `directories`, a mapping
+of absolute path to an optional `mask` (`create`, `modify`, `delete`, `move`; all four by default).
+halite adds `recurse`, off by default as Salt's watch is. An event carries Salt's `path` and `change`
+(`created`, `modified`, `deleted`, `moved`), and `dest` for a move. A `gap` event names a directory
+whose changes may have been missed, and why.
+
+A beacon the kernel notifies reports changes rather than a condition, so its controls differ.
+`onchangeonly` is not applied, `delay` is refused, and `disable_during_state_run` is decided when the
+change happens rather than when it is collected. Changes over the rate limit wait, up to `queue_depth`,
+instead of being dropped. A repeat is folded only into the change just before it on the same
+path, so that changes arrive in the order they happened, and `coalesce_window` is not used.
 
 ### 16.3 Guarantees and backpressure
 

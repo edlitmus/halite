@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/value"
@@ -74,6 +75,19 @@ func New() *Registry {
 				"monitoring. `functions` is a list of status module functions.",
 			Fn: statusFields,
 		},
+		Module{
+			Name: "watchdirs",
+			Doc: "Fire when something in a watched directory is created, modified, " +
+				"deleted or moved, as the kernel reports it. Each key under `directories` " +
+				"is a path, and its value a mapping that may hold `mask`, a list of " +
+				"`create`, `modify`, `delete` and `move`, and `recurse`. A `gap` event " +
+				"says changes may have been missed.",
+			Platforms: []string{"windows"},
+			Fn:        watchDirs,
+			Interval:  time.Second,
+			Notifier:  true,
+			Validate:  validateWatchDirs,
+		},
 	)
 	registerPending(r)
 	return r
@@ -89,13 +103,12 @@ func registerPending(r *Registry) {
 	pending := func(name, doc, when string, platforms ...string) Module {
 		return Module{Name: name, Doc: doc, Platforms: platforms, Pending: when}
 	}
-	const syscalls = "the phase that admits golang.org/x/sys, which SPEC 4.2 records as an open question; `filechanges` polls today"
+	const syscalls = "a later phase, with the raw system calls for it; `filechanges` polls today"
 	const readers = "a later phase, with a portable reader for it"
 
 	r.Add(
 		pending("inotify", "Watch files and directories through inotify.", syscalls, "linux"),
 		pending("fanotify", "Watch a whole mount, or permission events, through fanotify.", syscalls, "linux"),
-		pending("watchdirs", "Watch directories through ReadDirectoryChangesW.", "phase 5, with Windows parity", "windows"),
 		pending("fsevents", "Watch files through FSEvents.", "phase 5, with macOS parity", "darwin"),
 		pending("swapusage", "Fire when swap in use is above a threshold.", readers),
 		pending("cpuusage", "Fire when processor use is above a threshold.", readers),
@@ -279,7 +292,7 @@ func serviceState(c *exec.Context, in *Instance) ([]Event, error) {
 //
 // The portable beacon of SPEC 16.2: polling on hash and metadata, for
 // the platforms with no native notifier and for this build, which has
-// no inotify.
+// one on Windows (watchdirs) and no inotify.
 func fileChanges(c *exec.Context, in *Instance) ([]Event, error) {
 	paths, err := stringList(in, "files")
 	if err != nil {

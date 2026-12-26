@@ -51,6 +51,12 @@ is a pre-release in `release.yml`, so it is marked as one.
   `mem_total` on a Mac gets a larger number after the upgrade. Other platforms are unchanged.
   (5.989)
 
+- **`watchdirs`, a beacon for Windows that the kernel notifies.** It reports files and
+  directories created, modified, deleted and moved, with the settings of Salt's `watchdog`
+  beacon and a `recurse` option. When changes may have been missed it fires a `gap` event
+  that says why. `onchangeonly` and `coalesce_window` do nothing for it and `delay` is
+  refused, because it reports changes and not a condition. (5.990)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

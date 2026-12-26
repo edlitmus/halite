@@ -8,6 +8,9 @@
 // portable for free -- it works on whatever platform its module works
 // on -- and it means a beacon and the state that acts on the same fact
 // cannot disagree about what the fact is.
+//
+// watchdirs is the exception: the kernel tells it what changed, which no
+// module reports. See Module.Notifier for what that alters.
 package beacon
 
 import (
@@ -17,6 +20,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/edlitmus/halite/internal/exec"
@@ -36,6 +40,13 @@ type Event struct {
 	// beacon's own name is then the whole tag.
 	Suffix string
 	Data   map[string]any
+	// Count is how many identical observations this one stands for, for
+	// a beacon that folds them itself. Zero is one.
+	Count int
+
+	// dropped is how many the beacon lost before this one, for the
+	// counter SPEC 26.2 requires behind every drop path.
+	dropped int
 }
 
 // Func is one beacon. It is given the node's execution context and its
@@ -53,6 +64,19 @@ type Module struct {
 	// Platforms restricts the beacon; empty means every platform.
 	Platforms []string
 	Fn        Func
+	// Interval is how often to poll when the configuration does not say,
+	// for a beacon whose poll is cheap. Zero takes DefaultInterval.
+	Interval time.Duration
+	// Notifier marks a beacon whose events are changes that happened
+	// rather than readings of a condition. The controls written for a
+	// reading do not fit one: `onchangeonly` would swallow the second
+	// write to a file, `delay` would hold every change for ever, and
+	// `disable_during_state_run` has to be asked when a change happens
+	// and not when it is collected.
+	Notifier bool
+	// Validate refuses settings the beacon could never act on, before it
+	// is started or added. Nil accepts anything.
+	Validate func(in *Instance) error
 	// Pending says when a declared-but-unbuilt beacon arrives, and is
 	// the whole message an operator gets. SPEC 16.2 is an inventory,
 	// and a name missing from the registry is indistinguishable from a
@@ -156,6 +180,87 @@ type Instance struct {
 	// else.
 	polledAt time.Time
 	polling  bool
+
+	// defaultInterval is the module's own, set when an engine adopts the
+	// instance.
+	defaultInterval time.Duration
+	// clock and quiet are the engine's answers to what time it is and
+	// whether a change happening now should be forgotten. Nil without an
+	// engine.
+	clock func() time.Time
+	quiet func() bool
+	// held is Disabled or a paused engine, where a notifier's own
+	// goroutine can read it without the engine's lock.
+	held atomic.Bool
+
+	// sourceMu guards what a notifier keeps open between polls. retired
+	// means the instance is finished with, so that a poll already in
+	// flight does not open it again.
+	sourceMu sync.Mutex
+	source   source
+	retired  bool
+}
+
+// source is what a notifier keeps open between polls. Neither method may
+// block: the engine calls both with its lock held.
+type source interface {
+	// discard forgets what is waiting to be collected.
+	discard()
+	close()
+}
+
+// sourceOr returns the instance's source, making it the first time, or
+// nil once the instance is finished with.
+func (in *Instance) sourceOr(create func() source) source {
+	in.sourceMu.Lock()
+	defer in.sourceMu.Unlock()
+	if in.retired {
+		return nil
+	}
+	if in.source == nil {
+		in.source = create()
+	}
+	return in.source
+}
+
+// retire closes the source and keeps it closed.
+func (in *Instance) retire() {
+	in.sourceMu.Lock()
+	defer in.sourceMu.Unlock()
+	in.retired = true
+	if in.source != nil {
+		in.source.close()
+		in.source = nil
+	}
+}
+
+// hold stops or restarts a notifier's listening. What is already waiting
+// goes too: an operator who silences a beacon during an incident does not
+// want the incident read back when it is turned on again.
+func (in *Instance) hold(on bool) {
+	in.held.Store(on)
+	if !on {
+		return
+	}
+	in.sourceMu.Lock()
+	defer in.sourceMu.Unlock()
+	if in.source != nil {
+		in.source.discard()
+	}
+}
+
+func (in *Instance) isQuiet() bool { return in.quiet != nil && in.quiet() }
+
+// available is how many events the rate limit would pass now.
+func (in *Instance) available() int {
+	now := time.Now
+	if in.clock != nil {
+		now = in.clock
+	}
+	in.bucketMu.Lock()
+	defer in.bucketMu.Unlock()
+	in.refill(now())
+	return int(in.tokens)
 }
 
 // due reports whether this beacon's interval has elapsed.
@@ -203,6 +308,9 @@ const (
 func (in *Instance) interval() time.Duration {
 	if in.Interval > 0 {
 		return in.Interval
+	}
+	if in.defaultInterval > 0 {
+		return in.defaultInterval
 	}
 	return DefaultInterval
 }
