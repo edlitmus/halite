@@ -143,8 +143,8 @@ filechanges:
 
 `filechanges` watches by **polling**, so very short intervals on large file
 sets cost CPU. For configuration files, an interval of a few seconds is
-ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead. On
-Linux, `inotify` and `fanotify` are not built yet.
+ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead, and on
+Linux `inotify` does. `fanotify` is not built yet.
 
 ### `kqueue`: the kernel says a file changed
 
@@ -199,6 +199,64 @@ the beacon runs. A watch the node cannot open for want of one is reported as
 `watch_limit`, with the path, on every interval until it opens. Prefer a few
 directories to a whole tree. An entry created and removed inside one interval
 is not reported: the directory looks the same at both scans.
+
+### `inotify`: the Linux kernel says a file changed
+
+Linux only. Salt's `inotify` beacon, with the same configuration and the same
+events, so a Salt configuration and the reactors that read its events carry
+across unchanged. It needs no Python library: the kernel calls are made
+directly.
+
+```yaml
+inotify:
+  - files:
+      /etc/nginx:
+        mask: [create, delete, modify]
+        recurse: True
+        auto_add: True
+        exclude:
+          - /etc/nginx/cache
+          - '*.swp'
+  - interval: 5
+```
+
+An event, in the shape the tests read on a Linux host:
+
+```json
+{"change": "IN_MODIFY", "path": "/etc/nginx/nginx.conf"}
+```
+
+The tag is the directory the change happened in:
+`halite/beacon/<node>/inotify/etc/nginx`. `change` is the name Salt's beacon
+reports, from pyinotify: `IN_CREATE`, `IN_MODIFY`, `IN_DELETE`, and
+`IN_CREATE|IN_ISDIR` for a directory.
+
+- **`mask`**: Salt's names. The default is `create`, `delete` and `modify`.
+  The others are `access`, `attrib`, `close_nowrite`, `close_write`,
+  `delete_self`, `moved_from`, `moved_to`, `move_self`, `open`, `ignored` and
+  `unmount`, and the flags `oneshot`, `onlydir` and `excl_unlink`.
+- **`recurse`**: also watch the subdirectories there at the start.
+- **`auto_add`**: watch a directory created later. What was already put in it
+  by the time it is watched is reported as created, as pyinotify does, so
+  `mkdir -p a/b && touch a/b/f` reports all three.
+- **`exclude`**: a path prefix; a pattern with `*`, which crosses `/`; or a
+  regular expression, written `{pattern: {regex: True}}`.
+
+A watched path that is deleted is watched again when it comes back, and one
+that does not exist yet is watched once it appears.
+
+**The kernel keeps a bounded queue between polls**, 16384 events by default
+(`fs.inotify.max_queued_events`). When it fills, events are lost, and the
+beacon reports that as one event tagged `halite/beacon/<node>/inotify/overflow`,
+with `change: IN_Q_OVERFLOW` and `gap: True`, then watches every path again. A
+busy tree wants a short `interval`. A watch the kernel refuses because the
+account has used `fs.inotify.max_user_watches` is reported as `watch_limit`,
+with the path and the limit, on every interval until it is added.
+
+Two differences from Salt. Salt's top-level `coalesce` is refused; the
+`coalesce_window` every beacon takes does the same. `IN_IGNORED`, which the
+kernel sends when a watch goes away, is reported only when the mask asks for
+`ignored`.
 
 ### `load`: the load average
 
@@ -342,7 +400,7 @@ stops the node starting:
 
 | Beacon | Platform | Status |
 |---|---|---|
-| `inotify`, `fanotify` | Linux | Not built; use `filechanges`. |
+| `fanotify` | Linux | Not built; use `inotify`. |
 | `watchdirs`, `eventlog` | Windows | Not built. |
 | `journald`, `pkg` | Linux | Not built. |
 | `cpuusage`, `swapusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | various | Not built. |
@@ -415,7 +473,7 @@ reviewed, versioned and applied to every node that should have it.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
-- Ten ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `load`, `service`, `proc`, `ps`,
+- Eleven ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `inotify` (Linux), `load`, `service`, `proc`, `ps`,
   `cert_info`, `status`, `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and

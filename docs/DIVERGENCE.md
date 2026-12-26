@@ -70263,6 +70263,91 @@ tree large enough to reach a real descriptor limit, rather than a lowered
 one; `revoke` and `link`, which no test produces; a node left running with
 the beacon for longer than the lab's 20 seconds.
 
+### 5.991 Linux had no kernel file notification, and Salt's own library disagreed with the first draft (issue 1269, 2026-12-26)
+
+SPEC 16.2 names an `inotify` beacon, and the registry declared it
+pending, waiting for "the phase that admits golang.org/x/sys". It never
+needed that phase: `InotifyInit1`, `InotifyAddWatch` and
+`InotifyRmWatch` are in the standard library's `syscall` on Linux. It is
+built now, beside `kqueue` (5.990), and shares its configuration reader:
+`watchconfig.go` holds Salt's `files` shape, the mask check and
+`exclude` for both, and only the mask names and defaults differ.
+
+One inotify descriptor per instance, drained without blocking on each
+poll, under the engine's `Hold` and `Close`. A directory costs one watch,
+and the kernel names its entries, so there is no rescan. `change` is
+pyinotify's `maskname` (0.9.6, `EventsCodes.maskname`): `IN_MODIFY`, and
+`IN_CREATE|IN_ISDIR` for a directory. The tag is the directory the
+change happened in, as Salt's `tag`. So a reactor written against Salt's
+beacon reads these events unchanged.
+
+**Salt's library was the reference, and it found a difference.** The
+same six steps ran through pyinotify 0.9.6 and through this beacon on
+system76-pc (Ubuntu 24.04, kernel 6.18.7, `/tmp` on ext4). pyinotify was
+downloaded to `/tmp` as an sdist and run from there, with a stub for the
+`asyncore` module that Python 3.12 removed (pyinotify needs it only for
+`AsyncNotifier`), and then deleted. Five steps agreed line for line. The
+sixth, `mkdir quick && touch quick/early` between two drains, did not:
+pyinotify reported `IN_CREATE D/quick/early @D/quick` and the beacon did
+not. pyinotify's `process_IN_CREATE` lists a directory that `auto_add`
+has just watched, and makes up a creation for everything already in it,
+because a new directory's contents are new too. The beacon now does the
+same: each entry goes through the event handler, so a directory in it is
+watched and listed in turn. After the change, both printed the same nine
+events in the same order.
+
+It also showed that pyinotify's `auto_add` does not need `rec`. The draft
+required `recurse` and `auto_add` together. It now follows pyinotify:
+`auto_add` alone watches new directories. **`kqueue` (5.990) still
+requires both**, so the two beacons read the same configuration
+differently there. That is for 5.990's owner to settle; it is recorded
+here, not changed.
+
+**Overflow and the watch limit.** An `IN_Q_OVERFLOW` is reported as one
+event with the suffix `overflow`, `change: IN_Q_OVERFLOW` and `gap:
+true`, and every root is watched again, because a directory made in the
+gap would otherwise never be watched. On system76-pc, 16484 creates
+between two polls, against `max_queued_events` 16384, gave 16385 events,
+one of them the gap. A watch the kernel refuses with `ENOSPC` is
+reported as `watch_limit`, with the path and `max_user_watches`, and is
+retried on each poll. The test lowers the limit without root and without
+touching the host: a child process in its own user namespace writes 3 to
+`/proc/sys/user/max_inotify_watches`, which on this kernel is that
+namespace's own. 8 of 10 subdirectories were reported. Outside the
+namespace the limit stayed at 65536, checked before and after. Where an
+unprivileged user namespace is refused, the test skips, saying so.
+
+**A setting beside `files` is refused.** Salt's top-level `coalesce`
+would otherwise be taken and ignored, and so would a typo at that level.
+The error points at `coalesce_window`. This is in the shared reader, so
+it applies to `kqueue` too.
+
+**Break checks**, each on system76-pc, each failing as expected:
+overflow handling removed ("0 gap events after 16484 creates against a
+16384-event queue"); the `watch_limit` report removed ("0 watch_limit
+events for 10 subdirectories under a 3-watch limit"); the re-watch of a
+deleted root removed; `auto_add` removed; the made-up creations removed
+(only `a` reported, not `a/b` or `a/b/f`); `Close` made a no-op (the
+descriptor still `anon_inode:inotify` after release and after
+`beacons.delete`); `exclude` ignored; the mask filter removed (an
+`IN_CREATE` reported under `mask: [modify]`); and the top-level refusal
+removed ("a top-level "file" was accepted"). The mask filter first had
+no test that could see it: a rename produces none of the bookkeeping
+events every watch asks for. The test of `mask: [modify]` against a new
+file was added for it.
+
+`TestAnUnknownOrUnbuiltBeaconIsRefused` used `inotify` as its pending
+example, and now uses `swapusage`, which is pending everywhere.
+
+**Not run:** a real node on Linux with this beacon, and Salt itself,
+since only pyinotify was compared. Not compared: whether Salt reports
+`IN_IGNORED` whatever the mask (here it needs `ignored`). Not exercised:
+`oneshot`, `unmount`, a directory moved into the tree (watched, with no
+made-up creations, as pyinotify), filesystems other than ext4, and NFS,
+where inotify does not see another client's changes. Whether CI's Linux
+runners allow an unprivileged user namespace, which decides whether the
+watch-limit test runs or skips there, is known only from CI's log.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
