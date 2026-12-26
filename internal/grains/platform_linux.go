@@ -246,6 +246,32 @@ func collectCPU(g *value.Map) {
 	g.Set("cpu_flags", orEmpty(flags))
 }
 
+// MemoryAvailable reports memory available for new work, in MiB, read now
+// rather than at boot as the grains are. It is the kernel's MemAvailable,
+// which is also what psutil (and so Salt's memusage beacon) reports. It
+// is false on a kernel older than 3.14, which does not give the figure:
+// MemFree alone would call page cache "in use" and fire the beacon on
+// every healthy machine.
+func MemoryAvailable() (int64, bool) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return 0, false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		k, v, ok := strings.Cut(line, ":")
+		if !ok || k != "MemAvailable" {
+			continue
+		}
+		fields := strings.Fields(v)
+		if len(fields) == 0 {
+			return 0, false
+		}
+		kb, err := strconv.ParseInt(fields[0], 10, 64)
+		return kb / 1024, err == nil
+	}
+	return 0, false
+}
+
 func collectMemory(g *value.Map) {
 	b, err := os.ReadFile("/proc/meminfo")
 	if err != nil {

@@ -541,6 +541,7 @@ Everything here comes from the operating system directly, through files and stdl
 - `CloudOptions` (type): CloudOptions configure the metadata walk.
 - `Collect` (func): Collect gathers the grains for this node.
 - `FQDN` (func): FQDN is host's fully qualified name, or host itself when it already has a domain, when nothing qualifies it, or when DNS does not answer within FQDNLookupTimeout.
+- `MemoryAvailable` (func): MemoryAvailable reports memory available for new work, in MiB, read now rather than at boot as the grains are.
 - `Options` (type): Options control collection.
 - `QualifiedName` (func): QualifiedName returns a name that carries a domain, or "".
 - `ResolveFQDN` (func): ResolveFQDN is FQDN against a given resolver and deadline.

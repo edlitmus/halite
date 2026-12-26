@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -222,10 +223,16 @@ func memUsage(c *exec.Context, in *Instance) ([]Event, error) {
 	if err != nil {
 		return nil, err
 	}
-	total, tok := firstNumber(mem, "total", "MemTotal", "mem_total")
-	avail, aok := firstNumber(mem, "available", "MemAvailable", "free", "MemFree", "mem_free")
-	if !tok || !aok || total <= 0 {
-		return nil, fmt.Errorf("status.meminfo did not report a total and an available figure")
+	// The names are the ones status.meminfo returns, and no others. This
+	// once accepted five spellings of "available" that no function gave,
+	// and the beacon failed on every node (issue 1267).
+	total, tok := firstNumber(mem, "mem_total")
+	avail, aok := firstNumber(mem, "mem_available")
+	if !tok || total <= 0 {
+		return nil, fmt.Errorf("status.meminfo did not report the memory total")
+	}
+	if !aok {
+		return nil, fmt.Errorf("status.meminfo reports no figure for memory available on %s, so the memusage beacon cannot run here", runtime.GOOS)
 	}
 	used := (total - avail) / total * 100
 	if used < threshold {

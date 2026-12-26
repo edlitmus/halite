@@ -8487,7 +8487,7 @@ status.loadavg()
 
 #### `status.meminfo`
 
-Return this node's memory totals, in mebibytes.
+Return this node's memory totals, in mebibytes, and `mem_available`, the memory available now, where the platform reports it.
 
 ```
 status.meminfo()
