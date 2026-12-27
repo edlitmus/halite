@@ -67,7 +67,7 @@ settings (`/: 85%`, `files:`, `processes:`) mixed with common ones:
 |---|---|
 | `interval` | Seconds between checks. |
 | `onchangeonly` | Fire only when the observation differs from the last one, not every interval. |
-| `disable_during_state_run` | Do not fire while a state run is in progress on this node. Prevents a state run from triggering itself. |
+| `disable_during_state_run` | Do not fire while a state run is in progress on this node. With `filechanges`, also do not report afterwards what the run changed ([below](#what-disable_during_state_run-covers)). |
 | `delay`, `emitatstartup` | Delay the first check; fire once at start. |
 | `rate_limit`, `coalesce_window`, `queue_depth` | The backpressure controls, below. |
 
@@ -480,6 +480,34 @@ every point on the path:
 
 Use `disable_during_state_run: True` on any beacon that watches a file a
 state manages. It is the single most useful setting here.
+
+### What `disable_during_state_run` covers
+
+No beacon with it set fires *during* a run. What happens *after* the run
+depends on the beacon:
+
+- **`filechanges`**, with `onchangeonly: True` as well, does not report what
+  the run changed. The node reads the files just before the run, which
+  reports any edit made since the last check, and again just after it without
+  reporting anything. Later checks compare with that second reading.
+- **`service`, `diskusage` and the other beacons that read a condition**
+  report what they find at the next check. A service that a run left stopped,
+  or a disk it filled, is news whoever did it.
+- **`kqueue`, `inotify` and `fanotify`** still report the run's changes at the
+  next check.
+  Do not rely on this setting to stop a loop there.
+
+Three limits, for `filechanges`:
+
+- An edit somebody else makes *while the run is going*, or in the fraction of
+  a second after it, is not reported. A reading cannot tell it from the run's.
+- **It does not cover `halite-node call state.apply` or `halite-node state
+  apply` typed on the machine.** That is a separate program, which the running
+  node knows nothing of, so its edits are reported. Runs from the hub and from
+  the node's own schedule are covered.
+- If the files cannot be read within ten seconds of a run starting (a dead
+  network mount, for example), the run goes on without waiting and the node
+  logs a warning.
 
 ## Managing beacons at runtime
 

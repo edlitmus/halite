@@ -156,6 +156,28 @@ func (n *node) sendEvent(tag string, data map[string]any) error {
 // state run is stopped from triggering itself. SPEC 16.3.
 func (n *node) stateRunning() bool { return n.statesRunning.Load() > 0 }
 
+// stateRunObserver is the half of the beacon engine a state run talks to.
+type stateRunObserver interface {
+	StateRunStarting()
+	StateRunEnded()
+}
+
+var _ stateRunObserver = (*beacon.Engine)(nil)
+
 // enterStateRun and leaveStateRun bracket a state run.
-func (n *node) enterStateRun() { n.statesRunning.Add(1) }
-func (n *node) leaveStateRun() { n.statesRunning.Add(-1) }
+//
+// The count moves first at both ends: the engine reads the watched files
+// as a run starts, and no poll may begin between that and the run.
+func (n *node) enterStateRun() {
+	n.statesRunning.Add(1)
+	if watcher, ok := n.beacons.(stateRunObserver); ok {
+		watcher.StateRunStarting()
+	}
+}
+
+func (n *node) leaveStateRun() {
+	n.statesRunning.Add(-1)
+	if watcher, ok := n.beacons.(stateRunObserver); ok {
+		watcher.StateRunEnded()
+	}
+}
