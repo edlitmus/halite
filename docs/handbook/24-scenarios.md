@@ -133,24 +133,23 @@ the file was overwritten by hand and then polled once a second:
 ```
 
 The repair arrived about six seconds after the edit: two seconds for the
-beacon's poll, three of debounce, then a state run. The job cache shows what
-the system did:
+beacon's poll, three of debounce, then a state run.
 
-```
-20261011T191436993795  state.apply   web1.lab   complete
-20261011T191432489717  state.apply   web1.lab   complete
-```
+**One** edit makes **one** apply. The repair changes the file too, and
+`disable_during_state_run` with `onchangeonly` is what stops the beacon from
+reporting that change ([chapter 19](19-beacons.md)). In the run shown above,
+made with an earlier build, it did not: the beacon was silent only *during*
+the run, reported the repair at its next poll, and the reaction fired a second
+time, for an apply that found nothing to do. The scenario was run again with
+the old and the new node side by side, on another machine: the same edit made
+two applies with the old one and one with the new.
 
-**Two** applies for one edit. The first repaired the file. The repair
-changed the file, so the beacon noticed *that* change too (it was silent
-only *during* the run) and the reaction fired again; the second apply found
-nothing to do and did not change the file, so the cycle ended. That is a
-loop of length two that terminates, not a runaway: a self-correcting reaction
-settles after one echo, because the second apply changes nothing and so the
-file does not change again. A reaction that does *not* settle would not be
-stopped by the hub: the causality limit (`max_causality_depth`) did not stop a
-deliberately self-triggering reaction in testing ([chapter 20](20-reactors.md)),
-so a self-healing design has to settle by construction.
+Without those settings, a reaction like this one still settles after one
+echo, because the second apply changes nothing. A reaction that does *not*
+settle would not be stopped by the hub: the causality limit
+(`max_causality_depth`) did not stop a deliberately self-triggering reaction in
+testing ([chapter 20](20-reactors.md)), so a self-healing design has to settle
+by construction.
 
 **What to take from it.**
 

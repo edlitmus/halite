@@ -76,6 +76,16 @@ type Module struct {
 	// does not stop a node starting: a beacon that cannot run says why
 	// in its error event each interval instead.
 	Usable func() error
+	// SettlesAfterStateRun marks a beacon whose reading a state run
+	// changes by doing its job, and no value of which is itself a
+	// problem. With `onchangeonly` and `disable_during_state_run` it
+	// takes the first reading after a run as where to compare from, and
+	// says nothing about it.
+	//
+	// filechanges only. A service a run left stopped or a disk it filled
+	// is news whoever did it, and a silent reading would hide it.
+	SettlesAfterStateRun bool
+
 	// Interval is how often to poll when the configuration does not say,
 	// for a beacon whose poll is cheap. Zero takes DefaultInterval.
 	Interval time.Duration
@@ -215,6 +225,9 @@ type Instance struct {
 	resMu  sync.Mutex
 	res    any
 	closed bool
+
+	// run is what a state run means for this instance's next reading.
+	run runMark
 }
 
 // errClosed is a poll of an instance that was released while it ran.
