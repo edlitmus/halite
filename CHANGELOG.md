@@ -79,6 +79,12 @@ is a pre-release in `release.yml`, so it is marked as one.
   whose poll is still running is looked at again. A node with all nine built beacons still uses
   about 0.58% on FreeBSD, above SPEC 30's 0.5%. (5.993, #1280)
 
+- **The `memusage` beacon no longer forks `sysctl` on FreeBSD.** It read four counters
+  through five `sysctl` processes a poll, and forking a running node is expensive on FreeBSD.
+  A node with all nine built beacons now uses 0.35 to 0.40% of a core there, down from 0.61 to
+  0.63%, under SPEC 30's 0.5%. Linux (0.057%) and macOS (0.093%) were already well under, and
+  are unchanged. (5.994, #1284)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
