@@ -550,6 +550,27 @@ func TestTheEngineCarriesTheFoldedAndTheDroppedCounts(t *testing.T) {
 	}
 }
 
+// The node tells the engine when a run starts and ends, and a beacon that
+// settles is then read again in silence. This one must not be: what it
+// holds happened outside the run, and a silent poll would lose it.
+func TestWatchdirsIsNotSilencedByTheReadingsAroundAStateRun(t *testing.T) {
+	in := watchdirsInstance(t, oneDirectory+"    - disable_during_state_run: True\n    - onchangeonly: True\n")
+	e, f := watchdirsEngine(t, in)
+	var running atomic.Bool
+	e.StateRunning = running.Load
+	e.once(in)
+
+	f.feeds[0].deliver([]notification{{actionAdded, "before"}})
+	running.Store(true)
+	e.StateRunStarting()
+	f.feeds[0].deliver([]notification{{actionAdded, "during"}})
+	running.Store(false)
+	e.StateRunEnded()
+	f.feeds[0].deliver([]notification{{actionAdded, "after"}})
+	e.once(in)
+	expectQueued(t, e, "beacon/watchdirs/C:/conf/before", "beacon/watchdirs/C:/conf/after")
+}
+
 // What decides is whether a run was going on when the change happened.
 // Asking at the poll instead reports the run's own changes at the first
 // poll after it, which starts the loop the setting is there to prevent.
