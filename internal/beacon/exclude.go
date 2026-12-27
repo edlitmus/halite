@@ -10,7 +10,7 @@ import (
 )
 
 // pathExcludes is the `exclude` list of a file-notification beacon, in
-// Salt's inotify shape, shared by the kqueue and fanotify beacons.
+// Salt's inotify shape, shared by the kqueue, inotify and fanotify beacons.
 type pathExcludes struct {
 	excludePrefix   []string
 	excludePatterns []*regexp.Regexp

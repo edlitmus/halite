@@ -82,6 +82,16 @@ func New() *Registry {
 			Usable:    fanotifyUsable,
 		},
 		Module{
+			Name: "inotify",
+			Doc: "Fire when a watched file or directory changes, reported by the kernel " +
+				"through inotify, as Salt's inotify beacon does. `files` maps each path to " +
+				"`mask`, `recurse`, `auto_add` and `exclude`; `change` is the event's name, " +
+				"as `IN_MODIFY`.",
+			Platforms: []string{"linux"},
+			Fn:        inotifyBeacon,
+			Close:     closeInotify,
+		},
+		Module{
 			Name: "cert_info",
 			Doc: "Fire when a certificate expires within `notify_days`. `files` is a " +
 				"list of PEM certificate paths.",
@@ -108,13 +118,9 @@ func registerPending(r *Registry) {
 	pending := func(name, doc, when string, platforms ...string) Module {
 		return Module{Name: name, Doc: doc, Platforms: platforms, Pending: when}
 	}
-	// Its syscalls are not the blocker: inotify's are in the standard
-	// library on Linux. It is simply not written yet.
-	const inotifyWhen = "a later change (issue 1269); `filechanges` polls today"
 	const readers = "a later phase, with a portable reader for it"
 
 	r.Add(
-		pending("inotify", "Watch files and directories through inotify.", inotifyWhen, "linux"),
 		pending("watchdirs", "Watch directories through ReadDirectoryChangesW.", "phase 5, with Windows parity", "windows"),
 		pending("swapusage", "Fire when swap in use is above a threshold.", readers),
 		pending("cpuusage", "Fire when processor use is above a threshold.", readers),

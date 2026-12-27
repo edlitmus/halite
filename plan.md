@@ -2155,9 +2155,11 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     decision for the owner.
 
 35. **The SPEC 30 rows that are not met.**
-    - **Never measured:** node idle memory and node idle CPU, which
-      need a node left running and watched (a soak); and cold start to
-      first highstate, which needs SPEC 31's integration matrix.
+    - **Measured for hours, not soaked (DIVERGENCE 5.993):** node idle
+      memory is met, 28 to 34 MiB with all nine built beacons. Node idle
+      CPU is met with one beacon (0.017%) and not with nine (0.58%).
+    - **Never measured:** cold start to first highstate, which needs
+      SPEC 31's integration matrix.
     - **The pillar row's cached half:** under 5 ms cached cannot be
       measured, because no compiled-pillar cache exists. That is a
       feature, and it would also give `halite_pillar_cache_hits_total`

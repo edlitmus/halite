@@ -63,6 +63,21 @@ is a pre-release in `release.yml`, so it is marked as one.
   root and Linux 5.9. Notification events only: it never asks to allow or deny an open. A full
   kernel queue is reported as an `overflow` event. `beacons.list available=True` now says, under
   `unusable`, why a beacon cannot run on the node it is asked on. (5.991, #1270)
+- **An `inotify` beacon on Linux.** Salt's `inotify` beacon, with the same configuration and
+  the same events (`change: IN_MODIFY`, tagged with the directory), checked against pyinotify,
+  the library Salt's beacon uses. A configuration that names it no longer stops the node.
+  Overflow of the kernel's queue between polls is reported as one `overflow` event with
+  `gap: True`, and a watch refused at `fs.inotify.max_user_watches` as `watch_limit`. Salt's
+  top-level `coalesce` is refused; use `coalesce_window`. The same refusal now applies to any
+  setting beside `files` in `kqueue`. (5.992, #1269)
+
+- **A node with beacons no longer wakes 24 times a second between polls.** The beacon engine
+  ticked every 250 ms and its queue woke every 50 ms whatever the beacons' intervals. That was
+  most of what a node with one beacon spent: about 0.19% of a core for one `diskusage` beacon at
+  60 s, now 0.017%. The loop now sleeps until the next beacon is due, and `beacons.add`,
+  `beacons.modify` and `beacons.enable` wake it. `beacon_tick` now only sets how soon a beacon
+  whose poll is still running is looked at again. A node with all nine built beacons still uses
+  about 0.58% on FreeBSD, above SPEC 30's 0.5%. (5.993, #1280)
 
 - **A beacon's `rate_limit` below 1 works.** It let nothing through at all, so `rate_limit: 0.5`
   silenced the beacon. It now means one event every two seconds. A beacon you had configured
