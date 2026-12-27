@@ -2155,9 +2155,10 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     decision for the owner.
 
 35. **The SPEC 30 rows that are not met.**
-    - **Measured for hours, not soaked (DIVERGENCE 5.993):** node idle
-      memory is met, 28 to 34 MiB with all nine built beacons. Node idle
-      CPU is met with one beacon (0.017%) and not with nine (0.58%).
+    - **Measured for minutes to hours, not soaked (DIVERGENCE 5.993,
+      5.994):** node idle memory and CPU are met on FreeBSD, Linux and
+      macOS: 25 to 34 MiB and at most 0.40% of a core with all nine built
+      beacons, the most on FreeBSD.
     - **Never measured:** cold start to first highstate, which needs
       SPEC 31's integration matrix.
     - **The pillar row's cached half:** under 5 ms cached cannot be

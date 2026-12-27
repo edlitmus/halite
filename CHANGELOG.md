@@ -84,7 +84,13 @@ is a pre-release in `release.yml`, so it is marked as one.
   node now reads the files as a run starts, which reports what anybody else changed, and again
   after it in silence. A state run waits for that first reading, for ten seconds at most. An edit
   made by somebody else during the run is not reported. Runs typed on the machine
-  (`halite-node call state.apply`) are not covered. (5.994, #1276)
+  (`halite-node call state.apply`) are not covered. (5.995, #1276)
+
+- **The `memusage` beacon no longer forks `sysctl` on FreeBSD.** It read four counters
+  through five `sysctl` processes a poll, and forking a running node is expensive on FreeBSD.
+  A node with all nine built beacons now uses 0.35 to 0.40% of a core there, down from 0.61 to
+  0.63%, under SPEC 30's 0.5%. Linux (0.057%) and macOS (0.093%) were already well under, and
+  are unchanged. (5.994, #1284)
 
 ## 0.3.0 — 2026-12-24
 
