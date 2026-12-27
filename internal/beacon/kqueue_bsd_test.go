@@ -9,6 +9,7 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"syscall"
@@ -196,7 +197,10 @@ func TestTheKqueueBeaconReportsAChildsDeletionOnceWhicheverNoteComesFirst(t *tes
 // created and removed between polls is found by rescanning the directory,
 // and whether the rescan happens between the two depends on when the
 // reader wakes (issue 1278). So it is reported as created and deleted, or
-// not at all, and never as one without the other.
+// not at all, and never as one without the other. A rescan that falls
+// between os.WriteFile's create and its write watches the file in time
+// for the write's own note, so a reported pair may carry a write too: it
+// happened, and under load it did in 141 of 300 runs (issue 1288).
 func TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls(t *testing.T) {
 	dir := tempDir(t)
 	f := filepath.Join(dir, "conf")
@@ -217,7 +221,11 @@ func TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls(t *testing.T) {
 	got := seen(t, in)
 	created := hasLine(got, "create "+brief+" @"+tag(dir))
 	deleted := hasLine(got, "delete "+brief+" @"+tag(dir))
-	if created != deleted || len(got) != map[bool]int{true: 2, false: 0}[created] {
+	want := map[bool]int{true: 2, false: 0}[created]
+	if created && hasLine(got, "write "+brief+" @"+tag(dir)) {
+		want++
+	}
+	if created != deleted || len(got) != want {
 		t.Errorf("a file created and removed between polls was reported as %q, not as both halves or neither", got)
 	}
 }
@@ -318,8 +326,15 @@ func TestTheKqueueBeaconExcludesWhatItIsTold(t *testing.T) {
 	for _, name := range []string{"skipme", "x.swp", "y.tmp42", "kept"} {
 		write(t, filepath.Join(dir, name), "1")
 	}
-	got := expect(t, in, "create "+filepath.Join(dir, "kept")+" @"+tag(dir))
-	if len(got) != 1 {
+	kept := filepath.Join(dir, "kept")
+	got := expect(t, in, "create "+kept+" @"+tag(dir))
+	// kept may also be reported as written, when the reader watched it
+	// between its create and its write (issue 1288): that one is not
+	// excluded, and it happened. Anything else is.
+	others := slices.DeleteFunc(slices.Clone(got), func(line string) bool {
+		return line == "create "+kept+" @"+tag(dir) || line == "write "+kept+" @"+tag(dir)
+	})
+	if len(others) != 0 {
 		t.Errorf("excluded files were reported: %q", got)
 	}
 }
