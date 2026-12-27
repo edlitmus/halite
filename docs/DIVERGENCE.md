@@ -70929,6 +70929,60 @@ here changes that. Whether the inotify and fanotify beacons report it every
 time was not checked. **Not run:** the macOS kqueue leg under load; the
 inotify and fanotify tests under load.
 
+### 5.1001 A `simfleet` run filled beastie's file table, and every service there was refused descriptors until a reboot (2026-12-27)
+
+At 11:12:18 the kernel logged `kern.maxfiles limit exceeded by uid 1001,
+(simfleet)`. For the next ten minutes every process on beastie that asked
+for a descriptor was refused: 223 times in `/var/log/messages`, from the
+live `halite-hub`, prometheus, loki, snmpd, netdata and a python3.12.
+The machine was rebooted at 11:28. The run's own `-n` and mode were not
+recorded, so this entry does not say which run it was.
+
+**Two things let one process take the whole table.**
+
+- **The host's table was small.** `/boot/loader.conf` asks for
+  `kern.maxfiles=131072`, but `/etc/sysctl.conf` set `kern.maxfiles=25000`.
+  sysctl.conf is read later in boot and wins. Nothing in the estate tree
+  manages that file, and its history is not known (mtime 2026-12-11). On a
+  128 GiB host, 25000 is the whole machine's budget.
+- **The per-process limit did not stop it.** `kern.maxfilesperproc` was
+  104856, larger than the table it limits. Go raises its soft
+  `RLIMIT_NOFILE` to the hard limit at start, so simfleet's own limit was
+  also higher than the system had.
+
+A run of the size the harness documents could not fit. `simfleet run -n
+20000` against a hub on loopback costs two of this host's descriptors per
+connection, one at each end. That is 40,000 before any other process gets
+one.
+
+**The change.** `simfleet run`, `events` and `files` now read
+`kern.maxfiles` and `kern.openfiles` before they connect. They refuse a run
+that would not leave a reserve for the rest of the host: a tenth of the
+table, and never less than 2048. The refusal names both figures and the
+estimate. The estimate is one connection per node, two with
+`-separate-returns`, and twice that when the hub is on loopback.
+`-client-per-return` grows without bound, so for that mode the estimate is
+only a floor. The table is read only on FreeBSD. Elsewhere the run says it
+was not checked and goes ahead.
+
+**The host.** The `kern.maxfiles=25000` line was removed from
+`/etc/sysctl.conf`, with a copy kept as `/etc/sysctl.conf.bak-20261227`.
+The live value was set to 131072, so the per-process limit is now 80% of
+the table.
+
+**Measured.** A simfleet built natively on beastie (FreeBSD 15.2, table
+131072, 1592 open) refused `run -n 70000 -hub 127.0.0.1:4510`, an estimate
+of 140000, before it opened a connection. `-n 10` passed the check and went
+on to read the PKI. The unit tests replay the incident's figures. They fail
+when the comparison is made to always pass.
+
+**Not covered.** `relays` and `enroll-storm` are not checked. `relays`
+raises a lab per relay in one process, and its cost per node was not
+measured. The check reads the table once, before connecting. Two drivers
+started together each see the table before the other one connects, so
+together they can still exceed it. `kern.maxfilesperproc` was left at
+104856.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

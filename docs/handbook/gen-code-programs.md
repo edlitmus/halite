@@ -333,7 +333,7 @@ files -timeline FILE writes the payload of each 100 ms with its wall-clock time,
 
 \-json appends each result as one JSON line, for a run's archive.
 
-**Files:** `admit.go`, `batch.go`, `cpu_other.go`, `cpu_unix.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
+**Files:** `admit.go`, `batch.go`, `cpu_other.go`, `cpu_unix.go`, `descriptors.go`, `descriptors_freebsd.go`, `descriptors_other.go`, `events.go`, `files.go`, `main.go`, `multi.go`, `record.go`, `relays.go`, `storm.go`; with tests.
 
 ## `tools/fipssnapshot`
 
