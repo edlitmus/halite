@@ -534,7 +534,7 @@ Package grains collects facts about the node it runs on.
 
 Everything here comes from the operating system directly, through files and stdlib calls, with no third-party code. On Linux that means /proc, /sys, /etc/os-release, and net.Interfaces rather than dmidecode, lscpu, or ip: grain collection has to work on a minimal image where none of those are installed. SPEC section 14.1.
 
-**Files:** `cloud.go`, `fips.go`, `fqdn.go`, `grains.go`, `platform_bsd.go`, `platform_linux.go`, `platform_windows.go`, `provider_unix.go`, `provider_windows.go`; with tests.
+**Files:** `cloud.go`, `fips.go`, `fqdn.go`, `grains.go`, `memory_freebsd.go`, `memory_nofreebsd.go`, `platform_bsd.go`, `platform_linux.go`, `platform_windows.go`, `provider_unix.go`, `provider_windows.go`; with tests.
 
 **Exports.**
 

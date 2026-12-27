@@ -160,16 +160,7 @@ func collectCPU(g *value.Map) {
 func MemoryAvailable() (int64, bool) {
 	switch runtime.GOOS {
 	case "freebsd":
-		// Free, inactive and cache pages. v_cache_count is gone since
-		// FreeBSD 12, and reads as zero there, which is what psutil adds.
-		pageSize := sysctlInt("vm.stats.vm.v_page_size")
-		free := sysctlString("vm.stats.vm.v_free_count")
-		if pageSize == 0 || free == "" {
-			return 0, false
-		}
-		pages := sysctlInt("vm.stats.vm.v_free_count") + sysctlInt("vm.stats.vm.v_inactive_count") +
-			sysctlInt("vm.stats.vm.v_cache_count")
-		return pages * pageSize / (1024 * 1024), true
+		return freebsdAvailable()
 	case "darwin":
 		out, err := exec.Command("vm_stat").Output()
 		if err != nil {
