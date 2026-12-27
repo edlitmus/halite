@@ -8,6 +8,7 @@ import (
 
 	"github.com/edlitmus/halite/internal/exec"
 	"github.com/edlitmus/halite/internal/value"
+	"github.com/edlitmus/halite/internal/yaml"
 )
 
 // controlEngine is an engine over one real beacon name, so that the
@@ -277,5 +278,40 @@ func TestASnapshotRoundTripsThroughTheParser(t *testing.T) {
 	}
 	if got := in.StringArg("/var", ""); got != "90%" {
 		t.Errorf("the thresholds did not survive: %q", got)
+	}
+}
+
+// `beacons.save` wrote whole seconds, so `interval: 500ms` became 0. The
+// loader takes 0 as unset, and the beacon went from twice a second to once a
+// minute at the next restart. Read back through YAML, because that is the
+// file the node writes and then starts from.
+func TestASavedDurationIsTheOneThatWasRunning(t *testing.T) {
+	for _, want := range []time.Duration{
+		500 * time.Millisecond, 1500 * time.Millisecond, 5 * time.Second, time.Minute,
+	} {
+		for _, setting := range []string{"interval", "delay"} {
+			t.Run(setting+" "+want.String(), func(t *testing.T) {
+				e, _ := controlEngine(t)
+				if err := e.Add("load", value.MapOf(setting, want.String())); err != nil {
+					t.Fatal(err)
+				}
+				saved := yaml.Encode(e.Snapshot(), yaml.EncodeOptions{Indent: 2})
+				doc, _, err := yaml.Parse([]byte(saved), yaml.Options{File: "99-runtime.yaml"})
+				if err != nil {
+					t.Fatalf("the saved file does not parse: %v\n%s", err, saved)
+				}
+				back, err := Parse(doc)
+				if err != nil {
+					t.Fatalf("the saved file does not load: %v\n%s", err, saved)
+				}
+				got := back[0].interval()
+				if setting == "delay" {
+					got = back[0].Delay
+				}
+				if got != want {
+					t.Errorf("%s %v came back as %v from:\n%s", setting, want, got, saved)
+				}
+			})
+		}
 	}
 }

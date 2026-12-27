@@ -70564,7 +70564,84 @@ Each fork is a further saving on FreeBSD if one is needed.
 this change. This change does not alter their code paths, so their figures
 stand for both.
 
-### 5.995 `filechanges` reported a state run's own edit, just after the run (issue 1276, 2026-12-26)
+### 5.995 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
+
+Each beacon instance has a token bucket, and it held at most `rate_limit`
+tokens. An event costs one. At `rate_limit: 0.5`, meant as one event every two
+seconds, the bucket stopped filling at half a token, and every event was
+refused for as long as the node ran. A debug line and
+`halite_beacon_rate_limited_total` were the only signs. Measured before the
+change: 0 of 100 events a minute apart were let through.
+
+The bucket now holds the limit or one token, whichever is more, and starts
+full. The hub's shared bucket already had that floor (5.233); the beacon's is
+a fourth copy that 5.233 did not count. It stays separate, because the shared
+one takes its burst as a whole number and a beacon's limit need not be one.
+Limits of 1 and above behave as they did.
+
+`TestARateLimitLetsThroughTheRateItNames` offers 100 events on a clock the test
+moves: at 0.5, all pass a minute apart, 50 pass a second apart, and 1 passes in
+an instant. It fails with the old cap, with the floor left out of the starting
+fill, and with a capacity of one for every limit. The existing test of the
+limit set 0.001 and asked only that something was refused, which a bucket that
+refuses everything satisfies.
+
+**Not run:** a node with this setting and a hub. The test drives the engine.
+
+### 5.996 A file name holding `..` cost a beacon its event (2026-12-26)
+
+The engine put what a beacon watches into the event's tag unaltered, and the
+hub's bus refuses a tag holding `..`. `v1..2.txt` is an ordinary file name. The
+hub answered 400, which a node takes as permanent, so the event was logged as
+"a beacon event could not be sent" and not kept for later. Under
+`onchangeonly` the beacon had already remembered it and did not say it again.
+
+Reproduced with the real `filechanges`, engine, client and hub in one test:
+`the tag "halite/beacon/web1.example/filechanges/…/v1..2.txt" contains ".."`.
+
+Each `..` in the tag is now `__`. The event's data keeps the name unaltered.
+The change is made where the engine builds the tag, so it covers every beacon,
+and not in `pathSuffix`: `onchangeonly` and `delay` tell one thing from another
+by that suffix, so `v1..2` and `v1__2` watched together would have shared one
+memory and both fired on every poll. They do share a tag now, and `path` tells
+them apart. The bus's rule is unchanged, because it is what keeps a node inside
+its own namespace.
+
+The `kqueue` beacon tags an event with the directory it happened in, and
+`fanotify` with the path it was told to watch, so a directory called `v1..2`
+would have lost every event. That is read from the code: both go through the
+same place in the engine, and neither was run with such a name.
+
+`TestAFileNameWithTwoDotsStillReachesTheBus` fails without the replacement, and
+`TestTwoNamesWithOneTagKeepSeparateMemories` fails with it moved ahead of the
+memory.
+
+**Still lost:** a name holding a control character, and a path that makes the
+tag longer than 512 bytes. The bus's check refused both, given the tags the
+engine built. Neither is fixed here.
+
+### 5.997 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
+
+`beacons.save` wrote `interval` and `delay` as whole seconds. `500ms` was
+written as `interval: 0`, which the loader takes as unset, so a beacon polling
+twice a second polled once a minute after the next restart. `1500ms` became one
+second. A `delay` of `500ms` was written as 0 and stopped applying.
+
+A whole number of seconds is still written as Salt's bare number. Anything else
+is written as a duration, `500ms`, which the loader already read.
+
+`TestASavedDurationIsTheOneThatWasRunning` reads each value back through the
+YAML the node writes. It failed for `500ms` and `1.5s` before the change, for
+both settings, and fails again with either one put back.
+
+**Still lost:** `beacons.save` does not write `rate_limit`, `coalesce_window`,
+`queue_depth` or `emitatstartup` at all. A beacon added with all four was saved
+as its interval alone. Not fixed here.
+
+**Not run:** a node saved and restarted. The test covers the encoder and the
+loader, not the file between them.
+
+### 5.998 `filechanges` reported a state run's own edit, just after the run (issue 1276, 2026-12-26)
 
 SPEC 16.3 says `disable_during_state_run` "prevents the state run from
 triggering itself". The engine skipped the beacon's polls during a run and

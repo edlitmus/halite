@@ -3,6 +3,7 @@ package beacon
 import (
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/edlitmus/halite/internal/value"
 )
@@ -200,9 +201,9 @@ func (e *Engine) Snapshot() *value.Map {
 		for _, arg := range in.Args.Entries() {
 			items = append(items, value.MapOf(arg.Key, arg.Val))
 		}
-		items = append(items, value.MapOf("interval", int64(in.interval().Seconds())))
+		items = append(items, value.MapOf("interval", savedDuration(in.interval())))
 		if in.Delay > 0 {
-			items = append(items, value.MapOf("delay", int64(in.Delay.Seconds())))
+			items = append(items, value.MapOf("delay", savedDuration(in.Delay)))
 		}
 		if in.OnChangeOnly {
 			items = append(items, value.MapOf("onchangeonly", true))
@@ -216,6 +217,16 @@ func (e *Engine) Snapshot() *value.Map {
 		out.Set(name, items)
 	}
 	return out
+}
+
+// savedDuration is a duration as a configuration file writes one: Salt's
+// bare number of seconds where that says all of it, and `500ms` where it
+// would not. Rounded to seconds that was 0, which the loader takes as unset.
+func savedDuration(d time.Duration) any {
+	if d%time.Second == 0 {
+		return int64(d / time.Second)
+	}
+	return d.String()
 }
 
 // configItems accepts a beacon's configuration as a mapping or as the
