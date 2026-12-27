@@ -70716,7 +70716,7 @@ the last run now wakes the loop, as `beacons.add` does. The test gives the
 beacon an interval of an hour; without the wake-up it fails with "the
 baseline after the run was not taken within two seconds".
 
-### 5.998 Windows gets a beacon the kernel notifies, `watchdirs` (issue 1272, 2026-12-26)
+### 5.999 Windows gets a beacon the kernel notifies, `watchdirs` (issue 1272, 2026-12-26)
 
 SPEC 16.2 named it and the registry held it as pending. Nothing blocked it:
 `golang.org/x/sys/windows` is vendored, as 5.990 found for the Linux beacons.
@@ -71084,7 +71084,7 @@ What is **not** built in beacons:
   `btmp`, `sh`, and the four platform notifiers. Each is registered and
   answers with when it arrives, so a configuration naming one is refused
   with a reason rather than skipped. `proc` and `ps` have left this list
-  — see 5.62 — and so has `watchdirs`, 5.998.
+  — see 5.62 — and so has `watchdirs`, 5.999.
 - **Beacons through pillar.** SPEC 16.1 names three sources: the
   configuration file, `beacons.d`, and pillar. The first two work; a
   beacon delivered through pillar does not.

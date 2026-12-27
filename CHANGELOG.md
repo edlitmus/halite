@@ -90,7 +90,7 @@ is a pre-release in `release.yml`, so it is marked as one.
   directories created, modified, deleted and moved, with the settings of Salt's `watchdog`
   beacon and a `recurse` option. When changes may have been missed it fires a `gap` event
   that says why. `onchangeonly` and `coalesce_window` do nothing for it and `delay` is
-  refused, because it reports changes and not a condition. (5.998)
+  refused, because it reports changes and not a condition. (5.999)
 
 - **The `memusage` beacon no longer forks `sysctl` on FreeBSD.** It read four counters
   through five `sysctl` processes a poll, and forking a running node is expensive on FreeBSD.
