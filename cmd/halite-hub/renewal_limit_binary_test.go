@@ -131,6 +131,15 @@ func TestANodeRenewingAgainstAnUnchangedBundleIsRefusedAtTheLimit(t *testing.T) 
 	enrolled := make(chan error, 1)
 	go func() { enrolled <- enroll.Wait() }()
 	waitFor("the node's request to be accepted", func() bool {
+		// enroll --wait exits on an error from its first request, and the
+		// one CI failure of issue 1244 spent 90s polling an accept for a
+		// node that may long since have gone: say so at once, with why.
+		select {
+		case err := <-enrolled:
+			t.Fatalf("enroll exited before it was accepted: %v\n--- hub ---\n%s\n--- node enroll ---\n%s",
+				err, hubLog.String(), enrollLog.String())
+		default:
+		}
 		_, err := hubCmd("keys", "accept", "limit1")
 		return err == nil
 	})
