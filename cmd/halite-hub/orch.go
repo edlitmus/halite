@@ -229,11 +229,14 @@ func failedRunMessage(jid string) string {
 // A wait that does not see the outcome says why and gives a nil return
 // and exitOutcomeUnseen.
 func waitForStartedRun(client *transport.Client, callJID, jid string) (*transport.RunnerReturn, int) {
+	// Listening before saying so: the line below tells the operator that
+	// stopping is safe, and an interrupt between the two killed the command
+	// by the signal, with no exit 3 and no "still running" (5.1002).
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	fmt.Fprintf(os.Stderr, "orchestration %s is running on the hub; stopping this command does not stop it, "+
 		"and `halite-hub orch show %s` has its timeline\n", jid, jid)
 
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	ret, err := client.AwaitRunnerReturn(ctx, callJID, orchPollInterval, orchGiveUpAfter)
 	if errors.Is(err, transport.ErrStoppedWaiting) {
 		// Stopping this command sends the hub nothing, and the run lives
