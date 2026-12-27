@@ -70822,6 +70822,86 @@ ten seconds at most, so on a node with both beacons `watchdirs` takes an edit
 by somebody else in that wait for the run's. That is from the code. The hub
 and node were not run again with 5.993 or anything after it merged in.
 
+### 5.1000 The controls for readings were applied to changes, and a state run's edits came out after it (issue 1278, 2026-12-27)
+
+SPEC 16.3's controls were written for a beacon that reads a condition at
+each poll. `kqueue` (5.990), `fanotify` (5.991) and `inotify` (5.992) report
+changes that happened, and drained the kernel's queue only at a poll. The
+issue predicted four failures from reading `engine.go`, and a Windows
+stand-in had measured them. Nobody had run the real beacons.
+
+**Reproduced against the real beacons.** A test per row drives each beacon
+through the engine on a clock the test moves. On `main` (6f6921d4) every row
+failed on every pair:
+
+| Row | kqueue, FreeBSD 15.2 (beastie) | kqueue, macOS arm64 (mini-me) | inotify, Ubuntu 24.04 (system76-pc) | fanotify, same, as root |
+|---|---|---|---|---|
+| change during a run, polled during it (want 0) | 1 | 1 | 2 | 2 |
+| run that starts and ends between polls (want 0) | 1 | 1 | 2 | 2 |
+| `onchangeonly`, one file written 3 times (want 3) | 1 | 1 | 1 | 1 |
+| `delay: 5` (want refused) | accepted | accepted | accepted | accepted |
+| 50 new files at `rate_limit: 10` (want 50) | 10 | 10 | 5 | 5 |
+
+On Linux a new file is two events, `create` and `modify`, so ten tokens
+pass five files.
+
+**The change.** Each of the three has a reader goroutine. It sleeps in
+poll(2) on the beacon's descriptor and a wake pipe (a kqueue descriptor is
+pollable), and runs the watcher's own drain as changes are posted. What it
+drains goes into a `changeFeed` the three share. The feed forgets a change
+that arrives while the beacon is quiet: a state run under
+`disable_during_state_run`, or the beacon disabled. A poll takes only what
+the rate limit will pass now, and the rest waits. Past `queue_depth` the
+oldest are dropped, and the next poll says how many in an `overflow` event
+with `gap: True` and `dropped`.
+
+The three are marked `Notifier`, which #1275 added for `watchdirs`, so the
+engine refuses `delay` and does not apply `onchangeonly`. The reader adds no
+periodic wakeup: it wakes for a change or to stop, which matters to SPEC 30's
+idle row (5.993). If the reader stops on an error, the next poll returns that
+error once and starts it again. Before this change, a failed read was returned
+by one poll and retried by the next.
+
+**Measured after.** Every row passes on the same four pairs, and the beacon
+package passes there too. fanotify's live tests pass as root with
+`HALITE_SYSTEM_LIVE=1`, and leave no tmpfs mounted. `-race` is clean on
+beastie. Each part was broken on purpose, and its own tests failed:
+
+| Break | What failed |
+|---|---|
+| no `Notifier` flag | the `onchangeonly` and `delay` rows |
+| no quiet check at arrival | both state-run rows, and the feed's own test |
+| no rate-limit budget | the burst row ("10 of 50") and the feed's budget test |
+| no reader | the run-between-polls row |
+
+The run-polled-during-it row passed without the reader, and that is right:
+a drain made during the run is quiet anyway.
+
+**Behaviour that changed with it:**
+
+- A file created and removed between two polls may now be reported as
+  `create` and `delete`, when the reader's rescan falls between them. It was
+  never reported before, and is never reported as one half. The kqueue test
+  says so.
+- The kernel's own overflow is now rare, because the reader keeps up. The
+  overflow tests hold the reader off so that the kernel's queue still fills.
+  The loss an operator will usually see is `queue_depth`'s.
+- Each watch holds two more descriptors, the reader's pipe. The pipe is
+  opened before the watches, so that a node short of descriptors refuses a
+  watch, reported as `watch_limit`, and not the whole beacon.
+
+**Not run:**
+
+- a node and hub with a reactor that answers one of these beacons with a
+  state run;
+- macOS and Linux under `-race`: the race detector needs cgo, which a
+  cross-build does not have.
+
+**Found and not fixed:** `kqueue`'s `listEntries` returns an empty listing on
+any error. With no descriptor left, a directory's listing was refused, and
+the beacon watched none of its files without a word. The descriptor test met
+it when the pipe took two descriptors.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
