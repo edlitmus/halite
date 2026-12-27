@@ -111,6 +111,16 @@ is a pre-release in `release.yml`, so it is marked as one.
   already saved with `interval: 0` stays wrong until you correct the interval in that file and
   restart the node. (5.997)
 
+- **`kqueue`, `inotify` and `fanotify` no longer report a state run's own edits after the run.**
+  With `disable_during_state_run`, a change that arrives while a run is in progress is now
+  forgotten as it arrives, as `watchdirs` does. Before, the kernel kept it and the first poll after
+  the run reported it, so a reactor that answered these beacons with a state run set itself off.
+  `onchangeonly` no longer folds three writes to a file into one, and `delay` is now refused: a
+  configuration that sets it on these beacons stops the node starting, where before it was
+  accepted and the beacon never fired. Changes over `rate_limit` wait for the next poll instead of
+  being dropped. Past `queue_depth` the oldest are dropped, and an `overflow` event with
+  `gap: True` says how many. Each watch holds two more descriptors. (5.1000, #1278)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks

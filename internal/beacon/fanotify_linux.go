@@ -88,6 +88,8 @@ type fanotifyWatcher struct {
 	filesystems []*fanotifyFS
 	buf         []byte
 	events      []Event
+	// arrivals reads the queue as events are posted (issue 1278).
+	arrivals *arrivals
 }
 
 func fanotifyBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
@@ -97,10 +99,21 @@ func fanotifyBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 		if err != nil {
 			return nil, err
 		}
-		return newFanotifyWatcher(roots)
+		a, err := newArrivals(in)
+		if err != nil {
+			return nil, err
+		}
+		w, err := newFanotifyWatcher(roots)
+		if err != nil {
+			a.stop()
+			return nil, err
+		}
+		w.arrivals = a
+		a.start(w.fd, w.poll)
+		return w, nil
 	}, func(r any) error {
 		var err error
-		out, err = r.(*fanotifyWatcher).poll()
+		out, err = r.(*fanotifyWatcher).arrivals.poll(in.available())
 		return err
 	})
 	if err != nil {
@@ -421,6 +434,10 @@ func (w *fanotifyWatcher) resolve(fs *fanotifyFS, h unix.FileHandle, resolvers m
 }
 
 func (w *fanotifyWatcher) close() {
+	if w.arrivals != nil {
+		w.arrivals.stop()
+		w.arrivals = nil
+	}
 	if w.fd >= 0 {
 		unix.Close(w.fd)
 		w.fd = -1

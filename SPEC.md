@@ -1854,7 +1854,7 @@ source.
 | Per-beacon rate limit | A token bucket, default 10 events per second per beacon instance, configured |
 | Coalescing | Events with the same tag and the same significant payload within `coalesce_window`, default 1 second, collapse into one carrying a count |
 | Bounded queue | Per-beacon queue depth, default 1000. On overflow, the oldest are dropped and a single `halite/beacon/<name>/overflow` event is emitted carrying the drop count. Loss is reported, never silent. |
-| `disable_during_state_run` | Suppresses a beacon while a state run is in progress, which prevents the state run from triggering itself. With `onchangeonly`, a beacon that watches what states write (`filechanges`) is also read as the run starts, which reports what others changed, and again after it in silence, so that the run's own edit is not reported at the next poll either |
+| `disable_during_state_run` | Suppresses a beacon while a state run is in progress, which prevents the state run from triggering itself. With `onchangeonly`, a beacon that watches what states write (`filechanges`) is also read as the run starts, which reports what others changed, and again after it in silence, so that the run's own edit is not reported at the next poll either. A beacon the kernel tells of changes (`kqueue`, `inotify`, `fanotify`, `watchdirs`) forgets each change that arrives while a run is in progress, as it arrives |
 | Loop detection | The hub tracks reactor-to-beacon causality chains by a correlation ID carried through the event and breaks a chain that exceeds `max_causality_depth`, default 5, with an alert |
 
 ## 17. The event bus

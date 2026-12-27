@@ -71,6 +71,14 @@ settings (`/: 85%`, `files:`, `processes:`) mixed with common ones:
 | `delay`, `emitatstartup` | Delay the first check; fire once at start. |
 | `rate_limit`, `coalesce_window`, `queue_depth` | The backpressure controls, below. |
 
+Four beacons are told of a change by the kernel instead of reading a
+condition: `kqueue`, `inotify`, `fanotify` and `watchdirs`. On them
+`onchangeonly` does nothing, because two writes to one file are two changes,
+and `delay` is refused. Changes over `rate_limit` wait for the next poll and
+are not dropped. Past `queue_depth` the oldest are dropped, and the next poll
+says how many: an `overflow` event with `gap: True` and `dropped`, or for
+`watchdirs` a `gap` event.
+
 A beacon this build does not have, or one that is declared and not built,
 **stops the node starting** rather than being skipped: a watcher that is
 configured and silently not running is indistinguishable from a quiet
@@ -549,18 +557,17 @@ happens *after* the run depends on the beacon:
 - **`service`, `diskusage` and the other beacons that read a condition**
   report what they find at the next check. A service that a run left stopped,
   or a disk it filled, is news whoever did it.
-- **`watchdirs`** does not report what changed during the run, because it is
-  told of each change as it happens. A change from before the run is still
-  reported, and that can be while the run is going.
-- **`kqueue`, `inotify` and `fanotify`** still report the run's changes at the
-  next check.
-  Do not rely on this setting to stop a loop there.
+- **`kqueue`, `inotify`, `fanotify` and `watchdirs`** do not report what changed
+  during the run, because each is told of a change as it happens and forgets
+  it then. A change from before the run is still reported, and that can be
+  while the run is going.
 
-Three limits, for `filechanges`. The first two hold for `watchdirs` as well:
+Three limits, for `filechanges`. The first two hold for the four beacons the
+kernel tells of changes as well:
 
 - An edit somebody else makes *while the run is going*, or for `filechanges` in
-  the fraction of a second after it, is not reported. Neither beacon can tell
-  it from the run's.
+  the fraction of a second after it, is not reported. None of these beacons can
+  tell it from the run's.
 - **It does not cover `halite-node call state.apply` or `halite-node state
   apply` typed on the machine.** That is a separate program, which the running
   node knows nothing of, so its edits are reported. Runs from the hub and from

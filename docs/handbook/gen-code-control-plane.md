@@ -427,7 +427,7 @@ A beacon here is a function over the node's own execution modules rather than a 
 
 kqueue, inotify, fanotify and watchdirs are the exceptions: the kernel tells them what changed, which no module reports. See Instance.Hold for how a beacon keeps a watch between polls.
 
-**Files:** `beacon.go`, `builtin.go`, `control.go`, `engine.go`, `exclude.go`, `fanotify_linux.go`, `fanotify_other.go`, `inotify_linux.go`, `inotify_other.go`, `kqueue_bsd.go`, `kqueue_darwin.go`, `kqueue_freebsd.go`, `kqueue_other.go`, `platform.go`, `process.go`, `queue.go`, `staterun.go`, `watchconfig.go`, `watchdirs.go`, `watchdirs_other.go`, `watchdirs_windows.go`; with tests.
+**Files:** `arrivals_unix.go`, `beacon.go`, `builtin.go`, `control.go`, `engine.go`, `exclude.go`, `fanotify_linux.go`, `fanotify_other.go`, `inotify_linux.go`, `inotify_other.go`, `kqueue_bsd.go`, `kqueue_darwin.go`, `kqueue_freebsd.go`, `kqueue_other.go`, `notifyfeed.go`, `platform.go`, `process.go`, `queue.go`, `staterun.go`, `watchconfig.go`, `watchdirs.go`, `watchdirs_other.go`, `watchdirs_windows.go`; with tests.
 
 **Exports.**
 

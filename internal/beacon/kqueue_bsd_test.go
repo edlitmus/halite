@@ -167,12 +167,16 @@ func TestTheKqueueBeaconReportsAChildsDeletionOnceWhicheverNoteComesFirst(t *tes
 	in := kqueueInstance(value.MapOf(dir, nil))
 	release(t, in)
 	seen(t, in)
-	if err := os.Remove(f); err != nil {
-		t.Fatal(err)
-	}
 	var got []string
 	_ = in.Hold(nil, func(r any) error {
 		w := r.(*kqueueWatcher)
+		// Held over the removal, so the reader (issue 1278) drains the
+		// real notes only after these, when the watch is gone.
+		w.arrivals.feed.mu.Lock()
+		defer w.arrivals.feed.mu.Unlock()
+		if err := os.Remove(f); err != nil {
+			t.Fatal(err)
+		}
 		w.handle(w.byPath[f].fd, syscall.NOTE_DELETE)
 		w.handle(w.byPath[dir].fd, syscall.NOTE_WRITE)
 		for _, ev := range w.events {
@@ -189,9 +193,10 @@ func TestTheKqueueBeaconReportsAChildsDeletionOnceWhicheverNoteComesFirst(t *tes
 // A file whose content is changed and put back between two polls is
 // still reported as written: the kernel kept the note. A polling watcher
 // such as `filechanges` compares digests and sees nothing. A file
-// created and removed between polls is different: the directory's
-// listing is the same at both rescans, so it is not reported, as the
-// second half shows.
+// created and removed between polls is found by rescanning the directory,
+// and whether the rescan happens between the two depends on when the
+// reader wakes (issue 1278). So it is reported as created and deleted, or
+// not at all, and never as one without the other.
 func TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls(t *testing.T) {
 	dir := tempDir(t)
 	f := filepath.Join(dir, "conf")
@@ -208,8 +213,12 @@ func TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls(t *testing.T) {
 	if err := os.Remove(brief); err != nil {
 		t.Fatal(err)
 	}
-	if got := seen(t, in); len(got) != 0 {
-		t.Errorf("a file created and removed between polls was reported: %q", got)
+	time.Sleep(100 * time.Millisecond)
+	got := seen(t, in)
+	created := hasLine(got, "create "+brief+" @"+tag(dir))
+	deleted := hasLine(got, "delete "+brief+" @"+tag(dir))
+	if created != deleted || len(got) != map[bool]int{true: 2, false: 0}[created] {
+		t.Errorf("a file created and removed between polls was reported as %q, not as both halves or neither", got)
 	}
 }
 
@@ -381,8 +390,9 @@ func TestAKqueueWatchThatCannotBeOpenedIsReported(t *testing.T) {
 	if err != nil {
 		t.Fatalf("child: %v\n%s", err, out)
 	}
-	// Five descriptors: the queue, the directory, and three files, so
-	// most of the twenty are refused; each is reported once.
+	// A few descriptors past what the reader's pipe, the queue and the
+	// directory take, so most of the twenty are refused; each is reported
+	// once.
 	reported := map[string]int{}
 	for _, line := range strings.Split(string(out), "\n") {
 		if f := strings.Fields(line); len(f) > 1 && f[0] == "WATCH_LIMIT" {
@@ -390,7 +400,7 @@ func TestAKqueueWatchThatCannotBeOpenedIsReported(t *testing.T) {
 		}
 	}
 	if len(reported) < 10 {
-		t.Fatalf("%d watch_limit events for 20 files under a 5-descriptor limit:\n%s", len(reported), out)
+		t.Fatalf("%d watch_limit events for 20 files under a lowered descriptor limit:\n%s", len(reported), out)
 	}
 	for path, n := range reported {
 		if !strings.HasPrefix(path, dir+"/f") || n != 1 {
@@ -410,15 +420,18 @@ func kqueueLimitChild(dir string) {
 	}
 	next := int(probe.Fd())
 	probe.Close()
-	// The queue and the directory, and three of the twenty files.
+	// As before the reader's pipe (issue 1278), and two more for it: with
+	// too few, the directory's own listing is refused and no file is tried.
 	var lim syscall.Rlimit
-	setLimit(&lim.Cur, next+5)
-	setLimit(&lim.Max, next+5)
+	setLimit(&lim.Cur, next+7)
+	setLimit(&lim.Max, next+7)
 	if err := syscall.Setrlimit(syscall.RLIMIT_NOFILE, &lim); err != nil {
 		fmt.Println("setrlimit:", err)
 		os.Exit(1)
 	}
 	in := kqueueInstance(value.MapOf(dir, nil))
+	// Enough tokens to hand every refusal over in the one poll.
+	in.RateLimit = 100
 	events, err := kqueueBeacon(nil, in)
 	if err != nil {
 		fmt.Println("beacon:", err)

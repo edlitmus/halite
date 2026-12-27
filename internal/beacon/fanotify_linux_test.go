@@ -189,8 +189,8 @@ func TestLiveFanotifyReleaseClosesItsDescriptor(t *testing.T) {
 	before := openDescriptors(t)
 	in := fanotifyInstance(value.MapOf(dir, nil))
 	fanotifyLines(t, in)
-	if during := openDescriptors(t); during != before+1 {
-		t.Fatalf("a watch holds %d descriptors between polls, want 1 (its queue)", during-before)
+	if during := openDescriptors(t); during != before+3 {
+		t.Fatalf("a watch holds %d descriptors between polls, want 3 (its queue, and its reader's pipe)", during-before)
 	}
 	in.releaseResource(closeFanotify)
 	if after := openDescriptors(t); after != before {
@@ -237,13 +237,23 @@ func TestLiveFanotifyReportsAnOverflowAsAGap(t *testing.T) {
 		}
 	}
 	in := fanotifyInstance(value.MapOf(dir, value.MapOf("mask", []any{"create"})))
+	// Room to hand everything over in one poll.
+	in.QueueDepth, in.RateLimit = limit+2000, float64(limit+2000)
 	released(t, in)
 	fanotifyLines(t, in)
-	for i := 0; i < limit+1000; i++ {
-		f, err := os.Create(filepath.Join(dir, "f"+strconv.Itoa(i)))
-		mustRun(t, err)
-		f.Close()
-	}
+	// The reader drains the queue as it fills (issue 1278), so it is held
+	// off while the files are made, or the kernel's queue never fills.
+	_ = in.Hold(nil, func(r any) error {
+		feed := r.(*fanotifyWatcher).arrivals.feed
+		feed.mu.Lock()
+		defer feed.mu.Unlock()
+		for i := 0; i < limit+1000; i++ {
+			f, err := os.Create(filepath.Join(dir, "f"+strconv.Itoa(i)))
+			mustRun(t, err)
+			f.Close()
+		}
+		return nil
+	})
 	got := fanotifyLines(t, in)
 	if !containsLine(got, "overflow "+dir+" @"+suffixOf(dir)) {
 		t.Fatalf("%d creates past a %d-event queue were reported without an overflow (%d events)", limit+1000, limit, len(got))
