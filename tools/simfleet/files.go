@@ -321,6 +321,9 @@ func filesCmd(args []string) error {
 	if *concurrency == 0 {
 		*concurrency = *n
 	}
+	if err := checkDescriptorHeadroom(*hub, *n); err != nil {
+		return err
+	}
 
 	ca, err := (pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)).ReadCert(pki.CACertFile)
 	if err != nil {

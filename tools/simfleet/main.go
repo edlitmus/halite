@@ -422,6 +422,16 @@ func runCmd(args []string) error {
 	if *driver == "" {
 		*driver, _ = os.Hostname()
 	}
+	// The stream's connection, and with -separate-returns a second held
+	// for good. -client-per-return grows without bound, so this is only
+	// its floor; the default and -reuse-client file on the stream's.
+	perNode := 1
+	if *separate {
+		perNode = 2
+	}
+	if err := checkDescriptorHeadroom(*hub, *n*perNode); err != nil {
+		return err
+	}
 
 	files := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)
 	ca, err := files.ReadCert(pki.CACertFile)

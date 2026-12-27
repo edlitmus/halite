@@ -191,6 +191,9 @@ func eventsCmd(args []string) error {
 	if *rate <= 0 || *duration <= 0 || *n < 1 || *first < 1 || *concurrency < 1 {
 		return errors.New("-rate, -duration, -n, -first and -concurrency must all be positive")
 	}
+	if err := checkDescriptorHeadroom(*hub, *n); err != nil {
+		return err
+	}
 
 	files := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub)
 	ca, err := files.ReadCert(pki.CACertFile)
