@@ -72,6 +72,7 @@ func New() *Registry {
 			Platforms: []string{"freebsd", "darwin"},
 			Fn:        kqueueBeacon,
 			Close:     closeKqueue,
+			Notifier:  true,
 		},
 		Module{
 			Name: "fanotify",
@@ -81,6 +82,7 @@ func New() *Registry {
 			Platforms: []string{"linux"},
 			Fn:        fanotifyBeacon,
 			Close:     closeFanotify,
+			Notifier:  true,
 			Usable:    fanotifyUsable,
 		},
 		Module{
@@ -92,6 +94,7 @@ func New() *Registry {
 			Platforms: []string{"linux"},
 			Fn:        inotifyBeacon,
 			Close:     closeInotify,
+			Notifier:  true,
 		},
 		Module{
 			Name: "cert_info",

@@ -80,6 +80,8 @@ type inotifyWatcher struct {
 	// on every poll.
 	retry  map[string]*watchRoot
 	events []Event
+	// arrivals reads the descriptor as events are posted (issue 1278).
+	arrivals *arrivals
 }
 
 func inotifyBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
@@ -89,10 +91,21 @@ func inotifyBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 		if err != nil {
 			return nil, err
 		}
-		return newInotifyWatcher(roots)
+		a, err := newArrivals(in)
+		if err != nil {
+			return nil, err
+		}
+		w, err := newInotifyWatcher(roots)
+		if err != nil {
+			a.stop()
+			return nil, err
+		}
+		w.arrivals = a
+		a.start(w.fd, w.poll)
+		return w, nil
 	}, func(r any) error {
 		var err error
-		out, err = r.(*inotifyWatcher).poll()
+		out, err = r.(*inotifyWatcher).arrivals.poll(in.available())
 		return err
 	})
 	if err != nil {
@@ -101,8 +114,16 @@ func inotifyBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 	return out, nil
 }
 
-// Closing the descriptor drops every watch on it.
-func closeInotify(r any) { syscall.Close(r.(*inotifyWatcher).fd) }
+// Closing the descriptor drops every watch on it. The reader stops first,
+// so it never polls a closed one.
+func closeInotify(r any) {
+	w := r.(*inotifyWatcher)
+	if w.arrivals != nil {
+		w.arrivals.stop()
+		w.arrivals = nil
+	}
+	syscall.Close(w.fd)
+}
 
 func inotifyMaskNames() []string {
 	names := make([]string, 0, len(inotifyMasks))

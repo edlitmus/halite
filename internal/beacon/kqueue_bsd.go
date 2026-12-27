@@ -80,6 +80,8 @@ type kqueueWatcher struct {
 	retry map[string]*watchRoot
 	// events collects what this poll will report.
 	events []Event
+	// arrivals reads the queue as notes are posted (issue 1278).
+	arrivals *arrivals
 }
 
 func kqueueBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
@@ -89,10 +91,21 @@ func kqueueBeacon(_ *exec.Context, in *Instance) ([]Event, error) {
 		if err != nil {
 			return nil, err
 		}
-		return newKqueueWatcher(roots)
+		a, err := newArrivals(in)
+		if err != nil {
+			return nil, err
+		}
+		w, err := newKqueueWatcher(roots)
+		if err != nil {
+			a.stop()
+			return nil, err
+		}
+		w.arrivals = a
+		a.start(w.kq, w.poll)
+		return w, nil
 	}, func(r any) error {
 		var err error
-		out, err = r.(*kqueueWatcher).poll()
+		out, err = r.(*kqueueWatcher).arrivals.poll(in.available())
 		return err
 	})
 	if err != nil {
@@ -370,6 +383,10 @@ func listEntries(dir string) map[string]bool {
 }
 
 func (w *kqueueWatcher) close() {
+	if w.arrivals != nil {
+		w.arrivals.stop()
+		w.arrivals = nil
+	}
 	for fd := range w.byFD {
 		syscall.Close(fd)
 	}

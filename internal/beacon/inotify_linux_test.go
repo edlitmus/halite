@@ -334,15 +334,25 @@ func TestAnInotifyQueueOverflowIsReportedAsAGap(t *testing.T) {
 	}
 	dir := t.TempDir()
 	in := inotifyInstance(value.MapOf(dir, value.MapOf("mask", []any{"create"})))
+	// Room to hand everything over in one poll.
+	in.QueueDepth, in.RateLimit = limit+1000, float64(limit+1000)
 	inotifyRelease(t, in)
 	inotifySeen(t, in)
-	for i := 0; i < limit+100; i++ {
-		f, err := os.Create(filepath.Join(dir, strconv.Itoa(i)))
-		if err != nil {
-			t.Fatal(err)
+	// The reader drains the queue as it fills (issue 1278), so it is held
+	// off while the files are made, or the kernel's queue never fills.
+	_ = in.Hold(nil, func(r any) error {
+		feed := r.(*inotifyWatcher).arrivals.feed
+		feed.mu.Lock()
+		defer feed.mu.Unlock()
+		for i := 0; i < limit+100; i++ {
+			f, err := os.Create(filepath.Join(dir, strconv.Itoa(i)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Close()
 		}
-		f.Close()
-	}
+		return nil
+	})
 	events, err := inotifyBeacon(nil, in)
 	if err != nil {
 		t.Fatal(err)
