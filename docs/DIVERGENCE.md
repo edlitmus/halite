@@ -70983,6 +70983,42 @@ started together each see the table before the other one connects, so
 together they can still exceed it. `kern.maxfilesperproc` was left at
 104856.
 
+### 5.1002 `orch run` promised Ctrl-C was safe before it listened for one (2026-12-27)
+
+`waitForStartedRun` (`cmd/halite-hub/orch.go`) printed "stopping this
+command does not stop it", and only then called `signal.NotifyContext`. An
+interrupt between the two got Go's default action. The command died by the
+signal, with no "stopped waiting; orchestration … is still running" line and
+no exit 3 (issue 815). `runner state.orchestrate` waits through the same
+function. Exit 3 tells a script "the run is still going" apart from a run
+that failed.
+
+**How it was found.** `TestAnInterruptedOrchRunLeavesTheRunRunning` failed
+once under `make check` on beastie while 5.1001 was being gated. It reported
+exit `-1`, which is death by signal, and its stderr held only the line
+printed at the start. That test's interrupt rarely lands in the window,
+because the window is the few instructions after one write returns. Run
+alone it passed 6 of 6, 30 of 30 under one busy loop per CPU, and 100 of 100
+under three per CPU. Load alone does not reproduce it.
+
+**Reproduced by holding the window open.**
+`TestAnInterruptDuringTheStartedLineIsHeard` points stderr at a pipe that is
+already full, so the command blocks inside the write of that line. It reads
+the goroutines' stacks until the wait is parked in `poll.(*FD).Write`, then
+sends SIGINT. The test listens for SIGINT itself, so the test binary is not
+killed. On `main` (4c684b67) the interrupt was never heard and the wait went
+on for 10 s. With the handler installed before the line, the wait returns
+exit 3 and says it stopped waiting.
+
+**The change.** The handler is installed before the line is printed. No
+other `NotifyContext` in `cmd/` prints anything before it.
+
+**Not covered.** The test is Unix only, because it fills a pipe and signals
+its own process. The reordering applies on Windows too, and there it was not
+run. An interrupt before the hub has answered the call that starts the run
+is a separate case. There is no run to point at yet, and that case is
+unchanged.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
