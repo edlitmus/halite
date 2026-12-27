@@ -70812,6 +70812,16 @@ directory can end in a `gap` event after it.
 fixed it for every beacon, and the floor it added is what this one asks before
 a poll as well: at 0.5, two changes made together are sent two seconds apart.
 
+**Beside 5.998.** That entry's fix and this one meet in the engine's check for
+a run. The check is made before a poll and not inside it, because
+`filechanges` is read while the run counts as started, and it passes over
+`watchdirs`, which has already forgotten what the run did. Each half was
+broken on purpose after the merge, and a test failed for each. One effect is
+new: a run now counts as started while it waits for the `filechanges` reading,
+ten seconds at most, so on a node with both beacons `watchdirs` takes an edit
+by somebody else in that wait for the run's. That is from the code. The hub
+and node were not run again with 5.993 or anything after it merged in.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

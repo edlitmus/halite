@@ -539,8 +539,8 @@ state manages. It is the single most useful setting here.
 
 ### What `disable_during_state_run` covers
 
-No beacon with it set fires *during* a run. What happens *after* the run
-depends on the beacon:
+No beacon with it set reports *during* a run what the run changes. What
+happens *after* the run depends on the beacon:
 
 - **`filechanges`**, with `onchangeonly: True` as well, does not report what
   the run changed. The node reads the files just before the run, which
@@ -549,14 +549,18 @@ depends on the beacon:
 - **`service`, `diskusage` and the other beacons that read a condition**
   report what they find at the next check. A service that a run left stopped,
   or a disk it filled, is news whoever did it.
+- **`watchdirs`** does not report what changed during the run, because it is
+  told of each change as it happens. A change from before the run is still
+  reported, and that can be while the run is going.
 - **`kqueue`, `inotify` and `fanotify`** still report the run's changes at the
   next check.
   Do not rely on this setting to stop a loop there.
 
-Three limits, for `filechanges`:
+Three limits, for `filechanges`. The first two hold for `watchdirs` as well:
 
-- An edit somebody else makes *while the run is going*, or in the fraction of
-  a second after it, is not reported. A reading cannot tell it from the run's.
+- An edit somebody else makes *while the run is going*, or for `filechanges` in
+  the fraction of a second after it, is not reported. Neither beacon can tell
+  it from the run's.
 - **It does not cover `halite-node call state.apply` or `halite-node state
   apply` typed on the machine.** That is a separate program, which the running
   node knows nothing of, so its edits are reported. Runs from the hub and from
