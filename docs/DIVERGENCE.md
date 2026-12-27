@@ -70902,6 +70902,31 @@ any error. With no descriptor left, a directory's listing was refused, and
 the beacon watched none of its files without a word. The descriptor test met
 it when the pipe took two descriptors.
 
+#### 5.1000.1 A created file can be reported as written too, and two kqueue tests said it could not (issue 1288, 2026-12-27)
+
+`os.WriteFile` creates a file and then writes it. When the reader's rescan
+falls between the two, the new file is watched in time for the write's own
+note, and the beacon reports `create`, `write` and, for a file then removed,
+`delete`. Each happened. The pair above, "is never reported as one half",
+still holds; the tests had also required that nothing else came with it.
+`TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls` wanted exactly two lines,
+and `TestTheKqueueBeaconExcludesWhatItIsTold` exactly one.
+
+Seen once in a whole-suite run on beastie beside another test loop. With
+`-cpu 1` and eight busy loops on beastie (FreeBSD 15.2, ZFS), 141 of 300
+and 80 of 300 failed on main, every one on such a `write`. The tests now
+allow a `write` of the file they created, and only that: 300 of 300 each
+pass under the same load. Checked the other way by breaking the beacon:
+with nothing excluded, the exclude test fails every run; with a rescan's
+`delete` dropped, the other fails in 55 of 100 under load. The other 45
+saw neither half, which a dropped `delete` cannot change.
+
+Whether kqueue reports this `write` depends on when the reader wakes, since
+a file's writes are seen only once the file has a watch of its own; nothing
+here changes that. Whether the inotify and fanotify beacons report it every
+time was not checked. **Not run:** the macOS kqueue leg under load; the
+inotify and fanotify tests under load.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
