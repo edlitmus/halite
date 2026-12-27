@@ -85,6 +85,19 @@ is a pre-release in `release.yml`, so it is marked as one.
   0.63%, under SPEC 30's 0.5%. Linux (0.057%) and macOS (0.093%) were already well under, and
   are unchanged. (5.994, #1284)
 
+- **A beacon's `rate_limit` below 1 works.** It let nothing through at all, so `rate_limit: 0.5`
+  silenced the beacon. It now means one event every two seconds. A beacon you had configured
+  that way starts firing after the upgrade. (5.995)
+
+- **A beacon event for a name holding `..`, such as `v1..2.txt`, reaches the bus.** The hub
+  refused its tag and the event was lost. Each `..` in the tag is now `__`, and the event's
+  data keeps the name as it is. (5.996)
+
+- **`beacons.save` keeps an `interval` or `delay` that is not whole seconds.** `500ms` was
+  written as 0, and the beacon polled once a minute after a restart. A `beacons.d/99-runtime.yaml`
+  already saved with `interval: 0` stays wrong until you correct the interval in that file and
+  restart the node. (5.997)
+
 ## 0.3.0 — 2026-12-24
 
 ### Before you upgrade: what breaks
