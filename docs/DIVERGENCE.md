@@ -70912,7 +70912,9 @@ still holds; the tests had also required that nothing else came with it.
 `TestTheKqueueBeaconSeesAChangeUndoneBetweenPolls` wanted exactly two lines,
 and `TestTheKqueueBeaconExcludesWhatItIsTold` exactly one.
 
-Seen once in a whole-suite run on beastie beside another test loop. With
+Seen once in a whole-suite run on beastie beside another test loop, and
+the same day on CI's `test (macos-15)` leg (#1287's run) as `create`,
+`write`, `delete`: macOS kqueue does the same, unloaded. With
 `-cpu 1` and eight busy loops on beastie (FreeBSD 15.2, ZFS), 141 of 300
 and 80 of 300 failed on main, every one on such a `write`. The tests now
 allow a `write` of the file they created, and only that: 300 of 300 each
