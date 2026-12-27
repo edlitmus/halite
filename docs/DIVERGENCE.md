@@ -70503,6 +70503,67 @@ neither is measured.
 "10 beacons", which cannot be configured: one instance per module, and
 nine are built.
 
+### 5.994 Nine beacons on FreeBSD spent most of their CPU forking (issue 1284, 2026-12-26)
+
+5.993 left a node with all nine built beacons at 0.58% of a core on
+beastie, over SPEC 30's 0.5%. About 300 ms a round was outside the beacon
+functions as measured in-process, and it was called unexplained there.
+
+**Where it went.** A CPU profile of a lab node with all nine beacons, over
+330 s on beastie (FreeBSD 15.2), had 2.21 s of samples:
+
+- the polls, 1.17 s (about 210 ms a round, against 47 ms in-process);
+- GC background marking, 0.38 s;
+- `forkExec` and `sigprocmask` high in the flat list;
+- the context built for each poll, 0.24 s, of which `config.Effective`
+  was 0.19 s;
+- `memusage`, 0.19 s, for five forks of `sysctl` a poll.
+
+The in-process measurement missed two things the node pays: the per-poll
+context, and the cost of forking a process the size of a running node
+rather than a test binary.
+
+**It is FreeBSD's.** The same nine beacons, from the same commit, in a lab
+of their own (own hub, port and directory) on two other hosts, 300 s after
+a 30 s warm-up:
+
+| Host | No beacons | Nine beacons | RSS with nine |
+|---|---|---|---|
+| system76-pc, Ubuntu 24.04 amd64 | 0.03 s | 0.17 s (0.057%) | 25 MiB |
+| mini-me, macOS arm64 | 0.03 s | 0.28 s (0.093%) | 27 MiB |
+
+**The change.** FreeBSD's `memusage` reads `vm.stats.vm.v_page_size`,
+`v_free_count`, `v_inactive_count` and `v_cache_count` through sysctl(3)
+with `golang.org/x/sys/unix`, instead of forking sysctl(8) for each. The
+formula is unchanged (5.988). A test holds the result to what sysctl(8)
+says, within 2% of physical memory. With the inactive pages left out it
+fails: "sysctl(3) says 91962 MiB available, sysctl(8) 118816 MiB".
+
+**Measured.** Nine beacons on beastie, alternating, 300 s after 30 s:
+
+| Run | `main` (ffa3e8e6) | this change |
+|---|---|---|
+| 1 | 1.82 s (0.61%) | 1.20 s (0.40%) |
+| 2 | 1.90 s (0.63%) | 1.05 s (0.35%) |
+
+The saving, about 0.7 s in 300 s, is more than the 0.19 s the profile put
+under `memusage`. Forks cost the process more than their own frames: the
+GC work for what they allocate, and the signal masking around each.
+
+**Not done.** `config.Effective` is still rebuilt for every poll, about
+0.06% of a core. Caching it would need proof that nothing mutates the map
+a module is given. The other beacons still fork:
+
+- `diskusage` (`df`);
+- `ps` and `proc` (`ps`);
+- `service`.
+
+Each fork is a further saving on FreeBSD if one is needed.
+
+**Not run:** a soak of days, and the Linux and macOS labs on `main` before
+this change. This change does not alter their code paths, so their figures
+stand for both.
+
 ### 5.994 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
 
 Each beacon instance has a token bucket, and it held at most `rate_limit`
