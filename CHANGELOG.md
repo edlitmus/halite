@@ -86,6 +86,12 @@ is a pre-release in `release.yml`, so it is marked as one.
   made by somebody else during the run is not reported. Runs typed on the machine
   (`halite-node call state.apply`) are not covered. (5.998, #1276)
 
+- **`watchdirs`, a beacon for Windows that the kernel notifies.** It reports files and
+  directories created, modified, deleted and moved, with the settings of Salt's `watchdog`
+  beacon and a `recurse` option. When changes may have been missed it fires a `gap` event
+  that says why. `onchangeonly` and `coalesce_window` do nothing for it and `delay` is
+  refused, because it reports changes and not a condition. (5.999)
+
 - **The `memusage` beacon no longer forks `sysctl` on FreeBSD.** It read four counters
   through five `sysctl` processes a poll, and forking a running node is expensive on FreeBSD.
   A node with all nine built beacons now uses 0.35 to 0.40% of a core there, down from 0.61 to

@@ -2,7 +2,7 @@
 
 <!-- abstract: Watchers on the node that put an event on the bus when something changes: configuration, every built beacon with real output, the loop-prevention controls, and runtime management. -->
 <!-- kind: guide -->
-<!-- index: beacon; beacons; diskusage; filechanges; kqueue; fanotify; load; memusage; proc; ps; service; cert_info; status; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
+<!-- index: beacon; beacons; diskusage; filechanges; kqueue; fanotify; load; memusage; proc; ps; service; cert_info; status; watchdirs; onchangeonly; interval; disable_during_state_run; rate_limit; coalesce_window; queue_depth; beacons.d; beacons.add; beacons.list; max_causality_depth; inotify; self-inflicted loop -->
 
 A **beacon** is a small watcher that runs on a node and fires an event
 when something it watches changes. It is the *senses* of the automation
@@ -105,7 +105,8 @@ Take the name from the event's data, not from the tag.
 ## The beacons that ship
 
 Each of these was configured on a node as above and the event shown is the
-one that appeared on the bus.
+one that appeared on the bus. (For `watchdirs`, a Windows node, and the paths
+are shortened.)
 
 ### `diskusage`: a filesystem is too full
 
@@ -146,9 +147,9 @@ filechanges:
 
 `filechanges` watches by **polling**, so very short intervals on large file
 sets cost CPU. For configuration files, an interval of a few seconds is
-ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead. On
-Linux, `inotify` below does, and `fanotify` watches a whole filesystem as
-root.
+ample. On FreeBSD and macOS, `kqueue` below asks the kernel instead, and on
+Windows `watchdirs` does. On Linux, `inotify` below does, and `fanotify`
+watches a whole filesystem as root.
 
 ### `kqueue`: the kernel says a file changed
 
@@ -315,6 +316,61 @@ Two differences from Salt. Salt's top-level `coalesce` is refused; the
 kernel sends when a watch goes away, is reported only when the mask asks for
 `ignored`.
 
+### `watchdirs`: something in a directory changed (Windows)
+
+Windows itself reports each change, so one that is undone a moment later is
+still seen, and nothing is read from disk to find it. The settings are those
+of Salt's `watchdog` beacon, plus `recurse`.
+
+```yaml
+watchdirs:
+  - directories:
+      'C:\inetpub\conf':
+        mask:
+          - create
+          - modify
+          - delete
+          - move
+      'D:\drop':
+        recurse: True
+  - disable_during_state_run: True
+```
+
+```json
+{"change": "moved", "path": "C:\\inetpub\\conf\\a b.txt",
+ "dest": "C:\\inetpub\\conf\\v1..2.txt"}
+```
+
+- `change` is `created`, `modified`, `deleted` or `moved`. `mask` picks among
+  them and defaults to all four. A file moved in from another directory is
+  `created`, and one moved out is `deleted`.
+- One write is often two `modified` changes. They arrive as one event with
+  `_count: 2`.
+- Without `recurse: True`, only the directory's own entries are watched.
+- Paths must be absolute. The tag uses forward slashes:
+  `halite/beacon/web1.lab/watchdirs/C:/inetpub/conf/a b.txt`. A tag cannot hold
+  `..` or run on for ever, so those dots become underscores and a very deep
+  path is cut short. Take the file name from `path`, not from the tag.
+- The default interval is one second. It is how often changes are collected,
+  not how often the disk is read.
+
+**A `gap` event means changes may have been missed**, so a reactor that must
+not miss one should look at the whole directory when it sees one. Its tag ends
+`watchdirs/gap`, and it carries `directory` and `reason`. It fires when more
+changed at once than Windows keeps, when more was waiting than `queue_depth`
+allows (with `dropped`, the count), and when a directory that was deleted or
+replaced is watched again. A directory that cannot be watched fires
+`watchdirs/error` once, and is tried again on every poll.
+
+Some common settings behave differently here. `onchangeonly` does nothing,
+because two writes to one file are two changes. `coalesce_window` does nothing
+either: only repeats that directly follow each other become one event, so that
+changes arrive in the order they happened. `delay` is refused. Changes
+over `rate_limit` wait for the next poll and are not dropped. With
+`disable_during_state_run`, what changes *during* the run is forgotten, and
+what changed before it is still reported. Disabling the beacon forgets what was
+waiting.
+
 ### `load`: the load average
 
 `1m`, `5m` and `15m` each take a comparison operator and a number.
@@ -457,7 +513,7 @@ stops the node starting:
 
 | Beacon | Platform | Status |
 |---|---|---|
-| `watchdirs`, `eventlog` | Windows | Not built. |
+| `eventlog` | Windows | Not built. |
 | `journald`, `pkg` | Linux | Not built. |
 | `cpuusage`, `swapusage`, `network_info`, `network_settings`, `log`, `sh`, `wtmp`, `btmp` | various | Not built. |
 
@@ -483,8 +539,8 @@ state manages. It is the single most useful setting here.
 
 ### What `disable_during_state_run` covers
 
-No beacon with it set fires *during* a run. What happens *after* the run
-depends on the beacon:
+No beacon with it set reports *during* a run what the run changes. What
+happens *after* the run depends on the beacon:
 
 - **`filechanges`**, with `onchangeonly: True` as well, does not report what
   the run changed. The node reads the files just before the run, which
@@ -493,14 +549,18 @@ depends on the beacon:
 - **`service`, `diskusage` and the other beacons that read a condition**
   report what they find at the next check. A service that a run left stopped,
   or a disk it filled, is news whoever did it.
+- **`watchdirs`** does not report what changed during the run, because it is
+  told of each change as it happens. A change from before the run is still
+  reported, and that can be while the run is going.
 - **`kqueue`, `inotify` and `fanotify`** still report the run's changes at the
   next check.
   Do not rely on this setting to stop a loop there.
 
-Three limits, for `filechanges`:
+Three limits, for `filechanges`. The first two hold for `watchdirs` as well:
 
-- An edit somebody else makes *while the run is going*, or in the fraction of
-  a second after it, is not reported. A reading cannot tell it from the run's.
+- An edit somebody else makes *while the run is going*, or for `filechanges` in
+  the fraction of a second after it, is not reported. Neither beacon can tell
+  it from the run's.
 - **It does not cover `halite-node call state.apply` or `halite-node state
   apply` typed on the machine.** That is a separate program, which the running
   node knows nothing of, so its edits are reported. Runs from the hub and from
@@ -557,8 +617,9 @@ reviewed, versioned and applied to every node that should have it.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,
   `disable_during_state_run`.
-- Twelve ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS), `inotify` (Linux), `fanotify` (Linux, as root), `load`, `service`, `proc`, `ps`,
-  `cert_info`, `status`, `memusage`; the
+- Thirteen ship: `diskusage`, `filechanges`, `kqueue` (FreeBSD and macOS),
+  `inotify` (Linux), `fanotify` (Linux, as root), `watchdirs` (Windows),
+  `load`, `service`, `proc`, `ps`, `cert_info`, `status` and `memusage`; the
   rest are named but not built and stop the node starting.
 - Rate limit, coalescing, a bounded queue, `onchangeonly` and
   `disable_during_state_run` keep a beacon-reactor loop from running away; the

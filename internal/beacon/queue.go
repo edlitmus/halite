@@ -18,6 +18,9 @@ type queued struct {
 	window time.Duration
 	// count is how many events this one stands for.
 	count int
+	// ordered marks an event that must not be folded into an earlier
+	// one, because others between them would then be told out of order.
+	ordered bool
 }
 
 // ready reports whether the coalescing window has closed.
@@ -52,8 +55,9 @@ func (q *coalescingQueue) push(item queued) int {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 
+	item.count = max(item.count, 1)
 	for i := range q.items {
-		if q.items[i].key != item.key {
+		if item.ordered || q.items[i].key != item.key {
 			continue
 		}
 		if item.at.Sub(q.items[i].at) > q.items[i].window {
@@ -61,7 +65,7 @@ func (q *coalescingQueue) push(item queued) int {
 		}
 		// Same tag, same significant payload, inside the window: one
 		// event carrying a count.
-		q.items[i].count++
+		q.items[i].count += item.count
 		q.cond.Broadcast()
 		return 0
 	}
@@ -71,7 +75,6 @@ func (q *coalescingQueue) push(item queued) int {
 		q.items = q.items[1:]
 		dropped++
 	}
-	item.count = 1
 	q.items = append(q.items, item)
 	q.cond.Broadcast()
 	return dropped

@@ -1809,7 +1809,7 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `inotify` | Linux | Raw `inotify` syscalls through the standard library's `syscall` package, in the configuration and event shape of Salt's `inotify` beacon (pyinotify's event names, its `auto_add` listing of a new directory), with recursive watch management, a watch the kernel refuses reported as `watch_limit`, and queue overflow reported as a gap rather than silently missing events |
 | `fanotify` | Linux | Whole-filesystem watching where `inotify` cannot scale: `FAN_MARK_FILESYSTEM` on each configured path's filesystem, events reported for paths under it, named through `FAN_REPORT_DFID_NAME`, so Linux 5.9 or later and `CAP_SYS_ADMIN`. `mounts` maps each path to `mask` and `exclude`. Notification events only: a permission event holds the process that caused it until the listener answers, and a node that answers once an interval could hang the host (left to the owner, issue 1270). A full queue is reported as `overflow` |
 | `filechanges` | All | Portable polling on hash and metadata, for platforms without a native notifier |
-| `watchdirs` | Windows | `ReadDirectoryChangesW` |
+| `watchdirs` | Windows | `ReadDirectoryChangesW`, with overflow detection that reports a gap, and a check on every poll that the path still names the directory being watched |
 | `kqueue` | FreeBSD, macOS | `EVFILT_VNODE` through the standard library's `syscall` package, in the configuration shape of Salt's `inotify` beacon: a descriptor per watched file and directory, directories rescanned on their note for created and deleted entries, and a watch that cannot be opened reported as `watch_limit` rather than skipped. It replaces an `fsevents` row: the FSEvents framework needs cgo, and this build has none (decided 2026-12-26, issue 1271) |
 | `diskusage` | All | Filesystem statistics |
 | `load` | Linux, BSD, macOS | Load average with `1m`, `5m`, `15m` thresholds and comparison operators |
@@ -1830,6 +1830,18 @@ are managed at runtime with `beacons.add`, `beacons.modify`, `beacons.delete`, `
 | `status` | All | Periodic emission of selected status fields, for pull-style monitoring |
 | `sh` | Linux | Shell command execution auditing |
 | `avahi_announce`, `bonjour_announce`, `twilio_txt_msg`, `telegram_bot_msg`, `salt_monitor`, `adb`, `haproxy`, `sensehat`, `smartos_imgadm`, `napalm_beacon` | — | Dropped. Bridged if a site needs one. |
+
+`watchdirs` takes the schema of Salt's `watchdog` beacon under its own name: `directories`, a mapping
+of absolute path to an optional `mask` (`create`, `modify`, `delete`, `move`; all four by default).
+halite adds `recurse`, off by default as Salt's watch is. An event carries Salt's `path` and `change`
+(`created`, `modified`, `deleted`, `moved`), and `dest` for a move. A `gap` event names a directory
+whose changes may have been missed, and why.
+
+`watchdirs` reports changes rather than a condition, so its controls differ.
+`onchangeonly` is not applied, `delay` is refused, and `disable_during_state_run` is decided when the
+change happens rather than when it is collected. Changes over the rate limit wait, up to `queue_depth`,
+instead of being dropped. A repeat is folded only into the change just before it on the same
+path, so that changes arrive in the order they happened, and `coalesce_window` is not used.
 
 ### 16.3 Guarantees and backpressure
 
