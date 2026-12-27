@@ -70564,7 +70564,7 @@ Each fork is a further saving on FreeBSD if one is needed.
 this change. This change does not alter their code paths, so their figures
 stand for both.
 
-### 5.994 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
+### 5.995 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
 
 Each beacon instance has a token bucket, and it held at most `rate_limit`
 tokens. An event costs one. At `rate_limit: 0.5`, meant as one event every two
@@ -70588,7 +70588,7 @@ refuses everything satisfies.
 
 **Not run:** a node with this setting and a hub. The test drives the engine.
 
-### 5.995 A file name holding `..` cost a beacon its event (2026-12-26)
+### 5.996 A file name holding `..` cost a beacon its event (2026-12-26)
 
 The engine put what a beacon watches into the event's tag unaltered, and the
 hub's bus refuses a tag holding `..`. `v1..2.txt` is an ordinary file name. The
@@ -70620,7 +70620,7 @@ memory.
 tag longer than 512 bytes. The bus's check refused both, given the tags the
 engine built. Neither is fixed here.
 
-### 5.996 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
+### 5.997 `beacons.save` rounded an interval to whole seconds, and 500ms became a minute (2026-12-26)
 
 `beacons.save` wrote `interval` and `delay` as whole seconds. `500ms` was
 written as `interval: 0`, which the loader takes as unset, so a beacon polling
