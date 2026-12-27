@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **Ctrl-C right after `orch run` says the run has started now exits 3, as documented.** The command printed that stopping it was safe before it listened for the interrupt. An interrupt in between killed it by the signal, with no "still running" line. DIVERGENCE 5.1002.
 - **`simfleet run`, `events` and `files` refuse a run the host's file table cannot hold** (FreeBSD). Before connecting, they compare the descriptors the run needs, counting both ends when the hub is on loopback, with `kern.maxfiles` less what is open and a reserve for the rest of the host. A run on beastie had filled the table and starved every service there until a reboot. DIVERGENCE 5.1001.
 - **A node's cached pillar is sealed under an HKDF-SHA-384 key** instead of
   HKDF-SHA-256, to match the CNSA 1.0 profile (5.984). A cache written by an
