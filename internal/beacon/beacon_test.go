@@ -395,3 +395,33 @@ func TestTheRootFilesystemStillHasATagSuffix(t *testing.T) {
 		}
 	}
 }
+
+// The tag is altered to one the bus takes, and what `onchangeonly`
+// remembers is not. Two names that make the same tag are still two files:
+// sharing one memory, each would look like a change to the other, and both
+// would fire on every poll.
+func TestTwoNamesWithOneTagKeepSeparateMemories(t *testing.T) {
+	in := instance("filechanges")
+	in.OnChangeOnly = true
+	e, _ := testEngine(t, in, func(*exec.Context, *Instance) ([]Event, error) {
+		return []Event{
+			{Suffix: "srv/v1..2", Data: map[string]any{"path": "/srv/v1..2"}},
+			{Suffix: "srv/v1__2", Data: map[string]any{"path": "/srv/v1__2"}},
+		}, nil
+	})
+	e.queue = newCoalescingQueue(10)
+	seen := newObservations()
+	e.Observe = seen.record
+
+	for range 3 {
+		e.once(in)
+	}
+	if got := seen.get("fired"); got != 2 {
+		t.Errorf("%d events fired over three polls with nothing changed, want one for each file", got)
+	}
+	for _, item := range e.queue.items {
+		if item.tag != "beacon/filechanges/srv/v1__2" {
+			t.Errorf("the tag is %q", item.tag)
+		}
+	}
+}

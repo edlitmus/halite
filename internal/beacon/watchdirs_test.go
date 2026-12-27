@@ -493,6 +493,24 @@ func TestChangesOverTheRateLimitWaitRatherThanBeingDropped(t *testing.T) {
 	}
 }
 
+// A poll takes no more than the limit will pass, so a bucket that could
+// never hold a whole token would leave every change waiting for ever.
+func TestARateLimitBelowOneDelaysChangesAndKeepsThem(t *testing.T) {
+	in := watchdirsInstance(t, oneDirectory+"    - rate_limit: 0.5\n")
+	e, f := watchdirsEngine(t, in)
+	now := time.Unix(1_800_000_000, 0)
+	e.Now = func() time.Time { return now }
+	e.once(in)
+	f.feeds[0].deliver([]notification{{actionAdded, "a"}, {actionAdded, "b"}})
+	for second, want := range []int{1, 0, 1, 0} {
+		e.once(in)
+		if got := len(queuedTags(e)); got != want {
+			t.Errorf("%d s in, a poll queued %d changes, want %d", second, got, want)
+		}
+		now = now.Add(time.Second)
+	}
+}
+
 // Folding the second `created` into the first, as a repeated reading is
 // folded, would leave `deleted` last for a file that is there.
 func TestChangesReachTheBusInTheOrderTheyHappened(t *testing.T) {

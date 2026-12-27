@@ -99,6 +99,9 @@ reactor can listen to exactly one filesystem, one file or one service:
 The root filesystem is `root`, not an empty string, because a tag that ends
 at the beacon's own name could not be reached by `halite/beacon/*/diskusage/**`.
 
+A tag cannot hold `..`, so a file called `v1..2.txt` has `v1__2.txt` in its tag.
+Take the name from the event's data, not from the tag.
+
 ## The beacons that ship
 
 Each of these was configured on a node as above and the event shown is the
@@ -525,7 +528,7 @@ every point on the path:
 
 | Control | What it does |
 |---|---|
-| **Token-bucket rate limit** per beacon instance | Caps events per second so a noisy source cannot flood the bus. |
+| **Token-bucket rate limit** per beacon instance (`rate_limit`, default 10) | Caps events per second so a noisy source cannot flood the bus. `0.5` is one every two seconds. |
 | **Coalescing** (`coalesce_window`, default 1 s) | Identical events in the window become one, carrying `_count`. |
 | **Bounded queue** (`queue_depth`, default 1000) | On overflow the oldest are dropped, **and a single overflow event reports how many**: loss is reported, never silent. |
 | **`disable_during_state_run`** | Stops a state run from setting off the beacon that watches the file the state is writing. |

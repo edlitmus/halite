@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -433,7 +434,12 @@ func (e *Engine) offer(in *Instance, ev Event) {
 	}
 	tag := TagPrefix + in.Name
 	if ev.Suffix != "" {
-		tag += "/" + ev.Suffix
+		// The bus refuses a tag holding `..`, and a refused event is lost.
+		// `v1..2` is an ordinary file name. Changed here and not in the
+		// Suffix, because `onchangeonly` and `delay` tell one thing from
+		// another by the Suffix, and `v1__2` may be watched as well. The
+		// event's data keeps the name as it is.
+		tag += "/" + strings.ReplaceAll(ev.Suffix, "..", "__")
 	}
 	item := queued{
 		tag:    tag,
@@ -474,12 +480,15 @@ func (in *Instance) allow(now time.Time) bool {
 // bucketMu.
 func (in *Instance) refill(now time.Time) {
 	limit := in.rateLimit()
+	// Never less than one whole token, which is what an event costs: held
+	// at a limit below one, the bucket could never pay for any.
+	capacity := max(limit, 1)
 	if in.filled.IsZero() {
-		in.filled, in.tokens = now, limit
+		in.filled, in.tokens = now, capacity
 	}
 	in.tokens += now.Sub(in.filled).Seconds() * limit
-	if in.tokens > limit {
-		in.tokens = limit
+	if in.tokens > capacity {
+		in.tokens = capacity
 	}
 	in.filled = now
 }
