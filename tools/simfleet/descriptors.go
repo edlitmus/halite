@@ -51,7 +51,7 @@ func headroomError(need, maxFiles, openFiles int) error {
 	}
 	return fmt.Errorf("this run needs about %d file descriptors, and the host's file table (kern.maxfiles %d, %d open) "+
 		"has %d to spare after keeping %d for everything else; filling it starves every service on the host, "+
-		"so give a smaller -n, split the range over several drivers, or raise kern.maxfiles", need, maxFiles, openFiles, max(free, 0), reserve)
+		"so make the run smaller, split it over several drivers, or raise kern.maxfiles", need, maxFiles, openFiles, max(free, 0), reserve)
 }
 
 // checkDescriptorHeadroom refuses a run whose connections would not fit in

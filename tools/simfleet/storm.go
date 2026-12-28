@@ -97,6 +97,10 @@ func stormCmd(args []string) error {
 	if *n < 1 || *concurrency < 1 || *first < 1 {
 		return errors.New("-n, -concurrency and -first are counts from 1")
 	}
+	// Each enrolment closes its connection, so only those in flight hold one.
+	if err := checkDescriptorHeadroom(*hub, min(*concurrency, *n)); err != nil {
+		return err
+	}
 	ca, err := pki.RoleFiles(filepath.Join(*root, "pki"), pki.RoleHub).ReadCert(pki.CACertFile)
 	if err != nil {
 		return err
