@@ -62791,6 +62791,36 @@ The fleet hosts were close to their limit too. system76-pc's half finished about
 
 **Not verified.** One run of each layout, so the peak RSS and the drain time are not pinned: why the drain took 745 s and not 638 s was not looked into. Nothing sampled what limited the drain. No profile was taken of where the relay's 16 cores went in this run. A relay on Linux, on AWS, or in two tiers, and returns larger than `test.ping`. 5.808.11's intake bound, the candidate bound for the relay's 5 to 6 GB, and a real `halite-node` fleet under 429s are still open.
 
+#### 5.808.25 2,000 real `halite-node` processes behind one relay were admitted, ran every job and came back after a relay restart, with no host above a load of 2.5 (issue 1055, 2026-12-28)
+
+**The question.** Every run in this section used `simfleet`, and each one's "Not verified" names a real `halite-node` fleet. A simulated node speaks the protocol. A real one also renews its certificate, fetches the CA, decides where its tree and pillar come from, and reconnects with its own backoff. None of that had run more than a few at a time.
+
+**The first attempt.** A script started 2,000 real nodes on beastie (12 cores), 50 a second, against a relay on r720 and an upstream on system76-pc. beastie's load went past 1,800 and it had to be power cycled. The node logs were in `/tmp`, and the reboot removed them, so what the run had reached and what was running is not known. The relay and upstream it had started were still running on r720 and system76-pc the next session. Nothing in this entry explains that load.
+
+**The lab.** Disposable AWS instances in us-west-2, all FreeBSD 15.2-RELEASE: the upstream on a `c7i.xlarge` (4 cores), the relay on a `c7i.4xlarge` (16 cores), and four `c7i.4xlarge` for the nodes. The build was `main` at 91643fc1. Identities came from `simfleet setup-relays`. Each node had its own `pki_dir`, state and cache, and empty `file_roots` and `pillar_roots`. Each run had three phases. First, nodes were started on one host in steps (50, 100, 200, then the rest, 25 a second). Then the other hosts' nodes were started at once, 50 a second on each. Then 10 `test.ping` jobs, a relay restart, and one more job. Every host was sampled once a second: 1-minute load, `vmstat`'s runnable threads, and the nodes' thread count.
+
+| | 500 nodes on each of 4 hosts | 2,000 nodes on one host |
+|---|---|---|
+| nodes per core on a node host | 31 | 125 (beastie was at 167) |
+| admitted at the upstream | 2,000 of 2,000 | 2,000 of 2,000 |
+| admission of the last 1,500 (three hosts at once) / the last 1,800 (one host) | 65 s | 83 s, about the time it took to start them |
+| node threads on a node host, idle | 7,700 | 31,050 |
+| peak 1-minute load on a node host | 2.47 | 2.27 |
+| peak load on the relay | 2.00 | 2.27 |
+| the 10 jobs, every return at the upstream | 16 s | 43 s |
+| re-admission after the relay restart | 6 s | 7 s |
+| the job after the restart | 10 s | 11 s |
+
+An idle real node runs about 15.5 threads (769 for 50, 7,785 for 500), and the thread count rose about 15% once nodes had run jobs. Starting 500 nodes took a host from 0 to about 0.1 of load. After the relay restart, the upstream counted every real node again 6 s (7 s on one host) after the relay stopped. The node logs over 2,000 nodes and 11 jobs have 22,000 "running a job" and 22,000 "job finished".
+
+**What this does not explain.** At 125 nodes a core, about three quarters of beastie's density, nothing came near the load beastie reached. So that load came from something beastie had and these hosts did not, not from the number of real nodes. Candidates are not measured: memory, because each `c7i.4xlarge` has 32 GB and nobody measured the nodes' RSS here; beastie's own work, since it is the estate's hub; ZFS; the RACK TCP stack; and the 50-a-second start of all 2,000 on one host, which no run here did.
+
+**Two things the lab showed about measuring.** FreeBSD `ps -o nlwp=,pcpu=,args=` reads everything after the first `=` as the header, so it prints one column. Each keyword needs its own `-o`. And `ps`'s `%CPU` summed over new processes reached 17 cores on a 16-core host while the load average stayed at 0.00, so it was not used for anything above.
+
+**Also seen.** On every job, every node logged "the hub cannot be reached; serving the tree from this node's cache" at warn, because a relay with no `file_roots` answers 503. That is issue 1297.
+
+**Not verified.** One run of each layout. Node RSS. What raised beastie's load. Real states or a real tree, rather than `test.ping` with empty roots. 429s from the relay, which these runs did not cause. Linux nodes. Two relay tiers.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
