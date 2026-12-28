@@ -71057,6 +71057,37 @@ run. An interrupt before the hub has answered the call that starts the run
 is a separate case. There is no run to point at yet, and that case is
 unchanged.
 
+### 5.1003 Seventeen tests passed only under umask 0022 (issue 1293, 2026-12-27)
+
+Under umask `0002`, 14 tests in `internal/builtin` and 3 in
+`internal/grains` failed. That is Ubuntu's default for a login session. The
+tests build trees under `t.TempDir`, and under that umask the trees come out
+`0775`. The code under test then did what it should: it refused a symbolic
+link in a directory other accounts can write, and refused to run a grain
+script from one. The tests expected the trees to be private, and said so
+nowhere. CI passed only because GitHub's runners use `0022`.
+
+**How it was found.** The FIPS suite ran over ssh on system76-pc (Ubuntu
+24.04) for issue 1244, and these two packages failed. The same binaries
+passed after `umask 0022`.
+
+**The change.** `umask_unix_test.go` in each package sets the test binary's
+umask to `0022` in `init`. The tests that exercise a umask
+(`TestADirectoryIsCreatedWithItsModeUnderAUmask`, and the PKCS#12 mode
+test) set their own and restore it, as before. The refusal code is
+unchanged.
+
+**Measured.** On system76-pc, with every run under `umask 0002`:
+
+| binaries | `internal/builtin` | `internal/grains` |
+|---|---|---|
+| built with the file | pass | pass |
+| built with it removed | 14 failures | 3 failures |
+
+**Not covered.** The other packages were not run one by one under `0002`.
+In the full suite only these two failed. macOS was not run under `0002`.
+FreeBSD's default umask is `0022`.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
