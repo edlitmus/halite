@@ -70983,6 +70983,28 @@ started together each see the table before the other one connects, so
 together they can still exceed it. `kern.maxfilesperproc` was left at
 104856.
 
+#### 5.1001.1 `enroll-storm` is checked too, and `relays` never needed to be (2026-12-27)
+
+The "not covered" paragraph above was wrong about `relays`. It said that
+`relays` "raises a lab per relay in one process". There is no `relays`
+command. `relays.go` is `setup-relays`, and it makes no network calls: it
+writes each relay's lab directory and issues identities. The relays are
+`halite-hub` processes. The nodes behind them are connected by `simfleet
+run -root DIR/relayk`, which 5.1001 already checks. The sentence was
+written from the file's name, and nobody read the code.
+
+`enroll-storm` is now checked. Each enrolment opens a connection and closes
+it when it is answered, so the cost is the requests in flight:
+`min(-concurrency, -n)`. On beastie (table 131072, 1590 open),
+`-concurrency 70000` against a hub on loopback was refused, with an estimate
+of 140000. `-n 100000` at the default concurrency of 64 passed the check.
+
+The refusal used to say "give a smaller -n". For `enroll-storm` the flag
+that matters is `-concurrency`, so it now says "make the run smaller".
+
+Still not covered: two drivers started together, and `-client-per-return`
+beyond its floor.
+
 ### 5.1002 `orch run` promised Ctrl-C was safe before it listened for one (2026-12-27)
 
 `waitForStartedRun` (`cmd/halite-hub/orch.go`) printed "stopping this
