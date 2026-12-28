@@ -71088,6 +71088,54 @@ unchanged.
 In the full suite only these two failed. macOS was not run under `0002`.
 FreeBSD's default umask is `0022`.
 
+### 5.1004 A hub re-derived its CAs' fingerprints for every node every two seconds (issue 1053, 2026-12-27)
+
+The reconcile loop (`internal/hub/carotation.go`) runs every 2 s. On each
+pass it asks every key store record whether the node is behind the hub's
+CAs (`keystore.Behind`). `Behind` called `CASet.Fingerprints()` on each
+call, so the same CA public keys were marshalled and hashed once per
+record. On a relay holding 25,000 records, with no nodes connected and the
+upstream unreachable, that was about half of one core all the time.
+
+**How it was found.** The 25,000-node relay run for issue 1053 was cut
+short by beastie's reboot (5.1001). Its relay on r720 lived on for 12 hours
+with no fleet and no upstream, still using 45–72% of a core. A 30 s CPU
+profile over its debug socket put 70% of the samples under
+`reconcileOnce` → `reconcileCAs` → `keystore.Behind` →
+`CASet.Fingerprints`, mostly SHA-256, ASN.1 and P-384 work.
+
+**The change.** `Behind` takes the fingerprints from its caller.
+- **The reconcile loop** works them out once per `*CASet`. `ReloadCAs`
+  returns the same pointer until the CA files change, and a new pointer is
+  when they are worked out again.
+- **`RotationProgress`** works them out once per call.
+- **`Renew`** works them out once, for the one record it checks.
+
+A record from before CA rotations has no bundle written down. For it,
+`Behind` used to fingerprint the issuing CA again on each call. It now
+takes that CA's entry from the same list, because `Trusted` is the start of
+`Bundle`.
+
+**Measured.** On r720 (FreeBSD 15.2, amd64), the same relay directory was
+run for 90 s under each binary: 25,000 records, upstream down, top sampled
+every 19 s.
+
+| binary | relay CPU |
+|---|---|
+| main at `dfc5569f` (the lab build; these files have not changed since) | 44–50% of one core |
+| this change | 2.3–3.8% |
+
+**The test.** `TestTheReconcileLoopWorksOutTheCAFingerprintsOncePerSet`
+fails under each of two deliberate breaks:
+- deriving the fingerprints per record again: 35 allocations a check
+  against a limit of 2;
+- never refreshing them for a new set: a record missing the rotation's new
+  CA was not counted as behind.
+
+**Not covered.** A busy hub was not measured. The cost grew with the
+number of records, not with traffic, so a small estate saw little of it.
+SPEC 30's 100,000 nodes would have been about four times this.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
