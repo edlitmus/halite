@@ -61172,6 +61172,22 @@ one: there is no Windows machine here, and the failure was one in more
 than 30 runs on main. Twenty `-race` runs pass on FreeBSD, which says
 only that the change breaks nothing there.
 
+#### 5.804.16.1 The renewal-limit test stops when enroll does (issue 1244, 2026-12-27)
+
+`enroll --wait` exits on an error from its first request: only once the
+hub has answered is silence a restart to wait out. The test went on
+polling `keys accept` for the full 90 s regardless, so a node that had
+quit in the first second looked like a hub that never saw it. The wait
+now fails as soon as enroll exits, with both logs. Checked by pinning a
+wrong `--hub-fingerprint`: the test failed in 13 s, not 94 s, with the
+node's refusal in its message.
+
+That check also narrowed the CI failure. A node refused at the handshake
+leaves `http: TLS handshake error` lines in the hub's log, and #1238's
+failing log has none: its node most likely never reached the socket, or
+hung before it did, rather than failing there. That is an inference from
+one log, not a reproduction, and the failure is still not reproduced.
+
 ### 5.805 Anchor receipts are signed with ML-DSA-87 beside P-384, for a node that reads both (2026-12-09)
 
 The fourth ML-DSA-87 step of item 9, after jobs and trees (5.801),
