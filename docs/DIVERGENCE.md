@@ -62764,6 +62764,33 @@ file. `offline: queue` delivering to restored nodes once their relay
 reports, which the tests of 5.808 cover for lost nodes but not for these.
 UFS, Linux, a real `halite-node` fleet.
 
+#### 5.808.24 With the fleet on two other machines, the relay filed the million in 18.3 s, and the relay's machine was the one at its limit (issue 1053, 2026-12-28)
+
+**The question.** 5.808.20 found that the burst was limited by r720, because the relay and the simulated fleet shared its cores. Its open item was a run with the relay on a machine of its own, which is what would say what a relay can file.
+
+**The lab.** One relay alone on r720 (FreeBSD 15.2, 20 cores, E5-2690 v2). Samba also runs there, at 0.1 to 0.5 of a core during the burst. The upstream was on system76-pc (Ubuntu 24.04, 8 cores), and it was stopped during the burst so that the returns spooled at the relay. 25,000 nodes from `simfleet`, 40 `test.ping` jobs, returns held 300 s, and then a drain, as in 5.808.17. The build was `main` at 7651ba6a, which has 5.1004. Two runs:
+
+| | fleet all on beastie | fleet split: 12,500 on beastie, 12,500 on system76-pc |
+|---|---|---|
+| the million filed in | 32.8 s | 18.3 s |
+| jobs 1, 20 and 40 started filing at | 0.0, 3.4, 10.7 s | 0.0, 3.7, 7.4 s |
+| all 40 jobs finished filing | 32.1 to 32.8 s | 18.2 to 18.3 s |
+| r720 (relay) idle during the burst | mostly 8 to 60% | 0 to 5% in 12 of 15 samples, and at most 12% |
+| relay CPU during the burst | up to 15 cores | 13 to 16 cores |
+| beastie (fleet) idle | 0 to 7%, `simfleet` 8 to 10 cores | 0 to 30%, `simfleet` 7 to 10 cores |
+| system76-pc (fleet) idle | (not a fleet host) | 2 to 27%, `simfleet` 5 to 7.5 cores |
+| relay peak RSS | 5,240 MB | 5,820 MB |
+| drain | 638 s | 745 s |
+| missing at the upstream after the drain | 0 of 1,000,000 | 0 of 1,000,000 |
+
+The samples are `top`, about one a second on each host. With the whole fleet on beastie, beastie was the machine at its limit, and r720 still had idle time. With the fleet split, the burst filed in 56% of the time. r720 was then the saturated machine, and the relay used 13 to 16 of its 20 cores. So on this machine a relay files a million `test.ping` returns from 25,000 nodes in about 18 s, which is about 55,000 a second, and its CPU is the limit. That is also faster than 5.808.20's 24.5 s, where the relay and the fleet shared r720.
+
+The fleet hosts were close to their limit too. system76-pc's half finished about 5 s before beastie's. So a faster fleet could not make this relay file much faster: r720 had almost no idle time left.
+
+**The upstream reconnects.** The relay logged "the upstream connection ended" 446 times in the second run and 48 in the first. All 446 say `connection refused`, and none come after the upstream started again. They are the relay retrying every 10 s while the upstream was stopped. The upstream was stopped for 74 minutes because the lab kit's per-job count read the relay's million-line log slowly. That is the kit, not halite.
+
+**Not verified.** One run of each layout, so the peak RSS and the drain time are not pinned: why the drain took 745 s and not 638 s was not looked into. Nothing sampled what limited the drain. No profile was taken of where the relay's 16 cores went in this run. A relay on Linux, on AWS, or in two tiers, and returns larger than `test.ping`. 5.808.11's intake bound, the candidate bound for the relay's 5 to 6 GB, and a real `halite-node` fleet under 429s are still open.
+
 ### 5.809 `fips140=on` is the supported FIPS setting, and `doctor` warns on `only` (2026-12-10)
 
 **The question.** CI's `make fips-test` builds with `GOFIPS140` and runs
