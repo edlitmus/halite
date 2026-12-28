@@ -11,6 +11,9 @@ import (
 // whether its certificate is from a CA other than the one the hub issues
 // from (oldIssuer). issuer is pki.IssuerIDOfPEM(rec.Cert), passed in so a
 // caller looking at every record every few seconds can cache it.
+// fingerprints is set.Fingerprints(), passed in for the same reason: it is
+// the same for every record, and worked out once per record it was most of
+// an idle 25,000-node relay's CPU, about half a core (DIVERGENCE 5.1004).
 //
 // It is the one answer to "is this node behind the rotation", asked by the
 // hub's reconcile loop to decide whom to ask to renew and by `keys
@@ -19,18 +22,18 @@ import (
 // asking exactly when the command says the step is safe.
 //
 // A record from before CA rotations has no bundle written down; it was
-// sent the one CA there was, the one that issued its certificate.
-func Behind(rec *Record, set *pki.CASet, issuer string) (unsent, oldIssuer bool) {
+// sent the one CA there was, the one that issued its certificate. Trusted
+// is the start of Bundle, so that CA's fingerprint is at the same index.
+func Behind(rec *Record, set *pki.CASet, fingerprints []string, issuer string) (unsent, oldIssuer bool) {
 	sent := rec.CABundle
 	if len(sent) == 0 {
-		for _, ca := range set.Trusted {
-			if pki.KeyID(ca) == issuer {
-				fp, _ := pki.FingerprintCert(ca)
-				sent = []string{fp}
+		for i, ca := range set.Trusted {
+			if i < len(fingerprints) && pki.KeyID(ca) == issuer {
+				sent = []string{fingerprints[i]}
 			}
 		}
 	}
-	return !slices.Equal(sent, set.Fingerprints()), issuer != pki.KeyID(set.Issuer.Cert)
+	return !slices.Equal(sent, fingerprints), issuer != pki.KeyID(set.Issuer.Cert)
 }
 
 // RotationProgress is where every node with a live certificate stands in
@@ -58,12 +61,13 @@ func (a *Authority) RotationProgress(set *pki.CASet) (*RotationProgress, error) 
 	}
 	now := a.now()
 	p := &RotationProgress{}
+	fingerprints := set.Fingerprints()
 	for _, rec := range records {
 		if rec.Status(now) != Accepted || rec.Serial == "" {
 			continue
 		}
 		p.Live++
-		unsent, old := Behind(rec, set, pki.IssuerIDOfPEM(rec.Cert))
+		unsent, old := Behind(rec, set, fingerprints, pki.IssuerIDOfPEM(rec.Cert))
 		if unsent {
 			p.Unsent = append(p.Unsent, rec.NodeID)
 		}

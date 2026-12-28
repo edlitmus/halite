@@ -968,7 +968,7 @@ func (a *Authority) RenewPQ(peer *x509.Certificate, csrPEM, pqPEM []byte) (*Resu
 		if err != nil {
 			return err
 		}
-		unsent, oldIssuer := Behind(rec, set, pki.IssuerIDOfPEM(rec.Cert))
+		unsent, oldIssuer := Behind(rec, set, set.Fingerprints(), pki.IssuerIDOfPEM(rec.Cert))
 		asked := unsent || oldIssuer
 		if n := liveSuperseded(rec, now); n >= MaxSuperseded && !asked {
 			return fmt.Errorf("%w: %s has renewed %d times within its certificates' lives, which is the limit; %s",

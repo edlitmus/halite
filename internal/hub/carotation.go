@@ -29,6 +29,11 @@ type caRenew struct {
 	// issuer caches pki.IssuerIDOfPEM by serial: the loop looks at every
 	// record at every tick, and a certificate's issuer never changes.
 	issuer map[string]string
+	// fingerprints is set.Fingerprints() for set, the CASet ReloadCAs
+	// returned last. It hands back the same pointer until the CA files
+	// change, so a new pointer is the only time to work them out again.
+	set          *pki.CASet
+	fingerprints []string
 }
 
 func (c *caRenew) issuerOf(rec *keystore.Record) string {
@@ -49,7 +54,10 @@ func (c *caRenew) behind(rec *keystore.Record, set *pki.CASet) bool {
 	if rec.State != keystore.Accepted || rec.Serial == "" {
 		return false
 	}
-	unsent, old := keystore.Behind(rec, set, c.issuerOf(rec))
+	if set != c.set {
+		c.set, c.fingerprints = set, set.Fingerprints()
+	}
+	unsent, old := keystore.Behind(rec, set, c.fingerprints, c.issuerOf(rec))
 	return unsent || old
 }
 
