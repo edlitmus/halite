@@ -1,4 +1,7 @@
-package main
+// Package debugsock is the opt-in profiling endpoint of the hub and of the
+// node agent (SPEC 26.5). Both binaries open it the same way, so the one
+// implementation lives here rather than being copied into each.
+package debugsock
 
 import (
 	"context"
@@ -16,15 +19,17 @@ import (
 	"github.com/edlitmus/halite/internal/atomicfile"
 )
 
-// debugSocket is the hub's opt-in profiling endpoint (SPEC 26.5): Go's
-// runtime profiles -- CPU, heap, goroutines, mutex and block contention,
-// execution traces -- served over HTTP on a Unix socket that only the
-// hub's own account can open.
+// Socket is the opt-in profiling endpoint (SPEC 26.5): Go's runtime
+// profiles -- CPU, heap, goroutines, mutex and block contention, execution
+// traces -- served over HTTP on a Unix socket that only the serving
+// process's own account can open.
 //
 // It exists because every scale investigation so far needed a profile, and
 // each one got it from a build patched for the occasion and never
 // committed (issue 718, 2026-11-27): the binary profiled was not the one
-// that ships, and the next investigation had to patch it again.
+// that ships, and the next investigation had to patch it again. The hub
+// had the endpoint first; a node's CPU per job could not be measured
+// without the same patched build (issue 1055).
 //
 // Why a socket and not a port. A profile says at least as much as the
 // metrics exposition, which the hub serves only behind a certificate and a
@@ -32,33 +37,34 @@ import (
 // goroutine dump carries every request in flight and the values on its
 // stack, and `cmdline` is the process's argument list. A loopback port is
 // reachable by every account on the machine. A socket of mode 600 is
-// reachable by the hub's account and root, which are the two that could
-// read the hub's memory anyway, and it needs no certificate to be
+// reachable by the serving account and root, which are the two that could
+// read the process's memory anyway, and it needs no certificate to be
 // provisioned for an investigation that is usually urgent.
-type debugSocket struct {
-	path string
+type Socket struct {
+	// Path is where the socket was bound, for the caller's log line.
+	Path string
 	// made is the socket file as it was renamed into place, to tell it
-	// from one a later hub put at the same path.
+	// from one a later process put at the same path.
 	made fs.FileInfo
 	ln   *net.UnixListener
 	srv  *http.Server
 }
 
-// openDebugSocket binds the socket at path, mode 600, and sets the mutex
-// and block profiling rates. It serves nothing until serve is called.
+// Open binds the socket at path, mode 600, and sets the mutex
+// and block profiling rates. It serves nothing until Serve is called.
 //
 // The socket is bound inside a private directory (mode 700, made beside
 // the final path), made 600 there, and only then renamed into place. A
 // socket bound at its final path is created with the process's umask --
 // usually 755 -- and stays connectable by anyone until a chmod after it;
-// the private directory closes that window, because nobody but the hub's
-// account can reach a name inside it.
+// the private directory closes that window, because nobody but the
+// serving account can reach a name inside it.
 //
 // An existing file at path is replaced only if it is a socket, which is
-// what a hub killed without its shutdown leaves behind. Anything else is
+// what a process killed without its shutdown leaves behind. Anything else is
 // refused: an operator who pointed debug_socket at a real file did not
 // mean to lose it.
-func openDebugSocket(path string, mutexFraction, blockRate int64) (*debugSocket, error) {
+func Open(path string, mutexFraction, blockRate int64) (*Socket, error) {
 	if runtime.GOOS == "windows" {
 		return nil, errors.New("debug_socket is not built on Windows: the socket's access is " +
 			"set by its mode, which Windows does not apply")
@@ -116,8 +122,8 @@ func openDebugSocket(path string, mutexFraction, blockRate int64) (*debugSocket,
 	mux.HandleFunc("/debug/pprof/profile", pprof.Profile)
 	mux.HandleFunc("/debug/pprof/symbol", pprof.Symbol)
 	mux.HandleFunc("/debug/pprof/trace", pprof.Trace)
-	return &debugSocket{
-		path: path,
+	return &Socket{
+		Path: path,
 		made: made,
 		ln:   ln,
 		// No WriteTimeout: a CPU profile or a trace is written after the
@@ -127,13 +133,13 @@ func openDebugSocket(path string, mutexFraction, blockRate int64) (*debugSocket,
 	}, nil
 }
 
-// serve answers on the socket until ctx ends, then removes it.
-func (d *debugSocket) serve(ctx context.Context) error {
+// Serve answers on the socket until ctx ends, then removes it.
+func (d *Socket) Serve(ctx context.Context) error {
 	done := make(chan error, 1)
 	go func() { done <- d.srv.Serve(d.ln) }()
 	select {
 	case <-ctx.Done():
-		// A profile being written is cut short: the hub is stopping, and
+		// A profile being written is cut short: the process is stopping, and
 		// a profile of its shutdown is not what anyone asked for.
 		shut, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
@@ -152,10 +158,10 @@ func (d *debugSocket) serve(ctx context.Context) error {
 }
 
 // removeSocket unlinks the socket if the name is still this one's: a
-// second hub started against the same path will have replaced it, and its
+// second process started against the same path will have replaced it, and its
 // socket is not this one's to remove.
-func (d *debugSocket) removeSocket() {
-	if there, err := os.Lstat(d.path); err == nil && os.SameFile(d.made, there) {
-		os.Remove(d.path)
+func (d *Socket) removeSocket() {
+	if there, err := os.Lstat(d.Path); err == nil && os.SameFile(d.made, there) {
+		os.Remove(d.Path)
 	}
 }

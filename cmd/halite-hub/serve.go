@@ -22,6 +22,7 @@ import (
 	"github.com/edlitmus/halite/internal/builtin"
 	"github.com/edlitmus/halite/internal/cli"
 	"github.com/edlitmus/halite/internal/config"
+	"github.com/edlitmus/halite/internal/debugsock"
 	"github.com/edlitmus/halite/internal/eventbus"
 	"github.com/edlitmus/halite/internal/extension"
 	"github.com/edlitmus/halite/internal/fileserver"
@@ -587,10 +588,10 @@ func runServe(args *cli.Args) int {
 	// the loops below has started writing, so that a path that cannot be
 	// used stops the hub as a fault in its configuration -- and stops it
 	// before there is anything running to leave half done.
-	var debug *debugSocket
+	var debug *debugsock.Socket
 	if path := strings.TrimSpace(h.cfg.String("debug_socket", "")); path != "" {
 		mutex, block := h.cfg.Int("debug_mutex_fraction", 0), h.cfg.Int("debug_block_rate", 0)
-		if debug, err = openDebugSocket(path, mutex, block); err != nil {
+		if debug, err = debugsock.Open(path, mutex, block); err != nil {
 			cli.Fatalf("%v", err)
 		}
 		h.log.Info("serving runtime profiles on a socket only this account can open",
@@ -703,8 +704,8 @@ func runServe(args *cli.Args) int {
 
 	if debug != nil {
 		loops.Go(func() {
-			if err := debug.serve(ctx); err != nil {
-				h.log.Warn("the profiling socket stopped", "socket", debug.path, "error", err.Error())
+			if err := debug.Serve(ctx); err != nil {
+				h.log.Warn("the profiling socket stopped", "socket", debug.Path, "error", err.Error())
 			}
 		})
 	}

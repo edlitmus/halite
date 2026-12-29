@@ -1,4 +1,4 @@
-package main
+package debugsock
 
 import (
 	"context"
@@ -57,7 +57,7 @@ func TestTheDebugSocketServesProfilesToItsOwnerOnly(t *testing.T) {
 	defer runtime.SetMutexProfileFraction(0)
 	defer runtime.SetBlockProfileRate(0)
 	path := filepath.Join(shortDir(t), "debug.sock")
-	d, err := openDebugSocket(path, 5, 10000)
+	d, err := Open(path, 5, 10000)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -79,7 +79,7 @@ func TestTheDebugSocketServesProfilesToItsOwnerOnly(t *testing.T) {
 
 	ctx, cancel := context.WithCancel(context.Background())
 	served := make(chan error, 1)
-	go func() { served <- d.serve(ctx) }()
+	go func() { served <- d.Serve(ctx) }()
 
 	code, body := unixGet(t, path, "/debug/pprof/")
 	if code != http.StatusOK || !strings.Contains(body, "goroutine") || !strings.Contains(body, "mutex") {
@@ -122,23 +122,23 @@ func TestTheDebugSocketReplacesAStaleSocketAndRemovesOnlyItsOwn(t *testing.T) {
 	stale.SetUnlinkOnClose(false)
 	stale.Close()
 
-	first, err := openDebugSocket(path, 0, 0)
+	first, err := Open(path, 0, 0)
 	if err != nil {
 		t.Fatalf("a stale socket was not replaced: %v", err)
 	}
-	second, err := openDebugSocket(path, 0, 0)
+	second, err := Open(path, 0, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if err := first.serve(ctx); err != nil {
+	if err := first.Serve(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(path); err != nil {
 		t.Fatalf("the first hub's shutdown removed the second hub's socket: %v", err)
 	}
-	if err := second.serve(ctx); err != nil {
+	if err := second.Serve(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(path); !os.IsNotExist(err) {
@@ -168,7 +168,7 @@ func TestTheDebugSocketRefusesWhatItWasNotMeantToTouch(t *testing.T) {
 		{"a missing directory", filepath.Join(dir, "no", "such", "c.sock"), 0, 0, "private directory"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			_, err := openDebugSocket(c.path, c.mutex, c.block)
+			_, err := Open(c.path, c.mutex, c.block)
 			if err == nil || !strings.Contains(err.Error(), c.want) {
 				t.Fatalf("got %v, want an error saying %q", err, c.want)
 			}

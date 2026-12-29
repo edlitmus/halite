@@ -105,13 +105,13 @@ in the project that is not ` + "`internal`" + `.`,
 		Intro: `The small packages everything else leans on: argument parsing and output
 formats shared by the three programs, logging with a redactor at the sink, the
 metrics exposition written by hand, tracing, diagnostics, FIPS reporting, atomic
-file replacement and file permissions, and the direct implementations of the
+file replacement, the profiling socket and file permissions, and the direct implementations of the
 Linux and Windows interfaces halite talks to (D-Bus, Varlink, the Windows service
 manager, registry and task scheduler), written so that no vendor library is linked.`,
 		Packages: []string{
 			"internal/cli", "internal/log", "internal/redact", "internal/metrics",
 			"internal/tracing", "internal/doctor", "internal/fips", "internal/version",
-			"internal/atomicfile", "internal/fileperm", "internal/fileperm/permtest", "internal/repotree",
+			"internal/atomicfile", "internal/debugsock", "internal/fileperm", "internal/fileperm/permtest", "internal/repotree",
 			"internal/dbus", "internal/varlink", "internal/winreg", "internal/winsec",
 			"internal/winjob", "internal/winsvc", "internal/wintask",
 		},

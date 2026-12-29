@@ -7,7 +7,7 @@
 The small packages everything else leans on: argument parsing and output
 formats shared by the three programs, logging with a redactor at the sink, the
 metrics exposition written by hand, tracing, diagnostics, FIPS reporting, atomic
-file replacement and file permissions, and the direct implementations of the
+file replacement, the profiling socket and file permissions, and the direct implementations of the
 Linux and Windows interfaces halite talks to (D-Bus, Varlink, the Windows service
 manager, registry and task scheduler), written so that no vendor library is linked.
 
@@ -283,6 +283,19 @@ which are the two sides of one race. MoveFileEx has to open the destination for 
 - `WriteNew` (func): WriteNew creates path holding data, and refuses if path already exists: the error then satisfies errors.Is(err, fs.ErrExist).
 - `WritePrepared` (func): WritePrepared is Write with one step inserted between the finished temporary file and the rename.
 - `WritePreparedIn` (func): WritePreparedIn is WriteIn for a file that may be replacing one, with what Write does for that file: the replaced file's extended attributes are carried to the new one (DIVERGENCE 5.492), and `prepare`, which may be nil, runs on the new file before the rename.
+
+## `internal/debugsock`
+
+Import path `github.com/edlitmus/halite/internal/debugsock`.
+
+Package debugsock is the opt-in profiling endpoint of the hub and of the node agent (SPEC 26.5). Both binaries open it the same way, so the one implementation lives here rather than being copied into each.
+
+**Files:** `debugsock.go`; with tests.
+
+**Exports.**
+
+- `Open` (func): Open binds the socket at path, mode 600, and sets the mutex and block profiling rates.
+- `Socket` (type): Socket is the opt-in profiling endpoint (SPEC 26.5): Go's runtime profiles -- CPU, heap, goroutines, mutex and block contention, execution traces -- served over HTTP on a Unix socket that only the serving process's own account can open.
 
 ## `internal/fileperm`
 
