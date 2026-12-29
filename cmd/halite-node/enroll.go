@@ -1307,7 +1307,8 @@ func (n *node) postReturns(ctx context.Context, args *cli.Args, returns <-chan *
 // open its own client is tried first (streamReturns), and this one is used
 // when that has failed or does not match what hubClient read.
 //
-// Only postReturns's goroutine uses one, so it has no lock.
+// Each is used by one goroutine only -- postReturns's, and the anchor
+// reporter's (startAnchoring) -- so it has no lock.
 type returnClient struct {
 	cur *transport.Client
 }

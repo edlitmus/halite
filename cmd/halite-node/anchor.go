@@ -92,6 +92,14 @@ func (n *node) requestAnchor() {
 // the agent rebuilds its client on every reconnect to pick up a renewed
 // certificate, and a reporter holding the first one would present a
 // serial the hub revoked at the renewal.
+//
+// What client returns is kept from one report to the next while it
+// describes the same hub, CA and certificate (returnClient), because each
+// call builds a new http.Transport and so, unkept, a new TCP and TLS
+// handshake for every report -- one per job, left open and idle on the hub.
+// 2,000 real nodes behind one relay spent about 40% of their CPU a job in
+// those handshakes (DIVERGENCE 5.808.27). A renewal or a CA rotation still
+// takes effect on the next report, as it did, on a new connection.
 func (n *node) startAnchoring(ctx context.Context, client func() *transport.Client) {
 	if n.evidence == nil || !n.evidenceOn() {
 		return
@@ -101,12 +109,14 @@ func (n *node) startAnchoring(ctx context.Context, client func() *transport.Clie
 	n.evidence.anchor.wanted = ch
 	n.evidence.mu.Unlock()
 	go func() {
+		var via returnClient
+		defer via.close()
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ch:
-				n.reportHead(ctx, client())
+				n.reportHead(ctx, via.use(client()))
 			}
 		}
 	}()
