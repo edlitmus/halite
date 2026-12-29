@@ -544,6 +544,10 @@ func runConnect(args *cli.Args) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	// The opt-in profiling socket (SPEC 26.5), up before the first job can
+	// arrive and removed on every way out of this function.
+	defer n.startDebugSocket(ctx)()
+
 	// The exporter's goroutine, for as long as the agent runs. `main`
 	// exits through `exitWith`, which drains it: an agent stopped by a
 	// service manager must not lose the last batch, which is usually the

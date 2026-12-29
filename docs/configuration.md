@@ -2086,27 +2086,27 @@ What each program says about itself.
 
 ### `debug_block_rate`
 
-*`halite-hub` · `0` · SPEC section 26.5*
+*`halite-node`, `halite-hub` · `0` · SPEC section 26.5*
 
 Sample one blocking event per this many nanoseconds blocked, for the block profile; 0 records none. Needs debug_socket.
 
-Turns on the block profile: on average one blocking event is recorded per this many nanoseconds spent blocked on channels, selects and locks (Go's `runtime.SetBlockProfileRate`). 0, the default, records none; 1 records every one and is expensive on a busy hub. Set only with `debug_socket`, for the same reason as `debug_mutex_fraction`.
+Turns on the block profile: on average one blocking event is recorded per this many nanoseconds spent blocked on channels, selects and locks (Go's `runtime.SetBlockProfileRate`). 0, the default, records none; 1 records every one and is expensive on a busy hub or node. Set only with `debug_socket`, for the same reason as `debug_mutex_fraction`.
 
 ### `debug_mutex_fraction`
 
-*`halite-hub` · `0` · SPEC section 26.5*
+*`halite-node`, `halite-hub` · `0` · SPEC section 26.5*
 
 Sample one in this many mutex contention events for the mutex profile; 0 records none. Needs debug_socket.
 
-Turns on the mutex profile: on average one in this many contention events on a `sync.Mutex` is recorded (Go's `runtime.SetMutexProfileFraction`). 0, the default, records none, and the profile is empty. Set only with `debug_socket`; on its own it is refused, because it costs time and nothing could read it. 5 to 100 is the usual range for an investigation.
+Turns on the mutex profile: on average one in this many contention events on a `sync.Mutex` is recorded (Go's `runtime.SetMutexProfileFraction`). 0, the default, records none, and the profile is empty. Set only with `debug_socket`; on its own it is refused by the hub, because it costs time and nothing could read it, and ignored with a warning by a node, which is not stopped over a diagnostic setting. 5 to 100 is the usual range for an investigation.
 
 ### `debug_socket`
 
-*`halite-hub` · no default · SPEC section 26.5*
+*`halite-node`, `halite-hub` · no default · SPEC section 26.5*
 
-Absolute path of a Unix socket, mode 600, on which the hub serves Go's runtime profiles. Empty, the default, means none.
+Absolute path of a Unix socket, mode 600, on which the hub or the node agent serves Go's runtime profiles. Empty, the default, means none.
 
-Turns on the hub's profiling endpoint: Go's `net/http/pprof` handlers (CPU, heap, goroutines, mutex and block contention, execution traces) served on a Unix socket at this path, mode 600, so that only the hub's account and root can open it. Read a profile with `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. Off by default, and a socket rather than a port because a goroutine dump carries the requests in flight, which is more than the metrics exposition says and that is served only behind a certificate. The directory must be writable by the hub's account; under the systemd unit, a path in `state_dir` is. A stale socket a killed hub left is replaced; any other file at the path stops the hub. Not built on Windows.
+Turns on the profiling endpoint of the hub or of the node agent: Go's `net/http/pprof` handlers (CPU, heap, goroutines, mutex and block contention, execution traces) served on a Unix socket at this path, mode 600, so that only the serving account and root can open it. Read a profile with `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. Off by default, and a socket rather than a port because a goroutine dump carries the requests in flight, which is more than the metrics exposition says and that is served only behind a certificate. The directory must be writable by the serving account; under the systemd unit, a path in `state_dir` is. A stale socket a killed process left is replaced; any other file at the path stops the hub, and on a node is reported and not served, because a node that will not start over a diagnostic setting is one no highstate can reach to take the setting out. A node serves it only from `halite-node connect`, for as long as the agent runs; a one-shot `halite-node call` has no socket, and is over before a profile of it could be read. Not built on Windows.
 
 ### `log_file`
 
@@ -2246,9 +2246,9 @@ Every setting, and which programs read it.
 | `cloud_grains_timeout` | `halite-node` | `10s` | Grains and the mine |
 | `cmd_default_shell` | `halite-node` | `true` | Node execution controls |
 | `config_file` | all three programs | — | Filesystem layout |
-| `debug_block_rate` | `halite-hub` | `0` | Logging and diagnostics |
-| `debug_mutex_fraction` | `halite-hub` | `0` | Logging and diagnostics |
-| `debug_socket` | `halite-hub` | — | Logging and diagnostics |
+| `debug_block_rate` | `halite-node`, `halite-hub` | `0` | Logging and diagnostics |
+| `debug_mutex_fraction` | `halite-node`, `halite-hub` | `0` | Logging and diagnostics |
+| `debug_socket` | `halite-node`, `halite-hub` | — | Logging and diagnostics |
 | `enroll_source_burst` | `halite-hub` | `32` | Identity and connection |
 | `enroll_source_rate` | `halite-hub` | `0.1` | Identity and connection |
 | `enrollment_mode` | `halite-hub` | `manual` | Enrollment and certificates |
