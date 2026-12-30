@@ -14,7 +14,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/states"
+	"github.com/halostat/halostat/internal/states"
 )
 
 // followLink is the file a file state's write to path should replace:
@@ -153,7 +153,7 @@ func hashBytes(b []byte, algorithm string) (string, error) {
 
 // newHash builds a digest.
 //
-// MD5 and SHA-1 are deliberately absent here. They exist in halite only to
+// MD5 and SHA-1 are deliberately absent here. They exist in halostat only to
 // verify a source_hash published by an upstream that offers nothing
 // better, and that path warns; a state that asks for them as its own
 // hash_type is asking for a weaker guarantee than it needs. SPEC section
@@ -167,7 +167,7 @@ func newHash(algorithm string) (hash.Hash, error) {
 	case "sha512":
 		return sha512.New(), nil
 	}
-	return nil, fmt.Errorf("unsupported hash type %q; halite offers sha256, sha384, and sha512", algorithm)
+	return nil, fmt.Errorf("unsupported hash type %q; halostat offers sha256, sha384, and sha512", algorithm)
 }
 
 // parseMode reads a file mode written as a string, which is the only way a
@@ -233,7 +233,7 @@ func formatMode(m os.FileMode) string {
 //
 // A binary file is not diffed: it is named, in Salt's words. The line
 // diff of two executables is their whole contents written out as text,
-// which made replacing a 17 MB halite-node from the tree a 60 MB return.
+// which made replacing a 17 MB halostat-node from the tree a 60 MB return.
 // The hub refuses a return over transport.MaxReturnBody, so the job that
 // did the upgrade, and succeeded, was never answered (DIVERGENCE 5.623).
 // Salt's file.get_diff says the same three things for the same reason.

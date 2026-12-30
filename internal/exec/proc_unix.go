@@ -8,7 +8,7 @@ import (
 )
 
 // confineTree prepares the child so that cancelling the command kills
-// everything it started, not just the process halite spawned.
+// everything it started, not just the process halostat spawned.
 //
 // A `cmd.run` with a Timeout that fired used to wait out the runaway
 // anyway: os/exec kills only the process it started, so the shell died

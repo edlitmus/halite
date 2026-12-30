@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // Each renewal sets the old key aside and, once it has succeeded, removes

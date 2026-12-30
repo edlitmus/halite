@@ -17,4 +17,4 @@ motd:
     - name: /etc/motd
     - mode: '0644'
     - contents: |
-        {{ grains['id'] }} -- managed by halite. Changes made here by hand are reverted.
+        {{ grains['id'] }} -- managed by halostat. Changes made here by hand are reverted.

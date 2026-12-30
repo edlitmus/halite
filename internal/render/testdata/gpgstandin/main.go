@@ -26,16 +26,16 @@ func main() {
 	// The file to record into is named in the environment rather than
 	// in the vector, so that recording does not change what is being
 	// recorded.
-	if path := os.Getenv("HALITE_STANDIN_ARGV"); path != "" {
+	if path := os.Getenv("HALOSTAT_STANDIN_ARGV"); path != "" {
 		_ = os.WriteFile(path, []byte(strings.Join(os.Args[1:], "\n")+"\n"), 0o600)
 	}
-	// HALITE_STANDIN_INFLIGHT names a directory in which each running copy
-	// keeps a file while it holds for HALITE_STANDIN_HOLD milliseconds, and
+	// HALOSTAT_STANDIN_INFLIGHT names a directory in which each running copy
+	// keeps a file while it holds for HALOSTAT_STANDIN_HOLD milliseconds, and
 	// records how many files it saw beside its own: how many decryptions
 	// the renderer had running at once. A count read this way can only
 	// undercount, never over, so a limit it shows exceeded was exceeded.
-	if dir := os.Getenv("HALITE_STANDIN_INFLIGHT"); dir != "" {
-		hold, _ := strconv.Atoi(os.Getenv("HALITE_STANDIN_HOLD"))
+	if dir := os.Getenv("HALOSTAT_STANDIN_INFLIGHT"); dir != "" {
+		hold, _ := strconv.Atoi(os.Getenv("HALOSTAT_STANDIN_HOLD"))
 		mine := filepath.Join(dir, fmt.Sprintf("running-%d", os.Getpid()))
 		_ = os.WriteFile(mine, nil, 0o600)
 		time.Sleep(time.Duration(hold) * time.Millisecond / 2)

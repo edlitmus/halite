@@ -7,8 +7,8 @@ import (
 	"math"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // parseData turns an imported file into a value, by the format the tag
@@ -629,7 +629,7 @@ func (r *renderer) renderSet(t *SetNode) error {
 	// escape the loop; `{% set x = 1 %}` inside a for is invisible after
 	// `{% endfor %}`. That is Jinja's rule, and it is the whole reason
 	// Jinja has `namespace()`: without it there is no way to carry a value
-	// out of a loop, and a tree that relied on halite's leaking assignment
+	// out of a loop, and a tree that relied on halostat's leaking assignment
 	// would have produced a different result under Salt.
 	if len(t.Targets) == 1 {
 		r.scope.set(t.Targets[0], v)

@@ -75,7 +75,7 @@ func TestDecodeJSONDepthMatchesEncodingJSON(t *testing.T) {
 
 			// End to end the document must still be refused. Which check
 			// does it depends on the toolchain, as above; either is a
-			// refusal, and the subtest above is what holds halite's.
+			// refusal, and the subtest above is what holds halostat's.
 			if _, err := DecodeJSON([]byte(shape.text(maxJSONDepth))); err != nil {
 				t.Fatalf("DecodeJSON at the limit (%d): %v", maxJSONDepth, err)
 			}

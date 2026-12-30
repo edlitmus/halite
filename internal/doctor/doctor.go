@@ -1,5 +1,5 @@
-// Package doctor is SPEC 26.4's diagnostics: the checks `halite-node
-// doctor` and `halite-hub doctor` run, each with a pass or fail and a
+// Package doctor is SPEC 26.4's diagnostics: the checks `halostat-node
+// doctor` and `halostat-hub doctor` run, each with a pass or fail and a
 // remediation line.
 //
 // SPEC's argument for it is worth repeating because it is the design:
@@ -26,7 +26,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Status is what a check found.
@@ -93,7 +93,7 @@ func (c Check) Applies(role string) bool {
 const (
 	RoleNode = "node"
 	RoleHub  = "hub"
-	// RoleAPI is `halite-api`. It is a hub client that terminates TLS of
+	// RoleAPI is `halostat-api`. It is a hub client that terminates TLS of
 	// its own, so it holds a serving certificate, a client certificate
 	// and a CA -- three certificates that nothing checked the expiry of,
 	// because the API had no `doctor` at all. DIVERGENCE 5.160.

@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // Nothing outside this package writes a file by hand through a temporary
@@ -26,7 +26,7 @@ import (
 //     before the rename and so kept the whole helper to do it;
 //   - `internal/pki.writeFile`, in the package that holds the enrollment
 //     CA;
-//   - `cmd/halite-node.writeFileAtomic`, for a node's own runtime
+//   - `cmd/halostat-node.writeFileAtomic`, for a node's own runtime
 //     configuration.
 //
 // All three had drifted in the same three ways, which is the argument for

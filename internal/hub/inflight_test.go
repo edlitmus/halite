@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // The contract Serve depends on: wait does not return while a handler

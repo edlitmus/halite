@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A hosts entry cannot add a line, a name or a comment the tree did not

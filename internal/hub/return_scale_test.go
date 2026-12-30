@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // scaleJob is a job dispatched to n nodes, with a hub to file its

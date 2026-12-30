@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A scoped caller's page is made of events it may see.
@@ -22,15 +22,15 @@ func TestAScopedReplayPageIsFilledWithWhatTheCallerMaySee(t *testing.T) {
 	alice := l.operator(t, "alice")
 
 	for i := 0; i < 10; i++ {
-		l.server.emit(fmt.Sprintf("halite/node/db1.example/note%d", i), "", map[string]any{"i": i})
+		l.server.emit(fmt.Sprintf("halostat/node/db1.example/note%d", i), "", map[string]any{"i": i})
 	}
 	for i := 0; i < 3; i++ {
-		l.server.emit(fmt.Sprintf("halite/node/web1.example/note%d", i), "", map[string]any{"i": i})
+		l.server.emit(fmt.Sprintf("halostat/node/web1.example/note%d", i), "", map[string]any{"i": i})
 	}
 
 	res, err := alice.Runner(context.Background(), transport.RunnerRequest{
 		Fun:   "event.replay",
-		Kwarg: map[string]any{"tag": "halite/node/**", "from": "earliest", "limit": 5},
+		Kwarg: map[string]any{"tag": "halostat/node/**", "from": "earliest", "limit": 5},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -43,7 +43,7 @@ func TestAScopedReplayPageIsFilledWithWhatTheCallerMaySee(t *testing.T) {
 			"behind ten it may not see: it was handed %d", len(items))
 	}
 	for _, it := range items {
-		if tag, _ := mapOf(t, it).Get("_tag"); tag == nil || fmt.Sprint(tag)[:len("halite/node/web")] != "halite/node/web" {
+		if tag, _ := mapOf(t, it).Get("_tag"); tag == nil || fmt.Sprint(tag)[:len("halostat/node/web")] != "halostat/node/web" {
 			t.Errorf("a caller bound to web nodes was handed %v", tag)
 		}
 	}
@@ -57,12 +57,12 @@ func TestAScopedReplayPageStopsAtTheLimit(t *testing.T) {
 	alice := l.operator(t, "alice")
 
 	for i := 0; i < 20; i++ {
-		l.server.emit(fmt.Sprintf("halite/node/web1.example/note%d", i), "", map[string]any{"i": i})
-		l.server.emit(fmt.Sprintf("halite/node/db1.example/note%d", i), "", map[string]any{"i": i})
+		l.server.emit(fmt.Sprintf("halostat/node/web1.example/note%d", i), "", map[string]any{"i": i})
+		l.server.emit(fmt.Sprintf("halostat/node/db1.example/note%d", i), "", map[string]any{"i": i})
 	}
 	res, err := alice.Runner(context.Background(), transport.RunnerRequest{
 		Fun:   "event.replay",
-		Kwarg: map[string]any{"tag": "halite/node/**", "from": "earliest", "limit": 5},
+		Kwarg: map[string]any{"tag": "halostat/node/**", "from": "earliest", "limit": 5},
 	})
 	if err != nil {
 		t.Fatal(err)

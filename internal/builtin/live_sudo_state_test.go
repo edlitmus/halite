@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // sudo.present and sudo.absent, against the node's real sudoers policy.
@@ -23,8 +23,8 @@ import (
 // removed in cleanup whatever happened.
 func TestLiveSudoStatesManageADropIn(t *testing.T) {
 	c := liveSudoSetup(t)
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this add a drop-in to the node's sudoers policy")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this add a drop-in to the node's sudoers policy")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("a sudoers drop-in is root's to write")
@@ -126,7 +126,7 @@ func TestLiveSudoStatesManageADropIn(t *testing.T) {
 	// comment, so it grants nothing. The state's own write must stand, with
 	// a warning, rather than fail on a file that is not its own.
 	foreign := path + "-perm"
-	if err := os.WriteFile(foreign, []byte("# halite live test: a mode visudo rejects\n"), 0o644); err != nil {
+	if err := os.WriteFile(foreign, []byte("# halostat live test: a mode visudo rejects\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Remove(foreign) })

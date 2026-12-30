@@ -12,7 +12,7 @@ through the same file server, verified on every load, pinned by digest,
 and run out of process in a sandbox.
 
 There are four complete ones in this repository.
-[`cmd/halite-ext-aws-secrets`](../cmd/halite-ext-aws-secrets) is the AWS
+[`cmd/halostat-ext-aws-secrets`](../cmd/halostat-ext-aws-secrets) is the AWS
 Secrets Manager external pillar in Go — the same job
 `_pillar/aws_secrets_manager.py` does in a Salt tree, and what this page
 walks through.
@@ -23,29 +23,29 @@ Go. All three are driven by the test suite, so none can drift from the
 protocol without something failing.
 
 The third,
-[`cmd/halite-ext-signer-local`](../cmd/halite-ext-signer-local), is a
+[`cmd/halostat-ext-signer-local`](../cmd/halostat-ext-signer-local), is a
 different shape and worth naming as one: a `signer`-kind extension for
 SPEC 25.6's optional detached job signing, started directly by
-`halite-hub run --sign-extension` rather than loaded from the fleet's
+`halostat-hub run --sign-extension` rather than loaded from the fleet's
 signed `_ext/` cache the other two go through. Signing a job needs a key
 the hub does not have, so a signer has nothing to gain from the trust
 model built for code the fleet distributes to itself — it is invoked the
 way an operator invokes any program they already trust, by naming its
 path. Its key is a local file, so it proves the protocol rather than the
 property; the fourth,
-[`cmd/halite-ext-signer-kms`](../cmd/halite-ext-signer-kms), is the same
+[`cmd/halostat-ext-signer-kms`](../cmd/halostat-ext-signer-kms), is the same
 functions (`sign`, `sign_mu`, `public_key`) with the keys held in AWS KMS,
 which is the signer SPEC 25.6 names. See [Operations](operations.md#signing-a-job).
 
 ## The Go package
 
-`github.com/edlitmus/halite/ext` is the half of the protocol an author
+`github.com/halostat/halostat/ext` is the half of the protocol an author
 needs, and it is the only package in this project that is not
 `internal`. Importing it pulls one module with no third-party
 dependencies of its own, and links one package.
 
 ```go
-import "github.com/edlitmus/halite/ext"
+import "github.com/halostat/halostat/ext"
 
 func main() {
 	// Applies the resource limits the host asked for. See "What the
@@ -126,7 +126,7 @@ An extension that skips it runs unbounded while `sys.list_extensions`
 reports cpu, open-file and process limits as being in force — which is
 worse than reporting none, because somebody reads it. Call it first
 thing in `main`. An extension in another language does the same work
-against `HALITE_EXT_RLIMIT_AS`, `_CPU`, `_NOFILE` and `_NPROC`;
+against `HALOSTAT_EXT_RLIMIT_AS`, `_CPU`, `_NOFILE` and `_NPROC`;
 `contrib/extensions/python/example_pillar.py` has it in about fifteen
 lines.
 
@@ -189,7 +189,7 @@ Packaging is four steps, and a one-line change does not deserve four
 steps. `run` starts the file where it lies:
 
 ```sh
-halite-hub extensions run ./my-source ext_pillar \
+halostat-hub extensions run ./my-source ext_pillar \
   --kwargs '{"node_id":"web1.prod","config":{"region":"us-east-1"}}'
 ```
 
@@ -202,7 +202,7 @@ It also reports what the handshake got wrong, which is where the
 mistakes that surface furthest from their cause live:
 
 ```
-$ halite-hub extensions run ./broken
+$ halostat-hub extensions run ./broken
 broken  (kind not declared)
   go()
   ! go(): the how_many parameter declares no type; a type is its name, "string" and not a number
@@ -216,7 +216,7 @@ sandbox of SPEC 24.3, and an extension that has only ever been run
 without one is an extension nobody has tested:
 
 ```
-$ halite-hub extensions run ./my-source --kind pillar --sandbox
+$ halostat-hub extensions run ./my-source --kind pillar --sandbox
 my_source 1.0.0 (pillar)
   declares: network
   sandbox: process boundary; network not granted; cpu 60s; open files 256; …
@@ -241,7 +241,7 @@ Four steps. The first is `go build`; the rest are the supply chain.
 **1. Build.** One executable per platform you will run it on.
 
 ```sh
-GOOS=linux GOARCH=amd64 go build -o build/aws-secrets ./cmd/halite-ext-aws-secrets
+GOOS=linux GOARCH=amd64 go build -o build/aws-secrets ./cmd/halostat-ext-aws-secrets
 ```
 
 `make extensions` builds the ones in this tree for the host platform,
@@ -276,11 +276,11 @@ thin binary separately.
 signs -- not the hub; see below:
 
 ```sh
-halite-hub extensions key create release        # once; prints the trust lines
-halite-hub extensions sign ./build \
+halostat-hub extensions key create release        # once; prints the trust lines
+halostat-hub extensions sign ./build \
   --name aws_secrets_manager --ext-version 1.2.0 --kind pillar \
   --exe aws-secrets --declares network --key release \
-  --publish /srv/halite/states                  # optional: step 4 as well
+  --publish /srv/halostat/states                  # optional: step 4 as well
 ```
 
 `key create` writes `<pki_dir>/extension-release.key` and refuses to
@@ -390,7 +390,7 @@ covered only the files (`-v1`). Neither verifies now, and each is refused
 by name rather than as a bad signature: a manifest of SHA-256 digests, an
 Ed25519 signature, an Ed25519 trust key or signing key file, and a pin of
 a 64-character root all say what they are. The remedy is the same for all
-of them: make a P-384 key (`halite-hub extensions key create`), trust it
+of them: make a P-384 key (`halostat-hub extensions key create`), trust it
 in place of the old one, sign every bundle again, and move each pin to the
 root that prints. A node that still lists an Ed25519 trust key skips it
 with a warning rather than refusing to start, so the highstate that
@@ -400,7 +400,7 @@ replaces the line can still reach it.
 file server already serves everything else:
 
 ```
-/srv/halite/states/_ext/aws_secrets_manager/1.2.0/
+/srv/halostat/states/_ext/aws_secrets_manager/1.2.0/
     aws-secrets
     manifest.json
     manifest.sig
@@ -426,8 +426,8 @@ controls; the digest is not.
 Fetch it, and see what will run:
 
 ```sh
-halite-hub extensions sync
-halite-hub extensions list
+halostat-hub extensions sync
+halostat-hub extensions list
 ```
 
 **Synchronizing fetches; it does not load.** Publishing an extension
@@ -463,7 +463,7 @@ compilation; `fail: ignore` inside a source's own block is the exception
 for one that is genuinely optional.
 
 What a source returns is masked wherever it would print — state comments
-and changes, the hub's and nodes' logs, `halite-node pillar items` —
+and changes, the hub's and nodes' logs, `halostat-node pillar items` —
 because the hub cannot tell which of its values are credentials. A
 source of ordinary data, such as an inventory whose host names and
 addresses should be readable, says `secret: false` in its block. Like
@@ -550,7 +550,7 @@ way to ask — the host is written to run extensions, not to diagnose
 them, and its complaints surface a long way from their cause.
 
 ```sh
-halite-hub extensions verify ./my-source --kind pillar
+halostat-hub extensions verify ./my-source --kind pillar
 ```
 
 It drives the candidate through the protocol deliberately: a good call,
@@ -618,13 +618,13 @@ The two pillar extensions in this repository pass all fourteen, and
 `internal/extconform` asserts it — an example that has quietly stopped
 conforming teaches the wrong thing to everyone who copies it. The Python
 one is skipped on a machine without `python3`. The signer passes them
-too, but only when `HALITE_EXT_SIGNER_KEY_FILE` names a key — without
+too, but only when `HALOSTAT_EXT_SIGNER_KEY_FILE` names a key — without
 one it exits before the handshake — and no test runs it through
 `verify` yet:
 
 ```sh
-HALITE_EXT_SIGNER_KEY_FILE=./signer.key \
-  halite-hub extensions verify ./halite-ext-signer-local --kind signer
+HALOSTAT_EXT_SIGNER_KEY_FILE=./signer.key \
+  halostat-hub extensions verify ./halostat-ext-signer-local --kind signer
 ```
 
 ## What you can rely on, and what will break you

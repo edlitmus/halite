@@ -66,8 +66,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // Schema is the manifest's format, and the only one this build reads.
@@ -231,7 +231,7 @@ func pqMessage(raw []byte) []byte {
 }
 
 // PQMessage is pqMessage, for a signer that is handed μ of it rather than
-// a key: halite-hub's bridged signing (DIVERGENCE 5.806).
+// a key: halostat-hub's bridged signing (DIVERGENCE 5.806).
 func PQMessage(raw []byte) []byte {
 	return pqMessage(raw)
 }
@@ -299,7 +299,7 @@ func Verify(keys []jobsign.SignerKey, raw, sig []byte) (string, error) {
 		for _, der := range lines {
 			if ecdsa.VerifyASN1(key.Key, old, der) {
 				return "", fmt.Errorf("the manifest is signed over SHA-256 with %s's P-384 key, which a signer "+
-					"older than this node makes; re-sign it with a current `halite-hub tree sign` (DIVERGENCE 5.786)", key.Name)
+					"older than this node makes; re-sign it with a current `halostat-hub tree sign` (DIVERGENCE 5.786)", key.Name)
 			}
 		}
 	}

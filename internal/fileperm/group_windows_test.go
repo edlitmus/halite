@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
 )
 
 // Issue 608 item 4: what a mode with group bits means on Windows.

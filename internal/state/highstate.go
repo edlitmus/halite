@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Reserved top-level keys in an SLS file, which declare structure rather
@@ -269,7 +269,7 @@ func resolveRelative(name, sls string, pkg bool, sourceSLS string, pos value.Pos
 //
 // filePath is whatever the Loader reported: an OS path from
 // fileserver.Roots, which on Windows is separated by `\`, or a
-// `halite://env/...` URI from fileserver.Remote, separated by `/`. It
+// `halostat://env/...` URI from fileserver.Remote, separated by `/`. It
 // was tested for the suffix "/init.sls", so on a Windows node every
 // init.sls read from local roots was taken for a flat file and its
 // relative includes resolved one level too high -- 5.84's defect again,

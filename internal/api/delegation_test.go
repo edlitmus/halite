@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **The API tells the hub whom it acts for** (issue 618), on every runner

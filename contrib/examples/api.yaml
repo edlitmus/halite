@@ -1,12 +1,12 @@
-# halite-api.
+# halostat-api.
 #
 # The certificate this service presents to its own clients: browsers,
 # scripts, scrapers. Not from the enrollment CA: use the CA those clients
 # already trust. Required; there is no plaintext mode. Read again when it
 # changes, so a renewal needs no restart.
 #
-# tls_cert: /usr/local/etc/halite/pki/api.crt
-# tls_key: /usr/local/etc/halite/pki/api.key
+# tls_cert: /usr/local/etc/halostat/pki/api.crt
+# tls_key: /usr/local/etc/halostat/pki/api.key
 #
 # And, optionally, an ML-DSA-87 pair served beside it, to a client that
 # asks for that chain or can verify no other, such as one run under
@@ -16,8 +16,8 @@
 #   openssl pkey -in KEY -provparam ml-dsa.output_formats=seed-only -out KEY2
 # (DIVERGENCE 5.804.7).
 #
-# tls_cert_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.crt
-# tls_key_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.key
+# tls_cert_mldsa87: /usr/local/etc/halostat/pki/api-mldsa87.crt
+# tls_key_mldsa87: /usr/local/etc/halostat/pki/api-mldsa87.key
 #
 # The estate's directory, SPEC 23.3. Reached through /v1/login with
 # `eauth: ldap`, because unlike OIDC it is a username and a password.
@@ -27,9 +27,9 @@
 #
 # ldap_address: dir.example:636
 # ldap_tls: ldaps
-# ldap_ca_file: /usr/local/etc/halite/internal-ca.pem
-# ldap_bind_dn: cn=halite,ou=services,dc=example,dc=com
-# ldap_bind_password_file: /usr/local/etc/halite/ldap.secret
+# ldap_ca_file: /usr/local/etc/halostat/internal-ca.pem
+# ldap_bind_dn: cn=halostat,ou=services,dc=example,dc=com
+# ldap_bind_password_file: /usr/local/etc/halostat/ldap.secret
 # ldap_user_base_dn: ou=people,dc=example,dc=com
 # ldap_user_filter: '(uid=%s)'
 # ldap_role_map:
@@ -45,10 +45,10 @@
 # discover it one at a time.
 #
 # oidc_issuer: https://idp.example/realms/estate
-# oidc_client_id: halite
-# oidc_client_secret_file: /usr/local/etc/halite/oidc.secret
+# oidc_client_id: halostat
+# oidc_client_secret_file: /usr/local/etc/halostat/oidc.secret
 # oidc_redirect_url: https://api.example:4511/v1/login/oidc/callback
-# oidc_ca_file: /usr/local/etc/halite/internal-ca.pem
+# oidc_ca_file: /usr/local/etc/halostat/internal-ca.pem
 # oidc_groups_claim: groups
 # oidc_role_map:
 #   platform-team: [operator]
@@ -58,9 +58,9 @@
 # the hub's metrics merged into its own, because the hub speaks its own
 # protocol over mutual TLS and no scraper can reach it. SPEC 26.2.
 # The token store is <state_dir>/tokens. The built-in state_dir is the
-# platform's (/var/lib/halite on Linux, /var/db/halite on a BSD), and the
+# platform's (/var/lib/halostat on Linux, /var/db/halostat on a BSD), and the
 # systemd unit makes <that>/tokens writable, so nothing needs setting
-# here. This file used to set /var/lib/halite-api, which does not exist
+# here. This file used to set /var/lib/halostat-api, which does not exist
 # on a BSD.
 
 metrics: true

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // ctx is a context that really runs commands, which these need: a task
@@ -107,7 +107,7 @@ func TestAMissingTaskIsItsOwnError(t *testing.T) {
 // mistaken for a task the machine wanted.
 func TestATaskIsCreatedReadBackAndDeleted(t *testing.T) {
 	c := ctx(t)
-	const path = `\halite-test\probe`
+	const path = `\halostat-test\probe`
 	t.Cleanup(func() { _ = Delete(c, path) })
 
 	// The account running the test, not SYSTEM: registering a task that
@@ -126,7 +126,7 @@ func TestATaskIsCreatedReadBackAndDeleted(t *testing.T) {
 		RunAs:            me.Username,
 		RunLevel:         "limited",
 		Enabled:          true,
-		Description:      "written by halite's tests",
+		Description:      "written by halostat's tests",
 		Triggers:         []string{"daily at 03:30"},
 	}
 	if err := Create(c, want); err != nil {
@@ -196,7 +196,7 @@ func TestATaskIsCreatedReadBackAndDeleted(t *testing.T) {
 
 	// Nothing is left in the temporary directory: a definition carries
 	// whatever command line a state put in it.
-	leftovers, _ := filepath.Glob(filepath.Join(os.TempDir(), "halite-task-*.xml"))
+	leftovers, _ := filepath.Glob(filepath.Join(os.TempDir(), "halostat-task-*.xml"))
 	if len(leftovers) > 0 {
 		t.Errorf("definitions were left behind: %v", leftovers)
 	}
@@ -301,7 +301,7 @@ func TestOnceAtIsRefusedRatherThanGeneratingATriggerThatNeverFires(t *testing.T)
 // the scheduler's own answer, not a prediction of it.
 func TestARealTimeTriggerDatedNineteenSeventyNeverRuns(t *testing.T) {
 	c := ctx(t)
-	const path = `\halite-test\dated-1970`
+	const path = `\halostat-test\dated-1970`
 	t.Cleanup(func() { _ = Delete(c, path) })
 
 	me, err := user.Current()
@@ -345,8 +345,8 @@ func TestARealTimeTriggerDatedNineteenSeventyNeverRuns(t *testing.T) {
 // backslash, so a state that declares one and reads the other has to
 // converge.
 func TestATaskPathIsNormalized(t *testing.T) {
-	for _, in := range []string{`halite\x`, `\halite\x`, `/halite/x`, ` \halite\x `} {
-		if got := normalizePath(in); got != `\halite\x` {
+	for _, in := range []string{`halostat\x`, `\halostat\x`, `/halostat/x`, ` \halostat\x `} {
+		if got := normalizePath(in); got != `\halostat\x` {
 			t.Errorf("normalizePath(%q) = %q", in, got)
 		}
 	}
@@ -385,7 +385,7 @@ func TestTheParserSurvivesWhatSchtasksActuallyPrints(t *testing.T) {
 	raw := "<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\r\n" +
 		"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\r\n" +
 		"  <RegistrationInfo>\r\r\n" +
-		"    <Author>halite</Author>\r\r\n" +
+		"    <Author>halostat</Author>\r\r\n" +
 		"    <URI>\\halite-capture-test</URI>\r\r\n" +
 		"  </RegistrationInfo>\r\r\n" +
 		"  <Principals>\r\r\n" +
@@ -491,7 +491,7 @@ func TestDescriptionIsComparedWhenDeclared(t *testing.T) {
 // run (issue 608 item 5, lead L4).
 func TestADailyTriggerWithAnUnpaddedHourConverges(t *testing.T) {
 	c := ctx(t)
-	const path = `\halite-test\unpadded-hour`
+	const path = `\halostat-test\unpadded-hour`
 	t.Cleanup(func() { _ = Delete(c, path) })
 
 	me, err := user.Current()
@@ -537,11 +537,11 @@ func TestADailyTriggerWithAnUnpaddedHourConverges(t *testing.T) {
 func TestSameXMLIgnoresAnAddedURI(t *testing.T) {
 	declared := `<?xml version="1.0" encoding="UTF-16"?>` +
 		`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">` +
-		`<RegistrationInfo><Author>halite</Author></RegistrationInfo>` +
+		`<RegistrationInfo><Author>halostat</Author></RegistrationInfo>` +
 		`<Actions><Exec><Command>cmd.exe</Command></Exec></Actions></Task>`
 	current := `<?xml version="1.0" encoding="UTF-16"?>` +
 		`<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">` +
-		`<RegistrationInfo><Author>halite</Author><URI>\halite\x</URI></RegistrationInfo>` +
+		`<RegistrationInfo><Author>halostat</Author><URI>\halostat\x</URI></RegistrationInfo>` +
 		`<Actions><Exec><Command>cmd.exe</Command></Exec></Actions></Task>`
 	if !SameXML(declared, current) {
 		t.Error("a document with no URI never matched one with an added URI and nothing else different")

@@ -44,7 +44,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // The defaults SPEC 15.2 asks for by name.

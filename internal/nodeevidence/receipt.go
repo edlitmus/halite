@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // KindAnchorReceipt is the hub's signed acknowledgement of a head this

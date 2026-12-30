@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // kernelpkg on EL: rpm's database, dnf's repositories, and
@@ -415,11 +415,11 @@ func rpmSetList(m map[string]bool) []string {
 // purpose, the newest installed by `upgrade`, the older removed.
 func TestLiveKernelpkgRPMInstallsAndRemovesKernels(t *testing.T) {
 	r, call := kernelpkgRPMGate(t)
-	if os.Getenv("HALITE_KERNELPKG_LIVE") != "1" {
-		t.Skip("set HALITE_KERNELPKG_LIVE=1 as well to install and remove kernels here")
+	if os.Getenv("HALOSTAT_KERNELPKG_LIVE") != "1" {
+		t.Skip("set HALOSTAT_KERNELPKG_LIVE=1 as well to install and remove kernels here")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_KERNELPKG_LIVE is set and this is not root")
+		t.Fatal("HALOSTAT_KERNELPKG_LIVE is set and this is not root")
 	}
 	running := rpmStripArch(procRelease(t))
 	avail := value.KeyString(mustCall(t, call, "latest_available", nil))

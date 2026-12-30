@@ -15,10 +15,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // An enrolment storm is many machines asking the hub for an identity at
@@ -31,11 +31,11 @@ import (
 // input of a caller with no certificate, and the one with a per-source
 // limiter and a bound on pending records in front of it.
 //
-// enroll-storm makes those calls over the wire, as `halite-node enroll`
+// enroll-storm makes those calls over the wire, as `halostat-node enroll`
 // does: a new P-384 key and a certificate request per name, on a
 // connection of its own with no client certificate, through the same
 // transport.Client.Enroll. It asks once per name and does not wait or
-// retry, which is `halite-node enroll` without --wait: what is measured
+// retry, which is `halostat-node enroll` without --wait: what is measured
 // is what the hub answered, and a retry would measure the harness's
 // patience instead.
 //
@@ -58,7 +58,7 @@ import (
 // which the limiter refunds.
 
 // stormOutcomes are what one enrolment request can come to, as the hub's
-// own halite_hub_enrollments_total counts them, and "error" for an
+// own halostat_hub_enrollments_total counts them, and "error" for an
 // answer that never arrived.
 var stormOutcomes = []string{"issued", "pending", "rate_limited", "refused", "failed", "error"}
 
@@ -168,7 +168,7 @@ func storm(ctx context.Context, ca *x509.Certificate, hubURL, serverName, prefix
 	return res
 }
 
-// enrollOnce is one machine's first `halite-node enroll`: a new key, a
+// enrollOnce is one machine's first `halostat-node enroll`: a new key, a
 // connection of its own, one request, and the connection closed, since a
 // machine that has enrolled holds no enrolment connection open.
 func enrollOnce(ctx context.Context, ca *x509.Certificate, hubURL, serverName, id, token string) (string, error) {

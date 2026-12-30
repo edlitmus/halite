@@ -20,10 +20,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/job"
 )
 
 func init() {
@@ -84,9 +84,9 @@ func init() {
 // ingress reads, so an estate that has written a verifier for one has
 // written it for the other.
 const (
-	SignatureHeader = "X-Halite-Signature"
-	TimestampHeader = "X-Halite-Timestamp"
-	NonceHeader     = "X-Halite-Nonce"
+	SignatureHeader = "X-Halostat-Signature"
+	TimestampHeader = "X-Halostat-Timestamp"
+	NonceHeader     = "X-Halostat-Nonce"
 )
 
 // webhookReturner posts a return to an HTTP endpoint.
@@ -184,7 +184,7 @@ func (r *webhookReturner) postOnce(ctx context.Context, kind string, body []byte
 		return false, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Halite-Kind", kind)
+	req.Header.Set("X-Halostat-Kind", kind)
 	req.Header.Set(TimestampHeader, stamp)
 	req.Header.Set(NonceHeader, nonce)
 	// Over the timestamp and the raw bytes together, so a captured
@@ -195,7 +195,7 @@ func (r *webhookReturner) postOnce(ctx context.Context, kind string, body []byte
 	}
 	req.Header.Set(SignatureHeader, signature)
 	if r.opts.NodeID != "" {
-		req.Header.Set("X-Halite-Node", printableASCII(r.opts.NodeID))
+		req.Header.Set("X-Halostat-Node", printableASCII(r.opts.NodeID))
 	}
 
 	res, err := r.client.Do(req)
@@ -257,13 +257,13 @@ func Sign(secret, stamp string, body []byte) string {
 	return hexMAC(sha256.New, secret, stamp, body)
 }
 
-// SignatureValue is what goes in X-Halite-Signature for the named hash.
+// SignatureValue is what goes in X-Halostat-Signature for the named hash.
 //
 // sha256 is the bare hex it always was, so a receiver that works today
 // keeps working with no change. Any other hash is written `<name>=<hex>`,
 // the way GitHub writes `sha256=`, so the value says what verifies it and
 // a receiver is not left to guess from the length. A prefix and not a
-// second header because a receiver that reads only X-Halite-Signature and
+// second header because a receiver that reads only X-Halostat-Signature and
 // compares it to a bare digest refuses a prefixed value outright, where an
 // extra header it never reads would leave it comparing a SHA-384 digest
 // to a SHA-256 one and calling every delivery forged with no hint why.

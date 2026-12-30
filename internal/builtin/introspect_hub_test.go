@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // recordingEvents is the bus a test watches instead of a hub.
@@ -69,7 +69,7 @@ func TestEventSendReportsABusThatRefused(t *testing.T) {
 	r := New()
 	c := newCtx(false)
 	c.Events = &recordingEvents{err: errors.New("the hub refused the tag")}
-	if _, err := r.Exec.Call(c, "event.send", value.MapOf("tag", "halite/job/forged")); err == nil {
+	if _, err := r.Exec.Call(c, "event.send", value.MapOf("tag", "halostat/job/forged")); err == nil {
 		t.Fatal("a refused event was reported as sent")
 	}
 }

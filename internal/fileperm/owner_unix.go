@@ -27,7 +27,7 @@ var (
 // InheritOwner gives a file the ownership of the directory holding it,
 // when this process is root and the directory belongs to someone else.
 //
-// The operator runs `halite-hub keys accept` as root; the hub runs as an
+// The operator runs `halostat-hub keys accept` as root; the hub runs as an
 // unprivileged service account. Without this the accepted record is
 // written owned by root into a directory owned by that account, and the
 // hub cannot read the record it was just told to honour — the node's

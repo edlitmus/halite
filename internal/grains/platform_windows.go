@@ -12,8 +12,8 @@ import (
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winsvc"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winsvc"
 )
 
 // The Windows grain sources are the registry and the Win32 API, which is
@@ -24,7 +24,7 @@ import (
 // an empty string, with a comment deferring the real sources to a later
 // phase. A template asking `{% if grains['osrelease'] >= '10' %}` got an
 // empty string, `osmajorrelease` could not be compared at all, and
-// `halite-node grains item osrelease` answered with nothing — which is
+// `halostat-node grains item osrelease` answered with nothing — which is
 // how the gap was found.
 //
 // Nothing here shells out. There is no wmic, no systeminfo and no
@@ -66,7 +66,7 @@ func regUint(root registry.Key, path, name string) uint64 {
 func collectOS(g *value.Map) {
 	// RtlGetVersion rather than GetVersionEx: the latter lies to a
 	// process without a compatibility manifest, reporting 6.2 on every
-	// Windows since 8, and halite ships no manifest.
+	// Windows since 8, and halostat ships no manifest.
 	ver := windows.RtlGetVersion()
 	build := ver.BuildNumber
 

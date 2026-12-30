@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Every file under testdata/selinux was captured as root on 2026-09-30
@@ -307,7 +307,7 @@ func TestSELinuxFilespecRefusesWhatCanNeverMatch(t *testing.T) {
 			t.Errorf("%q: %v", ok, err)
 		}
 	}
-	for _, bad := range []string{"", "relative/path", "/srv/halite-ts/"} {
+	for _, bad := range []string{"", "relative/path", "/srv/halostat-ts/"} {
 		if err := selinuxFilespec(bad); err == nil {
 			t.Errorf("%q was accepted", bad)
 		}

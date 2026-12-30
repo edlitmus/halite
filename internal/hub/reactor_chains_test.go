@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // Counting a causality chain does not walk every chain held, per event.

@@ -3,8 +3,8 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/wintask"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/wintask"
 )
 
 // What win_task.present enforces when a state leaves a field out, through
@@ -24,7 +24,7 @@ func TestWinTaskPresentEnforcesOnlySomeOmittedFields(t *testing.T) {
 	// A task as the scheduler reads it back, differing from the creation
 	// defaults in every field a state might omit.
 	current := wintask.Task{
-		Path:             `\halite-test\omitted`,
+		Path:             `\halostat-test\omitted`,
 		Command:          "cmd.exe",
 		Arguments:        "/c exit 0",
 		WorkingDirectory: `C:\Windows\Temp`,

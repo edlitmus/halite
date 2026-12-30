@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
+	"github.com/halostat/halostat/internal/fnmatch"
 )
 
 // A glob target became a compiled regexp with 5.501, and nothing bounded
@@ -192,7 +192,7 @@ func TestANodegroupSpendsTheSameBudget(t *testing.T) {
 	}
 }
 
-const heldHelperEnv = "HALITE_TARGET_HELD_HELPER"
+const heldHelperEnv = "HALOSTAT_TARGET_HELD_HELPER"
 
 // TestHeldMemoryHelper is the child for TestATargetsGlobsAreNotKept.
 func TestHeldMemoryHelper(t *testing.T) {

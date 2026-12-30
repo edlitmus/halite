@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // A queued job may wait at most queue_max_ttl, a week by default, and one

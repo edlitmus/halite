@@ -9,12 +9,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Reason is why a manifest, or a read under one, was refused. It is the
-// `reason` label of halite_node_tree_refusals_total, so the set is closed.
+// `reason` label of halostat_node_tree_refusals_total, so the set is closed.
 type Reason string
 
 // The reasons, in the order a node checks them.

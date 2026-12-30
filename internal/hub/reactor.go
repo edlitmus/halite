@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/ratelimit"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/ratelimit"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Reactor is the output side of the automation loop: it reads the bus
@@ -89,7 +89,7 @@ func (r *Reactor) workerCount() int {
 // DefaultReactorQueueDepth is the bound the reactor's worker queues
 // share when nothing overrides it.
 //
-// Exported so that `halite-hub doctor` can report the bound without
+// Exported so that `halostat-hub doctor` can report the bound without
 // repeating the number: a diagnostic that says 10,000 while the reactor
 // uses something else is worse than one that says nothing.
 const DefaultReactorQueueDepth = 10000
@@ -143,7 +143,7 @@ func (r *Reactor) Run(ctx context.Context) error {
 		return nil
 	}
 	r.start(ctx)
-	// Run returning is how `halite-hub serve` knows the reactor has
+	// Run returning is how `halostat-hub serve` knows the reactor has
 	// stopped, and a worker can be part way through a reaction when the
 	// context ends: a runner reaction's return and `ret` event are
 	// written when the runner finishes, not when it is asked to stop.
@@ -155,7 +155,7 @@ func (r *Reactor) Run(ctx context.Context) error {
 	// Declared here rather than with the hub's other families, because
 	// the reactor is what holds the queues and a gauge read off
 	// something that does not exist yet would read zero for ever.
-	r.Server.Metrics.GaugeFunc("halite_reactor_queue_depth",
+	r.Server.Metrics.GaugeFunc("halostat_reactor_queue_depth",
 		"Events waiting in the reactor's worker queues.", r.queuedEvents)
 
 	tags := ReactorTags(r.Entries)
@@ -192,7 +192,7 @@ func (r *Reactor) Run(ctx context.Context) error {
 				// Recorded on the bus as well as in the log, because a
 				// reaction that did not happen leaves no other trace and
 				// this is the only moment anything knows it did not.
-				r.Server.emit("halite/reactor/lag", "", map[string]any{
+				r.Server.emit("halostat/reactor/lag", "", map[string]any{
 					"offset": lag.From, "segments_pruned": int64(lag.Segments),
 					"resuming_from": lag.Oldest,
 				})
@@ -317,7 +317,7 @@ func (r *Reactor) offerTo(index int, entry ReactorEntry, e *eventbus.Event) {
 	// event replaces it if it is debouncing. See ackTracker.
 	r.acks.hold(e)
 	if entry.RateLimit > 0 && !limit.allow(entry, r.now()) {
-		r.Server.emitCorrelated("halite/reactor/throttled", e.Node, correlationOf(e), map[string]any{
+		r.Server.emitCorrelated("halostat/reactor/throttled", e.Node, correlationOf(e), map[string]any{
 			"tag": e.Tag, "reactor": entry.Tag, "rate_limit": entry.RateLimit,
 		})
 		r.acks.release(e)
@@ -349,7 +349,7 @@ func (r *Reactor) enqueue(entry ReactorEntry, e *eventbus.Event) {
 	if r.overLength(e) {
 		r.Server.warn("breaking a reactor causality chain",
 			"tag", e.Tag, "correlation", correlationOf(e), "max_depth", r.maxDepth())
-		r.Server.emitCorrelated("halite/reactor/loop", e.Node, correlationOf(e), map[string]any{
+		r.Server.emitCorrelated("halostat/reactor/loop", e.Node, correlationOf(e), map[string]any{
 			"tag": e.Tag, "reactor": entry.Tag, "max_causality_depth": int64(r.maxDepth()),
 		})
 		r.acks.release(e)
@@ -364,7 +364,7 @@ func (r *Reactor) enqueue(entry ReactorEntry, e *eventbus.Event) {
 		dropped := len(lost)
 		r.Server.m().reactorDropped.Add(float64(dropped))
 		r.Server.warn("the reactor queue overflowed", "dropped", dropped, "tag", e.Tag)
-		r.Server.emit("halite/reactor/overflow", "", map[string]any{
+		r.Server.emit("halostat/reactor/overflow", "", map[string]any{
 			"dropped": int64(dropped), "tag": e.Tag, "reactor": entry.Tag,
 		})
 		// Dropped on purpose and reported, which is not the same as lost
@@ -581,7 +581,7 @@ func (r *Reactor) react(ctx context.Context, j reactorJob) {
 			r.Server.m().reactorFailures.With("dispatch").Inc()
 			r.Server.warn("a reaction did not dispatch",
 				"tag", j.event.Tag, "reaction", res.Reaction.ID, "error", res.Error)
-			r.Server.emitCorrelated("halite/reactor/error", j.event.Node, correlationOf(j.event),
+			r.Server.emitCorrelated("halostat/reactor/error", j.event.Node, correlationOf(j.event),
 				map[string]any{
 					"tag": j.event.Tag, "file": file,
 					"reaction": res.Reaction.ID, "error": res.Error,
@@ -603,7 +603,7 @@ func (r *Reactor) reportError(j reactorJob, file string, err error) {
 	r.Server.m().reactorFailures.With("prepare").Inc()
 	r.Server.warn("a reaction could not be prepared",
 		"tag", j.event.Tag, "file", file, "error", err.Error())
-	r.Server.emitCorrelated("halite/reactor/error", j.event.Node, correlationOf(j.event),
+	r.Server.emitCorrelated("halostat/reactor/error", j.event.Node, correlationOf(j.event),
 		map[string]any{"tag": j.event.Tag, "file": file, "error": err.Error()})
 	if r.Handled != nil {
 		r.Handled(j.event.Tag, []ReactionResult{{Error: err.Error()}})

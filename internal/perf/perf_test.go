@@ -37,10 +37,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // method is how a target is measured, in SPEC 30's own words.
@@ -90,7 +90,7 @@ var targets = []target{
 		// The row names two numbers and only one of them has something
 		// behind it. There is no compiled-pillar cache on the hub -- the
 		// node's `pillar_cache_disk` is an outage copy and speeds nothing
-		// up, and `halite_pillar_cache_hits_total` is one of the two metric
+		// up, and `halostat_pillar_cache_hits_total` is one of the two metric
 		// families of SPEC 26.2 that nothing registers -- so the cold
 		// number is measured and the cached one has nothing to measure.
 		// Benchmarking a second compile and calling it "cached" would

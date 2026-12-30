@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `hostname` and `sysctl`, driven against the machine this runs on.
@@ -35,7 +35,7 @@ import (
 // atomic replace this module does — write a temporary file beside it,
 // rename over it — fails with `device or resource busy`. That is the
 // container rather than the module, on a file that is an ordinary one
-// everywhere halite actually runs, and it is why both of these need a
+// everywhere halostat actually runs, and it is why both of these need a
 // machine rather than an image.
 //
 // # They put everything back
@@ -48,18 +48,18 @@ import (
 //
 // # Why they skip everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1`, and nothing sets it by accident. Renaming the
+// `HALOSTAT_SYSTEM_LIVE=1`, and nothing sets it by accident. Renaming the
 // machine somebody is working on is not a thing to do because they typed
 // `go test ./...`.
 
 // system skips unless this is a machine that has been offered up.
 func system(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; these change the kernel and the hostname")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; these change the kernel and the hostname")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and this is not root; both modules here declare that they need it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and this is not root; both modules here declare that they need it")
 	}
 	return realCtx(t)
 }
@@ -332,10 +332,10 @@ func TestLiveHostnameStateConvergesOnTheNameTheMachineHas(t *testing.T) {
 // this on yet is not knowable from here.
 func liveSysctlKey(t *testing.T) (name, probe string) {
 	t.Helper()
-	if v := os.Getenv("HALITE_SYSCTL_KEY"); v != "" {
-		want := os.Getenv("HALITE_SYSCTL_VALUE")
+	if v := os.Getenv("HALOSTAT_SYSCTL_KEY"); v != "" {
+		want := os.Getenv("HALOSTAT_SYSCTL_VALUE")
 		if want == "" {
-			t.Fatalf("HALITE_SYSCTL_KEY names %q and HALITE_SYSCTL_VALUE is unset; "+
+			t.Fatalf("HALOSTAT_SYSCTL_KEY names %q and HALOSTAT_SYSCTL_VALUE is unset; "+
 				"a test with no value to set would pass by doing nothing", v)
 		}
 		return v, want
@@ -346,7 +346,7 @@ func liveSysctlKey(t *testing.T) (name, probe string) {
 	case "freebsd", "openbsd", "netbsd", "darwin":
 		return "kern.ipc.somaxconn", "1023"
 	}
-	t.Skipf("no known-harmless sysctl for %s; set HALITE_SYSCTL_KEY and HALITE_SYSCTL_VALUE", runtime.GOOS)
+	t.Skipf("no known-harmless sysctl for %s; set HALOSTAT_SYSCTL_KEY and HALOSTAT_SYSCTL_VALUE", runtime.GOOS)
 	return "", ""
 }
 
@@ -369,7 +369,7 @@ func TestLiveSysctlSetsARealKernelParameter(t *testing.T) {
 	t.Logf("%s is %q on this %s kernel", name, original, runtime.GOOS)
 	if original == want {
 		t.Fatalf("%s is already %q, so setting it would prove nothing; "+
-			"choose another value with HALITE_SYSCTL_VALUE", name, want)
+			"choose another value with HALOSTAT_SYSCTL_VALUE", name, want)
 	}
 	t.Cleanup(func() {
 		if _, err := r.Exec.Call(c, "sysctl.assign",
@@ -421,7 +421,7 @@ func TestLiveSysctlGetCannotAssign(t *testing.T) {
 	original := strings.TrimSpace(res.Stdout)
 	if original == want {
 		t.Fatalf("%s is already %q, so an assignment would be invisible; "+
-			"choose another value with HALITE_SYSCTL_VALUE", name, want)
+			"choose another value with HALOSTAT_SYSCTL_VALUE", name, want)
 	}
 	t.Cleanup(func() {
 		if _, err := c.Run(exec.Command{Argv: []string{"sysctl", name + "=" + original}}); err != nil {
@@ -459,7 +459,7 @@ func TestLiveSysctlPresentSetsAndPersists(t *testing.T) {
 	c := system(t)
 	r := New()
 	name, want := liveSysctlKey(t)
-	conf := t.TempDir() + "/99-halite-live.conf"
+	conf := t.TempDir() + "/99-halostat-live.conf"
 
 	before, err := r.Exec.Call(c, "sysctl.get", value.MapOf("name", name))
 	if err != nil {
@@ -536,17 +536,17 @@ func TestLiveSysctlPresentSetsAndPersists(t *testing.T) {
 func TestLiveSysctlRefusesAParameterThisKernelDoesNotHave(t *testing.T) {
 	c := system(t)
 	r := New()
-	conf := t.TempDir() + "/99-halite-live.conf"
+	conf := t.TempDir() + "/99-halostat-live.conf"
 
 	out, err := r.States.Call(c, "sysctl.present", value.MapOf(
-		"name", "halite.no.such.parameter", "value", "1", "config", conf))
+		"name", "halostat.no.such.parameter", "value", "1", "config", conf))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if out.Succeeded() {
 		t.Fatalf("a parameter this kernel does not have was accepted: %+v", out)
 	}
-	if !strings.Contains(out.Comment, "halite.no.such.parameter") {
+	if !strings.Contains(out.Comment, "halostat.no.such.parameter") {
 		t.Errorf("the refusal does not name the parameter: %q", out.Comment)
 	}
 	if _, err := os.Stat(conf); err == nil {
@@ -598,7 +598,7 @@ func requireToolOfDistros(t *testing.T, tool string, present bool, distros ...st
 	os := liveOSName(t)
 	for _, d := range distros {
 		if os == d {
-			t.Fatalf("this is %s and it has no %s; HALITE_SYSTEM_LIVE says the tools are here", os, tool)
+			t.Fatalf("this is %s and it has no %s; HALOSTAT_SYSTEM_LIVE says the tools are here", os, tool)
 		}
 	}
 	t.Skipf("%s is %s's and this node's os grain is %q; there is nothing here to drive",
@@ -610,7 +610,7 @@ func requireToolOfDistros(t *testing.T, tool string, present bool, distros ...st
 //
 // # Why a missing tool is normally a failure here
 //
-// Setting `HALITE_SYSTEM_LIVE=1` is a claim: this machine has the tools
+// Setting `HALOSTAT_SYSTEM_LIVE=1` is a claim: this machine has the tools
 // and you may drive them. The gates in this package have always treated
 // a missing tool as a *failure* rather than a skip, deliberately,
 // because a live suite that skips its way to green has tested nothing
@@ -638,7 +638,7 @@ func requireToolOfFamilies(t *testing.T, tool string, present bool, families ...
 	family := liveOSFamily(t)
 	for _, f := range families {
 		if family == f {
-			t.Fatalf("this is a %s node and it has no %s; HALITE_SYSTEM_LIVE says the tools are here",
+			t.Fatalf("this is a %s node and it has no %s; HALOSTAT_SYSTEM_LIVE says the tools are here",
 				family, tool)
 		}
 	}

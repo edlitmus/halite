@@ -7,14 +7,14 @@ import (
 
 // Running a script on Windows.
 //
-// The temporary copy was written as `halite-script-1234` with no
+// The temporary copy was written as `halostat-script-1234` with no
 // extension at all, and CreateProcess will not run such a file: every
 // cmd.script and cmd.script_retcode failed with
 //
-//	exec: "C:\...\halite-script-2041220917": executable file not found in %PATH%
+//	exec: "C:\...\halostat-script-2041220917": executable file not found in %PATH%
 //
 // which names an absolute path and then says it is not on PATH, so it
-// reads as a bug in halite rather than as what it is. What decides how a
+// reads as a bug in halostat rather than as what it is. What decides how a
 // file runs here is its extension, and for two of the kinds an estate
 // actually ships it is not the shell that runs it either.
 

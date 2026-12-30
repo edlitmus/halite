@@ -42,11 +42,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/pki"
 )
 
-// kexGroups is every group go1.27.4 implements for the TLS version halite
+// kexGroups is every group go1.27.4 implements for the TLS version halostat
 // speaks, in the library's own preference order, except P-521, which SPEC
 // has never listed and nobody has asked for.
 var kexGroups = []tls.CurveID{

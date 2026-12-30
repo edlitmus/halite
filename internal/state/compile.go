@@ -7,13 +7,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fnmatch"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // ErrNotFound is what a Loader returns for an SLS name that does not
@@ -555,7 +555,7 @@ func (c *Compiler) resolveInverseRequisites(out *Compiled) {
 // both and did nothing: the states it might have named ran and passed
 // although `a` had failed, so the requisite was dropped without a word.
 // A refusal is the safer reading of a requisite that cannot attach;
-// halite refuses an `_in` naming an undeclared ID for the same reason,
+// halostat refuses an `_in` naming an undeclared ID for the same reason,
 // and so does Salt. DIVERGENCE 5.476.
 func (c *Compiler) inverseToSLS(out *Compiled, sls string, kind ReqKind, ref ReqRef, pos value.Pos, fromSLS, fromID string) {
 	if fnmatch.HasMeta(sls) {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func liveTmpfsRegistry() *Registries {
@@ -69,8 +69,8 @@ func TestLiveTmpfsSeesAFreshlyMountedOne(t *testing.T) {
 	if runtime.GOOS != "freebsd" && runtime.GOOS != "linux" {
 		t.Skipf("this mounts a real tmpfs; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this mount a real tmpfs")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this mount a real tmpfs")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("mounting a filesystem needs root")

@@ -27,10 +27,10 @@ You use grains in two ways:
 On a node (no hub needed):
 
 ```sh
-halite-node grains get os --local
-halite-node grains item os osrelease --local
-halite-node grains ls --local
-halite-node grains items --local
+halostat-node grains get os --local
+halostat-node grains item os osrelease --local
+halostat-node grains ls --local
+halostat-node grains items --local
 ```
 
 ```
@@ -48,9 +48,9 @@ From the hub, against any set of nodes, using the execution functions of
 the same names:
 
 ```sh
-halite-hub run '*' grains.get os_family
-halite-hub run 'web*' grains.item osrelease
-halite-hub run -G 'os:Ubuntu' grains.items
+halostat-hub run '*' grains.get os_family
+halostat-hub run 'web*' grains.item osrelease
+halostat-hub run -G 'os:Ubuntu' grains.items
 ```
 
 `grains.get` walks nested grains with a colon: `grains.get
@@ -76,7 +76,7 @@ report the same families of facts from their own sources.
 | Virtualization | `virtual`, `virtual_subtype`, `container` |
 | Network | `ipv4`, `ipv6`, `ip_interfaces`, `ip4_interfaces`, `ip6_interfaces`, `hwaddr_interfaces`, `dns` |
 | Hardware | `manufacturer`, `productname`, `serialnumber`, `biosversion`, `biosreleasedate`, `uuid`, `chassis`, `efi`, `disks`, `ssds` |
-| Platform | `init`, `systemd`, `shell`, `path`, `systempath`, `locale_info`, `haliteversion`, `haliteversioninfo`, `saltversion`, `saltversioninfo` |
+| Platform | `init`, `systemd`, `shell`, `path`, `systempath`, `locale_info`, `halostatversion`, `halostatversioninfo`, `saltversion`, `saltversioninfo` |
 | Security | `selinux`, `apparmor`, `fips_enabled`, `fips_mode`, `fips_build`, `fips_module`, `secure_boot`, `tpm`, `lockdown` |
 
 A few that are worth knowing by heart:
@@ -94,7 +94,7 @@ A few that are worth knowing by heart:
 
 `id` is the node ID. It is chosen once, at enrollment, in this order:
 the `--id` flag, `node_id` in the configuration file, the
-`HALITE_NODE_ID` environment variable, the contents of the node's
+`HALOSTAT_NODE_ID` environment variable, the contents of the node's
 `node_id` file, the fully qualified domain name, then the host name.
 After enrollment the ID is written down and stays fixed, so a change of
 DHCP lease or DNS cannot make the same machine look like a new one.
@@ -103,7 +103,7 @@ The cloud instance ID step of SPEC 7.2 is not built. The
 
 ## Custom grains
 
-You often want facts halite cannot discover: which rack, which role,
+You often want facts halostat cannot discover: which rack, which role,
 which team owns the box. There are four ways to supply them, from least
 to most dynamic.
 
@@ -139,8 +139,8 @@ the grains are still collected — one bad script never costs the node its
 identity:
 
 ```
-/etc/halite/grains.d/30-slow.sh: timed out and was skipped
-/etc/halite/grains.d/40-bad.sh: exited non-zero and was skipped: … exec format error
+/etc/halostat/grains.d/30-slow.sh: timed out and was skipped
+/etc/halostat/grains.d/40-bad.sh: exited non-zero and was skipped: … exec format error
 ```
 
 The log line names the full path of the script. A script that exits with
@@ -182,7 +182,7 @@ is also a reason never to base security decisions on a grain.
 > a function this build ships`. Manage the `grains` file with a
 > `file.managed` state instead, which is better anyway: the file is then
 > in your tree, reviewed and versioned. Then run
-> `halite-hub run <target> saltutil.refresh_grains`.
+> `halostat-hub run <target> saltutil.refresh_grains`.
 
 ### Putting grains in the tree
 
@@ -190,7 +190,7 @@ Because the grains file is just a file, the declarative way to set a
 custom grain is a state:
 
 ```yaml
-/etc/halite/grains:
+/etc/halostat/grains:
   file.managed:
     - mode: '0644'
     - contents: |
@@ -198,7 +198,7 @@ custom grain is a state:
         rack: {{ pillar['rack'] }}
 ```
 
-(On FreeBSD the path is `/usr/local/etc/halite/grains`; the example tree
+(On FreeBSD the path is `/usr/local/etc/halostat/grains`; the example tree
 uses a map for this.) Applying it and refreshing makes the grain
 available for targeting.
 
@@ -207,7 +207,7 @@ available for targeting.
 - At node start.
 - Every `grains_refresh_interval` (default 30 minutes), when the node
   re-collects and pushes the result to the hub.
-- On demand: `halite-hub run <target> saltutil.refresh_grains`.
+- On demand: `halostat-hub run <target> saltutil.refresh_grains`.
 
 The hub keeps the **last grains each node reported**, and evaluates
 grain-based targeting against that cache ([chapter 13](13-targeting.md)).
@@ -249,9 +249,9 @@ The other grain functions: `grains.has_value` (is it set?),
 ## Using grains for targeting
 
 ```sh
-halite-hub run -G 'os:Ubuntu' test.ping
-halite-hub run -G 'osmajorrelease:24' status.uptime
-halite-hub run -C 'G@os_family:Debian and not G@virtual:kvm' test.ping
+halostat-hub run -G 'os:Ubuntu' test.ping
+halostat-hub run -G 'osmajorrelease:24' status.uptime
+halostat-hub run -C 'G@os_family:Debian and not G@virtual:kvm' test.ping
 ```
 
 The first form matches a grain by glob against its value; the compound

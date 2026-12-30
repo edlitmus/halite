@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // repoRoot is repotree.Root with a test's error handling.

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // An idle followed stream holds one channel on the bus, not one more for
@@ -51,7 +51,7 @@ func TestARecordAppendedAfterTheReadIsNotMissed(t *testing.T) {
 	var once sync.Once
 	l.server.streamAfterRead = func() {
 		once.Do(func() {
-			if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halite/test/between"}); err != nil {
+			if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halostat/test/between"}); err != nil {
 				t.Error(err)
 			}
 		})
@@ -75,7 +75,7 @@ func TestARecordAppendedAfterTheReadIsNotMissed(t *testing.T) {
 	}()
 	select {
 	case tag := <-got:
-		if tag != "halite/test/between" {
+		if tag != "halostat/test/between" {
 			t.Errorf("the stream delivered %q", tag)
 		}
 	case <-ctx.Done():

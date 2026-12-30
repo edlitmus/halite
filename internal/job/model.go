@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // ReturnSchema is the version of the return shape. SPEC 9.4 freezes it,
@@ -182,7 +182,7 @@ type Job struct {
 	// terminal abandons the batch with half the estate updated and no
 	// record of where it stopped. Here the hub owns it: the group has
 	// its own record, it survives the operator going home, and
-	// `halite-hub jobs resume` picks it up.
+	// `halostat-hub jobs resume` picks it up.
 	Batch Batch `json:"batch,omitempty"`
 	// Delivered is who the hub has attempted delivery to, which
 	// differs from Nodes while a batch is in flight. It is the record
@@ -431,7 +431,7 @@ func SigningPayload(j *Job) jobsign.Payload {
 // know whose it is, and the node used to treat that refusal like any
 // other: log one warning and drop the return. The job had run -- in
 // the case that found it, a node had replaced its own binary -- and the
-// operator's `halite-hub run` waited for an answer that was never
+// operator's `halostat-hub run` waited for an answer that was never
 // coming, which is the one outcome worse than a failure, because
 // nothing says what happened.
 //

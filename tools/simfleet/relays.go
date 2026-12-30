@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // ---- setup-relays ----

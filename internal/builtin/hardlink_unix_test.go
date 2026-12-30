@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A hard link is not a symbolic link, and every protection against a

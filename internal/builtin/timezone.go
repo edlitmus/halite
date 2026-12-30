@@ -10,11 +10,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerTimezone installs the timezone module of SPEC sections 15.2 and
@@ -523,7 +523,7 @@ func zoneFile(want string) (string, error) {
 // mid-change has either the old zone or the new one and never no zone at
 // all — /etc/localtime missing is UTC, silently.
 func replaceSymlink(path, target string) error {
-	tmp := path + ".halite-tmp"
+	tmp := path + ".halostat-tmp"
 	_ = os.Remove(tmp)
 	if err := os.Symlink(target, tmp); err != nil {
 		return err

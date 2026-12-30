@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A package name given to a language package manager is refused before it
@@ -26,7 +26,7 @@ import (
 // (which loads a Perl file as its configuration) are the same door.
 //
 // The runner records rather than runs, and every tool is declared present,
-// so what is asserted is the argv halite would have handed the tool --
+// so what is asserted is the argv halostat would have handed the tool --
 // and, for a refused call, that there was none at all.
 
 func langInjectionCtx(test bool) (*exec.Context, *exec.RecordingRunner) {

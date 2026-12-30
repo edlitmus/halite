@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func controlEngine() (*Engine, *[]Run, *sync.Mutex) {

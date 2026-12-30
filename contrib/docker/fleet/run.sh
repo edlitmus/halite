@@ -1,7 +1,7 @@
 #!/bin/sh
 # Drive the Debian row's modules against the real tools.
 #
-# HALITE_FLEET_LIVE is what the tests look for. Without it they skip, on
+# HALOSTAT_FLEET_LIVE is what the tests look for. Without it they skip, on
 # every machine including this one, because a test that installs packages
 # and relinks /etc/localtime is not one to run by accident on a laptop.
 #
@@ -27,14 +27,14 @@ echo "tzdata:       $(dpkg-query -W -f='${Version}' tzdata)"
 # like a defect in the module, and the first person to see it would go
 # looking in the wrong place.
 echo "--- what the run needs, all of it local"
-for f in /srv/halite-fleet/pkgs/Packages.gz /srv/halite-fleet/pkgs/InRelease /etc/apt/keyrings/halite-fleet.gpg; do
+for f in /srv/halostat-fleet/pkgs/Packages.gz /srv/halostat-fleet/pkgs/InRelease /etc/apt/keyrings/halostat-fleet.gpg; do
 	test -s "$f" || { echo "missing: $f"; exit 1; }
 done
-ls /srv/halite-fleet/pkgs/*.deb >/dev/null 2>&1 || {
+ls /srv/halostat-fleet/pkgs/*.deb >/dev/null 2>&1 || {
 	echo "no .deb was baked into the image; dpkg.bin_pkg_info cannot run"
 	exit 1
 }
-echo "packages:     $(ls /srv/halite-fleet/pkgs/*.deb | tr '\n' ' ')"
+echo "packages:     $(ls /srv/halostat-fleet/pkgs/*.deb | tr '\n' ' ')"
 
 # The run has no network: `make fleetcheck` starts this container with
 # `--network none`, so there is no interface but loopback and a test that
@@ -76,18 +76,18 @@ echo "interfaces:   loopback only"
 if [ "$#" -gt 0 ]; then
 	echo "run.sh drives the suite itself and takes no command; it was given: $*" >&2
 	echo "To poke around the image instead, override the entrypoint:" >&2
-	echo "  docker run --rm -it --entrypoint sh -v \"\$PWD\":/src -w /src halite-fleet:bookworm" >&2
+	echo "  docker run --rm -it --entrypoint sh -v \"\$PWD\":/src -w /src halostat-fleet:bookworm" >&2
 	exit 2
 fi
 
-export HALITE_FLEET_LIVE=1
-export HALITE_FLEET_PKGDIR=/srv/halite-fleet/pkgs
-export HALITE_FLEET_KEYRING=/etc/apt/keyrings/halite-fleet.gpg
+export HALOSTAT_FLEET_LIVE=1
+export HALOSTAT_FLEET_PKGDIR=/srv/halostat-fleet/pkgs
+export HALOSTAT_FLEET_KEYRING=/etc/apt/keyrings/halostat-fleet.gpg
 
 # What this leg claims, test by test.
 #
 # These are the tests that can only run here: the twelve gated on
-# HALITE_FLEET_LIVE, which this script alone sets, and the dpkg
+# HALOSTAT_FLEET_LIVE, which this script alone sets, and the dpkg
 # differential, which needs no root but needs a dpkg -- and the `linux`
 # leg's filter does not select the Dpkg family, so this container is the
 # only place in CI it executes (5.633).
@@ -96,7 +96,7 @@ export HALITE_FLEET_KEYRING=/etc/apt/keyrings/halite-fleet.gpg
 # things the leg asserts: a test renamed, deleted or newly skipping must
 # fail it rather than quietly shorten it. `internal/buildpolicy`'s
 # fleetproof_test.go holds this list to the tree in the other direction,
-# so a thirteenth test gated on HALITE_FLEET_LIVE fails `make check`
+# so a thirteenth test gated on HALOSTAT_FLEET_LIVE fails `make check`
 # until it is named here.
 #
 # The subtest is named too. It is the one that asserts a Debian machine's

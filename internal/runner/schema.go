@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // Returns renders the run in Salt's per-state return shape.
@@ -293,7 +293,7 @@ func (r *RunResult) Nested(colour bool) string {
 
 // saltDuration is a state's duration as Salt's state.py computes it:
 // whole microseconds, divided by 1000.0. So 293.725µs is 0.293 and not
-// 0.293725, and a return from halite reads like one from Salt.
+// 0.293725, and a return from halostat reads like one from Salt.
 func saltDuration(d time.Duration) float64 {
 	return float64(d.Microseconds()) / 1000.0
 }

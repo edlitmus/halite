@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **The handbook's reactor example gives a node's event nothing to run.**
@@ -40,7 +40,7 @@ func TestTheHandbookReactorExampleRunsNothingANodeWrites(t *testing.T) {
 		"config-changed.sls": exampleFile(t, "reactor/config-changed.sls"),
 	}, `
 reactor:
-  - tag: 'halite/beacon/*/filechanges/**'
+  - tag: 'halostat/beacon/*/filechanges/**'
     sls: ['$DIR/config-changed.sls']
     principal: 'reactor:watch'
 `)
@@ -60,7 +60,7 @@ reactor:
 		"/etc/motd\n\npwn:\n  local.cmd.run:\n    - tgt: '*'\n    - arg:\n      - id\n",
 	} {
 		r.Offer(&eventbus.Event{
-			Tag: "halite/beacon/web1.example/filechanges/etc/motd", Node: "web1.example",
+			Tag: "halostat/beacon/web1.example/filechanges/etc/motd", Node: "web1.example",
 			Data: map[string]any{"path": path},
 		})
 		var res []ReactionResult

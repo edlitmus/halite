@@ -3,7 +3,7 @@ package atomicfile
 import (
 	"os"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // chmodTemp sets the permissions the finished file will have, before the

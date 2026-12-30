@@ -4,10 +4,10 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // nodeList is `GET /v1/nodes`: every node with its grains, whether it

@@ -29,7 +29,7 @@ const (
 // `<state_dir>/evidence-anchors/<node id>.jsonl`.
 //
 // Declared here rather than in the hub because two programs read it --
-// the hub writes it and `halite-node verify-evidence --anchors` checks a
+// the hub writes it and `halostat-node verify-evidence --anchors` checks a
 // chain against it -- and a line format declared twice is a pair that
 // will one day disagree. Every field after Result carries `omitempty`,
 // for the reason Record's later fields do: a line an older hub wrote must

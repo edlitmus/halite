@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func fileManaged() Signature {
@@ -191,7 +191,7 @@ func TestDescribeNamesTheDangerousFlags(t *testing.T) {
 // SPEC section 9.2: a command line argument arrives as a string, because
 // the parser refuses to guess at its type. The declared type is what
 // converts it, and without that every numeric parameter was unusable from
-// `halite-node call`.
+// `halostat-node call`.
 func TestDeclaredTypeConvertsACommandLineString(t *testing.T) {
 	s := Signature{Module: "m", Function: "f", Params: []Param{
 		{Name: "count", Type: Int},

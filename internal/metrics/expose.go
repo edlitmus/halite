@@ -9,7 +9,7 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // ContentType is what a scraper is told the body is.
@@ -174,13 +174,13 @@ func formatFloat(v float64) string {
 	return strconv.FormatFloat(v, 'g', -1, 64)
 }
 
-// BuildInfo registers `halite_build_info`, the SPEC 26.2 family whose
+// BuildInfo registers `halostat_build_info`, the SPEC 26.2 family whose
 // value is always 1 and whose labels are the point.
 func (r *Registry) BuildInfo(component string) {
 	if r == nil {
 		return
 	}
-	g := r.Gauge("halite_build_info",
+	g := r.Gauge("halostat_build_info",
 		"Build identity; the value is always 1 and the labels carry the information.",
 		"component", "version", "commit", "go_version", "fips")
 	g.With(component, version.Version, version.Commit, runtime.Version(), strconv.FormatBool(version.FIPS())).Set(1)

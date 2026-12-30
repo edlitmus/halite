@@ -1,6 +1,6 @@
 # The life of a job
 
-<!-- abstract: A walk through the source from the command `halite-hub run '*' test.ping` to the answer on the terminal: authorize, resolve, record, deliver, check, execute, return, gather. -->
+<!-- abstract: A walk through the source from the command `halostat-hub run '*' test.ping` to the answer on the terminal: authorize, resolve, record, deliver, check, execute, return, gather. -->
 <!-- kind: concept -->
 <!-- index: life of a job; job flow; dispatch; submit; Policy.Authorize; resolve; Jobs.Put; subscribe; acceptJob; Guard.Admit; executeJob; postReturns; returned; completeIfDone; gather; replay cache; nonce; halite.job/1 -->
 
@@ -8,7 +8,7 @@ The best way to understand how the parts fit is to follow one request all the wa
 through. This is the path of
 
 ```sh
-halite-hub run web1.lab test.ping
+halostat-hub run web1.lab test.ping
 ```
 
 from the keyboard to the line `web1.lab: True`, with the function or file where
@@ -18,14 +18,14 @@ this build; use `grep` if a refactor has moved one.
 ```
  operator                       hub                                   node
  ────────                       ───                                   ────
- cmd/halite-hub/run.go
+ cmd/halostat-hub/run.go
    runRun ── POST /v1/jobs ───▶ internal/hub/jobs.go  submit
                                   Policy.Authorize         (deny by default)
                                 internal/hub/dispatch.go  Dispatch
                                   resolve (target.Matcher) (who matches?)
                                   Jobs.Put                 (record BEFORE delivery)
-                                  emit halite/job/<jid>/new
-                                  write job to each stream ──────────▶ cmd/halite-node
+                                  emit halostat/job/<jid>/new
+                                  write job to each stream ──────────▶ cmd/halostat-node
                                                                         acceptJob
                                                                           Guard.Admit  (replay, nonce, expiry)
                                                                           signature check, queue
@@ -39,7 +39,7 @@ this build; use `grep` if a refactor has moved one.
    exit status
 ```
 
-## 1. The operator's side: `cmd/halite-hub/run.go`
+## 1. The operator's side: `cmd/halostat-hub/run.go`
 
 `runRun` parses the command line (`resolveTarget` turns `-G 'os:Ubuntu'` or a bare
 glob into a target kind and expression, and separates the function and its
@@ -103,7 +103,7 @@ schema marker (`halite.job/1`) so that an older hub refuses to rewrite a record 
 newer one wrote. The job is **written to disk before any node is sent it**: that
 ordering is why a caller who disconnects loses nothing, why a missing return is
 detectable, and why `jobs show` works for a job that never reached a node.
-`halite/job/<jid>/new` goes onto the event bus (`internal/eventbus`).
+`halostat/job/<jid>/new` goes onto the event bus (`internal/eventbus`).
 
 Then delivery. A batched job is handed to a goroutine owned by the hub
 (`runBatches`), so closing the operator's terminal does not abandon it; an
@@ -112,7 +112,7 @@ the connected nodes the job is written as a line of NDJSON to each node's open
 **subscribe stream** (`internal/hub/subscribe.go`, `subscribe`), through the same
 mutual-TLS HTTP/2 connection the node dialled.
 
-## 5. The node receives it: `cmd/halite-node/enroll.go`
+## 5. The node receives it: `cmd/halostat-node/enroll.go`
 
 The connected agent reads the stream. For a `job` message it calls `acceptJob`,
 which builds a `job.Job` from the message and offers it to the executor:
@@ -121,7 +121,7 @@ which builds a `job.Job` from the message and offers it to the executor:
 if err := n.executor.Offer(j); err != nil { n.refuse(j, err); return }
 ```
 
-Before anything runs, `executor.Offer` (`cmd/halite-node/execute.go`) makes the
+Before anything runs, `executor.Offer` (`cmd/halostat-node/execute.go`) makes the
 checks, in this order. First, `guard.Check` (`internal/job/guard.go`) asks three
 questions. Has this JID been run here? Has this nonce been seen? Is the expiry in
 the past?
@@ -159,7 +159,7 @@ that is too large is cut to fit (`fitReturn`). It is a separate
 
 On the hub, `returned` (`internal/hub/jobs.go`) validates the node's identity from
 its certificate, files the return (`Jobs.AddReturn`), emits
-`halite/job/<jid>/ret/<node>` (and `halite/state/<jid>/<node>/ok|failed` for a state
+`halostat/job/<jid>/ret/<node>` (and `halostat/state/<jid>/<node>/ok|failed` for a state
 run), and calls `completeIfDone`, which marks the job `complete` when every expected
 respondent has answered.
 

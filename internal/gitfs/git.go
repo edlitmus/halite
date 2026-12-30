@@ -11,8 +11,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // run invokes git and returns its standard output.

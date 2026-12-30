@@ -12,12 +12,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // MineEntry is one function's published data for one node.
@@ -292,7 +292,7 @@ func (s *Server) minePublish(w http.ResponseWriter, r *http.Request, nodeID stri
 		return
 	}
 	s.info("mine updated", "node_id", nodeID, "functions", len(functions), "replace", req.Replace)
-	s.emit("halite/mine/"+nodeID+"/update", nodeID, map[string]any{
+	s.emit("halostat/mine/"+nodeID+"/update", nodeID, map[string]any{
 		"functions": int64(len(functions)),
 	})
 	transport.WriteJSON(w, http.StatusOK, transport.MineResponse{NodeID: nodeID})

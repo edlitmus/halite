@@ -13,9 +13,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // subscribed opens a stream for client and waits until the hub has
@@ -132,7 +132,7 @@ func TestTheHubRefusesANodeOverItsConnectionCap(t *testing.T) {
 	if err := reg.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), "halite_hub_node_connect_refused_total 1\n") {
+	if !strings.Contains(out.String(), "halostat_hub_node_connect_refused_total 1\n") {
 		t.Errorf("the refusal was not counted once:\n%s", grepLines(out.String(), "refused"))
 	}
 }

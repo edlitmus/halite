@@ -5,7 +5,7 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // win_task off Windows.

@@ -77,7 +77,7 @@ func ExecutablePlatform(path, override string) (string, error) {
 	hdr, err := readHeader(path)
 	if err != nil {
 		return "", fmt.Errorf("cannot tell what platform %s is for: %v; "+
-			"halite reads the platform from an ELF, Mach-O or PE header "+
+			"halostat reads the platform from an ELF, Mach-O or PE header "+
 			"and will not guess it", path, err)
 	}
 
@@ -164,7 +164,7 @@ func readHeader(path string) (header, error) {
 		case macho.CpuArm64:
 			arch = "arm64"
 		default:
-			return header{}, fmt.Errorf("Mach-O cpu type %v is not one halite maps to a GOARCH", f.Cpu)
+			return header{}, fmt.Errorf("Mach-O cpu type %v is not one halostat maps to a GOARCH", f.Cpu)
 		}
 		return header{format: "Mach-O", os: "darwin", arch: arch}, nil
 	}
@@ -189,7 +189,7 @@ func readHeader(path string) (header, error) {
 		case pe.IMAGE_FILE_MACHINE_ARMNT:
 			arch = "arm"
 		default:
-			return header{}, fmt.Errorf("PE machine type %#x is not one halite maps to a GOARCH", f.Machine)
+			return header{}, fmt.Errorf("PE machine type %#x is not one halostat maps to a GOARCH", f.Machine)
 		}
 		return header{format: "PE", os: "windows", arch: arch}, nil
 	}
@@ -222,7 +222,7 @@ func elfArch(f *elf.File) (string, error) {
 	case f.Machine == elf.EM_LOONGARCH && is64:
 		return "loong64", nil
 	}
-	return "", fmt.Errorf("ELF machine %v (%v) is not one halite maps to a GOARCH", f.Machine, f.Class)
+	return "", fmt.Errorf("ELF machine %v (%v) is not one halostat maps to a GOARCH", f.Machine, f.Class)
 }
 
 // elfOS is what the ELF header alone says about the operating system,

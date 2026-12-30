@@ -1,8 +1,8 @@
 # Roll a new version of the web tier, a node at a time, and record a
 # rollback if a step fails.
 #
-# Rehearse:  halite-hub orch run rolling-update --test --pillar '{"version": "1.2"}'
-# Run:       halite-hub orch run rolling-update --pillar '{"version": "1.2"}'
+# Rehearse:  halostat-hub orch run rolling-update --test --pillar '{"version": "1.2"}'
+# Run:       halostat-hub orch run rolling-update --pillar '{"version": "1.2"}'
 #
 # An orchestration sees the `pillar` the caller passed and nothing else:
 # the hub is not a node and has no pillar of its own.
@@ -12,7 +12,7 @@ announce_start:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/rollout_started
+        tag: halostat/audit/rollout_started
         data:
           version: "{{ version }}"
 
@@ -45,7 +45,7 @@ roll_back:
     - name: cmd.run
     - tgt: 'web*'
     - arg:
-      - echo "rolling back {{ version }}" >> /tmp/halite-rollback.log
+      - echo "rolling back {{ version }}" >> /tmp/halostat-rollback.log
     - onfail:
       - salt: apply_web
       - salt: verify_web
@@ -54,7 +54,7 @@ announce_done:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/rollout_finished
+        tag: halostat/audit/rollout_finished
         data:
           version: "{{ version }}"
     - require:

@@ -6,7 +6,7 @@
 
 A **state** says how one thing should be. An **SLS file** is a text file
 holding a set of states. This chapter is the grammar: how to write them,
-how they combine, and how to see what halite understood. The next two
+how they combine, and how to see what halostat understood. The next two
 chapters add ordering ([chapter 6](06-requisites.md)) and templating
 ([chapter 7](07-templates.md)).
 
@@ -17,7 +17,7 @@ enough to read every example in this handbook.
 
 **A mapping** is `key: value` pairs, nested by indenting with spaces.
 Indentation is the structure; use two spaces and **never tabs** (a tab
-is an error, and halite names the line).
+is an error, and halostat names the line).
 
 ```yaml
 nginx:
@@ -51,9 +51,9 @@ contents in place:
 ```
 
 YAML has traps, and this one dialect of it is what the predecessor
-tools use, so the traps are real. halite either removes them or says so:
+tools use, so the traps are real. halostat either removes them or says so:
 
-| Trap | What happens in halite |
+| Trap | What happens in halostat |
 |---|---|
 | `mode: 0644` is the *number* 420 (octal), not a mode | **Refused** with an explanation. Write `mode: '0644'`. |
 | `yes`, `no`, `on`, `off` are booleans, so `name: no` is `false` (the single letters `y` and `n` stay strings) | Accepted, because existing trees depend on it, but **every use is a warning** naming file and line (`"yes" resolves to the boolean true under YAML 1.1; quote it to keep the string`). Quote it. |
@@ -163,7 +163,7 @@ ID.
 You do not need to memorise arguments. The binary documents itself:
 
 ```sh
-halite-node call sys.state_doc file.managed --local
+halostat-node call sys.state_doc file.managed --local
 ```
 
 ```
@@ -323,7 +323,7 @@ converged.
 
 > **Not built:** the state options `runas` and `umask` on a *state*
 > apply only to a state that runs a command, such as `cmd.run`. On a
-> state that runs no command, such as `file.managed`, halite accepts them
+> state that runs no command, such as `file.managed`, halostat accepts them
 > and they have no effect. Also, `parallel: True` runs states in order
 > with a warning. The [ledger](../DIVERGENCE.md) records both (sections
 > 4.3 and 4.4).
@@ -345,7 +345,7 @@ touching a machine.
 
 ## The modules you will use most
 
-halite ships a large library of state modules. The ones nearly every tree
+halostat ships a large library of state modules. The ones nearly every tree
 begins with:
 
 | Module | Manages | Typical functions |
@@ -365,7 +365,7 @@ begins with:
 | `firewall`, `iptables`, `nftables`, `firewalld` | Firewalls | `allowed`, `denied`, `enabled`, chains and rules |
 | `x509` | Certificates and keys | per function |
 
-The full list for your build is `halite-node call sys.list_state_modules
+The full list for your build is `halostat-node call sys.list_state_modules
 --local`, and [chapter 11](11-modules.md) describes the library as a
 whole, the platform differences, and the evidence level of each module.
 
@@ -376,17 +376,17 @@ There are two directions to run in. From a node's own command line
 
 | Command | Does |
 |---|---|
-| `halite-node state apply` | Apply the **highstate**: everything the top file assigns this node. |
-| `halite-node state apply web.nginx common` | Apply only the named SLS files. |
-| `halite-node state sls web.nginx` | Same, spelt as a state-only command. |
-| `halite-node state highstate` | Alias for `apply` with no arguments. |
-| `halite-node state apply --test` | Rehearse. |
+| `halostat-node state apply` | Apply the **highstate**: everything the top file assigns this node. |
+| `halostat-node state apply web.nginx common` | Apply only the named SLS files. |
+| `halostat-node state sls web.nginx` | Same, spelt as a state-only command. |
+| `halostat-node state highstate` | Alias for `apply` with no arguments. |
+| `halostat-node state apply --test` | Rehearse. |
 
 and from the hub, at nodes, covered in [chapter 14](14-remote-execution.md):
 
 ```sh
-halite-hub run 'web*' state.apply
-halite-hub run 'web*' state.apply web.nginx --test
+halostat-hub run 'web*' state.apply
+halostat-hub run 'web*' state.apply web.nginx --test
 ```
 
 Pick the output with `--out`:
@@ -401,26 +401,26 @@ Pick the output with `--out`:
 
 ## Looking inside the compiler
 
-Applying a state goes through stages, and halite shows each. When a tree
+Applying a state goes through stages, and halostat shows each. When a tree
 does something you did not expect, work forward through them:
 
 | Command | Shows |
 |---|---|
-| `halite-node lint FILE` | Whether a file *renders and parses*: templates and YAML only. Catches syntax, tabs, duplicate keys, YAML-boolean warnings. |
-| `halite-node state show_top` | Which SLS files the top file assigns this node. |
-| `halite-node state show_states` | The IDs that will run, in order. |
-| `halite-node state show_highstate` | The assembled structure: every file rendered, includes merged, extends applied. |
-| `halite-node state show_lowstate` | The final, flat, ordered list with all requisites resolved: **exactly what runs**. |
-| `halite-node state show_sls NAME` | One SLS file's assembled content. |
+| `halostat-node lint FILE` | Whether a file *renders and parses*: templates and YAML only. Catches syntax, tabs, duplicate keys, YAML-boolean warnings. |
+| `halostat-node state show_top` | Which SLS files the top file assigns this node. |
+| `halostat-node state show_states` | The IDs that will run, in order. |
+| `halostat-node state show_highstate` | The assembled structure: every file rendered, includes merged, extends applied. |
+| `halostat-node state show_lowstate` | The final, flat, ordered list with all requisites resolved: **exactly what runs**. |
+| `halostat-node state show_sls NAME` | One SLS file's assembled content. |
 
 `lint` does not know about modules, so it cannot catch `file.managd`;
 `show_lowstate` (or `apply --test`) compiles the tree and can. Use both:
 `lint` in an editor hook for fast feedback, `show_lowstate` in CI.
 
-Give `halite-node lint` the roots (`--local --file-root DIR --pillar-root
+Give `halostat-node lint` the roots (`--local --file-root DIR --pillar-root
 DIR`) when the file imports another, as the example tree's
 `{% from "webserver/map.jinja" import nginx with context %}` does; without
-roots there is nothing to resolve the import against. `halite-hub lint`
+roots there is nothing to resolve the import against. `halostat-hub lint`
 takes any number of files (not a directory) and is the one to point at
 files that import nothing, such as a top file or a policy. For auditing
 an entire tree before migrating it, see
@@ -430,7 +430,7 @@ To see what a template produced, ask for the rendered text with line
 numbers pointing back at the source:
 
 ```sh
-halite-node lint states/webserver/nginx.sls --rendered --local \
+halostat-node lint states/webserver/nginx.sls --rendered --local \
   --file-root states --pillar-root pillar
 ```
 
@@ -458,7 +458,7 @@ json` plus a tool that filters on `result == false` finds the failures.
 - A state is **ID → module.function → arguments**; the ID is unique in
   the whole tree and the `name` defaults to it.
 - SLS files are YAML. **Quote file modes**; **quote `yes`/`no`**; spaces
-  only. halite refuses or warns about each trap.
+  only. halostat refuses or warns about each trap.
 - `include` pulls files in; `extend` adjusts what you included;
   `exclude` removes; the **top file** assigns SLS files to nodes.
 - `unless`, `onlyif`, `creates`, `order`, `failhard`, `retry`, `timeout`

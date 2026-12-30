@@ -3,9 +3,9 @@ package hub
 import (
 	"encoding/json"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // secrets is the hub's redactor's set: the one its pillar compiles teach.
@@ -47,7 +47,7 @@ func (s *Server) secrets() *redact.Set {
 //
 // **Why the hub's own set is enough, and where it is not.** A node asks
 // the hub to compile its pillar for every job it runs, state or not
-// (`runFunction` and `runStateJob` in cmd/halite-node/execute.go both
+// (`runFunction` and `runStateJob` in cmd/halostat-node/execute.go both
 // call `compilePillarOrErr`), and the hub's compile hands every value it
 // decrypts to this set through OnSecret before it answers. The node's
 // own set is seeded from that same answer (`seedPillarSecrets`, from

@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Highstate renders one host's state return the way Salt's highstate
@@ -17,14 +17,14 @@ import (
 //
 // It is a port of `_format_host` in Salt 3007.1's
 // salt/output/highstate.py, and of salt/output/nested.py for the
-// changes, both read from the source. Both `halite-node state ...`
+// changes, both read from the source. Both `halostat-node state ...`
 // (as the host `local`, which is what `salt-call --local` prints) and
-// `halite-hub run ... state.*` (as each node) go through it, so the two
+// `halostat-hub run ... state.*` (as each node) go through it, so the two
 // cannot drift apart again, and `TestHighstateMatchesSalt` in
 // internal/saltdiff renders one of Salt's own returns with Salt's own
 // outputter and with this and requires the same text. DIVERGENCE 5.245.
 //
-// What it does not port, because Salt's defaults leave it off or halite
+// What it does not port, because Salt's defaults leave it off or halostat
 // never produces it: colour; the terse, mixed, changes and filter
 // `state_output` modes; `state_compress_ids`; `state_output_pct`; and
 // the recursive rendering of an orchestration's changes as nested
@@ -122,7 +122,7 @@ func Highstate(host string, returns *value.Map, secrets *redact.Set) string {
 		lines = append(lines, "     Changes:   "+ctext)
 
 		// Salt counts a state as warned when its return has the key.
-		// halite's always has it, empty when there were none, so an
+		// halostat's always has it, empty when there were none, so an
 		// empty list counts as no key.
 		if w, ok := ret.Get("warnings"); ok && !emptyList(w) {
 			count("warnings")

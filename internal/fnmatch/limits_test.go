@@ -195,7 +195,7 @@ func TestTheCacheIsSafeForConcurrentUse(t *testing.T) {
 	}
 }
 
-const cacheHelperEnv = "HALITE_FNMATCH_CACHE_HELPER"
+const cacheHelperEnv = "HALOSTAT_FNMATCH_CACHE_HELPER"
 
 // TestCacheMemoryHelper is the child for TestDistinctPatternsDoNotHoldMemory.
 func TestCacheMemoryHelper(t *testing.T) {

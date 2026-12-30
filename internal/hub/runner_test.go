@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // call runs a runner over the wire and fails the test if the request
@@ -203,7 +203,7 @@ func (l *lab) connectSilent(t *testing.T, client *transport.Client, nodeID, grai
 	return func() { cancel(); <-stopped }
 }
 
-// The jobs runners read the same cache `halite-hub jobs` reads, so a
+// The jobs runners read the same cache `halostat-hub jobs` reads, so a
 // reaction and an operator see one account of what happened.
 func TestJobsRunnersReadTheJobCache(t *testing.T) {
 	l := newLab(t).withJobs(t)
@@ -323,14 +323,14 @@ func TestEventRunnerSendsAndReplays(t *testing.T) {
 	l := newLab(t).withJobs(t).withEvents(t)
 	op := l.operator(t, "ed")
 
-	sent := mapOf(t, returned(t, call(t, op, "event.send", "halite/audit/deployed")))
-	if tag, _ := sent.Get("tag"); tag != "halite/audit/deployed" {
+	sent := mapOf(t, returned(t, call(t, op, "event.send", "halostat/audit/deployed")))
+	if tag, _ := sent.Get("tag"); tag != "halostat/audit/deployed" {
 		t.Errorf("event.send returned %v", sent)
 	}
 
 	res, err := op.Runner(context.Background(), transport.RunnerRequest{
 		Fun:   "event.replay",
-		Kwarg: map[string]any{"tag": "halite/audit/**", "from": "earliest"},
+		Kwarg: map[string]any{"tag": "halostat/audit/**", "from": "earliest"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -342,7 +342,7 @@ func TestEventRunnerSendsAndReplays(t *testing.T) {
 		t.Fatalf("event.replay returned %v", events)
 	}
 	record := mapOf(t, items[0])
-	if tag, _ := record.Get("_tag"); tag != "halite/audit/deployed" {
+	if tag, _ := record.Get("_tag"); tag != "halostat/audit/deployed" {
 		t.Errorf("the replayed event is %v", record.StringKeys())
 	}
 	// The principal is the certificate's, so a reaction firing on this
@@ -478,14 +478,14 @@ func jobIDOf(s string) job.ID { return job.ID(s) }
 //
 // `NodeCache.Get` reported absence as `(nil, nil)`: no data and no
 // error. Every caller checked the error; three of the four then
-// dereferenced the nil. `halite-hub runner pillar.show_pillar
+// dereferenced the nil. `halostat-hub runner pillar.show_pillar
 // node=ref-salt1` on a node that had not yet connected took the hub's
 // handler down with "invalid memory address or nil pointer
 // dereference", and `cache.grains` and `manage.versions` had the same
 // defect waiting behind them.
 //
 // The test enrolls a node and never connects it, which is exactly the
-// state between `halite-hub keys accept` and the node's first
+// state between `halostat-hub keys accept` and the node's first
 // subscribe, and asks each of the three for it.
 func TestARunnerAnswersForANodeThatHasNeverConnected(t *testing.T) {
 	l := newLab(t).withJobs(t).withPillar(t, map[string]string{

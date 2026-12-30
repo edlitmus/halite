@@ -9,7 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 // Tracer starts spans and hands the finished ones to an exporter.
@@ -21,7 +21,7 @@ import (
 // because a caller that has to guard eventually forgets to.
 type Tracer struct {
 	// Service is what this process calls itself in the exported
-	// resource: halite-hub, halite-node, halite-api.
+	// resource: halostat-hub, halostat-node, halostat-api.
 	Service string
 	// Version is the build identity, so a span can be attributed to the
 	// binary that produced it across an upgrade.
@@ -164,7 +164,7 @@ func (t *Tracer) Stop(ctx context.Context) {
 // Reported rather than logged per span: a hub under enough load to lose
 // spans would produce a log line per span, which costs more than the
 // tracing did. Both binaries expose it, with Dropped, as
-// halite_trace_spans_dropped_total; see Lost.
+// halostat_trace_spans_dropped_total; see Lost.
 func (t *Tracer) Failed() int64 {
 	if t == nil {
 		return 0
@@ -182,7 +182,7 @@ func (t *Tracer) Dropped() int64 {
 }
 
 // The reasons a span is lost, as the `reason` label of
-// halite_trace_spans_dropped_total. A queue that was full is Dropped and
+// halostat_trace_spans_dropped_total. A queue that was full is Dropped and
 // an export that failed is Failed.
 const (
 	LostQueueFull    = "queue_full"
@@ -193,7 +193,7 @@ const (
 // reason. Named here, once, so that the hub's family and the node's
 // cannot drift apart in name or help text: they are read by one alert.
 const (
-	LostMetric     = "halite_trace_spans_dropped_total"
+	LostMetric     = "halostat_trace_spans_dropped_total"
 	LostMetricHelp = "Spans this process recorded and never exported, by why: " +
 		"queue_full (the export queue was full) or export_failed (the exporter did not take the batch)."
 )

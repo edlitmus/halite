@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // **A target that matches on pillar needs the grant reading pillar
@@ -107,7 +107,7 @@ bindings:
 		}
 	}
 
-	// Without the table -- halite-api's policy -- a nodegroup cannot be
+	// Without the table -- halostat-api's policy -- a nodegroup cannot be
 	// expanded and is not refused on this ground; the hub, which has the
 	// table, is. The direct pillar forms need no table.
 	p.Nodegroups = nil

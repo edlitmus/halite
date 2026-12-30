@@ -1,4 +1,4 @@
-# halite build recipe.
+# halostat build recipe.
 #
 # The integrity controls of SPEC section 4.3 are not optional flags a
 # release engineer remembers: they are here, and internal/buildpolicy
@@ -10,7 +10,7 @@
 #   GOFLAGS=-mod=vendor  builds read the vendored allowlist
 #   GOPROXY=off          the build network is disabled
 
-BINARIES = halite-node halite-hub halite-api
+BINARIES = halostat-node halostat-hub halostat-api
 
 # `!=` rather than `$(shell ...)`: BSD make has no $(shell), and this
 # project is developed on FreeBSD. GNU make has supported `!=` since 4.0,
@@ -36,10 +36,10 @@ MAKE_BANG_PROBE != echo supported
 # The tag's leading `v` is dropped here, once, so that everything built
 # from it says the same version: a tag is `v0.1.0` and the version is
 # `0.1.0`. `git describe` keeps the `v`, and it reached the binaries'
-# stamp, the `haliteversioninfo` grain -- which split it as `["v0", 1, 0]`,
+# stamp, the `halostatversioninfo` grain -- which split it as `["v0", 1, 0]`,
 # a string where a tree compares numbers -- and every archive name, as
-# `halite-v0.1.0-linux-amd64.tar.gz`, while the release notes and the
-# README fetch `halite-0.1.0-...`. Only a `v` followed by a digit is
+# `halostat-v0.1.0-linux-amd64.tar.gz`, while the release notes and the
+# README fetch `halostat-0.1.0-...`. Only a `v` followed by a digit is
 # dropped, so a describe of an untagged commit, a bare hash, is left
 # alone. DIVERGENCE 5.199.
 GIT_VERSION != (git describe --tags --always --dirty --abbrev=12 2>/dev/null || echo 0.0.0-dev) | sed -E 's/^v([0-9])/\1/'
@@ -62,7 +62,7 @@ SOURCE_DATE_EPOCH ?= $(GIT_EPOCH)
 # alone and gives BSD make its equivalent.
 CURDIR ?= ${.CURDIR}
 
-MODULE  = github.com/edlitmus/halite
+MODULE  = github.com/halostat/halostat
 LDFLAGS = -s -w \
 	-X $(MODULE)/internal/version.Version=$(VERSION) \
 	-X $(MODULE)/internal/version.Commit=$(COMMIT)
@@ -191,7 +191,7 @@ release: make-supports-bang
 # did not exist when the result was recorded. It cached a pass over
 # thirteen settings that had just started being read.
 # TEST_TIMEOUT is RACE_TIMEOUT's twin for the suite without the detector
-# (DIVERGENCE 5.986). cmd/halite-node runs its 275 tests one after
+# (DIVERGENCE 5.986). cmd/halostat-node runs its 275 tests one after
 # another, about 570 s on beastie and 474-562 s on CI's plain legs on
 # 2026-12-25, so go test's default ten minutes left macOS a 10% margin,
 # and the macOS leg timed out there on 2026-12-24. Every plain full-suite
@@ -254,7 +254,7 @@ cover:
 # that reason.
 #
 # RACE_TIMEOUT replaces go test's default of ten minutes per package
-# binary (DIVERGENCE 5.764). cmd/halite-node outgrew it on macOS under
+# binary (DIVERGENCE 5.764). cmd/halostat-node outgrew it on macOS under
 # the detector: 519 s on 2026-11-27, past 600 s from 2026-11-28, at about
 # 12% CPU -- the time is hubs and nodes being waited for, not the
 # detector working, so nothing was hung and nothing was found. The limit
@@ -300,7 +300,7 @@ test-linux:
 	tmp=$$(mktemp -d); trap "rm -rf $$tmp" EXIT; \
 	pass=0; fail=0; failed=""; \
 	for p in $$(go list ./internal/... ./cmd/...); do \
-		n=$${p##*/}; d=$${p#github.com/edlitmus/halite/}; \
+		n=$${p##*/}; d=$${p#github.com/halostat/halostat/}; \
 		env $(DEV_ENV) GOOS=linux GOARCH=amd64 go test -c -o "$$tmp/$$n.test" "$$p" 2>/dev/null || continue; \
 		[ -f "$$tmp/$$n.test" ] || continue; \
 		if ( cd "$$d" && "$$tmp/$$n.test" -test.count=1 >"$$tmp/$$n.out" 2>&1 ); then \
@@ -482,7 +482,7 @@ build-all:
 # one of the three programs, they are not installed with them, and an
 # operator builds one per platform they will run it on before signing a
 # bundle. docs/extensions.md walks through it.
-EXTENSIONS = halite-ext-aws-secrets halite-ext-signer-local halite-ext-signer-kms
+EXTENSIONS = halostat-ext-aws-secrets halostat-ext-signer-local halostat-ext-signer-kms
 
 extensions: make-supports-bang
 	@mkdir -p bin
@@ -549,7 +549,7 @@ fips-verify:
 # It runs in FIPS mode as `on`, which is what a GOFIPS140 build defaults
 # to and what the service units state (measured 2026-12-10: Enabled true,
 # Enforced false, test binaries included). Not `only`, deliberately:
-# halite does not support it, because the API's WebSocket accept key and
+# halostat does not support it, because the API's WebSocket accept key and
 # the `uuid` filter are SHA-1 by their RFCs and `only` panics on SHA-1.
 # The whole suite run under `only` on 2026-12-10 failed ten packages for
 # that and for test keys under 112 bits (DIVERGENCE 5.809); `doctor`
@@ -659,7 +659,7 @@ handbook: make-supports-bang
 # use; anything else stops the build and is named, rather than deleted,
 # because it may be somebody's.
 dist: cross fips-cross handbook
-	@rm -f dist/halite-*.tar.gz dist/halite-*.zip dist/halite-*.cdx.json dist/*.sig
+	@rm -f dist/halostat-*.tar.gz dist/halostat-*.zip dist/halostat-*.cdx.json dist/*.sig
 	@cd dist && expected=`for t in $(TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=""; \
 		[ "$$os" = "windows" ] && ext=".exe"; \
@@ -718,7 +718,7 @@ dist: cross fips-cross handbook
 # is ECDSA_SHA_384 over a file's SHA-384 (internal/awskms says why P-384
 # only, with no transition). A P-256 key, and a P-256 RELEASE_PUB, are
 # refused by name: make the P-384 key in KMS, then
-#   make release-pubkey RELEASE_KEY=<key> > contrib/keys/halite-release.pub
+#   make release-pubkey RELEASE_KEY=<key> > contrib/keys/halostat-release.pub
 # and commit that file. Until it is committed, release-sign and
 # release-verify refuse, and so does release-publish.
 #
@@ -727,10 +727,10 @@ dist: cross fips-cross handbook
 # the first is to RELEASE_PUB (DIVERGENCE 5.807). release-verify and
 # release-publish require both halves of every signature.
 # release-pubkey-pq prints that key's public half.
-RELEASE_KEY ?= alias/halite-release
-RELEASE_PUB ?= contrib/keys/halite-release.pub
-RELEASE_PQ_KEY ?= alias/halite-release-mldsa87
-RELEASE_PQ_PUB ?= contrib/keys/halite-release-mldsa87.pub
+RELEASE_KEY ?= alias/halostat-release
+RELEASE_PUB ?= contrib/keys/halostat-release.pub
+RELEASE_PQ_KEY ?= alias/halostat-release-mldsa87
+RELEASE_PQ_PUB ?= contrib/keys/halostat-release-mldsa87.pub
 
 release-sign:
 	@env $(DEV_ENV) go run ./tools/relsign sign -dist dist -key "$(RELEASE_KEY)" -pub "$(RELEASE_PUB)" \
@@ -767,7 +767,7 @@ release-pubkey-pq:
 # Publish button skips this target, and nothing in GitHub stops an account
 # with write access from pressing it, so the check after the fact is what
 # notices (issue 311). One script, so the two checks are the same check.
-RELEASE_REPO ?= edlitmus/halite
+RELEASE_REPO ?= halostat/halostat
 
 release-publish:
 	@test -n "$(TAG)" || { echo "release-publish: TAG is required, e.g. make release-publish TAG=v0.2.0" >&2; exit 2; }
@@ -860,8 +860,8 @@ INSTALL_KIND != case "$(INSTALL_OS)" in FreeBSD|OpenBSD|NetBSD|DragonFly) echo r
 # written into the rc.d scripts and the systemd units. Moving it means
 # editing those too.
 BINDIR    ?= /usr/local/bin
-CONFDIR   != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /usr/local/etc/halite ;; *) echo /etc/halite ;; esac
-STATEDIR  != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /var/db/halite ;; *) echo /var/lib/halite ;; esac
+CONFDIR   != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /usr/local/etc/halostat ;; *) echo /etc/halostat ;; esac
+STATEDIR  != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /var/db/halostat ;; *) echo /var/lib/halostat ;; esac
 # SERVICEDIR follows the kind rather than `uname`, because Linux has three
 # kinds and two of them keep their scripts in /etc/init.d.
 SERVICEDIR != case "$(INSTALL_KIND)" in rcd) echo /usr/local/etc/rc.d ;; openrc|sysvinit) echo /etc/init.d ;; *) echo /etc/systemd/system ;; esac
@@ -872,18 +872,18 @@ SERVICEDIR != case "$(INSTALL_KIND)" in rcd) echo /usr/local/etc/rc.d ;; openrc|
 # and most of them need root, which is the distinction section 1 does
 # not make.
 MANDIR    ?= /usr/local/share/man/man8
-CACHEDIR  ?= /var/cache/halite
-LOGDIR    ?= /var/log/halite
+CACHEDIR  ?= /var/cache/halostat
+LOGDIR    ?= /var/log/halostat
 # The node's own state and cache, apart from the hub's and root's: the
 # node runs as root and trusts what it keeps there, and the hub's account
 # owns STATEDIR and CACHEDIR (DIVERGENCE 5.853). Made empty; a node that
 # finds its entries in STATEDIR moves them in when it first starts.
-NODESTATEDIR != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /var/db/halite-node ;; *) echo /var/lib/halite-node ;; esac
-NODECACHEDIR ?= /var/cache/halite-node
+NODESTATEDIR != case `uname -s` in FreeBSD|OpenBSD|NetBSD|DragonFly) echo /var/db/halostat-node ;; *) echo /var/lib/halostat-node ;; esac
+NODECACHEDIR ?= /var/cache/halostat-node
 
 # The account the hub and the API run as. A node runs as root, and root
 # can write what this account owns, so one owner serves both.
-HALITE_USER ?= halite
+HALOSTAT_USER ?= halostat
 
 # The per-kind pieces of install and install-service. Each is one shell
 # command list, expanded into a recipe line; `$$` survives to the shell
@@ -895,13 +895,13 @@ HALITE_USER ?= halite
 # /Users UniqueID` shows which are taken (a Mac uses many in 200-499 for
 # its own `_` accounts). The sysadminctl line follows its own usage
 # text on macOS 26; nobody has run it, which would need root.
-INSTALL_ACCOUNT_HINT_rcd = echo "      pw useradd $(HALITE_USER) -d /nonexistent -s /usr/sbin/nologin" >&2
-INSTALL_ACCOUNT_HINT_systemd = echo "      useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin $(HALITE_USER)" >&2
+INSTALL_ACCOUNT_HINT_rcd = echo "      pw useradd $(HALOSTAT_USER) -d /nonexistent -s /usr/sbin/nologin" >&2
+INSTALL_ACCOUNT_HINT_systemd = echo "      useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin $(HALOSTAT_USER)" >&2
 # Alpine's useradd is in the shadow package, which a base install does
 # not have; busybox's adduser is always there.
-INSTALL_ACCOUNT_HINT_openrc = echo "      adduser -S -D -H -h /nonexistent -s /sbin/nologin $(HALITE_USER)" >&2
+INSTALL_ACCOUNT_HINT_openrc = echo "      adduser -S -D -H -h /nonexistent -s /sbin/nologin $(HALOSTAT_USER)" >&2
 INSTALL_ACCOUNT_HINT_sysvinit = $(INSTALL_ACCOUNT_HINT_systemd)
-INSTALL_ACCOUNT_HINT_darwin = echo "      sysadminctl -addUser $(HALITE_USER) -UID <an unused UID below 500> -shell /usr/bin/false -home /var/empty" >&2; \
+INSTALL_ACCOUNT_HINT_darwin = echo "      sysadminctl -addUser $(HALOSTAT_USER) -UID <an unused UID below 500> -shell /usr/bin/false -home /var/empty" >&2; \
 	echo "      (dscl . -list /Users UniqueID lists the UIDs already taken)" >&2
 
 # The service directory is checked for writability only where something
@@ -921,10 +921,10 @@ INSTALL_SERVICEDIR_darwin =
 # writable, and stop there. On a FreeBSD host with no packages there is
 # nothing at all under /usr/local -- no bin, no etc, no etc/rc.d -- so
 # neither existed, and `make install` run as root refused with "cannot
-# write /usr/local/etc/halite — run make install as root". The same
+# write /usr/local/etc/halostat — run make install as root". The same
 # check passing was no better: /usr/local writable meant /usr/local/bin
-# was assumed to exist, and `install -m 0755 bin/halite-node
-# /usr/local/bin/halite-node` then failed with "No such file or
+# was assumed to exist, and `install -m 0755 bin/halostat-node
+# /usr/local/bin/halostat-node` then failed with "No such file or
 # directory". Both were seen in a fresh 14.5-RELEASE jail (DIVERGENCE
 # 5.625). The directories are now made before anything is put in them.
 NEAREST_EXISTING = a="$$d"; \
@@ -954,31 +954,31 @@ INSTALL_SERVICE_systemd = install -d -m 0755 "$(SERVICEDIR)" || exit 1; \
 # the node, and a periodic highstate is a cron line). Saying so is the
 # honest version of installing nothing for them.
 INSTALL_SERVICE_openrc = install -d -m 0755 "$(SERVICEDIR)" || exit 1; \
-	echo "  $(SERVICEDIR)/halite-node"; \
-	install -m 0755 contrib/openrc/halite-node "$(SERVICEDIR)/halite-node" || exit 1; \
-	echo "  enable it with: rc-update add halite-node default"; \
-	echo "  no OpenRC script ships for halite-hub or halite-api; a periodic highstate is a cron line (handbook chapter 16)"
+	echo "  $(SERVICEDIR)/halostat-node"; \
+	install -m 0755 contrib/openrc/halostat-node "$(SERVICEDIR)/halostat-node" || exit 1; \
+	echo "  enable it with: rc-update add halostat-node default"; \
+	echo "  no OpenRC script ships for halostat-hub or halostat-api; a periodic highstate is a cron line (handbook chapter 16)"
 INSTALL_SERVICE_sysvinit = install -d -m 0755 "$(SERVICEDIR)" || exit 1; \
-	echo "  $(SERVICEDIR)/halite-node"; \
-	install -m 0755 contrib/sysvinit/halite-node "$(SERVICEDIR)/halite-node" || exit 1; \
-	echo "  enable it with: update-rc.d halite-node defaults"; \
-	echo "  no sysvinit script ships for halite-hub or halite-api; a periodic highstate is a cron line (handbook chapter 16)"
-INSTALL_SERVICE_darwin = echo "  no service files: macOS runs services under launchd, and halite ships no launchd job yet."; \
+	echo "  $(SERVICEDIR)/halostat-node"; \
+	install -m 0755 contrib/sysvinit/halostat-node "$(SERVICEDIR)/halostat-node" || exit 1; \
+	echo "  enable it with: update-rc.d halostat-node defaults"; \
+	echo "  no sysvinit script ships for halostat-hub or halostat-api; a periodic highstate is a cron line (handbook chapter 16)"
+INSTALL_SERVICE_darwin = echo "  no service files: macOS runs services under launchd, and halostat ships no launchd job yet."; \
 	echo "  run the programs in the foreground, or under a job of your own, for example"; \
-	echo "      $(BINDIR)/halite-node connect --config $(CONFDIR)/node.yaml"; \
-	echo "      $(BINDIR)/halite-hub serve --config $(CONFDIR)/hub.yaml"
+	echo "      $(BINDIR)/halostat-node connect --config $(CONFDIR)/node.yaml"; \
+	echo "      $(BINDIR)/halostat-hub serve --config $(CONFDIR)/hub.yaml"
 
 INSTALL_SERVICE_SUMMARY_rcd = echo "  service files  $(SERVICEDIR)"
 INSTALL_SERVICE_SUMMARY_systemd = $(INSTALL_SERVICE_SUMMARY_rcd)
-INSTALL_SERVICE_SUMMARY_openrc = echo "  service files  $(SERVICEDIR)/halite-node (OpenRC)"
-INSTALL_SERVICE_SUMMARY_sysvinit = echo "  service files  $(SERVICEDIR)/halite-node (sysvinit)"
+INSTALL_SERVICE_SUMMARY_openrc = echo "  service files  $(SERVICEDIR)/halostat-node (OpenRC)"
+INSTALL_SERVICE_SUMMARY_sysvinit = echo "  service files  $(SERVICEDIR)/halostat-node (sysvinit)"
 INSTALL_SERVICE_SUMMARY_darwin = echo "  service files  none (no launchd job is shipped)"
 
 # install puts the binaries, the service files, and the directories in
 # place. It writes no configuration: a `make install` that overwrote
 # hub.yaml would be one nobody could run twice.
 #
-# Directories are created owned by HALITE_USER here rather than left to
+# Directories are created owned by HALOSTAT_USER here rather than left to
 # first use, because a directory created by running a command as root is
 # one the service account cannot use afterwards — and the symptoms name
 # neither the directory nor the account. See DIVERGENCE 5.20.
@@ -987,7 +987,7 @@ INSTALL_SERVICE_SUMMARY_darwin = echo "  service files  none (no launchd job is 
 # 5.852). The node runs as root and trusts what is in them: node.yaml, the
 # executables in grains.d, and its own keys in pki/node. A directory the
 # service account owns is one whose entries it can replace, so with both
-# owned by HALITE_USER the hub's account could make the node on the same
+# owned by HALOSTAT_USER the hub's account could make the node on the same
 # host run anything as root. The hub gets pki/hub, the one place it writes.
 # install -d leaves an existing directory's owner alone unless -o is
 # given (FreeBSD 15.1), so the root owner is passed explicitly: running
@@ -1023,11 +1023,11 @@ install: make-supports-bang
 		echo "  $(BINDIR)/$$b"; \
 		install -m 0755 bin/$$b $(BINDIR)/$$b || exit 1; \
 	done
-	@if id $(HALITE_USER) >/dev/null 2>&1; then \
-		owner="-o $(HALITE_USER)"; \
+	@if id $(HALOSTAT_USER) >/dev/null 2>&1; then \
+		owner="-o $(HALOSTAT_USER)"; \
 	else \
 		owner=""; \
-		echo "  ! the $(HALITE_USER) account does not exist; directories are left owned by root" >&2; \
+		echo "  ! the $(HALOSTAT_USER) account does not exist; directories are left owned by root" >&2; \
 		echo "  ! the hub and the API cannot use them until it does. Create it, then run this again:" >&2; \
 		$(INSTALL_ACCOUNT_HINT_$(INSTALL_KIND)); \
 	fi; \
@@ -1044,8 +1044,8 @@ install: make-supports-bang
 			echo "  ! the node, which runs as root, trusts what is in it" >&2; \
 			exit 1; \
 		fi; \
-		if [ "$$3" = service ] && [ -n "$$o" ] && [ -z "`find $$1 -maxdepth 0 -user $(HALITE_USER) 2>/dev/null`" ]; then \
-			echo "  ! $$1 is not owned by $(HALITE_USER) and install did not say so" >&2; \
+		if [ "$$3" = service ] && [ -n "$$o" ] && [ -z "`find $$1 -maxdepth 0 -user $(HALOSTAT_USER) 2>/dev/null`" ]; then \
+			echo "  ! $$1 is not owned by $(HALOSTAT_USER) and install did not say so" >&2; \
 			echo "  ! the hub and the API cannot use it; run this as root" >&2; \
 			exit 1; \
 		fi; \
@@ -1126,7 +1126,7 @@ install-fips: make-supports-bang
 		install -m 0755 bin/$$b-fips $(BINDIR)/$$b-fips || exit 1; \
 	done
 	@echo "installed. contrib/systemd/fips/ holds the drop-ins; on a BSD set"
-	@echo "  halite_hub_fips=YES (and _node, _api, _highstate) in rc.conf"
+	@echo "  halostat_hub_fips=YES (and _node, _api, _highstate) in rc.conf"
 
 clean:
 	rm -rf bin dist build cover.out
@@ -1154,7 +1154,7 @@ hooks-off:
 
 # ---- SPEC section 31's differential gate ----
 #
-# The same state tree compiled by halite and by Salt, compared. SPEC 31
+# The same state tree compiled by halostat and by Salt, compared. SPEC 31
 # names it the primary correctness gate, on the reasoning that no amount
 # of unit testing establishes that an existing tree means the same thing
 # under a reimplementation -- only the reference implementation can say
@@ -1174,7 +1174,7 @@ hooks-off:
 # against a sha256 the Dockerfile pins per version, so a version it has
 # no digest for is refused until one is added there (DIVERGENCE 5.403).
 SALT_VERSION ?= 3008.3
-SALTDIFF_IMAGE ?= halite-saltdiff:$(SALT_VERSION)
+SALTDIFF_IMAGE ?= halostat-saltdiff:$(SALT_VERSION)
 
 saltdiff-image:
 	docker build \
@@ -1187,8 +1187,8 @@ saltdiff-image:
 saltdiff: saltdiff-image
 	docker run --rm \
 		-v "$(CURDIR)":/src \
-		-v halite-gocache:/gocache \
-		-v halite-gomodcache:/gomodcache \
+		-v halostat-gocache:/gocache \
+		-v halostat-gomodcache:/gomodcache \
 		$(SALTDIFF_IMAGE)
 
 # `make zfscheck` runs the zpool module against a real pool.
@@ -1209,7 +1209,7 @@ saltdiff: saltdiff-image
 # minute. --device /dev/kvm is what makes that true: without it qemu
 # emulates the processor and the run takes about twenty times as long,
 # which the script says out loud rather than merely being slow.
-ZFSCHECK_IMAGE ?= halite-zfscheck:24.04
+ZFSCHECK_IMAGE ?= halostat-zfscheck:24.04
 
 zfscheck-image:
 	docker build -t $(ZFSCHECK_IMAGE) contrib/vm/zfs
@@ -1218,7 +1218,7 @@ zfscheck: zfscheck-image
 	docker run --rm --privileged \
 		$$(test -e /dev/kvm && echo --device /dev/kvm) \
 		-v "$(CURDIR)":/src \
-		-v halite-zfsvm:/vm \
+		-v halostat-zfsvm:/vm \
 		$(ZFSCHECK_IMAGE)
 
 # `make fleetcheck` drives the Debian row against the real tools.
@@ -1246,7 +1246,7 @@ zfscheck: zfscheck-image
 # reason zfscheck is not: it needs Docker, it takes minutes, and its
 # failures are worth a person reading rather than a merge button going
 # grey. CI runs it nightly.
-FLEETCHECK_IMAGE ?= halite-fleet:bookworm
+FLEETCHECK_IMAGE ?= halostat-fleet:bookworm
 
 fleetcheck-image:
 	docker build -t $(FLEETCHECK_IMAGE) contrib/docker/fleet
@@ -1262,7 +1262,7 @@ fleetcheck-image:
 fleetcheck: fleetcheck-image
 	docker run --rm --network none \
 		-v "$(CURDIR)":/src -w /src \
-		-v halite-gocache:/gocache -v halite-gomodcache:/gomodcache \
+		-v halostat-gocache:/gocache -v halostat-gomodcache:/gomodcache \
 		$(FLEETCHECK_IMAGE)
 
 # `make fleetcheck-rocky9`, `fleetcheck-alma8` and `fleetcheck-leap16`
@@ -1294,24 +1294,24 @@ FLEETCHECK_RPM_DIR = contrib/docker/fleet-rpm
 
 fleetcheck-rocky9:
 	docker build --build-arg BASE=rockylinux/rockylinux:9@sha256:8101994123cf3d0a8fee517bee7f39e555c7d92bd2d9eb3303cc988a0eeed00f \
-		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.el -t halite-fleet-rpm:rocky9 $(FLEETCHECK_RPM_DIR)
+		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.el -t halostat-fleet-rpm:rocky9 $(FLEETCHECK_RPM_DIR)
 	docker run --rm --cap-add LINUX_IMMUTABLE \
-		-v "$(CURDIR)":/src -v halite-gocache:/gocache \
-		halite-fleet-rpm:rocky9
+		-v "$(CURDIR)":/src -v halostat-gocache:/gocache \
+		halostat-fleet-rpm:rocky9
 
 fleetcheck-alma8:
 	docker build --build-arg BASE=almalinux:8@sha256:2d0f2eb2a83cc09dbc2eb92fade4dbe8f709628149e81aa00aec70630406603b \
-		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.el -t halite-fleet-rpm:alma8 $(FLEETCHECK_RPM_DIR)
+		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.el -t halostat-fleet-rpm:alma8 $(FLEETCHECK_RPM_DIR)
 	docker run --rm --cap-add LINUX_IMMUTABLE \
-		-v "$(CURDIR)":/src -v halite-gocache:/gocache \
-		halite-fleet-rpm:alma8
+		-v "$(CURDIR)":/src -v halostat-gocache:/gocache \
+		halostat-fleet-rpm:alma8
 
 fleetcheck-leap16:
 	docker build \
-		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.suse -t halite-fleet-rpm:leap16 $(FLEETCHECK_RPM_DIR)
+		-f $(FLEETCHECK_RPM_DIR)/Dockerfile.suse -t halostat-fleet-rpm:leap16 $(FLEETCHECK_RPM_DIR)
 	docker run --rm --cap-add LINUX_IMMUTABLE \
-		-v "$(CURDIR)":/src -v halite-gocache:/gocache \
-		halite-fleet-rpm:leap16
+		-v "$(CURDIR)":/src -v halostat-gocache:/gocache \
+		halostat-fleet-rpm:leap16
 
 # `make racecheck` is the `race` leg for a host that has no C compiler.
 #
@@ -1336,7 +1336,7 @@ fleetcheck-leap16:
 # The two named volumes are the same Go build and module caches
 # `saltdiff` uses. Without them every run refetches the pinned
 # toolchain.
-RACECHECK_IMAGE ?= halite-race:1.25
+RACECHECK_IMAGE ?= halostat-race:1.25
 
 racecheck-image:
 	docker build -t $(RACECHECK_IMAGE) contrib/docker/race
@@ -1344,8 +1344,8 @@ racecheck-image:
 racecheck: racecheck-image
 	docker run --rm \
 		-v "$(CURDIR)":/src \
-		-v halite-gocache:/gocache \
-		-v halite-gomodcache:/gomodcache \
+		-v halostat-gocache:/gocache \
+		-v halostat-gomodcache:/gomodcache \
 		-w /src \
 		$(RACECHECK_IMAGE)
 
@@ -1386,7 +1386,7 @@ LAB        = $(TOFU_DIR)/lab.sh
 #	VULTR_API_KEY=...
 #
 # The environment always wins, so an exported key needs no file at all.
-LAB_ENV ?= $(HOME)/.config/halite/lab.env
+LAB_ENV ?= $(HOME)/.config/halostat/lab.env
 
 # Load it if the environment has no key, then insist on one either way.
 # Used inside a single chained recipe, since each recipe line is its own

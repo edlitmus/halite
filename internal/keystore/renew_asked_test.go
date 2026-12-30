@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // renewalsThroughRotations renews a node once after each begin and once
@@ -15,7 +15,7 @@ import (
 func renewalsThroughRotations(t *testing.T, a *Authority, files pki.Files, n int) error {
 	t.Helper()
 	for i := 0; i < n; i++ {
-		if _, _, err := files.BeginRotation(pki.ECDSAP384, "halite enrollment CA 2", 365*24*time.Hour, time.Now()); err != nil {
+		if _, _, err := files.BeginRotation(pki.ECDSAP384, "halostat enrollment CA 2", 365*24*time.Hour, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		if err := renewAgain(t, a, "web1.example"); err != nil {
@@ -55,7 +55,7 @@ func TestRenewalsTheHubAskedForDoNotCountAgainstTheLimit(t *testing.T) {
 func TestARenewalLoopAgainstAnUnchangedBundleStillHitsTheLimit(t *testing.T) {
 	a, files := rotatingAuthority(t)
 	accepted(t, a, "web1.example")
-	if _, _, err := files.BeginRotation(pki.ECDSAP384, "halite enrollment CA 2", 365*24*time.Hour, time.Now()); err != nil {
+	if _, _, err := files.BeginRotation(pki.ECDSAP384, "halostat enrollment CA 2", 365*24*time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 

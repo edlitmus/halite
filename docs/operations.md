@@ -1,18 +1,18 @@
 # Operations
 
-Running halite on a machine: scheduling it, the service files, what the
+Running halostat on a machine: scheduling it, the service files, what the
 exit codes mean, and where the output goes.
 
 ## When something is wrong, start here
 
 ```
-halite-node doctor
-halite-hub doctor
-halite-api doctor
+halostat-node doctor
+halostat-hub doctor
+halostat-api doctor
 ```
 
-There is a manual page for each binary too — `man 8 halite-node`,
-`halite-hub`, `halite-api` — installed by `make install` into
+There is a manual page for each binary too — `man 8 halostat-node`,
+`halostat-hub`, `halostat-api` — installed by `make install` into
 `/usr/local/share/man/man8`. On a machine built from source that is the
 documentation it has; `docs/` does not travel with the binary.
 
@@ -27,7 +27,7 @@ server, pillar compilation, disk space, the reactor's queue, module
 verification, and FIPS mode. SPEC section 26.4, and [the command
 reference](command-reference.md) has the output.
 
-**Module verification is about halite** rather than the machine: it
+**Module verification is about halostat** rather than the machine: it
 names the modules that change this machine as root and have never been
 run against the tool they drive, because a unit test cannot establish
 that half — it supplies the program's output, so it checks that the
@@ -35,7 +35,7 @@ parser reads what the test author believed. That belief has been wrong
 on a firewall. Today it passes, because every root-mutating module in
 this build has been run against its tool; when one has not, it warns
 and never fails, and what that means is that if the module does the
-wrong thing, halite is not ruled out as the cause. `sys.evidence` gives
+wrong thing, halostat is not ruled out as the cause. `sys.evidence` gives
 the same answer per module with the assumption named.
 
 It changes nothing, so it is safe on a machine that is already
@@ -48,8 +48,8 @@ Reaching for it first is usually faster than reading a log.
 
 ## Exit codes
 
-A state run, `halite-node state apply`, follows this convention, so a script never has to parse output to know what
-happened. Other commands have their own: `halite-hub run` is under
+A state run, `halostat-node state apply`, follows this convention, so a script never has to parse output to know what
+happened. Other commands have their own: `halostat-hub run` is under
 [Driving the fleet](#driving-the-fleet), `enroll` exits 2 while a
 request is pending, and `call`, `pillar` and the `state show_*`
 commands exit 0 on success.
@@ -59,15 +59,15 @@ commands exit 0 on success.
 | 0 | The run succeeded and something changed. |
 | 2 | The run succeeded and nothing needed changing. |
 | 1 | A state failed, or the command could not run. |
-| 64 | The program did not understand its command line — no subcommand, one that does not exist, a flag the subcommand does not take, an operand it needs left out, or a number that is not one. sysexits' `EX_USAGE`, from `halite-node`, `halite-hub` and `halite-api` alike; it used to be 2, the same as a converged run, and an unknown flag exited 1, the same as a failed state. |
-| 78 | `halite-hub serve` or `halite-api serve` stopped at start-up on its configuration or key material, and a restart would not help. sysexits' `EX_CONFIG`. Neither service's unit restarts on it; see [the hub's unit](#systemd). |
+| 64 | The program did not understand its command line — no subcommand, one that does not exist, a flag the subcommand does not take, an operand it needs left out, or a number that is not one. sysexits' `EX_USAGE`, from `halostat-node`, `halostat-hub` and `halostat-api` alike; it used to be 2, the same as a converged run, and an unknown flag exited 1, the same as a failed state. |
+| 78 | `halostat-hub serve` or `halostat-api serve` stopped at start-up on its configuration or key material, and a restart would not help. sysexits' `EX_CONFIG`. Neither service's unit restarts on it; see [the hub's unit](#systemd). |
 
 **Treat 2 as success.** A monitor that does not will alert on every
 machine that was already correct, which is nearly all of them nearly all
 of the time, and the alerting will be ignored within a day.
 
 ```sh
-halite-node state apply --local
+halostat-node state apply --local
 case $? in
   0) echo "converged, with changes" ;;
   2) echo "already converged" ;;
@@ -78,16 +78,16 @@ esac
 
 ## The event bus
 
-Everything the hub does lands on a durable log — `halite/job/<jid>/new`,
-`halite/job/<jid>/ret/<node>`, `halite/node/<node>/start`,
-`halite/key/<node>/<action>`, and the rest. `halite-hub event tags`
+Everything the hub does lands on a durable log — `halostat/job/<jid>/new`,
+`halostat/job/<jid>/ret/<node>`, `halostat/node/<node>/start`,
+`halostat/key/<node>/<action>`, and the rest. `halostat-hub event tags`
 prints the namespace.
 
 ```sh
-halite-hub event listen                                  # follow everything
-halite-hub event listen --tag 'halite/job/**'            # one class
-halite-hub event listen --from earliest --once           # replay the log
-halite-hub event listen --from '00000003:81920'          # resume from an offset
+halostat-hub event listen                                  # follow everything
+halostat-hub event listen --tag 'halostat/job/**'            # one class
+halostat-hub event listen --from earliest --once           # replay the log
+halostat-hub event listen --from '00000003:81920'          # resume from an offset
 ```
 
 The offset is on every record, so a consumer stores it and resumes
@@ -98,18 +98,18 @@ it dropped.
 A node puts its own events on the bus:
 
 ```sh
-halite-node event send deploy/finished version=1.2
-halite-node event send deploy/finished '{"version":"1.2","host":"web1"}'
+halostat-node event send deploy/finished version=1.2
+halostat-node event send deploy/finished '{"version":"1.2","host":"web1"}'
 ```
 
-What lands is `halite/node/<that node>/deploy/finished` — a node writes
+What lands is `halostat/node/<that node>/deploy/finished` — a node writes
 under its own prefix and nowhere else, whatever tag it asks for. Salt's
 reactor runs with the control plane's full privilege, so a node that can
 fire the right event can cause fleet-wide execution.
 
 Retention is `event_retention` and `event_max_size`, whichever binds
-first, enforced by the hub. Security-relevant tags — `halite/auth*` and
-`halite/key/*` — are written durably before the append returns; the rest
+first, enforced by the hub. Security-relevant tags — `halostat/auth*` and
+`halostat/key/*` — are written durably before the append returns; the rest
 are synced on an interval.
 
 `event_tag_compat: true` additionally emits each event under its
@@ -124,8 +124,8 @@ SPEC section 26.1. A command's own output — a state return, a listing —
 goes to standard output, so the two can be separated.
 
 Under systemd stderr is the journal; the units set `SyslogIdentifier`,
-so `journalctl -t halite-node` finds it. Under the rc.d scripts it goes
-to `/var/log/halite/`.
+so `journalctl -t halostat-node` finds it. Under the rc.d scripts it goes
+to `/var/log/halostat/`.
 
 ```yaml
 log_level: info      # error, warn, info, debug, trace
@@ -134,7 +134,7 @@ log_file: ''         # a path also receives the records
 ```
 
 `--log-level` and `--log-fmt` override both for one run, which is what
-an interactive `halite-node call --log-fmt console` wants. Salt's
+an interactive `halostat-node call --log-fmt console` wants. Salt's
 `garbage`, `quiet`, and `profile` are read on input, so a translated
 configuration needs no edit.
 
@@ -146,7 +146,7 @@ All three services read these settings through one function, so
 and each record carries `component` as `hub`, `node`, or `api`. A level
 or format that is not one stops the service with the setting's name
 rather than falling back to a default. Until this was shared,
-`halite-api` read the format from `log_fmt`, which is not a setting,
+`halostat-api` read the format from `log_fmt`, which is not a setting,
 and opened no file, so `log_format` and `log_file` in `api.yaml` did
 nothing.
 
@@ -164,7 +164,7 @@ debug level, without the module loading around it. In the console
 format the output follows the line as an indented block:
 
 ```sh
-halite-node state show_highstate --log-level debug --log-fmt console 2>&1 | less
+halostat-node state show_highstate --log-level debug --log-fmt console 2>&1 | less
 ```
 
 ```
@@ -187,7 +187,7 @@ side of the failing one, numbered, the failing one marked `>`, each with
 the line of the template that produced it. A loop's output is usually
 where an indentation error comes from, and it only exists rendered.
 
-`lint --rendered` (on `halite-hub` and `halite-node`) prints each file's
+`lint --rendered` (on `halostat-hub` and `halostat-node`) prints each file's
 whole rendered output the same way, whether or not it parsed, and a
 template that does not render at all shows its source around the line
 the engine stopped at. The node's `lint` renders with the node's own
@@ -197,13 +197,13 @@ renders differently there.
 
 ### Choosing the output
 
-`--out` chooses how a command's result is rendered. For `halite-node`,
-`nested` is the human one and the default; `halite-hub`'s default is
+`--out` chooses how a command's result is rendered. For `halostat-node`,
+`nested` is the human one and the default; `halostat-hub`'s default is
 `summary`. `json` is the frozen, versioned schema for anything
 downstream:
 
 ```sh
-halite-node state apply --local --out json | jq '.[] | select(.result == false)'
+halostat-node state apply --local --out json | jq '.[] | select(.result == false)'
 ```
 
 The JSON shape is SPEC section 11.8 and does not change without a
@@ -217,13 +217,13 @@ before they are written. Redaction happens at the sink, so a diagnostic
 added later cannot forget about it, and it covers every field of a
 record rather than the message alone.
 
-`halite-api` also scrubs the secrets it reads from a file —
+`halostat-api` also scrubs the secrets it reads from a file —
 `ldap_bind_password_file` and `oidc_client_secret_file` — and every
 webhook's `secret` or `secret_file`. The bearer tokens it issues are
 not added: no record carries one, and a set that grew by one entry per
 login would never shrink.
 
-Requested data is a separate matter. `halite-node pillar items`, `item`
+Requested data is a separate matter. `halostat-node pillar items`, `item`
 and `get` mask the secrets in what they print — every value the `gpg`
 renderer decrypted, and every value an external pillar source returned
 unless that source is configured `secret: false` — as
@@ -256,8 +256,8 @@ and the journal sink.
 
 ## Running it on a schedule
 
-halite has its own scheduler — `schedule:` in the node configuration,
-managed at runtime with `halite-node call schedule.add`, and supporting
+halostat has its own scheduler — `schedule:` in the node configuration,
+managed at runtime with `halostat-node call schedule.add`, and supporting
 `cron`, `when`, `every`, `splay`, `maxrunning`, and `catchup`. [The
 command reference](command-reference.md#the-scheduler) covers it.
 
@@ -274,16 +274,16 @@ outage.
 today:
 
 ```sh
-sudo install -m 0644 contrib/systemd/halite-highstate.service \
-                     contrib/systemd/halite-highstate.timer \
+sudo install -m 0644 contrib/systemd/halostat-highstate.service \
+                     contrib/systemd/halostat-highstate.timer \
                      /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now halite-highstate.timer
+sudo systemctl enable --now halostat-highstate.timer
 ```
 
 ```sh
-systemctl list-timers halite-highstate.timer
-journalctl -u halite-highstate.service -n 50
+systemctl list-timers halostat-highstate.timer
+journalctl -u halostat-highstate.service -n 50
 ```
 
 Two details in that unit are worth understanding rather than copying.
@@ -300,14 +300,14 @@ window should be a decent fraction of the interval.
 `contrib/rc.d/` holds the scripts.
 
 ```sh
-sudo install -m 0555 contrib/rc.d/halite_highstate /usr/local/etc/rc.d/
-sudo sysrc halite_highstate_enable=YES
+sudo install -m 0555 contrib/rc.d/halostat_highstate /usr/local/etc/rc.d/
+sudo sysrc halostat_highstate_enable=YES
 ```
 
 Run it by hand at any time:
 
 ```sh
-sudo service halite_highstate onestart
+sudo service halostat_highstate onestart
 ```
 
 It translates exit 2 into "already converged" and returns 0, so a boot
@@ -316,8 +316,8 @@ run does not report a failure for a machine that had nothing to do.
 For a periodic run, cron is the honest answer on FreeBSD:
 
 ```
-# /etc/cron.d/halite  — spread the fleet with a random delay
-*/30 * * * * root sleep `jot -r 1 0 600`; /usr/local/bin/halite-node state apply --local >> /var/log/halite-highstate.log 2>&1
+# /etc/cron.d/halostat  — spread the fleet with a random delay
+*/30 * * * * root sleep `jot -r 1 0 600`; /usr/local/bin/halostat-node state apply --local >> /var/log/halostat-highstate.log 2>&1
 ```
 
 `jot`, not `$RANDOM`: cron runs the line with `/bin/sh`, which on
@@ -326,17 +326,17 @@ in arithmetic — zero — so every machine would sleep for no time at all.
 
 ### The daemons
 
-`halite-hub serve`, `halite-node connect`, and `halite-api serve` all
+`halostat-hub serve`, `halostat-node connect`, and `halostat-api serve` all
 run. Unit files and rc.d scripts for the three are in `contrib/`.
 
 ```sh
-sudo systemctl enable --now halite-hub      # the control plane
-sudo systemctl enable --now halite-node     # the agent, once enrolled
+sudo systemctl enable --now halostat-hub      # the control plane
+sudo systemctl enable --now halostat-node     # the agent, once enrolled
 ```
 
 ```sh
-sudo sysrc halite_hub_enable=YES && sudo service halite_hub start
-sudo sysrc halite_node_enable=YES && sudo service halite_node start
+sudo sysrc halostat_hub_enable=YES && sudo service halostat_hub start
+sudo sysrc halostat_node_enable=YES && sudo service halostat_node start
 ```
 
 The hub creates its enrollment CA under `pki_dir/hub` on first run and logs
@@ -352,11 +352,11 @@ one host cannot overwrite each other's `ca.crt`:
 
 | Directory | Used by | Holds |
 |---|---|---|
-| `<pki_dir>/hub/` | `halite-hub` and `halite-api` | `ca.key`, `ca.crt` (the CA bundle), `ca-next.*`, `ca-prev.key`, `ca-retired.crt`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*`, `hub-mldsa87.*`, `operator-*` (with `operator-<name>-mldsa87.*` beside each, on a hub with the ML-DSA-87 CA), `extension-*`, `signer-*`, `template-random.key` |
-| `<pki_dir>/node/` | `halite-node` | `node.key`, `node.crt`, `node-mldsa87.key` and `node-mldsa87.crt` from its first renewal under a hub with the ML-DSA-87 CA, the node's copy of `ca.crt` and `ca-retired.crt`, `template-random.key` |
+| `<pki_dir>/hub/` | `halostat-hub` and `halostat-api` | `ca.key`, `ca.crt` (the CA bundle), `ca-next.*`, `ca-prev.key`, `ca-retired.crt`, `ca-rotation.json`, `ca-mldsa87.*`, `hub.*`, `hub-mldsa87.*`, `operator-*` (with `operator-<name>-mldsa87.*` beside each, on a hub with the ML-DSA-87 CA), `extension-*`, `signer-*`, `template-random.key` |
+| `<pki_dir>/node/` | `halostat-node` | `node.key`, `node.crt`, `node-mldsa87.key` and `node-mldsa87.crt` from its first renewal under a hub with the ML-DSA-87 CA, the node's copy of `ca.crt` and `ca-retired.crt`, `template-random.key` |
 
 `relay_pki_dir` is a root in the same way: a relay's identity is in its
-`node/`. Anything outside halite that reads these files by path has to
+`node/`. Anything outside halostat that reads these files by path has to
 name the new one: a scraper's client certificate or `metrics_client_ca`
 (`<pki_dir>/hub/ca.crt`), a backup job, a monitor.
 
@@ -378,10 +378,10 @@ start, naming each file: decide which is in use and remove the other.
 Files whose names it does not recognise are left where they are.
 
 The hub's unit runs with `ProtectSystem=strict`, so it can write only
-`/etc/halite/pki` (named in `ReadWritePaths=`) and the directories that
-`StateDirectory=halite`, `CacheDirectory=halite` and
-`LogsDirectory=halite` create: `/var/lib/halite`, `/var/cache/halite`
-and `/var/log/halite`. These are the hub's default `state_dir`,
+`/etc/halostat/pki` (named in `ReadWritePaths=`) and the directories that
+`StateDirectory=halostat`, `CacheDirectory=halostat` and
+`LogsDirectory=halostat` create: `/var/lib/halostat`, `/var/cache/halostat`
+and `/var/log/halostat`. These are the hub's default `state_dir`,
 `cache_dir` and log directory on Linux, so `hub.yaml` does not need to
 name them. If you move one of them in `hub.yaml`, you must make the new
 path writable with a drop-in, because `serve` stops at startup when it
@@ -391,13 +391,13 @@ test (`TestUnitsMakeWritableEveryDirectoryTheirBinaryWrites`) now
 compares each unit with the defaults of its program. That is a check
 of the unit file only; the unit has not been run under systemd.
 
-`halite-node connect` reconnects on its own with backoff, so an
+`halostat-node connect` reconnects on its own with backoff, so an
 unreachable hub is not a unit failure. It exits 1 for the two things a
 restart cannot fix — this node's enrollment was revoked, or `hub_tries`
 was reached — and the node's unit carries `RestartPreventExitStatus=1`
 so that stops the unit and leaves the reason in the journal.
 
-The hub's and the API's units stop on 78 instead. `halite-hub serve`
+The hub's and the API's units stop on 78 instead. `halostat-hub serve`
 exits 78 (sysexits' `EX_CONFIG`) for a fault it finds before it is serving: a
 setting that does not parse, an `ext_pillar` source with no extension
 installed, key material that does not load, or a state or cache
@@ -407,7 +407,7 @@ it is serving. A restart fixes those, so the unit restarts on 1. Before
 this change, the unit restarted on every exit, and one hub with a
 missing extension was restarted 427 times. See DIVERGENCE 5.287.
 
-`halite-api serve` makes the same split. It exits 78 for a fault it
+`halostat-api serve` makes the same split. It exits 78 for a fault it
 finds before it is serving: a setting or a role map that does not
 parse, an operator or serving certificate that does not load, or a
 token store it may not write. It exits 1 for a listen address that is
@@ -428,8 +428,8 @@ directive was there once and turned `systemctl reload` into an outage.
 Changing configuration is a restart:
 
 ```sh
-sudo systemctl restart halite-hub
-sudo service halite_hub restart
+sudo systemctl restart halostat-hub
+sudo service halostat_hub restart
 ```
 
 Two things a revocation does not need a restart for: `keys revoke` on a
@@ -442,10 +442,10 @@ Set `file_roots` on the hub and the fleet follows it:
 # hub.yaml
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
 ```
 
 Each node receives its own pillar and no other node's: the hub compiles
@@ -465,13 +465,13 @@ every return in the estate, to every node that has enrolled.
 
 ## Driving the fleet
 
-`halite-hub run` is the old `salt` command. It authenticates with an
+`halostat-hub run` is the old `salt` command. It authenticates with an
 operator certificate — there is no "trusted because it is running on
 the hub" — and every submission is authorized against the policy, which
 denies by default. Issue a certificate and, the first time, a policy:
 
 ```sh
-halite-hub keys operator create ed --admin
+halostat-hub keys operator create ed --admin
 ```
 
 `--admin` writes a bootstrap policy granting that one operator
@@ -484,11 +484,11 @@ That is deliberate: security that depends on a file existing is not
 security.
 
 ```sh
-halite-hub run '*' test.ping
-halite-hub run '*' state.apply --test
-halite-hub run -G 'os:FreeBSD' state.apply
-halite-hub run -L 'web1,web2' service.restart nginx
-halite-hub run '*' state.apply --async        # print the jid and return
+halostat-hub run '*' test.ping
+halostat-hub run '*' state.apply --test
+halostat-hub run -G 'os:FreeBSD' state.apply
+halostat-hub run -L 'web1,web2' service.restart nginx
+halostat-hub run '*' state.apply --async        # print the jid and return
 ```
 
 Exit codes say which of the three things happened:
@@ -509,9 +509,9 @@ Don't. `--batch` runs against a slice at a time and waits for it to
 return before advancing:
 
 ```sh
-halite-hub run '*' state.apply --batch 25% --batch-wait 30s
-halite-hub run '*' state.apply --batch 10 --batch-safe-limit 3
-halite-hub run '*' state.apply --subset 5     # a canary
+halostat-hub run '*' state.apply --batch 25% --batch-wait 30s
+halostat-hub run '*' state.apply --batch 10 --batch-safe-limit 3
+halostat-hub run '*' state.apply --subset 5     # a canary
 ```
 
 The batch belongs to the hub, not to your terminal. In Salt `--batch`
@@ -519,8 +519,8 @@ is implemented in the CLI, so closing the laptop abandons the run with
 half the estate updated and nothing recording where it stopped. Here:
 
 ```sh
-halite-hub jobs active           # what is in flight, and how far it got
-halite-hub jobs resume <jid>     # pick it up after a hub restart
+halostat-hub jobs active           # what is in flight, and how far it got
+halostat-hub jobs resume <jid>     # pick it up after a hub restart
 ```
 
 `--batch-safe-limit` is the one worth setting. It stops the run once
@@ -535,12 +535,12 @@ Every job and every return is recorded on the hub before delivery, so a
 caller that disconnects loses nothing:
 
 ```sh
-halite-hub jobs list
-halite-hub jobs show <jid>
-halite-hub jobs missing <jid>       # who was sent it and has not answered
-halite-hub jobs prune               # retention runs hourly; this is now
-halite-hub jobs kill <jid>          # stop what has not happened yet
-halite-hub jobs export <jid>        # the job, every return, and who never answered
+halostat-hub jobs list
+halostat-hub jobs show <jid>
+halostat-hub jobs missing <jid>       # who was sent it and has not answered
+halostat-hub jobs prune               # retention runs hourly; this is now
+halostat-hub jobs kill <jid>          # stop what has not happened yet
+halostat-hub jobs export <jid>        # the job, every return, and who never answered
 ```
 
 `jobs kill` stops a job reaching the nodes it has not reached, unspools
@@ -552,8 +552,8 @@ finishing something you changed your mind about. The command says so.
 ### A node that is switched off
 
 ```sh
-halite-hub run '*' state.apply --offline queue    # wait for it to come back
-halite-hub run '*' state.apply --offline require  # or refuse to run at all
+halostat-hub run '*' state.apply --offline queue    # wait for it to come back
+halostat-hub run '*' state.apply --offline require  # or refuse to run at all
 ```
 
 The default reports it as unresponsive and sends it nothing. `queue`
@@ -601,13 +601,13 @@ authorization.
 A wildcard never grants a function that runs arbitrary code. Salt's
 `.*` grants everything, and everybody's Salt ACL grants `.*`; here
 `functions: ['*']` covers `pkg.installed` and not `cmd.run`, which has
-to be named. `halite-hub policy show` prints the list for this build.
+to be named. `halostat-hub policy show` prints the list for this build.
 
 Test a policy before it is in production, and in CI:
 
 ```sh
-halite-hub policy test 'cert:CN=alice' 'web1.prod' state.apply webserver.nginx
-halite-hub policy test 'cert:CN=alice' 'db1.prod' state.apply    # exits 1
+halostat-hub policy test 'cert:CN=alice' 'web1.prod' state.apply webserver.nginx
+halostat-hub policy test 'cert:CN=alice' 'db1.prod' state.apply    # exits 1
 ```
 
 Every decision is logged with the rule that matched, or the reason for
@@ -637,18 +637,18 @@ enrolling without one is refused.
 
 ```sh
 # on the hub
-halite-hub keys fingerprint            # the CA digest, to deliver out of band
+halostat-hub keys fingerprint            # the CA digest, to deliver out of band
 
 # on the node
-halite-node enroll --hub hub.example --hub-fingerprint 'ab:cd:...'
+halostat-node enroll --hub hub.example --hub-fingerprint 'ab:cd:...'
 # prints this node's fingerprint and exits 2: the request is pending
 
 # on the hub, after comparing the two fingerprints by another route
-halite-hub keys list
-halite-hub keys accept web1.example
+halostat-hub keys list
+halostat-hub keys accept web1.example
 
 # on the node
-halite-node enroll                     # collects the certificate
+halostat-node enroll                     # collects the certificate
 ```
 
 Exit 2 from `enroll` means pending, which is neither success nor
@@ -699,23 +699,23 @@ the hub, or give the node the certificate directly with `hub_ca_file`.
 ### Enrolling from the service
 
 On FreeBSD the rc.d script does the first two steps for you. `service
-halite_node start` enrols if this node holds no certificate, and refuses
+halostat_node start` enrols if this node holds no certificate, and refuses
 to start until it does — because `connect` cannot run without one, and
 says so into the log rather than to whoever ran the command:
 
 ```
-# service halite_node start
+# service halostat_node start
 node        web1.example
 fingerprint ab:cd:...
 hub         https://hub.example:4510
 
 the request is waiting for an operator to accept it.
-on the hub: halite-hub keys accept web1.example
+on the hub: halostat-hub keys accept web1.example
 run this again, or pass --wait, once it has been accepted.
-/usr/local/etc/rc.d/halite_node: WARNING: halite_node is not enrolled yet; accept it on the hub and start again
+/usr/local/etc/rc.d/halostat_node: WARNING: halostat_node is not enrolled yet; accept it on the hub and start again
 ```
 
-Accept it on the hub, run `service halite_node start` again, and it
+Accept it on the hub, run `service halostat_node start` again, and it
 collects the certificate and starts.
 
 A node that already holds one skips straight through without touching
@@ -723,14 +723,14 @@ the network, so a reboot while the hub is down still starts the agent.
 The knobs, all optional:
 
 ```sh
-sysrc halite_node_ca_file=/var/db/halite-node/hub-ca.crt   # first enrollment only
-sysrc halite_node_token='<secret>'                    # for token enrollment
-sysrc halite_node_enroll=NO                           # provision certificates yourself
+sysrc halostat_node_ca_file=/var/db/halostat-node/hub-ca.crt   # first enrollment only
+sysrc halostat_node_token='<secret>'                    # for token enrollment
+sysrc halostat_node_enroll=NO                           # provision certificates yourself
 ```
 
-`halite_node_ca_file` is unnecessary once `hub_fingerprint` is set in
+`halostat_node_ca_file` is unnecessary once `hub_fingerprint` is set in
 `node.yaml` and the CA is on disk. Enrollment runs as
-`halite_node_user`, not as root, because it writes this node's private
+`halostat_node_user`, not as root, because it writes this node's private
 key and key material owned by the wrong account is a node that cannot
 read its own identity.
 
@@ -745,8 +745,8 @@ CIDR, and a record of what it admitted — none of which Salt's
 `auto_accept` has, which is why there is no equivalent of that here.
 
 ```sh
-halite-hub keys token create --ttl 1h --nodes 'web*.example' --cidr 10.0.0.0/8
-halite-node enroll --token-file /root/enroll-token --hub-fingerprint 'ab:cd:...'
+halostat-hub keys token create --ttl 1h --nodes 'web*.example' --cidr 10.0.0.0/8
+halostat-node enroll --token-file /root/enroll-token --hub-fingerprint 'ab:cd:...'
 ```
 
 The token does not replace the fingerprint. A node enrolling for the
@@ -765,13 +765,13 @@ The secret is printed once. The hub keeps only a SHA-256 digest of it.
 
 A certificate lasts 90 days (the hub's `certificate_lifetime`) and is
 renewed at half of that, with a new key, and no operator: a running
-`halite-node connect` checks its certificate when it starts and then
+`halostat-node connect` checks its certificate when it starts and then
 every twentieth of the certificate's life -- hourly for the default --
 and renews once it is past halfway. The hub revokes the old serial and
 asks the node to reconnect, and the node does so on the new certificate
 within a second. A renewal that fails is logged at warning level and
 tried again at the next check; the old certificate keeps working until
-it expires, and `halite-node doctor` warns a fortnight before that.
+it expires, and `halostat-node doctor` warns a fortnight before that.
 
 The previous key is kept beside the new one as
 `node.key.renewed.<UTC time>`, in case the new identity turns out to be
@@ -784,13 +784,13 @@ this one, which named renewals that way too and so cannot be told apart;
 remove those by hand once the node is renewing on a current build.
 
 A node that is not running `connect` -- one that is stopped, or used
-only for `--local` runs -- is not renewed. `halite-node renew` does it by
+only for `--local` runs -- is not renewed. `halostat-node renew` does it by
 hand; before the halfway point it says so and changes nothing, and
 `--force` renews anyway. It keeps the node's key algorithm unless
 `--key-algorithm` says otherwise.
 
 ```sh
-halite-node renew
+halostat-node renew
 ```
 
 **A node on a build before DIVERGENCE 5.195 does not renew itself.**
@@ -803,12 +803,12 @@ stays harmless after the upgrade, when `connect` will usually have
 renewed first:
 
 ```
-# /etc/cron.d/halite-renew — the same line on FreeBSD and on Linux
-17 3 * * * root /usr/local/bin/halite-node renew >> /var/log/halite/renew.log 2>&1
+# /etc/cron.d/halostat-renew — the same line on FreeBSD and on Linux
+17 3 * * * root /usr/local/bin/halostat-node renew >> /var/log/halostat/renew.log 2>&1
 ```
 
 Run it as the account that owns the node's key material — root, under
-the shipped units and the default `halite_node_user`. The line has not
+the shipped units and the default `halostat_node_user`. The line has not
 been run on a FreeBSD host: if that host's cron does not read
 `/etc/cron.d`, put the same entry, without the `root` field, in root's
 crontab with `crontab -e`.
@@ -818,8 +818,8 @@ a connection that is already open, so it does not wait for a CRL to
 propagate:
 
 ```sh
-halite-hub keys revoke web1.example --reason "decommissioned"
-halite-hub keys export-crl --out /var/db/halite/halite.crl
+halostat-hub keys revoke web1.example --reason "decommissioned"
+halostat-hub keys export-crl --out /var/db/halostat/halostat.crl
 ```
 
 `keys revoke` run beside a hub that is already serving reaches it within
@@ -828,7 +828,7 @@ hub follows it.
 
 ### Rotating the enrollment CA
 
-`halite-hub keys rotate-ca` replaces the hub's enrollment CA without any
+`halostat-hub keys rotate-ca` replaces the hub's enrollment CA without any
 node enrolling again (SPEC 7.5). It is how an estate whose CA is P-256
 moves to P-384. Run each phase on the hub, as the account that owns the
 PKI directory, while the hub is serving. Each phase changes files there
@@ -839,20 +839,20 @@ a couple of seconds.
 The hub still issues from the old CA.
 
 ```sh
-halite-hub keys rotate-ca begin --key-algorithm ecdsa-p384
+halostat-hub keys rotate-ca begin --key-algorithm ecdsa-p384
 ```
 
 The running hub asks every node connected to it to renew. Each renewal
 sends the node both CAs. It asks at most 50 nodes every two seconds, and
 it asks a node that is not connected when that node connects. Copy the
-new `ca.crt` to every `halite-api` that verifies against the hub's CA.
+new `ca.crt` to every `halostat-api` that verifies against the hub's CA.
 
 **2. Wait, then switch.** `status` counts the nodes that have not been
 sent the new CA:
 
 ```sh
-halite-hub keys rotate-ca status
-halite-hub keys rotate-ca switch
+halostat-hub keys rotate-ca status
+halostat-hub keys rotate-ca switch
 ```
 
 `switch` is refused while that count is above zero. A node without the
@@ -880,8 +880,8 @@ a `not counted:` line while the old CA is trusted, and `finish` prints
 the same warning before it drops the old CA.
 
 ```sh
-halite-hub keys rotate-ca status
-halite-hub keys rotate-ca finish
+halostat-hub keys rotate-ca status
+halostat-hub keys rotate-ca finish
 ```
 
 `finish` is refused while anything in that count remains; `--force`
@@ -983,7 +983,7 @@ node is sent it at its next renewal, and the old one goes to the node's
 
 #### The API and a node's metrics endpoint
 
-`halite-api` and a node's `metrics_listen` serve a certificate you supply,
+`halostat-api` and a node's `metrics_listen` serve a certificate you supply,
 not one from the enrollment CA, so they get an ML-DSA-87 chain only if you
 give them one: `tls_cert_mldsa87` and `tls_key_mldsa87` in `api.yaml`, and
 `metrics_tls_cert_mldsa87` and `metrics_tls_key_mldsa87` in `node.yaml`,
@@ -1022,7 +1022,7 @@ openssl s_client -connect api.example:4511 -CAfile ca-api.crt -sigalgs mldsa87 <
 #### Which certificates a process accepts: `GODEBUG=tlsauth`
 
 Go's `tlsauth` setting decides which certificates and signatures a process
-accepts on **every** TLS connection it makes or takes: halite's own, and
+accepts on **every** TLS connection it makes or takes: halostat's own, and
 LDAP, OIDC, webhooks, OTLP, SMTP and AWS too. It has three values, and it
 is fixed when the process starts (DIVERGENCE 5.804.10):
 
@@ -1032,10 +1032,10 @@ is fixed when the process starts (DIVERGENCE 5.804.10):
 | `no256ecc` | P-384, P-521, RSA, ML-DSA | P-256 and Ed25519 certificates |
 | `pq` | ML-DSA only | every classical certificate |
 
-**`halite-hub` and `halite-api` default to `no256ecc`**, set in the binary
-(`go version -m` shows `DefaultGODEBUG=tlsauth=no256ecc`). `halite-node`
+**`halostat-hub` and `halostat-api` default to `no256ecc`**, set in the binary
+(`go version -m` shows `DefaultGODEBUG=tlsauth=no256ecc`). `halostat-node`
 keeps Go's default, `all`, because a node fetches from servers it does not
-choose: GitHub's, for one, has only a P-256 certificate. Every halite chain is
+choose: GitHub's, for one, has only a P-256 certificate. Every halostat chain is
 P-384 or ML-DSA-87, so a current estate notices nothing. What the default
 refuses:
 
@@ -1044,18 +1044,18 @@ refuses:
   hub would verify no node and no operator. The operator CLI, a relay and
   the API say the same for the CA they verify the hub with. Run them with
   `GODEBUG=tlsauth=all` in their environment, in the service unit or
-  `rc.conf`, until `halite-hub keys rotate-ca` has moved the estate to a
+  `rc.conf`, until `halostat-hub keys rotate-ca` has moved the estate to a
   P-384 CA (SPEC 7.5).
 - **A node still on a P-256 certificate** (enrolled before 5.789 and not
   renewed since). It sends no certificate, so the hub sees an anonymous
   connection, and it cannot renew, because renewing needs that
   certificate. The hub names such nodes when it starts (`these nodes hold a
   P-256 certificate`). Run the hub with `GODEBUG=tlsauth=all` until each has
-  run `halite-node renew --force`.
+  run `halostat-node renew --force`.
 - **The API's own serving certificate, if P-256** (`tls_cert`, which you
   issue). `serve` stops, saying `the serving certificate … holds a P-256
   certificate`: such an API would listen and then fail every handshake
-  (DIVERGENCE 5.804.11). Issue it again on P-384, or give `halite-api`
+  (DIVERGENCE 5.804.11). Issue it again on P-384, or give `halostat-api`
   `GODEBUG=tlsauth=all`.
 - **A server the hub or the API reaches that has only a P-256 or Ed25519
   certificate**: an LDAP directory, an OIDC issuer, a webhook or OTLP
@@ -1064,7 +1064,7 @@ refuses:
   process `GODEBUG=tlsauth=all`.
 
 `GODEBUG` in a process's environment overrides the default for that process
-only. In `rc.conf` it is `halite_hub_env` or `halite_api_env`. On a `-fips`
+only. In `rc.conf` it is `halostat_hub_env` or `halostat_api_env`. On a `-fips`
 build those already hold `GODEBUG=fips140=on`, and a line that sets them
 replaces it, so write `GODEBUG=fips140=on,tlsauth=all` there, or the process
 runs out of FIPS mode. Commands a node runs for a state get an environment of their own
@@ -1074,12 +1074,12 @@ without it, and so do extensions.
 can run that way once every client of it has its ML-DSA-87 pair:
 - each node, from its first renewal under the ML-DSA-87 CA;
 - each operator, re-issued with `keys operator create`;
-- `halite-api`, which presents its `operator-api-mldsa87` pair when that
+- `halostat-api`, which presents its `operator-api-mldsa87` pair when that
   and `ca-mldsa87.crt` are in its `pki_dir` (DIVERGENCE 5.804.8);
 - a relay, once a renewal has written `node-mldsa87.crt` to its
   `relay_pki_dir` (5.804.9).
 
-That hub can then reach **no server outside halite**. None tried presents an
+That hub can then reach **no server outside halostat**. None tried presents an
 ML-DSA certificate: AWS, `pkg.freebsd.org`, `proxy.golang.org` and GitHub
 all fail. So `pq` suits a hub that sends nothing out over TLS: no LDAP, OIDC,
 webhook or OTLP from that process. A `-fips` binary built on FIPS module
@@ -1099,16 +1099,16 @@ No hub has run under either on Linux, and nothing on Windows or macOS.
 
 ## FIPS builds
 
-`make fips` produces a parallel set of binaries — `halite-hub-fips`,
-`halite-node-fips`, `halite-api-fips` — built against the certified Go
+`make fips` produces a parallel set of binaries — `halostat-hub-fips`,
+`halostat-node-fips`, `halostat-api-fips` — built against the certified Go
 Cryptographic Module (SPEC 27.4). `make fips-cross` is the release set,
 built for Linux amd64 and arm64 only.
 
 Ask a binary what it is rather than trusting its filename:
 
 ```sh
-halite-node-fips version
-# halite-node 1.0.0+abc123def456 (fips v1.26.0)
+halostat-node-fips version
+# halostat-node 1.0.0+abc123def456 (fips v1.26.0)
 # fips mode on, module v1.26.0, self-tests passed
 ```
 
@@ -1121,14 +1121,14 @@ the environment. On systemd, the drop-ins in `contrib/systemd/fips/`
 override the two lines that differ:
 
 ```sh
-install -d /etc/systemd/system/halite-node.service.d
-install -m 0644 contrib/systemd/fips/halite-node.service.d/fips.conf \
-    /etc/systemd/system/halite-node.service.d/
-systemctl daemon-reload && systemctl restart halite-node
+install -d /etc/systemd/system/halostat-node.service.d
+install -m 0644 contrib/systemd/fips/halostat-node.service.d/fips.conf \
+    /etc/systemd/system/halostat-node.service.d/
+systemctl daemon-reload && systemctl restart halostat-node
 ```
 
-On FreeBSD, set the matching knob in `rc.conf` — `halite_hub_fips`,
-`halite_node_fips`, `halite_api_fips`, or `halite_highstate_fips`. Each
+On FreeBSD, set the matching knob in `rc.conf` — `halostat_hub_fips`,
+`halostat_node_fips`, `halostat_api_fips`, or `halostat_highstate_fips`. Each
 runs the `-fips` artifact with `GODEBUG=fips140=on` stated rather than
 inherited, so a `GODEBUG` already in the environment cannot turn it off.
 
@@ -1137,15 +1137,15 @@ supported: it refuses SHA-1 by panicking, and the API's WebSocket event
 stream (RFC 6455's accept key) and the `uuid` template filter (RFC 9562's
 version 5 UUID) cannot be made without it. `doctor` warns when a process
 runs `only` (DIVERGENCE 5.809). The restrictions FIPS mode is meant to
-bring are applied by halite itself under `on`; SPEC 27.4 lists them.
+bring are applied by halostat itself under `on`; SPEC 27.4 lists them.
 
 Two things change in FIPS mode, and each is refused rather than
 silently substituted:
 
 | Behaviour | What to do instead |
 |---|---|
-| TLS key exchange is SecP384r1MLKEM1024, ML-KEM-1024 or P-384; X25519, X25519MLKEM768 and P-256 are refused | Nothing between halite components of one build. During an upgrade an old FIPS node reaches a new FIPS hub on P-384, with one extra round trip per connection. A scraper or API client limited to P-256 or X25519 has to offer P-384 |
-| TOTP cannot be checked, so accounts with a second factor cannot log in | `halite-api` names them at startup; remove the `totp` field or run those operators on a non-FIPS API |
+| TLS key exchange is SecP384r1MLKEM1024, ML-KEM-1024 or P-384; X25519, X25519MLKEM768 and P-256 are refused | Nothing between halostat components of one build. During an upgrade an old FIPS node reaches a new FIPS hub on P-384, with one extra round trip per connection. A scraper or API client limited to P-256 or X25519 has to offer P-384 |
+| TOTP cannot be checked, so accounts with a second factor cannot log in | `halostat-api` names them at startup; remove the `totp` field or run those operators on a non-FIPS API |
 
 That last one is the one that surprises people. RFC 6238 is defined on
 HMAC-SHA-1, so a FIPS build has no way to check a code. It fails closed:
@@ -1156,7 +1156,7 @@ startup log before cutting an API over.
 Check what a running estate actually has:
 
 ```sh
-halite-hub run '*' grains.item fips_mode fips_build fips_module
+halostat-hub run '*' grains.item fips_mode fips_build fips_module
 ```
 
 `fips_mode` is the host kernel's state and `fips_build` is the binary's
@@ -1185,7 +1185,7 @@ relay_subordinates:
 
 A relay with no `relay_subordinates` entry claims no nodes at all, and
 no relay can claim a node enrolled with the upstream directly. A name
-that is refused is logged and emitted as `halite/relay/<relay>/refused`.
+that is refused is logged and emitted as `halostat/relay/<relay>/refused`.
 
 and in its policy, a role holding `relay.proxy` and a binding for the
 relay's node certificate:
@@ -1201,30 +1201,30 @@ bindings:
 
 A hub reads both only when it starts (there is no reload), so restart
 the upstream. Then
-`halite-hub policy test 'node:relay1.example' '*' relay.proxy --runner`
+`halostat-hub policy test 'node:relay1.example' '*' relay.proxy --runner`
 there should answer `allowed by role "relay" rule 0`. A rule that names
 its principal inside the role — `principals:` beside `runners:` — loads
 without complaint and grants nothing; the principal belongs in
 `bindings`.
 
 **2. On the relay, enrol with the upstream.** The enrolment is
-`halite-node`'s, with a configuration of its own whose `pki_dir` is where
+`halostat-node`'s, with a configuration of its own whose `pki_dir` is where
 the relay hub will look for the certificate:
 
 ```yaml
-# /usr/local/etc/halite/relay/node.yaml
+# /usr/local/etc/halostat/relay/node.yaml
 hub: hub.example                          # the upstream
 node_id: relay1.example                   # the name the binding above names
-pki_dir: /var/db/halite/relay-pki         # the relay hub's relay_pki_dir
+pki_dir: /var/db/halostat/relay-pki         # the relay hub's relay_pki_dir
 ```
 
 ```sh
-halite-node enroll --root /usr/local/etc/halite/relay \
-    --config /usr/local/etc/halite/relay/node.yaml \
-    --hub-fingerprint 'ab:cd:...'         # `halite-hub keys fingerprint` on the upstream
-halite-hub keys accept relay1.example     # on the upstream
-halite-node enroll --root /usr/local/etc/halite/relay \
-    --config /usr/local/etc/halite/relay/node.yaml   # again, to collect the certificate
+halostat-node enroll --root /usr/local/etc/halostat/relay \
+    --config /usr/local/etc/halostat/relay/node.yaml \
+    --hub-fingerprint 'ab:cd:...'         # `halostat-hub keys fingerprint` on the upstream
+halostat-hub keys accept relay1.example     # on the upstream
+halostat-node enroll --root /usr/local/etc/halostat/relay \
+    --config /usr/local/etc/halostat/relay/node.yaml   # again, to collect the certificate
 ```
 
 The first `enroll` leaves the request pending and says so; the second,
@@ -1245,10 +1245,10 @@ directory it enrolled into:
 ```yaml
 relay: true
 relay_upstream: hub.example
-relay_pki_dir: /var/db/halite/relay-pki      # the enrolment's pki_dir
-relay_spool_dir: /var/db/halite/relay-spool  # returns during an outage
+relay_pki_dir: /var/db/halostat/relay-pki      # the enrolment's pki_dir
+relay_spool_dir: /var/db/halostat/relay-spool  # returns during an outage
 relay_event_tags:
-    - halite/job/**                          # empty forwards nothing
+    - halostat/job/**                          # empty forwards nothing
 ```
 
 If `relay_upstream` is an address rather than a name in the upstream's
@@ -1279,7 +1279,7 @@ connection and without a restart. An upstream run under
 `GODEBUG=tlsauth=pq` needs that pair. A relay enrolled before then has
 none until its next renewal, and a relay cannot renew against an upstream
 that already refuses it, so renew first, with the setting off:
-`halite-node renew --force` with the enrolment's `--root` and `--config`
+`halostat-node renew --force` with the enrolment's `--root` and `--config`
 (DIVERGENCE 5.804.9).
 
 A relay whose certificate was given with `--upstream-cert` or
@@ -1287,7 +1287,7 @@ A relay whose certificate was given with `--upstream-cert` or
 at startup: a renewal writes to the directory. It presents no ML-DSA-87
 certificate either, since the pair in the directory is not that
 certificate's. On a build before
-DIVERGENCE 5.263 nothing renews it either; run `halite-node renew` with
+DIVERGENCE 5.263 nothing renews it either; run `halostat-node renew` with
 the enrolment's `--root` and `--config` daily from cron — before the
 halfway point it changes nothing and exits 0 — and, before 5.254,
 restart the relay after each renewal.
@@ -1310,7 +1310,7 @@ and spools returns to `relay_spool_dir`, draining them oldest-first when
 the link comes back. Watch it with:
 
 ```sh
-halite-hub metrics --filter relay    # on the relay
+halostat-hub metrics --filter relay    # on the relay
 ```
 
 A spool that is not shrinking after the upstream returns means the
@@ -1319,7 +1319,7 @@ jid and why.
 
 ## The API's serving certificate
 
-`halite-api serve` will not start without one:
+`halostat-api serve` will not start without one:
 
 ```
 this service needs a serving certificate; set `tls_cert` and `tls_key`,
@@ -1336,7 +1336,7 @@ to trust than a web server needs.
 
 So it comes from wherever the rest of your HTTPS certificates come from:
 an internal CA, ACME, or the estate's own tooling. **Renewing it needs no
-restart.** `halite-api` reads the two files on each new connection and
+restart.** `halostat-api` reads the two files on each new connection and
 serves a replaced pair from then on; a pair that will not load (the key
 written before its certificate) leaves the previous one in service and is
 logged once. So an ACME client or a certificate state can renew it in
@@ -1346,8 +1346,8 @@ run, self-signed is enough:
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
-    -keyout /usr/local/etc/halite/pki/api.key \
-    -out /usr/local/etc/halite/pki/api.crt \
+    -keyout /usr/local/etc/halostat/pki/api.key \
+    -out /usr/local/etc/halostat/pki/api.crt \
     -days 365 -subj "/CN=$(hostname)" \
     -addext "subjectAltName=DNS:$(hostname),DNS:localhost,IP:127.0.0.1"
 ```
@@ -1367,43 +1367,43 @@ Add the external name too, if a scraper reaches it by one:
 
 ```yaml
 # api.yaml
-tls_cert: /usr/local/etc/halite/pki/api.crt
-tls_key: /usr/local/etc/halite/pki/api.key
+tls_cert: /usr/local/etc/halostat/pki/api.crt
+tls_key: /usr/local/etc/halostat/pki/api.key
 # optional: an ML-DSA-87 pair beside it; see "The ML-DSA-87 CA" below
-# tls_cert_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.crt
-# tls_key_mldsa87: /usr/local/etc/halite/pki/api-mldsa87.key
+# tls_cert_mldsa87: /usr/local/etc/halostat/pki/api-mldsa87.crt
+# tls_key_mldsa87: /usr/local/etc/halostat/pki/api-mldsa87.key
 ```
 
 Give the key mode 0600 and the account the API runs as. A scraper or any
 other client then needs that certificate — or the CA that signed it — as
 its `ca_file`; for a self-signed one they are the same file.
 
-halite can manage this itself once it is running: `x509.create_certificate`
+halostat can manage this itself once it is running: `x509.create_certificate`
 and `x509.private_key_managed` are in the [module
 reference](modules.md), so the API's own certificate can be a state in
 the tree like anything else, renewed on a schedule.
 
 ### The API's certificate to the hub
 
-The other certificate `halite-api` holds is its operator certificate to
+The other certificate `halostat-api` holds is its operator certificate to
 the hub, `operator-<api_operator>.crt` in `pki_dir/hub`, which
-`halite-hub keys operator create api` issued. It lasts 30 days unless
+`halostat-hub keys operator create api` issued. It lasts 30 days unless
 `--lifetime` said otherwise, and nothing renews it: an operator
 certificate has no renewal, so it is issued again, in place, with the
 same command, run as the account that owns the key material. Do it before
 it expires, from a schedule or a state; `contrib/examples/tree`'s
-`halite.certs` does it a week ahead.
+`halostat.certs` does it a week ahead.
 
-**A re-issue needs no restart.** `halite-api` reads the pair again before
+**A re-issue needs no restart.** `halostat-api` reads the pair again before
 each request to the hub and presents a new one from the next request on.
 A re-issue does not revoke the previous certificate, so nothing in flight
 is refused. Before DIVERGENCE 5.271 the pair was loaded once at startup,
-so a re-issue changed nothing until `halite-api` was restarted, and an
+so a re-issue changed nothing until `halostat-api` was restarted, and an
 API left running was refused by the hub once its original certificate
 expired.
 
 ```sh
-openssl x509 -noout -enddate -in /usr/local/etc/halite/pki/operator-api.crt
+openssl x509 -noout -enddate -in /usr/local/etc/halostat/pki/operator-api.crt
 ```
 
 ## Metrics
@@ -1412,7 +1412,7 @@ Every component records Prometheus metrics. On by default;
 `metrics: false` turns the recording off.
 
 The hub and the API expose them at `/v1/metrics`. Point the scraper at
-`halite-api` on 4511, not at the hub: the API answers with both
+`halostat-api` on 4511, not at the hub: the API answers with both
 expositions merged, and the hub speaks its own ALPN identifier that no
 ordinary client can send.
 
@@ -1425,17 +1425,17 @@ serve TLS:
 ```yaml
 # node.yaml
 metrics_listen: ':4512'
-metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
-metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
+metrics_tls_cert: /usr/local/etc/halostat/pki/metrics.crt
+metrics_tls_key: /usr/local/etc/halostat/pki/metrics.key
 # optional: an ML-DSA-87 pair beside it; see "The ML-DSA-87 CA" below
-# metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
-# metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
+# metrics_tls_cert_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.crt
+# metrics_tls_key_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.key
 # and, to refuse a scraper with no certificate of its own:
-metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
+metrics_client_ca: /usr/local/etc/halostat/pki/node/ca.crt
 ```
 
 The scraper's own certificate is
-`halite-hub keys operator create prometheus --lifetime 8760h` — pass
+`halostat-hub keys operator create prometheus --lifetime 8760h` — pass
 the lifetime, because the default is thirty days and a scraper cannot
 notice its own expiring. Making the node's serving certificate is two
 commands on the hub or a state that renews it; both are worked through
@@ -1445,8 +1445,8 @@ make them".
 Only the agent serves it. Reading the hub's by hand:
 
 ```sh
-halite-hub metrics --as ed
-halite-hub metrics --as ed --filter reactor
+halostat-hub metrics --as ed
+halostat-hub metrics --as ed --filter reactor
 ```
 
 [metrics.md](metrics.md) is the whole of it — the scraper configuration
@@ -1495,9 +1495,9 @@ by a real collector. DIVERGENCE 5.34 says what that leaves open.
 ## Before you apply anything
 
 ```sh
-halite-node state show_lowstate --local     # the ordered run
-halite-node state apply --local --test      # what it would change
-halite-node lint /srv/halite/states/web.sls # render and parse, no run
+halostat-node state show_lowstate --local     # the ordered run
+halostat-node state apply --local --test      # what it would change
+halostat-node lint /srv/halostat/states/web.sls # render and parse, no run
 ```
 
 `lint` is the cheapest of the three: it renders the template and parses
@@ -1509,12 +1509,12 @@ reference that does not resolve.
 ## Reading the tree without applying it
 
 ```sh
-halite-node grains items --local              # every fact about this machine
-halite-node grains get os_family --local
-halite-node pillar items --local              # this machine's compiled pillar
-halite-node state show_top --local            # which SLS files match here
-halite-node call sys.list_modules --local     # what this build ships
-halite-node call sys.doc name=file.managed --local
+halostat-node grains items --local              # every fact about this machine
+halostat-node grains get os_family --local
+halostat-node pillar items --local              # this machine's compiled pillar
+halostat-node state show_top --local            # which SLS files match here
+halostat-node call sys.list_modules --local     # what this build ships
+halostat-node call sys.doc name=file.managed --local
 ```
 
 `sys.doc` is the same information as the [module
@@ -1528,21 +1528,21 @@ because it applies state to the whole machine.
 
 Every failure this section exists to prevent has the same shape: a
 directory created by running a command **by hand as root**, then used by
-a service running as `halite`. Neither `mkdir -p` nor `[ -d ]` answers
+a service running as `halostat`. Neither `mkdir -p` nor `[ -d ]` answers
 "can this process use it" — they answer "does it exist" — so the service
 starts and fails later, somewhere that does not name the directory.
 
 ### What each program needs
 
-`<config root>` is `/usr/local/etc/halite` on a BSD, `/etc/halite` on
-Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
-`/var/db/halite` on a BSD, `%PROGRAMDATA%\Halite\lib` on Windows, and
-`/var/lib/halite` elsewhere. `<node state dir>` is the node's own beside it:
-`/var/db/halite-node` on a BSD, `%PROGRAMDATA%\Halite\node\lib` on Windows,
-`/var/lib/halite-node` elsewhere; `<node cache dir>` is
-`/var/cache/halite-node`, or `%PROGRAMDATA%\Halite\node\cache`.
+`<config root>` is `/usr/local/etc/halostat` on a BSD, `/etc/halostat` on
+Linux and macOS, `%PROGRAMDATA%\Halostat` on Windows. `<state dir>` is
+`/var/db/halostat` on a BSD, `%PROGRAMDATA%\Halostat\lib` on Windows, and
+`/var/lib/halostat` elsewhere. `<node state dir>` is the node's own beside it:
+`/var/db/halostat-node` on a BSD, `%PROGRAMDATA%\Halostat\node\lib` on Windows,
+`/var/lib/halostat-node` elsewhere; `<node cache dir>` is
+`/var/cache/halostat-node`, or `%PROGRAMDATA%\Halostat\node\cache`.
 
-**`halite-hub`**, as `halite`:
+**`halostat-hub`**, as `halostat`:
 
 | Setting | Path | Needs |
 |---|---|---|
@@ -1553,7 +1553,7 @@ Linux and macOS, `%PROGRAMDATA%\Halite` on Windows. `<state dir>` is
 | `file_roots`, `pillar_roots` | wherever the tree is | read |
 | — | `<log dir>` | write, for the rc.d log file |
 
-**`halite-node`**, as `root`:
+**`halostat-node`**, as `root`:
 
 | Setting | Path | Needs |
 |---|---|---|
@@ -1572,16 +1572,16 @@ stops the node with a message, rather than starting it without its replay
 record. A `state_dir` set in `node.yaml` is left as it is.
 
 With `extension_user` set, extensions are kept beside the state directory
-rather than in it, in `<state dir>-ext` (`/var/db/halite-node-ext` for a
+rather than in it, in `<state dir>-ext` (`/var/db/halostat-node-ext` for a
 node on a BSD): `bundles/`, 0750 and in that account's group, which it may
 read and run but not change, and `work/`, 0711, holding a 0700 directory
 per extension that the account owns. `<state dir>` stays 0700, and the
 account can reach nothing in it. Only root can start a process as another
-account, so a program not running as root (the hub, as `halite`) starts no
+account, so a program not running as root (the hub, as `halostat`) starts no
 extension at all with `extension_user` set, and logs why. Bundles fetched
 before the setting was turned on are not moved: run the sync once more.
 
-**`halite-api`**, as `halite`:
+**`halostat-api`**, as `halostat`:
 
 | Setting | Path | Needs |
 |---|---|---|
@@ -1593,10 +1593,10 @@ before the setting was turned on are not moved: run the sync once more.
 The API writes nothing under `state_dir` but its token store,
 `<state_dir>/tokens`. On the built-in default that is inside the hub's
 state directory, and the systemd unit makes that one subdirectory
-writable — `StateDirectory=halite/tokens`, with `ProtectSystem=strict`
+writable — `StateDirectory=halostat/tokens`, with `ProtectSystem=strict`
 leaving the hub's job cache, events and evidence read-only to the API.
 Nothing needs setting in `api.yaml`. The unit also keeps
-`/var/lib/halite-api` writable, for an `api.yaml` that names it, as the
+`/var/lib/halostat-api` writable, for an `api.yaml` that names it, as the
 example used to.
 
 ### Setting it up
@@ -1608,7 +1608,7 @@ the program it is written for, so none of them can teach a setting that
 does not exist.
 
 [`contrib/examples/tree/`](../contrib/examples/tree/README.md) goes
-further: states and pillar with which halite manages itself. Every node
+further: states and pillar with which halostat manages itself. Every node
 writes its own `node.yaml` and schedule; the hub host keeps the hub's
 and the API's configuration and policy, and renews the API's
 certificates daily; a signer node, never the hub, signs extensions and
@@ -1620,11 +1620,11 @@ Create the account, then let the build do the rest:
 
 ```sh
 # FreeBSD
-pw useradd halite -c "halite service account" -d /nonexistent -s /usr/sbin/nologin
+pw useradd halostat -c "halostat service account" -d /nonexistent -s /usr/sbin/nologin
 # Linux
-useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halite
+useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halostat
 # macOS: a UID below 500 that `dscl . -list /Users UniqueID` does not list
-sysadminctl -addUser halite -UID <uid> -shell /usr/bin/false -home /var/empty
+sysadminctl -addUser halostat -UID <uid> -shell /usr/bin/false -home /var/empty
 
 make build
 sudo make install
@@ -1646,22 +1646,22 @@ override them.
 By hand, on FreeBSD:
 
 ```sh
-install -d -o root -g wheel -m 0755 /usr/local/etc/halite /usr/local/etc/halite/pki
-install -d -o halite -g halite -m 0700 /usr/local/etc/halite/pki/hub
-install -d -o halite -g halite -m 0700 /var/db/halite
-install -d -o halite -g halite -m 0700 /var/cache/halite
-install -d -o halite -g halite -m 0750 /var/log/halite
-install -d -o root -g wheel -m 0700 /var/db/halite-node /var/cache/halite-node
+install -d -o root -g wheel -m 0755 /usr/local/etc/halostat /usr/local/etc/halostat/pki
+install -d -o halostat -g halostat -m 0700 /usr/local/etc/halostat/pki/hub
+install -d -o halostat -g halostat -m 0700 /var/db/halostat
+install -d -o halostat -g halostat -m 0700 /var/cache/halostat
+install -d -o halostat -g halostat -m 0750 /var/log/halostat
+install -d -o root -g wheel -m 0700 /var/db/halostat-node /var/cache/halostat-node
 ```
 
-The last line is the node's, root's rather than `halite`'s (see [What
+The last line is the node's, root's rather than `halostat`'s (see [What
 each program needs](#what-each-program-needs)).
 
-On Linux the state directory is `/var/lib/halite`, and the node's
-`/var/lib/halite-node`. The hub's systemd
+On Linux the state directory is `/var/lib/halostat`, and the node's
+`/var/lib/halostat-node`. The hub's systemd
 unit creates the state, cache and log directories itself, with the
 right owner, through `StateDirectory=`, `CacheDirectory=` and
-`LogsDirectory=`; the API's unit creates `/var/lib/halite/tokens` the
+`LogsDirectory=`; the API's unit creates `/var/lib/halostat/tokens` the
 same way. No unit creates `pki_dir`, so that one directory still needs doing
 by hand or by `make install`: the hub's unit names it in
 `ReadWritePaths=`, and systemd.exec(5) says such an entry must exist
@@ -1672,15 +1672,15 @@ not been run under systemd.
 ### Checking it
 
 ```sh
-find /usr/local/etc/halite/pki/hub /var/db/halite /var/cache/halite \
-     /var/log/halite ! -user halite -print
-find /usr/local/etc/halite /usr/local/etc/halite/pki \
-     /var/db/halite-node /var/cache/halite-node -maxdepth 0 ! -user root -print
+find /usr/local/etc/halostat/pki/hub /var/db/halostat /var/cache/halostat \
+     /var/log/halostat ! -user halostat -print
+find /usr/local/etc/halostat /usr/local/etc/halostat/pki \
+     /var/db/halostat-node /var/cache/halostat-node -maxdepth 0 ! -user root -print
 ```
 
 Anything the first command prints is a directory the hub cannot use. The usual cause
-is a `halite-hub` run by hand as root before the service was enabled,
-which creates whatever was missing owned by root. (A `halite-node` run
+is a `halostat-hub` run by hand as root before the service was enabled,
+which creates whatever was missing owned by root. (A `halostat-node` run
 by hand used to do the same, when it shared the hub's directories; it
 has its own now.)
 Give that tree back to the account that runs the service — recursively,
@@ -1710,7 +1710,7 @@ first is handled by the rc.d script creating the log file itself. Both
 are worth knowing anyway, because an estate that upgrades meets them on
 the directories it already has.
 
-## The file modes halite writes
+## The file modes halostat writes
 
 A private key is written 0600, by an atomic write that sets the mode
 before the rename — the key is never briefly visible with a temporary
@@ -1724,7 +1724,7 @@ unquoted one.
 ## What a node sends to a child process
 
 A command run by `cmd.run` gets a clean environment: `PATH`, `LC_ALL`,
-`LANG`, and `HALITE=1`. Not halite's own environment, and not the
+`LANG`, and `HALOSTAT=1`. Not halostat's own environment, and not the
 pillar. A state that needs a variable says so with `env`.
 
 `runas` uses setuid and setgid with the target account's full
@@ -1737,7 +1737,7 @@ the command.
 `PATH` is the one a state most often needs changed. Left alone it is
 whatever started the program, and rc.d, systemd, and an operator's shell
 each hand over a different one — so a state that finds its binary when
-you run `halite-node state apply` by hand fails under the service, and
+you run `halostat-node state apply` by hand fails under the service, and
 the failure says only `executable file not found in $PATH`.
 
 `exec_path` makes it explicit, which is what SPEC 25.4 asks for:
@@ -1755,7 +1755,7 @@ same way — the hub reads it too, for exactly those.
 Check what a node will actually search:
 
 ```sh
-halite-node call cmd.run printenv PATH
+halostat-node call cmd.run printenv PATH
 ```
 
 Left empty, the environment's `PATH` is used, and a built-in list when
@@ -1771,8 +1771,8 @@ so a hub that has been taken over can dispatch nothing that node will
 act on.
 
 ```sh
-halite-hub keys signer create ops        # prints the line for node.yaml
-halite-hub run '*' state.apply --sign-key /path/to/signer-ops.key
+halostat-hub keys signer create ops        # prints the line for node.yaml
+halostat-hub run '*' state.apply --sign-key /path/to/signer-ops.key
 ```
 
 Keep the private half off the hub. A signature the hub can produce
@@ -1800,25 +1800,25 @@ applies to every signer, so the order of a rollout matters:
 ML-DSA-87 key as well as a P-384 one (DIVERGENCE 5.806). The hub computes
 μ, the 64-byte value ML-DSA signs, from the message. The extension signs
 μ, and the hub checks the result over the message before it sends
-anything. `halite-ext-signer-local` 2.1.0 does this with the ML-DSA key in
-its key file, and `halite-ext-signer-kms` 2.2.0 with a second KMS key
+anything. `halostat-ext-signer-local` 2.1.0 does this with the ML-DSA key in
+its key file, and `halostat-ext-signer-kms` 2.2.0 with a second KMS key
 (below). A signer extension with a P-384 key alone still signs. The hub
 then prints a note, because a node that holds ML-DSA-87 keys refuses
 that signature.
 
 **A signer that is not a file on this machine either.** `--sign-key`
-still needs the private key readable by whoever runs `halite-hub run`,
+still needs the private key readable by whoever runs `halostat-hub run`,
 which a hardware token or a KMS does not allow. `--sign-extension` asks
 a bridged `signer` extension (SPEC 24.2) for the signature instead:
 
 ```sh
-HALITE_EXT_SIGNER_KEY_FILE=/path/to/signer-ops.key \
-    halite-hub run '*' state.apply --sign-extension ./halite-ext-signer-local
+HALOSTAT_EXT_SIGNER_KEY_FILE=/path/to/signer-ops.key \
+    halostat-hub run '*' state.apply --sign-extension ./halostat-ext-signer-local
 ```
 
-`halite-ext-signer-local` ships as the reference implementation of the
+`halostat-ext-signer-local` ships as the reference implementation of the
 bridge and nothing more — its own key is still a local PEM file, read
-from `HALITE_EXT_SIGNER_KEY_FILE` because this process is started
+from `HALOSTAT_EXT_SIGNER_KEY_FILE` because this process is started
 directly by `--sign-extension` rather than loaded from the fleet's
 signed `_ext/` cache, so there is no `ext_pillar`-shaped configuration
 block to carry the path in. It refuses a key file that any other account
@@ -1835,9 +1835,9 @@ P-256 key is refused, by this extension at start and by every node
 (DIVERGENCE 5.789). `--sign-key` and `--sign-extension` name two different
 signers and refuse together.
 
-**A signer whose key never leaves AWS KMS.** `halite-ext-signer-kms`
+**A signer whose key never leaves AWS KMS.** `halostat-ext-signer-kms`
 signs with an asymmetric key in KMS, so neither the hub nor the machine
-running `halite-hub run` holds anything that can sign: what an operator
+running `halostat-hub run` holds anything that can sign: what an operator
 holds is permission to ask for a signature, and every signature is a
 CloudTrail record. The key is `ECC_NIST_P384` with usage `SIGN_VERIFY`,
 signing `ECDSA_SHA_384` (an `ECC_NIST_P256` one, which this was until
@@ -1846,22 +1846,22 @@ give it its own alias, not the release key's, and a policy that grants
 `kms:Sign` to the operators who submit jobs.
 
 ```sh
-export HALITE_EXT_SIGNER_KMS_KEY=alias/halite-jobs   # an id, alias or ARN
+export HALOSTAT_EXT_SIGNER_KMS_KEY=alias/halostat-jobs   # an id, alias or ARN
 export AWS_REGION=<region>                          # unless the key is an ARN
-halite-hub run '*' state.apply --sign-extension ./halite-ext-signer-kms
+halostat-hub run '*' state.apply --sign-extension ./halostat-ext-signer-kms
 ```
 
 For the ML-DSA-87 half, make a second key with key spec `ML_DSA_87` and
-usage `SIGN_VERIFY`, and name it in `HALITE_EXT_SIGNER_KMS_PQ_KEY`. KMS
+usage `SIGN_VERIFY`, and name it in `HALOSTAT_EXT_SIGNER_KMS_PQ_KEY`. KMS
 keys are one algorithm each, so the pair is two keys. KMS is sent μ with
 message type `EXTERNAL_MU`, so the job itself never reaches the service.
 The extension asks for this key when it starts too, and refuses a key of
 any other kind, an ML-DSA-44 or -65 key included:
 
 ```sh
-aws kms create-key --key-spec ML_DSA_87 --key-usage SIGN_VERIFY --description 'halite job signing (ML-DSA-87)'
-aws kms create-alias --alias-name alias/halite-jobs-mldsa87 --target-key-id <the KeyId it printed>
-export HALITE_EXT_SIGNER_KMS_PQ_KEY=alias/halite-jobs-mldsa87
+aws kms create-key --key-spec ML_DSA_87 --key-usage SIGN_VERIFY --description 'halostat job signing (ML-DSA-87)'
+aws kms create-alias --alias-name alias/halostat-jobs-mldsa87 --target-key-id <the KeyId it printed>
+export HALOSTAT_EXT_SIGNER_KMS_PQ_KEY=alias/halostat-jobs-mldsa87
 ```
 
 Credentials come from the environment, a container's credentials, or an
@@ -1879,7 +1879,7 @@ A node accepts the signatures once the key's public half is in its
 DER, base64-encoded, so the line is:
 
 ```sh
-echo "halite-jobs $(aws kms get-public-key --key-id alias/halite-jobs \
+echo "halostat-jobs $(aws kms get-public-key --key-id alias/halostat-jobs \
     --region <region> --query PublicKey --output text)"
 ```
 
@@ -1888,7 +1888,7 @@ requires the ML-DSA half to be signed by the key that shares the P-384
 key's name (DIVERGENCE 5.801):
 
 ```sh
-echo "halite-jobs $(aws kms get-public-key --key-id alias/halite-jobs-mldsa87 \
+echo "halostat-jobs $(aws kms get-public-key --key-id alias/halostat-jobs-mldsa87 \
     --region <region> --query PublicKey --output text)"
 ```
 
@@ -1902,10 +1902,10 @@ cannot parse stops the node at startup rather than being ignored: a node
 that quietly required nothing would be worse than one that required
 nothing loudly.
 
-**Agentless mode does not check a signature.** `halite-hub ssh` pushes
+**Agentless mode does not check a signature.** `halostat-hub ssh` pushes
 this binary to a machine and runs it over SSH, so the caller already has a
 shell there: a hub that can do that can run anything without going
-through halite, and a signature check would establish nothing. A node
+through halostat, and a signature check would establish nothing. A node
 whose configuration requires one logs a line saying so when a job arrives
 that way, rather than leaving it to be assumed.
 
@@ -1992,7 +1992,7 @@ with a hub of the same version as the nodes.
 **The expiry is required, and bounded.** A node refuses a signed job
 with no expiry, and one whose expiry is more than
 `job_signature_max_ttl` (an hour by default, with a minute of clock
-difference allowed) ahead of it when the job arrives. `halite-hub run`
+difference allowed) ahead of it when the job arrives. `halostat-hub run`
 signs for fifteen minutes unless given `--ttl`; an estate that signs
 for longer raises the setting on the nodes that should accept it.
 
@@ -2000,18 +2000,18 @@ for longer raises the setting on the nodes that should accept it.
 bare text, so `true` and `"true"` were the same bytes and a hub could turn
 a signed dry run into a real one (DIVERGENCE 5.330). A node now refuses a
 v1 signature and says so by name. Upgrade the signing side —
-`halite-hub` on the operators' machines and CI, and any signer that
+`halostat-hub` on the operators' machines and CI, and any signer that
 builds these bytes itself — together with the nodes, and re-sign
 anything signed before: a signed job still queued on the hub from
 before the upgrade is refused when it is delivered. The signer
-extensions this project ships (`halite-ext-signer-local`,
-`halite-ext-signer-kms`) sign a digest the hub computes, so they need
+extensions this project ships (`halostat-ext-signer-local`,
+`halostat-ext-signer-kms`) sign a digest the hub computes, so they need
 no new build.
 
 The two halves of a mixed estate say different things. An upgraded node
 given a v1 signature names the format:
 
-    the job is signed in the v1 format, which this node refuses because it cannot tell `true` from `"true"`; re-sign it with a current halite-hub
+    the job is signed in the v1 format, which this node refuses because it cannot tell `true` from `"true"`; re-sign it with a current halostat-hub
 
 A node *not* yet upgraded, given a v2 signature, cannot know about a
 format newer than itself, and says only:
@@ -2030,10 +2030,10 @@ configuration in effect each time the agent started. It is on by default.
 SPEC section 25.7.
 
 ```sh
-halite-node verify-evidence            # on the node
-halite-node verify-evidence --out json # for a monitoring check
-halite-hub evidence anchors web1.example > web1.example.jsonl        # on the hub
-halite-node verify-evidence --anchors web1.example.jsonl             # on that node
+halostat-node verify-evidence            # on the node
+halostat-node verify-evidence --out json # for a monitoring check
+halostat-hub evidence anchors web1.example > web1.example.jsonl        # on the hub
+halostat-node verify-evidence --anchors web1.example.jsonl             # on that node
 ```
 
 It exits non-zero if the chain does not hold, and changes nothing —
@@ -2048,7 +2048,7 @@ entry or removing one from the middle breaks every entry after it.
 **The two records to compare.** The record holds who the hub *said* asked
 for each job. A node authenticates its hub and nothing behind it, so that
 is a claim, and the hub's job cache holds the same field:
-`halite-hub jobs show <jid>`. Agreement means little on its own;
+`halostat-hub jobs show <jid>`. Agreement means little on its own;
 disagreement is a finding.
 
 **The anchor at the hub.** Anything with root on the node could
@@ -2071,14 +2071,14 @@ Each node is held to a rate, a token bucket of `evidence_anchor_rate`
 reports a second (default 1) with a burst of `evidence_anchor_burst`
 (default 60). A report over it is refused with 429 before the hub reads,
 signs or writes anything, and counted as
-`halite_hub_evidence_anchors_total{result="rate_limited"}`. The node says
+`halostat_hub_evidence_anchors_total{result="rate_limited"}`. The node says
 so only at debug: its next report carries a later head, which covers the
 one refused, so a node finishing jobs faster than the rate is anchored a
 little later rather than not at all. What the rate bounds is a
 compromised node reporting an ever-larger head as fast as the hub would
 write it.
 
-`verify-evidence --anchors <file>`, given what `halite-hub evidence
+`verify-evidence --anchors <file>`, given what `halostat-hub evidence
 anchors` prints for the node, checks that every head the hub accepted is
 still the record at that number. A chain rewritten from its first record
 verifies on its own and fails this. The receipts in the chain are checked
@@ -2097,9 +2097,9 @@ accepted, and a node and hub compromised together.
 already holds — the same record number with another hash, or a number
 below the highest — is written to the file as a `conflict` line, refused
 with 409 and no receipt, logged as a warning naming the node, counted in
-`halite_hub_evidence_anchors_total{result="conflict"}` (which
+`halostat_hub_evidence_anchors_total{result="conflict"}` (which
 [Metrics](metrics.md#alerting) has the alert for), and raised as
-`halite/node/<node>/evidence/conflict`. Treat the event as a prompt and
+`halostat/node/<node>/evidence/conflict`. Treat the event as a prompt and
 the file as the finding: a node can put an event on that same tag
 itself, and only the hub writes the file. `verify-evidence --anchors`
 reports every conflict line and exits non-zero.
@@ -2133,13 +2133,13 @@ of the record is that the audited system does not prune it.
 **When it is not being kept.** A node whose evidence directory it cannot
 write keeps running and says so at startup, loudly, because a node that
 refused to start over its audit log would be one no highstate could reach
-to fix. `halite-node doctor` reports the same thing on demand, and
-`halite_node_evidence_failures_total` counts the records that were
+to fix. `halostat-node doctor` reports the same thing on demand, and
+`halostat_node_evidence_failures_total` counts the records that were
 attempted and lost. The quieter case — a node running jobs and recording
 none — is an absence rather than a failure, and
 [Metrics](metrics.md#alerting) has the alert for it.
 
-**Agentless mode keeps no record.** `halite-hub ssh` pushes a binary to a
+**Agentless mode keeps no record.** `halostat-hub ssh` pushes a binary to a
 machine, runs one job and discards the staging directory, so there is
 nowhere durable to write; the hub's own record is the only one.
 

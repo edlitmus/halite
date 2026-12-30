@@ -1,25 +1,25 @@
 # Runbook: installing the API and giving people access
 
-<!-- abstract: Running halite-api in front of the hub: its two certificates, its policy role, the service, accounts and tokens, and handing out access safely. -->
+<!-- abstract: Running halostat-api in front of the hub: its two certificates, its policy role, the service, accounts and tokens, and handing out access safely. -->
 <!-- kind: runbook -->
-<!-- index: install api; halite-api serve; api.yaml; api_operator; tls_cert; serving certificate; accounts.yaml; account hash; token revoke; halite-api doctor; reverse proxy; LDAP; OIDC; access for people; break-glass -->
+<!-- index: install api; halostat-api serve; api.yaml; api_operator; tls_cert; serving certificate; accounts.yaml; account hash; token revoke; halostat-api doctor; reverse proxy; LDAP; OIDC; access for people; break-glass -->
 
 **Use this runbook to** put the HTTP API in front of a hub, so that CI
 pipelines, dashboards, chat bots and people without a shell on the hub can
 drive the fleet, within limits you set.
 
-**You will end with** `halite-api` running as a service, a first account that
+**You will end with** `halostat-api` running as a service, a first account that
 can log in and run one narrow command, and a policy in which the API's own
 authority is bounded.
 
 > **What has and has not been run.** Every step below was run as root on
 > FreeBSD 15.1-RELEASE-p4, from the published v0.1.1 archive: the `api`
 > operator, the policy role and binding, a self-signed serving certificate, an
-> account hash, `api.yaml`, the rc.d script, `halite-api doctor` (`3 pass, 1
+> account hash, `api.yaml`, the rc.d script, `halostat-api doctor` (`3 pass, 1
 > skip`), `/v1/readyz` (`ready`), a login, `POST /v1/run` of `status.uptime`
 > (answered by a node), `GET /v1/nodes`, and a reboot, after which the hub and
 > the API both came back. **On Linux** (Ubuntu 26.04, the shipped
-> `halite-api.service`) the same steps ran, and the check this chapter asks for
+> `halostat-api.service`) the same steps ran, and the check this chapter asks for
 > was made: an account bound to a one-function role got `200` for
 > `status.uptime`, and `403` with `no rule in [readonly] permits cmd.run against
 > "web*"` for `cmd.run` and for `test.ping`, and a wrong password got `401 those
@@ -27,7 +27,7 @@ authority is bounded.
 > **TOTP** was run on FreeBSD 15.1-RELEASE-p7, unprivileged, from a source
 > build at `9be16c0c`, against a lab hub and API on loopback, with codes from
 > an RFC 6238 client written for the run (Python's standard library, checked
-> against the RFC's Appendix B vectors) rather than from halite. The current
+> against the RFC's Appendix B vectors) rather than from halostat. The current
 > code and the next step's logged in; no code, a wrong one, one two steps old or two ahead,
 > a reused one, one older than a code already used, and a right code with a
 > wrong password each got the `401`. A secret written in lower case with spaces
@@ -60,9 +60,9 @@ authority is bounded.
 
   | Certificate | Presented to | Comes from |
   |---|---|---|
-  | **Serving certificate** (`tls_cert`, `tls_key`) | the API's *clients*: browsers, `curl`, scrapers | **Your** HTTPS PKI: an internal CA, ACME, the estate's tooling. *Not* the enrollment CA, and no halite command issues it. |
+  | **Serving certificate** (`tls_cert`, `tls_key`) | the API's *clients*: browsers, `curl`, scrapers | **Your** HTTPS PKI: an internal CA, ACME, the estate's tooling. *Not* the enrollment CA, and no halostat command issues it. |
   | **ML-DSA-87 serving certificate**, optional (`tls_cert_mldsa87`, `tls_key_mldsa87`) | clients that ask for the ML-DSA-87 chain or can verify no other (one under `GODEBUG=tlsauth=pq`); every other client gets the first | **Your** PKI, as the first. Both settings or neither, and the key in its seed-only form ([operations](../operations.md#the-api-and-a-nodes-metrics-endpoint)). |
-  | **Operator certificate** (`api_operator`) | the *hub* | `halite-hub keys operator create api` |
+  | **Operator certificate** (`api_operator`) | the *hub* | `halostat-hub keys operator create api` |
 
   `keys operator create api` also writes an ML-DSA-87 operator pair. The
   API presents it to the hub on the hub's ML-DSA-87 chain, and P-384
@@ -84,21 +84,21 @@ authority is bounded.
 **1. Make the API's operator certificate**, on the hub, as its account:
 
 ```sh
-sudo -u halite halite-hub keys operator create api
+sudo -u halostat halostat-hub keys operator create api
 ```
 
 ```
 operator  api
 principal cert:CN=api
-cert      /etc/halite/pki/hub/operator-api.crt
-key       /etc/halite/pki/hub/operator-api.key
-cert      /etc/halite/pki/hub/operator-api-mldsa87.crt (ML-DSA-87)
-key       /etc/halite/pki/hub/operator-api-mldsa87.key (ML-DSA-87)
+cert      /etc/halostat/pki/hub/operator-api.crt
+key       /etc/halostat/pki/hub/operator-api.key
+cert      /etc/halostat/pki/hub/operator-api-mldsa87.crt (ML-DSA-87)
+key       /etc/halostat/pki/hub/operator-api-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T19:18:15Z
 ```
 
-From now on the `pki_dir` holds two operator certificates, and `halite-hub`
-commands that used to find "the" operator refuse to guess: `halite: there are 2
+From now on the `pki_dir` holds two operator certificates, and `halostat-hub`
+commands that used to find "the" operator refuse to guess: `halostat: there are 2
 operator certificates in … (api, ed); say which with --as`. Add `--as ed`
 (chapter 14). The API's own certificate is not one you type commands with.
 
@@ -144,10 +144,10 @@ client):
 
 ```sh
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:secp384r1 -nodes \
-    -keyout /etc/halite/pki/api.key -out /etc/halite/pki/api.crt \
+    -keyout /etc/halostat/pki/api.key -out /etc/halostat/pki/api.crt \
     -days 365 -subj "/CN=$(hostname)" \
     -addext "subjectAltName=DNS:$(hostname),DNS:api.example.com,DNS:localhost,IP:127.0.0.1"
-sudo chown halite /etc/halite/pki/api.key && sudo chmod 0600 /etc/halite/pki/api.key
+sudo chown halostat /etc/halostat/pki/api.key && sudo chmod 0600 /etc/halostat/pki/api.key
 ```
 
 In production use a certificate from the CA your clients already trust. The
@@ -158,13 +158,13 @@ serving and is logged once.
 **4. Write `api.yaml`:**
 
 ```yaml
-# /etc/halite/api.yaml
+# /etc/halostat/api.yaml
 listen: :4511
 hub: hub.example.com:4510
 api_operator: api
-tls_cert: /etc/halite/pki/api.crt
-tls_key:  /etc/halite/pki/api.key
-accounts: /etc/halite/accounts.yaml
+tls_cert: /etc/halostat/pki/api.crt
+tls_key:  /etc/halostat/pki/api.key
+accounts: /etc/halostat/accounts.yaml
 token_lifetime: 12h
 token_idle: 4h
 metrics: true
@@ -182,10 +182,10 @@ there, and needs it to reach a hub run under `GODEBUG=tlsauth=pq`.
 line:
 
 ```sh
-sudo -u halite halite-api account hash
+sudo -u halostat halostat-api account hash
 ```
 
-(it prompts with echo off; or `printf '…' | halite-api account hash` for
+(it prompts with echo off; or `printf '…' | halostat-api account hash` for
 provisioning, which writes the verifier only)
 
 ```
@@ -193,7 +193,7 @@ pbkdf2-sha512$600000$NA8tWPw90G2qxQNp3ngKMA$G6LE1wf61dzDc8Xlz…
 ```
 
 ```yaml
-# /etc/halite/accounts.yaml   mode 0600, owner halite, never in git
+# /etc/halostat/accounts.yaml   mode 0600, owner halostat, never in git
 accounts:
   alice:
     hash: 'pbkdf2-sha512$600000$NA8t…'
@@ -203,11 +203,11 @@ accounts:
 
 and give `webops` a narrow role in `policy.yaml`
 ([chapter 26](26-authorization.md)). A role named here that does not exist
-in the policy grants nothing, silently, so check with `halite-hub policy
+in the policy grants nothing, silently, so check with `halostat-hub policy
 show`.
 
 **A second factor** (TOTP, RFC 6238) is a `totp` line on the account: a base32
-secret, made fresh for each person. halite has no command that makes one, or a
+secret, made fresh for each person. halostat has no command that makes one, or a
 QR code, so make it with anything that gives random bytes and type it into the
 authenticator app:
 
@@ -223,7 +223,7 @@ python3 -c 'import base64, secrets; print(base64.b32encode(secrets.token_bytes(2
       - webops
 ```
 
-`halite-api account list` then shows `second_factor: True` for the account. The
+`halostat-api account list` then shows `second_factor: True` for the account. The
 code goes in the login body as `code`:
 
 ```json
@@ -237,17 +237,17 @@ seconds before the API restarts works once more after it. A FIPS build refuses
 every login to an account with `totp`, and names those accounts when it starts
 ([chapter 28](28-hardening.md)).
 
-**6. Install the service and start it.** The unit runs as the `halite`
+**6. Install the service and start it.** The unit runs as the `halostat`
 account, with its token store under `StateDirectory`:
 
 ```sh
 # Linux
-sudo install -m 0644 service/systemd/halite-api.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now halite-api
+sudo install -m 0644 service/systemd/halostat-api.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now halostat-api
 
 # FreeBSD
-sudo install -m 0555 service/rc.d/halite_api /usr/local/etc/rc.d/
-sudo sysrc halite_api_enable=YES && sudo service halite_api start
+sudo install -m 0555 service/rc.d/halostat_api /usr/local/etc/rc.d/
+sudo sysrc halostat_api_enable=YES && sudo service halostat_api start
 ```
 
 **7. For directory or identity-provider login**, add the `ldap_*` or `oidc_*`
@@ -258,17 +258,17 @@ the reference, and the complete examples in `examples/api.yaml`.
 ## Verify
 
 ```sh
-halite-api doctor
+halostat-api doctor
 ```
 
 ```
-halite-api doctor — /etc/halite/api.yaml
+halostat-api doctor — /etc/halostat/api.yaml
 
   pass  configuration validity           …/api.yaml loads; not compared with what the service is running: the running API records nothing to compare it with
   warn  certificate validity and expiry  the certificate this service presents expires in 2 days
                                          Renew before it lapses.
-                                         The certificate this service presents: no halite command issues it. Renew it from the CA that issued it …
-  pass  connectivity                     127.0.0.1:14510 answered in 5ms: halite-hub 0.1.0-… ok
+                                         The certificate this service presents: no halostat command issues it. Renew it from the CA that issued it …
+  pass  connectivity                     127.0.0.1:14510 answered in 5ms: halostat-hub 0.1.0-… ok
   pass  FIPS mode consistency            neither the kernel nor this build is in FIPS mode
 
   3 pass, 1 warn
@@ -279,8 +279,8 @@ days of life, and `doctor` said so. This is what it is for.) Then use it as a
 client would:
 
 ```sh
-curl -s --cacert /etc/halite/pki/api.crt https://localhost:4511/v1/readyz
-curl -s --cacert /etc/halite/pki/api.crt -X POST https://localhost:4511/v1/login \
+curl -s --cacert /etc/halostat/pki/api.crt https://localhost:4511/v1/readyz
+curl -s --cacert /etc/halostat/pki/api.crt -X POST https://localhost:4511/v1/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"alice","password":"…","eauth":"local"}'
 ```
@@ -296,7 +296,7 @@ You should see `ready` and a JSON token. Run the one command alice is allowed
 | Symptom | Cause | Fix |
 |---|---|---|
 | `this service needs a serving certificate; set tls_cert and tls_key` | The pair is not configured | Step 3 and 4 |
-| `/v1/readyz` says `not ready` | The API cannot reach the hub (wrong `hub`, firewall), or the hub refuses its operator certificate (expired, revoked, missing, or from a retired CA); the reason is in the API's log | `halite-api doctor` |
+| `/v1/readyz` says `not ready` | The API cannot reach the hub (wrong `hub`, firewall), or the hub refuses its operator certificate (expired, revoked, missing, or from a retired CA); the reason is in the API's log | `halostat-api doctor` |
 | `403 no rule in [api-service] permits … against ""` | The API's own role lacks a runner an endpoint uses internally | Add the named runner to `api-service`; restart the hub |
 | `403 no rule in [webops] permits …` | The person's role lacks it | Widen deliberately, or it is working |
 | A policy change has no effect | The hub reads the policy at start; the API reads it again on a change | Restart the hub. The API takes about a second; if it does not, its log says whether the file loaded |
@@ -320,7 +320,7 @@ change is `policy.yaml`. The API reads it again when it changes, with no
 restart, once it has stayed the same for a second, so that a file caught
 part-way through being saved is never used (DIVERGENCE 5.979). Remove
 the binding, wait for the API's log to say it read the file again, and
-then revoke the tokens already issued: `halite-api token revoke
+then revoke the tokens already issued: `halostat-api token revoke
 --principal local:alice`. A token keeps the role names it was issued
 with, so a binding removed does not shrink a token already held; a rule
 taken off a role does, at the next request. Revoke before the file is
@@ -347,9 +347,9 @@ is refused.
 
 For an LDAP or OIDC
 identity, or to end tokens at once without touching the file, use
-`halite-api token revoke --principal ldap:alice` (or `local:alice`, `oidc:…`: the
+`halostat-api token revoke --principal ldap:alice` (or `local:alice`, `oidc:…`: the
 method is part of the principal). To see who holds tokens:
-`halite-api token list`.
+`halostat-api token list`.
 
 ## Key ideas
 
@@ -361,7 +361,7 @@ method is part of the principal). To see who holds tokens:
   by itself.
 - Use OIDC or LDAP for people; keep local accounts for break-glass and
   automation, with narrow roles.
-- `halite-api doctor`, then a request **inside** and a request **outside** the
+- `halostat-api doctor`, then a request **inside** and a request **outside** the
   role, is the acceptance test.
 
-Next: [configuring halite](33-configuration.md).
+Next: [configuring halostat](33-configuration.md).

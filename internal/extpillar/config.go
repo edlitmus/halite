@@ -3,7 +3,7 @@ package extpillar
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Spec is one entry of `ext_pillar`.

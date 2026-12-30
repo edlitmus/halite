@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/certreload"
+	"github.com/halostat/halostat/internal/certreload"
 )
 
 func writeServingPair(t *testing.T, certPath, keyPath string) string {

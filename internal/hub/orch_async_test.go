@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `state.orchestrate async=true` answers once the run has started, with
@@ -19,7 +19,7 @@ func TestAnAsyncOrchestrationAnswersAtOnceAndFilesItsOutcomeLater(t *testing.T) 
 	l := orchLab(t, map[string]string{"gate.sls": `
 wait_for_go:
   salt.wait_for_event:
-    - name: halite/test/go
+    - name: halostat/test/go
     - timeout: 30
 `})
 
@@ -47,7 +47,7 @@ wait_for_go:
 	// starts, which may be after the first one.
 	var filed *job.Return
 	eventually(t, "the call's job to be answered", func() bool {
-		l.server.emit("halite/test/go", "", map[string]any{})
+		l.server.emit("halostat/test/go", "", map[string]any{})
 		returns, _ := l.server.Jobs.Returns(out.JID)
 		if len(returns) == 0 {
 			return false

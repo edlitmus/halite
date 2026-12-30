@@ -64,9 +64,9 @@ on:
       - "internal/builtin/pro*.go"
       - "internal/builtin/selinux*.go"
       # The API's unit, started by the linux leg's real systemd
-      # (TestLiveAPIUnit, cmd/halite-api/live_unit_test.go).
-      - "contrib/systemd/halite-api.service"
-      - "cmd/halite-api/live_unit_test.go"
+      # (TestLiveAPIUnit, cmd/halostat-api/live_unit_test.go).
+      - "contrib/systemd/halostat-api.service"
+      - "cmd/halostat-api/live_unit_test.go"
       # The replaced file's ACL copied through a temporary name a second
       # account swapped (TestLiveACLIsNotCopiedOntoAFileTheAccountLinked,
       # DIVERGENCE 5.566); it needs root and `nobody`.
@@ -75,7 +75,7 @@ on:
       # own, checked from inside it (TestLiveRenderSandbox, issue 762);
       # it needs root and `nobody`.
       - "internal/rendersandbox/*.go"
-      - "cmd/halite-node/rendersandbox.go"
+      - "cmd/halostat-node/rendersandbox.go"
       # An extension dropped to extension_user, fetched, started and
       # writing in its own directory as that account
       # (TestLiveAnExtensionRunsAsExtensionUser, DIVERGENCE 5.862); it
@@ -214,7 +214,7 @@ jobs:
       # tree says. An image from a registry is one more thing that can
       # drift from the repository that is supposed to describe it.
       - name: build the image
-        run: docker build -t halite-fleet:bookworm contrib/docker/fleet
+        run: docker build -t halostat-fleet:bookworm contrib/docker/fleet
 
       # `make fleetcheck` is the same command a person runs, and running
       # the recipe rather than a copy of it is what stops the two
@@ -566,11 +566,11 @@ jobs:
           sudo apt-get purge -y passt
           sudo rm -f /etc/apparmor.d/microsoft-edge-stable /etc/apparmor.d/firefox
           set +e
-          out=$(sudo aa-enforce halite-probe-does-not-exist 2>&1); code=$?
+          out=$(sudo aa-enforce halostat-probe-does-not-exist 2>&1); code=$?
           set -e
           echo "exit=$code"
           echo "$out"
-          if [ "$code" -ne 0 ] || ! printf '%s\n' "$out" | grep -qF "Can't find halite-probe-does-not-exist in the system path list"; then
+          if [ "$code" -ne 0 ] || ! printf '%s\n' "$out" | grep -qF "Can't find halostat-probe-does-not-exist in the system path list"; then
             echo "::error::the aa-* tools still cannot read this runner's profile tree; the image has a fault this step does not remove (DIVERGENCE 5.133)"
             exit 1
           fi
@@ -579,7 +579,7 @@ jobs:
       # is on PATH rather than in a standard location -- so root would
       # run a different Go, or none. The environment is named
       # explicitly instead.
-      # `HALITE_REBOOT_LIVE=1`, which until now was set nowhere at all.
+      # `HALOSTAT_REBOOT_LIVE=1`, which until now was set nowhere at all.
       #
       # `live_reboot_test.go` introduced it as a second gate so that a test
       # which schedules a real reboot could not be run by accident while
@@ -619,10 +619,10 @@ jobs:
           # status (Fleet run 37342637678). A command in an && / || list
           # is exempt from -e. internal/buildpolicy runs this step to hold
           # it, as it does the freebsd leg's.
-          { sudo -E env "PATH=$PATH" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
-              HALITE_REBOOT_LIVE=1 \
-              HALITE_KERNELPKG_LIVE=1 \
-              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox|TestLiveAnExtensionRunsAsExtensionUser|TestLiveFanotify' ./internal/builtin/ ./cmd/halite-api/ ./internal/atomicfile/ ./internal/rendersandbox/ ./internal/extension/ ./internal/beacon/ 2>&1 && status=0 || status=$?
+          { sudo -E env "PATH=$PATH" HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1 \
+              HALOSTAT_REBOOT_LIVE=1 \
+              HALOSTAT_KERNELPKG_LIVE=1 \
+              go test -count=1 -v -timeout 40m -run 'TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveSysctl|TestLiveAppArmor|TestLiveNetplan|TestLiveService|TestLiveSystemdSelf|TestLivePkg|TestLiveQuota|TestLiveLVM|TestLiveIPTables|TestLiveNFTables|TestLiveJournald|TestLiveMdadm|TestLiveModprobe|TestLiveUdev|TestLiveSnap|TestLiveProReadsTheRealClient|TestLiveSelinux|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveShadow|TestLiveReboot|TestLiveACL|TestLiveSudo|TestLiveLogrotate|TestLiveKernelpkg|TestLiveConformance|TestLiveAPIUnit|TestLiveMount|TestLivePlantedLink|TestLiveOperatorLinks|TestLiveRenderSandbox|TestLiveAnExtensionRunsAsExtensionUser|TestLiveFanotify' ./internal/builtin/ ./cmd/halostat-api/ ./internal/atomicfile/ ./internal/rendersandbox/ ./internal/extension/ ./internal/beacon/ 2>&1 && status=0 || status=$?
             echo "$status" > /tmp/live.status; } | tee /tmp/live.txt
           test -s /tmp/live.status || { echo "the suite recorded no status"; exit 1; }
           exit "$(cat /tmp/live.status)"
@@ -770,8 +770,8 @@ jobs:
             echo "the tests left the probe unit in /run/systemd/system"; exit 1; }
           test ! -e /run/systemd/system/halite-live-apiunit.service || {
             echo "the API unit test left its unit in /run/systemd/system"; exit 1; }
-          test ! -e /var/lib/halite || {
-            echo "the API unit test left /var/lib/halite behind"; exit 1; }
+          test ! -e /var/lib/halostat || {
+            echo "the API unit test left /var/lib/halostat behind"; exit 1; }
           ! getent passwd halitelive-api >/dev/null || {
             echo "the API unit test left its account behind"; exit 1; }
           # A sudoers drop-in left behind is a rule in force on a machine,
@@ -821,7 +821,7 @@ jobs:
   # The VM is disposable and the suite is destructive on purpose: it
   # attaches memory disks, makes filesystems on them, starts jails and
   # signals processes it started itself. `reboot` is the one thing it
-  # does not reach, and cannot: those tests need `HALITE_REBOOT_LIVE=1`
+  # does not reach, and cannot: those tests need `HALOSTAT_REBOOT_LIVE=1`
   # as well, a variable nothing here sets.
   freebsd:
     name: freebsd (real kernel, the live suite)
@@ -897,7 +897,7 @@ jobs:
           # `&& status=0 || status=$?` for the reason the linux leg gives:
           # under `set -e` a failing suite stopped the group before the
           # status was written.
-          { sudo -E env "PATH=$PATH" "HOME=$HOME" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
+          { sudo -E env "PATH=$PATH" "HOME=$HOME" HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1 \
               go test -count=1 -v -timeout 20m -run TestLive ./internal/builtin/ ./internal/extension/ 2>&1 && status=0 || status=$?
             echo "$status" > /tmp/live.status; } | tee /tmp/live.txt
           test -s /tmp/live.status || { echo "the suite recorded no status"; exit 1; }
@@ -1023,7 +1023,7 @@ jobs:
       - name: drive the macOS row as root
         run: |
           set -e
-          sudo -E env "PATH=$PATH" "HOME=$HOME" HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 \
+          sudo -E env "PATH=$PATH" "HOME=$HOME" HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1 \
             go test -count=1 -v -run 'TestLiveMac|TestLiveHostname|TestLiveSSHFiles|TestLiveSSHRefuses|TestLiveSSHConfig|TestLiveHardLink|TestLiveScriptRunsAs|TestLiveCheckCmdRunsAs|TestLiveCronForAnotherAccount|TestLiveUserGroups|TestLiveGroupGid|TestLiveGroupMembers|TestLiveConformance|TestLivePlantedLink|TestLiveOperatorLinks' ./internal/builtin/
 
       # The account tests create and remove a real account. If one is
@@ -1062,8 +1062,8 @@ jobs:
             exit 1
           fi
 
-          leftover=$(dscl . -list /Users | grep -c '^halite' || true)
-          echo "halite* accounts remaining: $leftover"
+          leftover=$(dscl . -list /Users | grep -c '^halostat' || true)
+          echo "halostat* accounts remaining: $leftover"
           test "$leftover" -eq 0 || {
             echo "the tests left an account behind"; exit 1; }
 
@@ -1073,7 +1073,7 @@ jobs:
           # the account is: the removal path is the half that is easiest
           # to get wrong, and a leg that cannot say it ran would not
           # notice it breaking.
-          daemons=$(ls /Library/LaunchDaemons | grep -c '^org\.halite\.' || true)
+          daemons=$(ls /Library/LaunchDaemons | grep -c '^org\.halostat\.' || true)
           echo "org.halite.* LaunchDaemons remaining: $daemons"
           test "$daemons" -eq 0 || {
             echo "the tests left a LaunchDaemon behind"; exit 1; }
@@ -1082,10 +1082,10 @@ jobs:
           # enabled is the cleanup having worked. One that still says
           # disabled is a job this leg would refuse to start on a
           # machine that was not thrown away.
-          sudo launchctl print-disabled system | grep 'org\.halite\.' || \
+          sudo launchctl print-disabled system | grep 'org\.halostat\.' || \
             echo "no org.halite.* entries in the disable store"
           stuck=$(sudo launchctl print-disabled system |
-            grep 'org\.halite\.' | grep -c -E '=> (disabled|true)' || true)
+            grep 'org\.halostat\.' | grep -c -E '=> (disabled|true)' || true)
           test "$stuck" -eq 0 || {
             echo "the tests left a job disabled in launchd's store"; exit 1; }
 
@@ -1101,7 +1101,7 @@ jobs:
   # pull request. What changed is the conformance harness: it applies a
   # state twice and reads it back, so a case for `win_task` registers a
   # real scheduled task -- which is the machine, and belongs behind
-  # `HALITE_CONFORMANCE_LIVE` on a runner that is thrown away.
+  # `HALOSTAT_CONFORMANCE_LIVE` on a runner that is thrown away.
   #
   # `win_dacl`'s four cases stayed in the ordinary suite for the same
   # reason the sixteen `file` states did: a path in a temporary directory
@@ -1144,19 +1144,19 @@ jobs:
 
       - name: drive the Windows row
         env:
-          HALITE_SYSTEM_LIVE: "1"
-          HALITE_CONFORMANCE_LIVE: "1"
+          HALOSTAT_SYSTEM_LIVE: "1"
+          HALOSTAT_CONFORMANCE_LIVE: "1"
         run: go test -count=1 -v -timeout 20m -run TestLiveConformance ./internal/builtin/
 
       # The `service` module's own live test on Windows: it creates a
       # halitesvctest* service with `sc create`, moves it from manual to
       # disabled with service.disabled, and deletes it. Anchored, because a
       # bare `TestLiveService` also matches the Unix service tests, whose
-      # gate fails on purpose when HALITE_SYSTEM_LIVE is set and the
+      # gate fails on purpose when HALOSTAT_SYSTEM_LIVE is set and the
       # process is not root -- which on Windows it never is.
       - name: drive the service module
         env:
-          HALITE_SYSTEM_LIVE: "1"
+          HALOSTAT_SYSTEM_LIVE: "1"
         run: go test -count=1 -v -timeout 5m -run 'TestLiveServiceDisabledMovesAManualServiceToDisabled$' ./internal/builtin/
 
       # winsvc's own live tests: each registers this test binary as a
@@ -1169,7 +1169,7 @@ jobs:
       # skip, saying so, without it.
       - name: drive the service control manager
         env:
-          HALITE_SYSTEM_LIVE: "1"
+          HALOSTAT_SYSTEM_LIVE: "1"
         run: go test -count=1 -v -timeout 10m -run TestLive ./internal/winsvc/
 
       # The task and the service are named after this suite, and the

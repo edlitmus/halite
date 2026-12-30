@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // renewed accepts nodeID, renews it once with a fresh key, and returns

@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 
 	"fmt"
 	"os/exec"
@@ -178,13 +178,13 @@ func (s *Sandbox) describeLimits() []string {
 func (s *Sandbox) limitEnvironment() []string {
 	var out []string
 	if s.MemoryBytes > 0 {
-		out = append(out, "HALITE_EXT_RLIMIT_AS="+strconv.FormatUint(s.MemoryBytes, 10))
+		out = append(out, "HALOSTAT_EXT_RLIMIT_AS="+strconv.FormatUint(s.MemoryBytes, 10))
 	}
 	if s.CPUSeconds > 0 {
-		out = append(out, "HALITE_EXT_RLIMIT_CPU="+strconv.FormatUint(s.CPUSeconds, 10))
+		out = append(out, "HALOSTAT_EXT_RLIMIT_CPU="+strconv.FormatUint(s.CPUSeconds, 10))
 	}
 	if s.OpenFiles > 0 {
-		out = append(out, "HALITE_EXT_RLIMIT_NOFILE="+strconv.FormatUint(s.OpenFiles, 10))
+		out = append(out, "HALOSTAT_EXT_RLIMIT_NOFILE="+strconv.FormatUint(s.OpenFiles, 10))
 	}
 	// **`RLIMIT_NPROC` is per real UID, not per process**, and that is
 	// the whole of why it is conditional here. The kernel counts every
@@ -214,10 +214,10 @@ func (s *Sandbox) limitEnvironment() []string {
 	// extensions intermittently is worse than no default" -- and this
 	// is the same sentence about a different limit. DIVERGENCE 5.125.
 	if s.Processes > 0 && s.User != "" {
-		out = append(out, "HALITE_EXT_RLIMIT_NPROC="+strconv.FormatUint(s.Processes, 10))
+		out = append(out, "HALOSTAT_EXT_RLIMIT_NPROC="+strconv.FormatUint(s.Processes, 10))
 	}
 	if !s.Network {
-		out = append(out, "HALITE_EXT_NETWORK=deny")
+		out = append(out, "HALOSTAT_EXT_NETWORK=deny")
 	}
 	return out
 }

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/metrics"
+	"github.com/halostat/halostat/internal/metrics"
 )
 
 // A path the API does not serve is not a route. The catch-all that answers
@@ -23,13 +23,13 @@ func TestUnknownPathsShareOneRouteLabel(t *testing.T) {
 
 	_, body := l.get(t, PathMetrics, token)
 	if strings.Contains(body, "/scan/") {
-		t.Errorf("a path nobody serves became a route label:\n%s", section(body, "halite_api_requests_total"))
+		t.Errorf("a path nobody serves became a route label:\n%s", section(body, "halostat_api_requests_total"))
 	}
 	if strings.Contains(body, metrics.OverflowLabel) {
 		t.Errorf("unknown paths filled the route family and spilled into %s", metrics.OverflowLabel)
 	}
-	if !strings.Contains(body, `halite_api_requests_total{route="/v1/jobs/{id}",code="`) {
-		t.Errorf("a real route is not counted under its own label:\n%s", section(body, "halite_api_requests_total"))
+	if !strings.Contains(body, `halostat_api_requests_total{route="/v1/jobs/{id}",code="`) {
+		t.Errorf("a real route is not counted under its own label:\n%s", section(body, "halostat_api_requests_total"))
 	}
 }
 
@@ -56,12 +56,12 @@ func TestHookPathsShareOneRouteLabel(t *testing.T) {
 
 	_, body := l.get(t, PathMetrics, token)
 	if strings.Contains(body, "scan/") || strings.Contains(body, `/v1/hook/{id}/`) {
-		t.Errorf("a hook path became a route label:\n%s", section(body, "halite_api_requests_total"))
+		t.Errorf("a hook path became a route label:\n%s", section(body, "halostat_api_requests_total"))
 	}
 	if strings.Contains(body, metrics.OverflowLabel) {
 		t.Errorf("hook paths filled the route family and spilled into %s", metrics.OverflowLabel)
 	}
-	if !strings.Contains(body, `halite_api_requests_total{route="/v1/hook/{id}",code="`) {
-		t.Errorf("a hook request is not counted under one label:\n%s", section(body, "halite_api_requests_total"))
+	if !strings.Contains(body, `halostat_api_requests_total{route="/v1/hook/{id}",code="`) {
+		t.Errorf("a hook request is not counted under one label:\n%s", section(body, "halostat_api_requests_total"))
 	}
 }

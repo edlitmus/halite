@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
-const anchorThreadsEnv = "HALITE_HUB_ANCHOR_THREADS_CHILD"
+const anchorThreadsEnv = "HALOSTAT_HUB_ANCHOR_THREADS_CHILD"
 
 // Evidence anchors reported at once cannot take the hub past its thread
 // limit.

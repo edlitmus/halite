@@ -1,6 +1,6 @@
 # The image SPEC section 31's differential gate runs in.
 #
-# The gate compares the same state tree compiled by halite and by Salt,
+# The gate compares the same state tree compiled by halostat and by Salt,
 # and it is the only check that can say an existing tree means the same
 # thing under a reimplementation. It has always skipped where Salt is
 # absent, which is every machine this project is developed on, so the
@@ -71,13 +71,13 @@ RUN case "${SALT_VERSION}-${SALT_ARCH}" in \
 # decide how. Unset, it picks something that is not there in a minimal
 # image and fails in a way that looks like a difference.
 ENV SHELL=/bin/sh
-ENV HALITE_SALT_CALL=/opt/salt/salt-call
+ENV HALOSTAT_SALT_CALL=/opt/salt/salt-call
 
 # The third comparison — every state evaluated in test mode against this
 # host — is off by default because it reads the machine it runs on. In a
 # container that machine is disposable, which is the whole reason to have
 # one, so it is on here.
-ENV HALITE_SALTDIFF_RESULTS=1
+ENV HALOSTAT_SALTDIFF_RESULTS=1
 
 # The image's Go is whatever the base image ships; go.mod pins a newer
 # toolchain, and the base image sets GOTOOLCHAIN=local, which refuses to

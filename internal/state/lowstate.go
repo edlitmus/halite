@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Chunk is one executable unit of the low state: a single state module

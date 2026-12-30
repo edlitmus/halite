@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // OrchRun is one orchestration, as SPEC 19.1 requires it to be kept: a

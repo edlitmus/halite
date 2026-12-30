@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // SignedReplay is the node's record of every signed job it has accepted,
@@ -60,7 +60,7 @@ import (
 // with anything the hub sends. A signed job with no expiry at all is kept
 // for ever: its signature is a permanent authorisation, so the protection
 // against replaying it has to be permanent too. That is a set only an
-// operator's signer can add to, and `halite-hub run` never signs without
+// operator's signer can add to, and `halostat-hub run` never signs without
 // an expiry; a node that refuses such signatures outright keeps none.
 type SignedReplay struct {
 	path string

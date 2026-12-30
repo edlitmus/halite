@@ -3,7 +3,7 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/dbus"
+	"github.com/halostat/halostat/internal/dbus"
 )
 
 // Only a JobRemoved that systemd's own connection sent is believed. Any

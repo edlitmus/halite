@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // **A renewal's CSR is bounded exactly as an enrollment's is.** The size
@@ -96,7 +96,7 @@ func mustGet(t *testing.T, a *Authority, nodeID string) *Record {
 }
 
 // renewAgain renews whatever certificate the record holds now, with a
-// fresh key, as `halite-node renew --force` does.
+// fresh key, as `halostat-node renew --force` does.
 func renewAgain(t *testing.T, a *Authority, nodeID string) error {
 	t.Helper()
 	rec, err := a.Store.Get(nodeID)

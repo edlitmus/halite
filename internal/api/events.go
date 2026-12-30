@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // visible decides whether a token's holder may see one event.
@@ -162,10 +162,10 @@ const defaultTokenRecheck = 5 * time.Second
 //
 // A request's token is redeemed once, as it arrives, and an event stream
 // is one request that lasts until somebody closes it. So a stream outlived
-// a logout, a `halite-api token revoke` and the token's own expiry, and
+// a logout, a `halostat-api token revoke` and the token's own expiry, and
 // kept delivering the fleet's events to whoever held it (GHSA-cg5g-h9vh-8h3x,
 // DIVERGENCE 5.685). The store is read rather than told, because a
-// revocation is as often made by `halite-api token revoke`, another
+// revocation is as often made by `halostat-api token revoke`, another
 // process, as by this one.
 //
 // The idle limit is not applied while the stream is open: an open stream

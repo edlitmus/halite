@@ -10,21 +10,21 @@ at them, what each family means, and what is worth alerting on.
 
 | Service | Port | Path | Authentication |
 |---|---|---|---|
-| `halite-api` | 4511 | `/v1/metrics` | a bearer token |
-| `halite-hub` | 4510 | `/v1/metrics` | an operator certificate **and** the `metrics.show` grant |
-| `halite-node` | `metrics_listen`, typically 4512 | `/v1/metrics` | a serving certificate, and optionally a client one |
+| `halostat-api` | 4511 | `/v1/metrics` | a bearer token |
+| `halostat-hub` | 4510 | `/v1/metrics` | an operator certificate **and** the `metrics.show` grant |
+| `halostat-node` | `metrics_listen`, typically 4512 | `/v1/metrics` | a serving certificate, and optionally a client one |
 
 The hub and the API follow the `listen` setting; there is no separate
 metrics port for them and no way to move the path. A node listens on
 `metrics_listen` and nowhere else, and opens no port until that is set.
 `metrics: false` turns the recording off entirely, on any of the three.
 
-**Point the scraper at `halite-api`.** It answers with both expositions
+**Point the scraper at `halostat-api`.** It answers with both expositions
 — its own and the hub's — merged into one document, and it is the only
 part of the control plane an ordinary client can reach.
 
 The hub cannot be scraped directly, by Prometheus or by anything else
-that does not speak halite's own ALPN identifier. It looks like this,
+that does not speak halostat's own ALPN identifier. It looks like this,
 with or without a client certificate:
 
 ```
@@ -74,7 +74,7 @@ file rather than asking the running hub, so it answers for an edit that
 is not live yet:
 
 ```sh
-halite-hub policy test 'cert:CN=api' '*' metrics.show --runner
+halostat-hub policy test 'cert:CN=api' '*' metrics.show --runner
 ```
 
 ```
@@ -90,16 +90,16 @@ A principal with no binding at all says so plainly, which is the shape
 this mistake usually takes:
 
 ```
-denied: cert:CN=api is bound to no role in /usr/local/etc/halite/policy.yaml
+denied: cert:CN=api is bound to no role in /usr/local/etc/halostat/policy.yaml
 ```
 
 The hub reads the policy once at startup and has no SIGHUP handler, so
-an edit needs `service halite_hub restart` before it takes effect.
+an edit needs `service halostat_hub restart` before it takes effect.
 
 **A missing grant here does not fail the scrape.** Prometheus keeps
 reporting `up == 1`, and the exposition simply arrives without any
-`halite_hub_*` family in it — the API serves its own and drops the half
-it could not read. `halite_api_hub_scrape_failures_total` is the signal,
+`halostat_hub_*` family in it — the API serves its own and drops the half
+it could not read. `halostat_api_hub_scrape_failures_total` is the signal,
 and the [alerting rules](#alerting) below watch it for exactly this.
 
 ### 2. The scraper needs an account and the same grant
@@ -108,13 +108,13 @@ A scraper is a machine identity, which is what local accounts are for —
 OIDC and LDAP are the operator path and there is nobody to log in here.
 Generate a password, keep it where the token will be generated from, and
 hash it. The paths on this page are FreeBSD's; a Linux host keeps
-Prometheus's files under `/etc/prometheus/` and halite's under
-`/etc/halite/` rather than `/usr/local/etc/...`.
+Prometheus's files under `/etc/prometheus/` and halostat's under
+`/etc/halostat/` rather than `/usr/local/etc/...`.
 
 ```sh
-head -c 32 /dev/urandom | base64 > /usr/local/etc/prometheus/halite.password
-chmod 600 /usr/local/etc/prometheus/halite.password
-halite-api account hash < /usr/local/etc/prometheus/halite.password
+head -c 32 /dev/urandom | base64 > /usr/local/etc/prometheus/halostat.password
+chmod 600 /usr/local/etc/prometheus/halostat.password
+halostat-api account hash < /usr/local/etc/prometheus/halostat.password
 ```
 
 `account hash` reads the password from standard input rather than from
@@ -144,7 +144,7 @@ bindings:
 ```
 
 The file holds password verifiers, so give it mode 0600 and the account
-`halite-api` runs as.
+`halostat-api` runs as.
 [`contrib/examples/accounts.yaml`](../contrib/examples/accounts.yaml)
 is a worked one with every field, and
 [configuration.md](configuration.md) has the `accounts` setting.
@@ -152,7 +152,7 @@ is a worked one with every field, and
 Check it before going further:
 
 ```sh
-halite-api account list
+halostat-api account list
 ```
 
 ### 3. Issue it a token
@@ -173,17 +173,17 @@ is harmless for a scraper, which uses the token every scrape
 interval and never goes idle, but it does mean a token parked for an
 afternoon stops working.
 
-Give Prometheus its own copy of the certificate `halite-api` presents,
+Give Prometheus its own copy of the certificate `halostat-api` presents,
 and an empty token file it owns, before logging in. The login below
 reads the first and writes the second, and step 4 says why neither can
-live in halite's own directories:
+live in halostat's own directories:
 
 ```sh
 install -o root -g wheel -m 0644 \
-    /usr/local/etc/halite/pki/api.crt \
-    /usr/local/etc/prometheus/halite-api-ca.crt
+    /usr/local/etc/halostat/pki/api.crt \
+    /usr/local/etc/prometheus/halostat-api-ca.crt
 install -o prometheus -g prometheus -m 0600 \
-    /dev/null /usr/local/etc/prometheus/halite.token
+    /dev/null /usr/local/etc/prometheus/halostat.token
 ```
 
 Made in that order, the token written next keeps the owner and mode
@@ -194,13 +194,13 @@ Log in once and keep the token:
 
 ```sh
 token=$(curl -sS --fail-with-body \
-    --cacert /usr/local/etc/prometheus/halite-api-ca.crt \
+    --cacert /usr/local/etc/prometheus/halostat-api-ca.crt \
     -X POST https://api.example:4511/v1/login \
     -H 'Content-Type: application/json' \
     -d '{"username":"prometheus","password":"…"}' | jq -r '.token // empty')
 
 test -n "$token" || { echo "login failed" >&2; exit 1; }
-( umask 077; printf '%s\n' "$token" > /usr/local/etc/prometheus/halite.token )
+( umask 077; printf '%s\n' "$token" > /usr/local/etc/prometheus/halostat.token )
 ```
 
 Written in three steps on purpose. The obvious one-liner —
@@ -220,35 +220,35 @@ failure is invisible.
 
 ```yaml
 scrape_configs:
-  - job_name: halite
+  - job_name: halostat
     scheme: https
     scrape_interval: 30s
     metrics_path: /v1/metrics
     authorization:
       type: Bearer
-      credentials_file: /usr/local/etc/prometheus/halite.token
+      credentials_file: /usr/local/etc/prometheus/halostat.token
     tls_config:
-      # The certificate halite-api presents, which is its own and not
+      # The certificate halostat-api presents, which is its own and not
       # the enrollment CA — see "The API's serving certificate" in
       # operations.md for where it comes from. For a self-signed one,
       # this is that same file.
-      ca_file: /usr/local/etc/prometheus/halite-api-ca.crt
+      ca_file: /usr/local/etc/prometheus/halostat-api-ca.crt
     static_configs:
       - targets: ['api.example:4511']
 ```
 
 Both files have to be readable **by the account Prometheus runs as**,
-which is not the one halite runs as. Do not point either setting inside
-halite's own directories:
+which is not the one halostat runs as. Do not point either setting inside
+halostat's own directories:
 
 ```
-/usr/local/etc/halite/pki   drwxr--r--   halite:wheel
+/usr/local/etc/halostat/pki   drwxr--r--   halostat:wheel
 ```
 
 That is how it was found on a host set up before `make install` created
 the directory; `make install` now makes it `drwx------`, which is the
 same answer for anyone else. Either way the directory has no execute
-bit for anyone but `halite`, so nothing
+bit for anyone but `halostat`, so nothing
 else can open a file inside it however permissive the file itself looks.
 A `ca_file` under `pki/` fails for the scraper even though `root` and
 the operator can both read it perfectly well. That is why step 3 gave
@@ -256,7 +256,7 @@ Prometheus its own copies. Check them as that account rather than as
 yourself:
 
 ```sh
-su -m prometheus -c 'cat /usr/local/etc/prometheus/halite.token'
+su -m prometheus -c 'cat /usr/local/etc/prometheus/halostat.token'
 ```
 
 The serving certificate is `api.crt`, not `ca.crt`. The enrollment CA
@@ -265,7 +265,7 @@ it fails verification even once the permissions are right.
 
 **A permission failure here produces no target at all**, which is worse
 than a failing one. Prometheus cannot build the scrape pool, so there is
-nothing to be down: `up{job="halite"}` is empty rather than 0, the
+nothing to be down: `up{job="halostat"}` is empty rather than 0, the
 target is missing from `/api/v1/targets`, and every alert in this
 document is silent because they all match on a series that was never
 created. The only evidence is a log line, every scrape interval:
@@ -273,10 +273,10 @@ created. The only evidence is a log line, every scrape interval:
 ```
 level=error component="scrape manager" msg="error creating new scrape pool"
 err="error creating HTTP client: unable to read CA cert: ...: permission denied"
-scrape_pool=halite
+scrape_pool=halostat
 ```
 
-So `absent(up{job="halite"})` belongs in the rules below alongside
+So `absent(up{job="halostat"})` belongs in the rules below alongside
 anything watching `up` itself — see [Alerting](#alerting).
 
 Validate the file before restarting; `promtool` checks that both files
@@ -289,8 +289,8 @@ promtool check config /usr/local/etc/prometheus.yml
 Then confirm the endpoint by hand:
 
 ```sh
-curl -sS --fail-with-body --cacert /usr/local/etc/prometheus/halite-api-ca.crt \
-  -H "Authorization: Bearer $(cat /usr/local/etc/prometheus/halite.token)" \
+curl -sS --fail-with-body --cacert /usr/local/etc/prometheus/halostat-api-ca.crt \
+  -H "Authorization: Bearer $(cat /usr/local/etc/prometheus/halostat.token)" \
   https://api.example:4511/v1/metrics | head
 ```
 
@@ -301,7 +301,7 @@ the same files under `/etc/prometheus/`.
 
 ## A node's metrics
 
-`halite-node connect` serves `/v1/metrics` on `metrics_listen`, and a
+`halostat-node connect` serves `/v1/metrics` on `metrics_listen`, and a
 Prometheus scrapes it like any other target. Unset, which is the
 default, a node opens no port at all: it dials the hub and is dialled
 by nothing, and a listener on every managed machine is a decision an
@@ -311,22 +311,22 @@ operator makes rather than one that arrives with an upgrade.
 ```yaml
 # node.yaml
 metrics_listen: ':4512'
-metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
-metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
+metrics_tls_cert: /usr/local/etc/halostat/pki/metrics.crt
+metrics_tls_key: /usr/local/etc/halostat/pki/metrics.key
 ```
 
-**Those are FreeBSD's paths.** `pki_dir` is `/etc/halite/pki` on Linux,
+**Those are FreeBSD's paths.** `pki_dir` is `/etc/halostat/pki` on Linux,
 and the certificate state below writes to `pki_dir`, so a Linux node
-names `/etc/halite/pki/metrics.crt` and `/etc/halite/pki/metrics.key`
+names `/etc/halostat/pki/metrics.crt` and `/etc/halostat/pki/metrics.key`
 here. A path for the other platform is easy to miss because it is not
 fatal: the agent logs `the metrics endpoint is not serving` with
-`the metrics certificate: open /usr/local/etc/halite/pki/metrics.crt: no
+`the metrics certificate: open /usr/local/etc/halostat/pki/metrics.crt: no
 such file or directory` once at startup, runs on without a listener, and
 Prometheus reports the target as `connection refused`. That is how an
 Ubuntu node in this estate's own fleet was found on 2026-10-08, with a
 `node.yaml` copied from a FreeBSD one.
 
-**Only the agent serves it.** A one-shot `halite-node call` or
+**Only the agent serves it.** A one-shot `halostat-node call` or
 `state apply` is a fresh process whose counters start at zero and whose
 lifetime is a second; there is nothing for a scraper to reach and
 nothing worth reaching.
@@ -343,17 +343,17 @@ one machine.
 **The node's own `node.crt` will not do.** It is issued with
 `ExtKeyUsage: ClientAuth` and carries no DNS or IP name, so Go refuses
 it as a serving certificate and a scraper would have nothing to verify
-it against. This is a certificate you supply, exactly as `halite-api`
+it against. This is a certificate you supply, exactly as `halostat-api`
 takes `tls_cert` — and `x509.certificate_managed` can keep it renewed
 from the tree like anything else the estate manages.
 
 To refuse a scraper that presents no certificate of its own, name a CA
 it must be signed by. The enrollment CA is the obvious one, so the
-scraper carries what `halite-hub keys operator create prometheus`
+scraper carries what `halostat-hub keys operator create prometheus`
 produced:
 
 ```yaml
-metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
+metrics_client_ca: /usr/local/etc/halostat/pki/node/ca.crt
 ```
 
 Left empty, the port is served to anyone who can reach it. That is a
@@ -366,8 +366,8 @@ and refuses the P-384 certificate above. For one, give the node an
 ML-DSA-87 pair as well (DIVERGENCE 5.804.7):
 
 ```yaml
-metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
-metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
+metrics_tls_cert_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.crt
+metrics_tls_key_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.key
 ```
 
 That pair is shown to a scraper that asks for the ML-DSA-87 chain (the
@@ -399,14 +399,14 @@ commonest way to get a target that will not come up.
 An operator certificate, which the hub already knows how to issue:
 
 ```sh
-halite-hub keys operator create prometheus --lifetime 8760h
+halostat-hub keys operator create prometheus --lifetime 8760h
 ```
 
 ```
 operator  prometheus
 principal cert:CN=prometheus
-cert      /usr/local/etc/halite/pki/operator-prometheus.crt
-key       /usr/local/etc/halite/pki/operator-prometheus.key
+cert      /usr/local/etc/halostat/pki/operator-prometheus.crt
+key       /usr/local/etc/halostat/pki/operator-prometheus.key
 expires   2027-09-05T01:07:28Z
 ```
 
@@ -432,14 +432,14 @@ The simplest, and one trust root for everything. The enrollment CA's key
 is already on the hub, so issue there and copy the result out:
 
 ```sh
-halite-node call x509.create_private_key \
+halostat-node call x509.create_private_key \
     path=/tmp/node1-metrics.key algo=ec keysize=384
 
-halite-node call x509.create_certificate \
+halostat-node call x509.create_certificate \
     private_key=/tmp/node1-metrics.key \
     path=/tmp/node1-metrics.crt \
-    signing_cert=/usr/local/etc/halite/pki/ca.crt \
-    signing_private_key=/usr/local/etc/halite/pki/ca.key \
+    signing_cert=/usr/local/etc/halostat/pki/ca.crt \
+    signing_private_key=/usr/local/etc/halostat/pki/ca.key \
     CN=node1.example \
     days_valid=90 \
     ext_key_usage='["serverAuth"]' \
@@ -449,7 +449,7 @@ halite-node call x509.create_certificate \
 ```sh
 $ openssl x509 -in /tmp/node1-metrics.crt -noout -subject -issuer -ext extendedKeyUsage,subjectAltName
 subject=CN=node1.example
-issuer=CN=halite enrollment CA
+issuer=CN=halostat enrollment CA
 X509v3 Extended Key Usage:
     TLS Web Server Authentication
 X509v3 Subject Alternative Name:
@@ -461,7 +461,7 @@ Then the pair goes to the node, to the paths `metrics_tls_cert` and
 `node.yaml` above), the key mode 0600 and readable by the account the
 agent runs as. Remove the copies in `/tmp` once they are there.
 Prometheus verifies this certificate against the enrollment CA,
-`ca.crt`. That is not the file the `halite` job trusts, which is
+`ca.crt`. That is not the file the `halostat` job trusts, which is
 `api.crt`; see [Pointing Prometheus at the nodes](#pointing-prometheus-at-the-nodes).
 
 **`ext_key_usage` and `subject_alt_names` are both required in
@@ -495,12 +495,12 @@ enrollment CA that leaks is the estate.
 Make it once, on the hub or wherever you keep such things:
 
 ```sh
-halite-node call x509.create_private_key \
-    path=/usr/local/etc/halite/pki/metrics-ca.key algo=ec keysize=384
-halite-node call x509.create_certificate \
-    private_key=/usr/local/etc/halite/pki/metrics-ca.key \
-    path=/usr/local/etc/halite/pki/metrics-ca.crt \
-    ca=true CN='halite metrics CA' days_valid=3650
+halostat-node call x509.create_private_key \
+    path=/usr/local/etc/halostat/pki/metrics-ca.key algo=ec keysize=384
+halostat-node call x509.create_certificate \
+    private_key=/usr/local/etc/halostat/pki/metrics-ca.key \
+    path=/usr/local/etc/halostat/pki/metrics-ca.crt \
+    ca=true CN='halostat metrics CA' days_valid=3650
 ```
 
 Put both in pillar as PEM text, the key GPG-encrypted like any other
@@ -528,8 +528,8 @@ parses. `| json` writes it as one quoted string with its line breaks
 escaped.
 
 The state asks the node where its key material lives rather than naming
-a directory. That is `/usr/local/etc/halite/pki` on FreeBSD and
-`/etc/halite/pki` on Linux, and whatever `pki_dir` says where it is
+a directory. That is `/usr/local/etc/halostat/pki` on FreeBSD and
+`/etc/halostat/pki` on Linux, and whatever `pki_dir` says where it is
 set. The state does not create the directory unless it is given
 `makedirs: true`, and it does not need to: an enrolled node already has
 it, because its own certificate is there. A path written for the other
@@ -583,7 +583,7 @@ renewal window: a certificate that matched its key and its CA was "already
 in place" whatever it said.
 
 ```
-Comment: A certificate was written to /usr/local/etc/halite/pki/metrics.crt,
+Comment: A certificate was written to /usr/local/etc/halostat/pki/metrics.crt,
          because it expires in under 30 days, on 2026-09-25T01:04:56Z.
 ```
 
@@ -633,14 +633,14 @@ by `TestTheDocumentedMetricsCertificateStateConverges`.
 ### Pointing Prometheus at the nodes
 
 A second scrape job, because these are different targets with different
-certificates from the one `halite-api` presents. It needs up to three
-files of its own, copied out of halite's directories for the reason
+certificates from the one `halostat-api` presents. It needs up to three
+files of its own, copied out of halostat's directories for the reason
 given under [Point Prometheus at it](#4-point-prometheus-at-it). Run
 this as root where they were made, which is the hub for all three, and
 carry the results to the Prometheus host if that is a different
 machine:
 
-**`halite-nodes-ca.crt` is whichever CA signed the nodes' serving
+**`halostat-nodes-ca.crt` is whichever CA signed the nodes' serving
 certificates, and the two routes above use different ones.** Get this
 wrong and every node target fails with `x509: certificate signed by
 unknown authority`, which names no file. Run exactly one of these:
@@ -649,19 +649,19 @@ unknown authority`, which names no file. Run exactly one of these:
 # Certificates from the state above (the tree manages them): the
 # metrics CA.
 install -o root -g wheel -m 0644 \
-    /usr/local/etc/halite/pki/metrics-ca.crt \
-    /usr/local/etc/prometheus/halite-nodes-ca.crt
+    /usr/local/etc/halostat/pki/metrics-ca.crt \
+    /usr/local/etc/prometheus/halostat-nodes-ca.crt
 
 # Certificates issued on the hub and copied out: the enrollment CA.
 install -o root -g wheel -m 0644 \
-    /usr/local/etc/halite/pki/ca.crt \
-    /usr/local/etc/prometheus/halite-nodes-ca.crt
+    /usr/local/etc/halostat/pki/ca.crt \
+    /usr/local/etc/prometheus/halostat-nodes-ca.crt
 ```
 
 This page used to give the enrollment CA as the line to run and the
 metrics CA as a comment after it, and an estate following the state
 above copied the enrollment CA: all four node targets failed until it
-was replaced (2026-10-08). `openssl verify -CAfile halite-nodes-ca.crt`
+was replaced (2026-10-08). `openssl verify -CAfile halostat-nodes-ca.crt`
 against a node's certificate says which one you have.
 
 The client certificate, when the nodes need one:
@@ -670,22 +670,22 @@ The client certificate, when the nodes need one:
 # Only when the nodes set metrics_client_ca: the scraper's client
 # certificate, from `keys operator create prometheus` above.
 install -o root -g wheel -m 0644 \
-    /usr/local/etc/halite/pki/operator-prometheus.crt \
+    /usr/local/etc/halostat/pki/operator-prometheus.crt \
     /usr/local/etc/prometheus/scraper.crt
 install -o prometheus -g prometheus -m 0600 \
-    /usr/local/etc/halite/pki/operator-prometheus.key \
+    /usr/local/etc/halostat/pki/operator-prometheus.key \
     /usr/local/etc/prometheus/scraper.key
 ```
 
 Then the job:
 
 ```yaml
-  - job_name: halite-nodes
+  - job_name: halostat-nodes
     scheme: https
     scrape_interval: 30s
     metrics_path: /v1/metrics
     tls_config:
-      ca_file: /usr/local/etc/prometheus/halite-nodes-ca.crt
+      ca_file: /usr/local/etc/prometheus/halostat-nodes-ca.crt
       # Only when metrics_client_ca is set on the nodes.
       cert_file: /usr/local/etc/prometheus/scraper.crt
       key_file: /usr/local/etc/prometheus/scraper.key
@@ -702,7 +702,7 @@ target that is down rather than as a certificate problem. `server_name`
 in `tls_config` is the way out when the two cannot be made to agree.
 
 Every file named there has to be readable **by the account Prometheus
-runs as**, which is not the one halite runs as: see the same warning
+runs as**, which is not the one halostat runs as: see the same warning
 under [Point Prometheus at it](#4-point-prometheus-at-it) above, which
 applies here unchanged.
 
@@ -716,7 +716,7 @@ certificate.
 
 The consequence is that a misconfigured endpoint looks like a target
 that is down, or one that was never created — which is why
-`absent(up{job="halite-nodes"})` belongs in the rules alongside
+`absent(up{job="halostat-nodes"})` belongs in the rules alongside
 anything watching `up`, for the reason given under
 [Alerting](#alerting).
 
@@ -724,152 +724,152 @@ anything watching `up`, for the reason given under
 
 - **Drops.** A node's job queue, its queue of returns waiting for the
   hub, and each beacon's queue are all bounded, and what they discard
-  never reaches the hub by definition. `halite_node_returns_dropped_total`
+  never reaches the hub by definition. `halostat_node_returns_dropped_total`
   climbing is a node whose answers are being thrown away, and the only
   other trace is a log line.
 - **Where the time goes.** The hub sees one duration per job.
-  `halite_state_compile_duration_seconds` and
-  `halite_state_run_duration_seconds` split that into rendering the
+  `halostat_state_compile_duration_seconds` and
+  `halostat_state_run_duration_seconds` split that into rendering the
   tree and applying it, which are the two halves that get slower for
   entirely different reasons. The hub records a family of the second
   name too, and it is the whole job rather than the apply — see
   [What is exposed](#what-is-exposed).
 
-A node with no hub serves no metrics. Only `halite-node connect`
+A node with no hub serves no metrics. Only `halostat-node connect`
 serves them, and `connect` will not start without a certificate from a
 hub, so a masterless node — `state apply --local` from cron or
 the highstate rc.d script — has no process for a scraper to reach.
 
 ## What is exposed
 
-Every family is prefixed `halite_` except the process and Go runtime
+Every family is prefixed `halostat_` except the process and Go runtime
 ones under [Every process](#every-process), which keep the names every
 Prometheus client library gives them. Which process records one decides
 where you read it: the hub's and the API's arrive in the scrape of
-`halite-api`, and the node's arrive in a scrape of the nodes
+`halostat-api`, and the node's arrive in a scrape of the nodes
 themselves, under whatever you call that job.
 
 ### The hub
 
 | Family | Type | Labels | What it says |
 |---|---|---|---|
-| `halite_build_info` | gauge | `component` `version` `commit` `go_version` `fips` | Always 1. What is deployed, per component. Every process exposes it. |
-| `halite_hub_nodes_connected` | gauge | — | Nodes holding an open subscribe stream, relayed ones included. |
-| `halite_hub_node_connect_total` | counter | — | Connections accepted. |
-| `halite_hub_node_disconnect_total` | counter | `reason` | The other half, and why. |
-| `halite_hub_node_connect_refused_total` | counter | — | Subscribes refused because the hub already held `max_node_connections` streams. Any rise is a node that is not connected and is running from its cache; add a relay or raise the cap. |
-| `halite_hub_keys_accepted` | gauge | — | Nodes holding an issued certificate. |
-| `halite_hub_keys_pending` | gauge | — | Enrollment requests waiting for an operator. |
-| `halite_hub_keys_expired` | gauge | — | Accepted nodes whose certificate has already run out. |
-| `halite_hub_keys_expiring` | gauge | — | Accepted nodes whose certificate runs out within thirty days. |
-| `halite_hub_soonest_certificate_expiry_seconds` | gauge | — | Seconds until the first node certificate expires; negative once one has. |
-| `halite_hub_ca_expiry_seconds` | gauge | — | Seconds until the enrollment CA expires. Every node's identity is signed by it. |
-| `halite_hub_enrollments_total` | counter | `result` | Enrollment requests: `issued`, `pending`, `refused`, `failed`, and `rate_limited` for one turned away by `enroll_source_rate` before it was read. `failed` is a request the hub could not read, such as a CSR that is not one, or one it could not complete itself, such as a key store record it cannot read; the node is told which only in the first case, and the hub's log says which in both. |
-| `halite_hub_evidence_anchors_total` | counter | `result` | Evidence heads nodes reported: `accepted`, `conflict`, `rate_limited`, `failed`. A conflict is a node whose chain was rewritten, reset or rolled back since it last reported, and is worth an alert; `rate_limited` is a report refused because the node was over `evidence_anchor_rate`, which a node running many short jobs reaches in passing; `failed` is this hub not managing to record one. |
-| `halite_hub_requests_total` | counter | `route` `code` | Requests the hub answered. |
-| `halite_hub_request_duration_seconds` | histogram | `route` | How long it took to answer one. |
-| `halite_hub_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys` that are not a usable key — malformed, or on a retired algorithm — and were skipped with a warning instead of stopping the hub. Nothing such a line names is trusted. Set each time the setting is read and exported at 0 from the start, so anything above 0 is a line to correct; the hub's log names it (DIVERGENCE 5.792, 5.793). |
-| `halite_jobs_dispatched_total` | counter | `fun` | Jobs sent, by function. A name that is not a dotted identifier is counted as `other`. |
-| `halite_job_returns_total` | counter | `result` | Returns filed, by outcome. |
-| `halite_job_duration_seconds` | histogram | `fun` | How long jobs take, dispatch to return. The function is the one the job was submitted with, from the hub's record, not the one a node wrote in its return; `other` for a name that is not a dotted identifier or a job the hub has no record of. |
-| `halite_jobs_missing_returns` | gauge | — | Nodes a dispatched job has not heard from, summed over the jobs still open. It rises on dispatch and falls when a node it was waiting on answers, and when the job ends without every answer: the hub's once-a-minute settling closes a job whose time to live has passed, and `jobs kill` and a batch stopped at its safe limit close theirs at once. A node that answers after its job was closed is recorded and moves nothing. A matched node that is not connected counts until the job expires. Held in memory: after a restart it counts only jobs this process dispatched or resumed, and returns for older jobs move nothing. |
-| `halite_jobs_expired_total` | counter | — | Jobs whose time to live passed with a node that had not answered, never delivered or delivered and silent. Counted once per job when the hub settles it, which is up to a minute after the expiry. A killed job and a batch stopped at its safe limit are not counted. |
-| `halite_state_states_total` | counter | `result` | Individual states applied, by outcome. |
-| `halite_state_changes_total` | counter | — | States that changed something rather than converging. |
-| `halite_state_run_duration_seconds` | histogram | — | Time a node spent on a state run end to end, out of its return. Compiling the tree is inside it. |
-| `halite_state_compile_duration_seconds` | histogram | — | On the hub, time to compile an orchestration. |
-| `halite_orch_runs_total` | counter | `result` | Orchestrations, by `complete`, `failed`, `compile_failed`, or `plan_refused` (a signed plan the hub's compile disagreed with, refused before any step). |
-| `halite_pillar_compile_duration_seconds` | histogram | — | Time to compile one node's pillar. |
-| `halite_pillar_failures_total` | counter | — | Compilations that failed, so a node got no pillar. |
-| `halite_pillar_ext_failures_total` | counter | `source` | External pillar sources that failed, by the name the configuration gave them, counted whether the failure stopped the compilation or was ignored: an ignored one is still a node whose pillar is missing what that source held. Before DIVERGENCE 5.196 a failure with metrics on panicked the pillar request instead of counting, and the node got no pillar at all. |
-| `halite_fileserver_requests_total` | counter | `backend` `code` | Tree fetches. |
-| `halite_fileserver_bytes_total` | counter | — | Bytes served. |
-| `halite_events_published_total` | counter | `tag_prefix` | Events reaching the bus. |
-| `halite_events_dropped_total` | counter | `reason` | Events that did not. |
-| `halite_event_returner_failures_total` | counter | — | Times the event returner could not ship an event to its returner. Nothing is lost: the shipper keeps its place and sends the event again, so this rises for as long as the returner is down. |
-| `halite_returns_foreign_schema_total` | counter | — | Returns whose schema this hub does not know, which means a node is newer than it. Non-zero while an upgrade is in flight and zero afterwards; non-zero afterwards is a node somebody forgot. |
-| `halite_event_subscriber_lag_seconds` | histogram | — | How old an event was when a subscriber was handed it. |
-| `halite_reactor_duration_seconds` | histogram | `tag_prefix` | Render and dispatch time for one reaction. |
-| `halite_reactor_dropped_total` | counter | — | Reactions the queue could not hold. |
-| `halite_reactor_failures_total` | counter | `reason` | Reactions that failed. |
-| `halite_beacon_events_total` | counter | `beacon` | Beacon events received from nodes. |
-| `halite_beacon_dropped_total` | counter | `beacon` | Beacon events a node's bounded queue discarded, from the overflow event it sends. |
-| `halite_authz_decisions_total` | counter | `result` | Every policy decision, allowed and denied. |
-| `halite_trace_spans_dropped_total` | counter | `reason` | Trace spans that were lost, by `reason`. `queue_full`: the export queue (2048 deep by default) was full, so the tracer dropped a finished span. Dropping is deliberate, because a slow collector must not slow a job. `export_failed`: the span was in a batch that the exporter did not take. The collector refused it (for example HTTP 503), could not be reached, or did not answer within the 30-second export deadline. Batches are also counted here when no exporter is configured. Both series are exported at 0 from the first scrape, with tracing on or off. |
+| `halostat_build_info` | gauge | `component` `version` `commit` `go_version` `fips` | Always 1. What is deployed, per component. Every process exposes it. |
+| `halostat_hub_nodes_connected` | gauge | — | Nodes holding an open subscribe stream, relayed ones included. |
+| `halostat_hub_node_connect_total` | counter | — | Connections accepted. |
+| `halostat_hub_node_disconnect_total` | counter | `reason` | The other half, and why. |
+| `halostat_hub_node_connect_refused_total` | counter | — | Subscribes refused because the hub already held `max_node_connections` streams. Any rise is a node that is not connected and is running from its cache; add a relay or raise the cap. |
+| `halostat_hub_keys_accepted` | gauge | — | Nodes holding an issued certificate. |
+| `halostat_hub_keys_pending` | gauge | — | Enrollment requests waiting for an operator. |
+| `halostat_hub_keys_expired` | gauge | — | Accepted nodes whose certificate has already run out. |
+| `halostat_hub_keys_expiring` | gauge | — | Accepted nodes whose certificate runs out within thirty days. |
+| `halostat_hub_soonest_certificate_expiry_seconds` | gauge | — | Seconds until the first node certificate expires; negative once one has. |
+| `halostat_hub_ca_expiry_seconds` | gauge | — | Seconds until the enrollment CA expires. Every node's identity is signed by it. |
+| `halostat_hub_enrollments_total` | counter | `result` | Enrollment requests: `issued`, `pending`, `refused`, `failed`, and `rate_limited` for one turned away by `enroll_source_rate` before it was read. `failed` is a request the hub could not read, such as a CSR that is not one, or one it could not complete itself, such as a key store record it cannot read; the node is told which only in the first case, and the hub's log says which in both. |
+| `halostat_hub_evidence_anchors_total` | counter | `result` | Evidence heads nodes reported: `accepted`, `conflict`, `rate_limited`, `failed`. A conflict is a node whose chain was rewritten, reset or rolled back since it last reported, and is worth an alert; `rate_limited` is a report refused because the node was over `evidence_anchor_rate`, which a node running many short jobs reaches in passing; `failed` is this hub not managing to record one. |
+| `halostat_hub_requests_total` | counter | `route` `code` | Requests the hub answered. |
+| `halostat_hub_request_duration_seconds` | histogram | `route` | How long it took to answer one. |
+| `halostat_hub_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys` that are not a usable key — malformed, or on a retired algorithm — and were skipped with a warning instead of stopping the hub. Nothing such a line names is trusted. Set each time the setting is read and exported at 0 from the start, so anything above 0 is a line to correct; the hub's log names it (DIVERGENCE 5.792, 5.793). |
+| `halostat_jobs_dispatched_total` | counter | `fun` | Jobs sent, by function. A name that is not a dotted identifier is counted as `other`. |
+| `halostat_job_returns_total` | counter | `result` | Returns filed, by outcome. |
+| `halostat_job_duration_seconds` | histogram | `fun` | How long jobs take, dispatch to return. The function is the one the job was submitted with, from the hub's record, not the one a node wrote in its return; `other` for a name that is not a dotted identifier or a job the hub has no record of. |
+| `halostat_jobs_missing_returns` | gauge | — | Nodes a dispatched job has not heard from, summed over the jobs still open. It rises on dispatch and falls when a node it was waiting on answers, and when the job ends without every answer: the hub's once-a-minute settling closes a job whose time to live has passed, and `jobs kill` and a batch stopped at its safe limit close theirs at once. A node that answers after its job was closed is recorded and moves nothing. A matched node that is not connected counts until the job expires. Held in memory: after a restart it counts only jobs this process dispatched or resumed, and returns for older jobs move nothing. |
+| `halostat_jobs_expired_total` | counter | — | Jobs whose time to live passed with a node that had not answered, never delivered or delivered and silent. Counted once per job when the hub settles it, which is up to a minute after the expiry. A killed job and a batch stopped at its safe limit are not counted. |
+| `halostat_state_states_total` | counter | `result` | Individual states applied, by outcome. |
+| `halostat_state_changes_total` | counter | — | States that changed something rather than converging. |
+| `halostat_state_run_duration_seconds` | histogram | — | Time a node spent on a state run end to end, out of its return. Compiling the tree is inside it. |
+| `halostat_state_compile_duration_seconds` | histogram | — | On the hub, time to compile an orchestration. |
+| `halostat_orch_runs_total` | counter | `result` | Orchestrations, by `complete`, `failed`, `compile_failed`, or `plan_refused` (a signed plan the hub's compile disagreed with, refused before any step). |
+| `halostat_pillar_compile_duration_seconds` | histogram | — | Time to compile one node's pillar. |
+| `halostat_pillar_failures_total` | counter | — | Compilations that failed, so a node got no pillar. |
+| `halostat_pillar_ext_failures_total` | counter | `source` | External pillar sources that failed, by the name the configuration gave them, counted whether the failure stopped the compilation or was ignored: an ignored one is still a node whose pillar is missing what that source held. Before DIVERGENCE 5.196 a failure with metrics on panicked the pillar request instead of counting, and the node got no pillar at all. |
+| `halostat_fileserver_requests_total` | counter | `backend` `code` | Tree fetches. |
+| `halostat_fileserver_bytes_total` | counter | — | Bytes served. |
+| `halostat_events_published_total` | counter | `tag_prefix` | Events reaching the bus. |
+| `halostat_events_dropped_total` | counter | `reason` | Events that did not. |
+| `halostat_event_returner_failures_total` | counter | — | Times the event returner could not ship an event to its returner. Nothing is lost: the shipper keeps its place and sends the event again, so this rises for as long as the returner is down. |
+| `halostat_returns_foreign_schema_total` | counter | — | Returns whose schema this hub does not know, which means a node is newer than it. Non-zero while an upgrade is in flight and zero afterwards; non-zero afterwards is a node somebody forgot. |
+| `halostat_event_subscriber_lag_seconds` | histogram | — | How old an event was when a subscriber was handed it. |
+| `halostat_reactor_duration_seconds` | histogram | `tag_prefix` | Render and dispatch time for one reaction. |
+| `halostat_reactor_dropped_total` | counter | — | Reactions the queue could not hold. |
+| `halostat_reactor_failures_total` | counter | `reason` | Reactions that failed. |
+| `halostat_beacon_events_total` | counter | `beacon` | Beacon events received from nodes. |
+| `halostat_beacon_dropped_total` | counter | `beacon` | Beacon events a node's bounded queue discarded, from the overflow event it sends. |
+| `halostat_authz_decisions_total` | counter | `result` | Every policy decision, allowed and denied. |
+| `halostat_trace_spans_dropped_total` | counter | `reason` | Trace spans that were lost, by `reason`. `queue_full`: the export queue (2048 deep by default) was full, so the tracer dropped a finished span. Dropping is deliberate, because a slow collector must not slow a job. `export_failed`: the span was in a batch that the exporter did not take. The collector refused it (for example HTTP 503), could not be reached, or did not answer within the 30-second export deadline. Batches are also counted here when no exporter is configured. Both series are exported at 0 from the first scrape, with tracing on or off. |
 
 ### The API
 
 | Family | Type | Labels | What it says |
 |---|---|---|---|
-| `halite_auth_attempts_total` | counter | `method` `result` | Logins, by backend: `accepted`, `refused`, `throttled` (the name was inside its backoff window from that address, or the address had spent its budget of failures, so nothing was checked), `busy` (every password-check slot was taken), and for LDAP `unmapped`. A sustained `throttled` is somebody guessing at a name. |
-| `halite_api_requests_total` | counter | `route` `code` | API requests. |
-| `halite_api_request_duration_seconds` | histogram | `route` | How long they take. |
-| `halite_api_requests_in_flight` | gauge | `route` | Requests being answered right now. |
-| `halite_api_response_bytes_total` | counter | `route` | Bytes written to clients. |
-| `halite_api_event_streams` | gauge | `transport` | Event streams open, SSE and WebSocket. |
-| `halite_api_stream_events_total` | counter | `transport` | Events delivered on those streams. |
-| `halite_api_hook_deliveries_total` | counter | `path` `result` | Webhook deliveries received. |
-| `halite_api_hub_requests_total` | counter | `route` `code` | Requests this service made to the hub. A zero code is a request that got none. |
-| `halite_api_hub_request_duration_seconds` | histogram | `route` | How long the hub took to answer one. |
-| `halite_api_hub_scrape_failures_total` | counter | — | Times the API could not read the hub's exposition. |
-| `halite_api_tokens_issued_total` | counter | `method` | Tokens minted, by how the operator authenticated. |
-| `halite_api_tokens_revoked_total` | counter | — | Tokens revoked by a logout. |
-| `halite_api_tokens_live` | gauge | — | Tokens that exist and have not expired or been revoked. |
+| `halostat_auth_attempts_total` | counter | `method` `result` | Logins, by backend: `accepted`, `refused`, `throttled` (the name was inside its backoff window from that address, or the address had spent its budget of failures, so nothing was checked), `busy` (every password-check slot was taken), and for LDAP `unmapped`. A sustained `throttled` is somebody guessing at a name. |
+| `halostat_api_requests_total` | counter | `route` `code` | API requests. |
+| `halostat_api_request_duration_seconds` | histogram | `route` | How long they take. |
+| `halostat_api_requests_in_flight` | gauge | `route` | Requests being answered right now. |
+| `halostat_api_response_bytes_total` | counter | `route` | Bytes written to clients. |
+| `halostat_api_event_streams` | gauge | `transport` | Event streams open, SSE and WebSocket. |
+| `halostat_api_stream_events_total` | counter | `transport` | Events delivered on those streams. |
+| `halostat_api_hook_deliveries_total` | counter | `path` `result` | Webhook deliveries received. |
+| `halostat_api_hub_requests_total` | counter | `route` `code` | Requests this service made to the hub. A zero code is a request that got none. |
+| `halostat_api_hub_request_duration_seconds` | histogram | `route` | How long the hub took to answer one. |
+| `halostat_api_hub_scrape_failures_total` | counter | — | Times the API could not read the hub's exposition. |
+| `halostat_api_tokens_issued_total` | counter | `method` | Tokens minted, by how the operator authenticated. |
+| `halostat_api_tokens_revoked_total` | counter | — | Tokens revoked by a logout. |
+| `halostat_api_tokens_live` | gauge | — | Tokens that exist and have not expired or been revoked. |
 
 ### A node
 
-In the scrape of the nodes, not in the scrape of `halite-api`.
+In the scrape of the nodes, not in the scrape of `halostat-api`.
 
 | Family | Type | Labels | What it says |
 |---|---|---|---|
-| `halite_node_connected` | gauge | — | 1 while the subscribe stream to the hub is open. |
-| `halite_node_hub_reconnects_total` | counter | — | Times the stream was opened. The first connection counts. |
-| `halite_node_hub_requests_total` | counter | `route` `code` | Requests this node made to the hub. |
-| `halite_node_hub_request_duration_seconds` | histogram | `route` | How long the hub took to answer one. |
-| `halite_node_jobs_total` | counter | `fun` `result` | Jobs this node ran. A function this node does not have is counted as `other`. |
-| `halite_node_job_duration_seconds` | histogram | `fun` | How long it spent on one. `other` for a function this node does not have. |
-| `halite_node_jobs_refused_total` | counter | `reason` | Jobs it would not run: `replayed`, `expired`, `malformed`, `quiesced`, `other`. `quiesced` is a job or scheduled job off `quiesce_allowlist` while `quiesce` is set. `other` is a full job queue, or a job without the signature `require_job_signature` asks for. |
-| `halite_node_job_queue_depth` | gauge | — | Jobs waiting for the executor. |
-| `halite_node_return_queue_depth` | gauge | — | Returns waiting to be posted. |
-| `halite_node_returns_dropped_total` | counter | — | Returns discarded because that queue was full. |
-| `halite_node_schedule_runs_total` | counter | `name` | Scheduled jobs started, by schedule entry. |
-| `halite_node_evidence_records_total` | counter | `kind` | Records appended to the node's SPEC 25.7 chain: `job.accepted`, `job.refused`, `job.result`, `config`, `extension`, `node.start`, `node.stop` and `anchor.receipt`. Each kind is exported at 0 from the start when `evidence` is on, and none when it is off. |
-| `halite_node_evidence_failures_total` | counter | — | Evidence records that could not be written, which are jobs with no entry in the record. |
-| `halite_node_evidence_log_open` | gauge | — | The value is 1 when the node has its evidence chain open for writing. The value is 0 when the node must keep a chain and the log failed to open. The node logs the failure once. `halite_node_evidence_unrecorded_total` counts the records that the node loses after the failure. The metric is absent when `evidence` is off, so the value 0 never means that `evidence` is off. |
-| `halite_node_evidence_unrecorded_total` | counter | — | The number of evidence records that the node did not write, because its evidence log is not open. Each of these records is a job or an event that has no entry in the record. The value is 0 while the log is open. The value is always 0 when `evidence` is off. |
-| `halite_node_evidence_anchor_problems_total` | counter | `problem` | The number of reports of the evidence head of the node that the hub did not anchor, or that came back with a receipt that the node did not file. The values of `problem` are: `conflict` (the hub holds a head that this chain contradicts), `mismatch` (the receipt is for a different head), `receipt` (the receipt does not verify against the CA that the node pins), `unsupported` (the hub keeps no anchors), and `failed` (the report did not reach the hub). The counter counts every report, but the node logs each problem once. When `evidence` is on, the node exports each value of `problem` at 0. When `evidence` is off, the node exports none. |
-| `halite_node_jobs_accepted_total` | counter | — | Jobs this node accepted to run: past the replay guard and the signature check, counted where the evidence record for the acceptance is written. A job refused afterwards, because the queue is full, was accepted first. Unlabelled, so it is exported at 0 and `increase()` sees the first job; `halite_node_jobs_total` is the finished jobs, by function and outcome. |
-| `halite_node_tree_refusals_total` | counter | `reason` | Signed state content this node refused under `require_state_signature: true`, or under `warn` would have refused (SPEC 25.8). The values of `reason` are `no_keys`, `missing`, `signature`, `malformed`, `env`, `expired`, `age`, `future`, `rollback`, `equivocation`, `record`, `not_in_manifest`, `digest` and `offline`. A name that a state searches for among candidates, such as `web.sls` before `web/init.sls`, is not counted when it is missing. Each value is exported at 0 from the start when `require_state_signature` is not `false`, and none when it is. |
-| `halite_node_tree_revision_issued_timestamp_seconds` | gauge | `env` | When the signed manifest this node last accepted for an environment was issued, as a Unix time. Set at every run that reads the environment. Alert on its age, which is a node frozen on an old revision, and on its absence. |
-| `halite_node_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys`, `job_signer_keys` or `state_signer_keys` that are not a usable key and were skipped with a warning instead of stopping the node. Nothing such a line names is trusted, so a job, a tree or an extension it signed is refused. Each setting is exported at 0 from the start and set each time it is read, so anything above 0 is a line to correct; the node's log names it (DIVERGENCE 5.792, 5.793). |
-| `halite_state_compile_duration_seconds` | histogram | — | Time to turn the tree into a low state. |
-| `halite_state_run_duration_seconds` | histogram | — | Time to apply it, not counting the line above. |
-| `halite_ext_invocations_total` | counter | `name` `result` | Extension calls: `succeeded`, `failed`, `timed_out`. |
-| `halite_ext_duration_seconds` | histogram | `name` | How long one took. |
-| `halite_ext_timeouts_total` | counter | `name` | The ones that ran out of time, counted again on their own. |
-| `halite_beacon_events_total` | counter | `beacon` | Beacon events produced. |
-| `halite_beacon_dropped_total` | counter | `beacon` | Beacon events the bounded queue discarded. |
-| `halite_beacon_rate_limited_total` | counter | `beacon` | Beacon events the rate limit refused, which is not a loss. |
-| `halite_beacon_failures_total` | counter | `beacon` | Beacon polls that failed. |
-| `halite_beacon_queue_depth` | gauge | — | Beacon events waiting to be sent. |
-| `halite_trace_spans_dropped_total` | counter | `reason` | Trace spans this node lost, by `reason`: `queue_full` (the export queue was full) or `export_failed` (the collector refused the batch, could not be reached, or did not answer within 30 seconds). Present only when the node sets `metrics_listen`. Both series are exported at 0 from the start, with tracing on or off. The hub exports the same family for its own spans. |
+| `halostat_node_connected` | gauge | — | 1 while the subscribe stream to the hub is open. |
+| `halostat_node_hub_reconnects_total` | counter | — | Times the stream was opened. The first connection counts. |
+| `halostat_node_hub_requests_total` | counter | `route` `code` | Requests this node made to the hub. |
+| `halostat_node_hub_request_duration_seconds` | histogram | `route` | How long the hub took to answer one. |
+| `halostat_node_jobs_total` | counter | `fun` `result` | Jobs this node ran. A function this node does not have is counted as `other`. |
+| `halostat_node_job_duration_seconds` | histogram | `fun` | How long it spent on one. `other` for a function this node does not have. |
+| `halostat_node_jobs_refused_total` | counter | `reason` | Jobs it would not run: `replayed`, `expired`, `malformed`, `quiesced`, `other`. `quiesced` is a job or scheduled job off `quiesce_allowlist` while `quiesce` is set. `other` is a full job queue, or a job without the signature `require_job_signature` asks for. |
+| `halostat_node_job_queue_depth` | gauge | — | Jobs waiting for the executor. |
+| `halostat_node_return_queue_depth` | gauge | — | Returns waiting to be posted. |
+| `halostat_node_returns_dropped_total` | counter | — | Returns discarded because that queue was full. |
+| `halostat_node_schedule_runs_total` | counter | `name` | Scheduled jobs started, by schedule entry. |
+| `halostat_node_evidence_records_total` | counter | `kind` | Records appended to the node's SPEC 25.7 chain: `job.accepted`, `job.refused`, `job.result`, `config`, `extension`, `node.start`, `node.stop` and `anchor.receipt`. Each kind is exported at 0 from the start when `evidence` is on, and none when it is off. |
+| `halostat_node_evidence_failures_total` | counter | — | Evidence records that could not be written, which are jobs with no entry in the record. |
+| `halostat_node_evidence_log_open` | gauge | — | The value is 1 when the node has its evidence chain open for writing. The value is 0 when the node must keep a chain and the log failed to open. The node logs the failure once. `halostat_node_evidence_unrecorded_total` counts the records that the node loses after the failure. The metric is absent when `evidence` is off, so the value 0 never means that `evidence` is off. |
+| `halostat_node_evidence_unrecorded_total` | counter | — | The number of evidence records that the node did not write, because its evidence log is not open. Each of these records is a job or an event that has no entry in the record. The value is 0 while the log is open. The value is always 0 when `evidence` is off. |
+| `halostat_node_evidence_anchor_problems_total` | counter | `problem` | The number of reports of the evidence head of the node that the hub did not anchor, or that came back with a receipt that the node did not file. The values of `problem` are: `conflict` (the hub holds a head that this chain contradicts), `mismatch` (the receipt is for a different head), `receipt` (the receipt does not verify against the CA that the node pins), `unsupported` (the hub keeps no anchors), and `failed` (the report did not reach the hub). The counter counts every report, but the node logs each problem once. When `evidence` is on, the node exports each value of `problem` at 0. When `evidence` is off, the node exports none. |
+| `halostat_node_jobs_accepted_total` | counter | — | Jobs this node accepted to run: past the replay guard and the signature check, counted where the evidence record for the acceptance is written. A job refused afterwards, because the queue is full, was accepted first. Unlabelled, so it is exported at 0 and `increase()` sees the first job; `halostat_node_jobs_total` is the finished jobs, by function and outcome. |
+| `halostat_node_tree_refusals_total` | counter | `reason` | Signed state content this node refused under `require_state_signature: true`, or under `warn` would have refused (SPEC 25.8). The values of `reason` are `no_keys`, `missing`, `signature`, `malformed`, `env`, `expired`, `age`, `future`, `rollback`, `equivocation`, `record`, `not_in_manifest`, `digest` and `offline`. A name that a state searches for among candidates, such as `web.sls` before `web/init.sls`, is not counted when it is missing. Each value is exported at 0 from the start when `require_state_signature` is not `false`, and none when it is. |
+| `halostat_node_tree_revision_issued_timestamp_seconds` | gauge | `env` | When the signed manifest this node last accepted for an environment was issued, as a Unix time. Set at every run that reads the environment. Alert on its age, which is a node frozen on an old revision, and on its absence. |
+| `halostat_node_trust_keys_skipped` | gauge | `setting` | Lines of `extension_trust_keys`, `job_signer_keys` or `state_signer_keys` that are not a usable key and were skipped with a warning instead of stopping the node. Nothing such a line names is trusted, so a job, a tree or an extension it signed is refused. Each setting is exported at 0 from the start and set each time it is read, so anything above 0 is a line to correct; the node's log names it (DIVERGENCE 5.792, 5.793). |
+| `halostat_state_compile_duration_seconds` | histogram | — | Time to turn the tree into a low state. |
+| `halostat_state_run_duration_seconds` | histogram | — | Time to apply it, not counting the line above. |
+| `halostat_ext_invocations_total` | counter | `name` `result` | Extension calls: `succeeded`, `failed`, `timed_out`. |
+| `halostat_ext_duration_seconds` | histogram | `name` | How long one took. |
+| `halostat_ext_timeouts_total` | counter | `name` | The ones that ran out of time, counted again on their own. |
+| `halostat_beacon_events_total` | counter | `beacon` | Beacon events produced. |
+| `halostat_beacon_dropped_total` | counter | `beacon` | Beacon events the bounded queue discarded. |
+| `halostat_beacon_rate_limited_total` | counter | `beacon` | Beacon events the rate limit refused, which is not a loss. |
+| `halostat_beacon_failures_total` | counter | `beacon` | Beacon polls that failed. |
+| `halostat_beacon_queue_depth` | gauge | — | Beacon events waiting to be sent. |
+| `halostat_trace_spans_dropped_total` | counter | `reason` | Trace spans this node lost, by `reason`: `queue_full` (the export queue was full) or `export_failed` (the collector refused the batch, could not be reached, or did not answer within 30 seconds). Present only when the node sets `metrics_listen`. Both series are exported at 0 from the start, with tracing on or off. The hub exports the same family for its own spans. |
 
-`halite_beacon_events_total`, `halite_beacon_dropped_total`,
-`halite_state_run_duration_seconds` and
-`halite_state_compile_duration_seconds` are recorded on both sides. That
+`halostat_beacon_events_total`, `halostat_beacon_dropped_total`,
+`halostat_state_run_duration_seconds` and
+`halostat_state_compile_duration_seconds` are recorded on both sides. That
 is deliberate, and they are not the same number. For the beacon
-families and `halite_state_run_duration_seconds`, the hub's are the
+families and `halostat_state_run_duration_seconds`, the hub's are the
 estate totalled from what nodes reported; the node's are that one
 machine, and a node nobody scrapes still contributes to the hub's.
-`halite_state_compile_duration_seconds` shares its name and nothing
+`halostat_state_compile_duration_seconds` shares its name and nothing
 else: on the hub it is compiling an orchestration on the hub, and no
 node's compile time reaches it.
 
-`halite_state_run_duration_seconds` differs in a second way, and it is
+`halostat_state_run_duration_seconds` differs in a second way, and it is
 worth knowing before the two are put on one graph. A return carries one
 duration for the job, so the hub's is **end to end** and compiling the
 tree is inside it. The node's is the **apply alone**, with
-`halite_state_compile_duration_seconds` beside it as the other half.
+`halostat_state_compile_duration_seconds` beside it as the other half.
 The hub's number is therefore the larger, by roughly the compile time —
 which is the quantity the split exists to expose.
 
@@ -878,7 +878,7 @@ and `# TYPE` are in the exposition from the start. What follows them
 depends on whether the family carries labels:
 
 - **Unlabelled**, and never fired: one series at zero —
-  `halite_reactor_dropped_total 0`. An alert on it works from the first
+  `halostat_reactor_dropped_total 0`. An alert on it works from the first
   scrape.
 - **Labelled**, and never fired: the declaration and no series at all,
   because there is no label value to name one. Prometheus has no data
@@ -886,10 +886,10 @@ depends on whether the family carries labels:
   fire — which is the answer you want, but not because the counter said
   zero.
 
-`halite_trace_spans_dropped_total` is the exception to this. It is labelled, but both of its `reason` values (`queue_full` and `export_failed`) are exported at 0 from the first scrape, so `increase()` sees the first loss. This holds whether tracing is on or off.
+`halostat_trace_spans_dropped_total` is the exception to this. It is labelled, but both of its `reason` values (`queue_full` and `export_failed`) are exported at 0 from the first scrape, so `increase()` sees the first loss. This holds whether tracing is on or off.
 
 The distinction matters when a rule is not firing and you are deciding
-whether that is good news. `halite-hub metrics --filter` keeps the
+whether that is good news. `halostat-hub metrics --filter` keeps the
 `# HELP` lines, which is how to tell a family that is quiet from one
 this build never registers.
 
@@ -898,7 +898,7 @@ this build never registers.
 The hub, the API and a node with `metrics_listen` each expose these. The
 names are the standard ones, so a dashboard or alert written for any Go
 service reads them, with one difference: each series carries
-`component` (`hub`, `api` or `node`). halite-api merges the hub's
+`component` (`hub`, `api` or `node`). halostat-api merges the hub's
 exposition into its own, and without the label the two processes'
 series would collide and a scraper would reject the whole body.
 
@@ -908,9 +908,9 @@ series would collide and a scraper would reject the whole body.
 | `process_open_fds` | gauge | `component` | Open file descriptors. A hub holds at least one per connected node; the 20,000-node scale run (issue 718) had 40,000 sockets open on the hub while each node's return connection was kept open. Linux, FreeBSD and macOS. |
 | `process_max_fds` | gauge | `component` | The soft `RLIMIT_NOFILE` the process runs with. The Go runtime changes its own limit at start, so this can differ from `ulimit -n` in the shell that started it: on macOS it was clamped from 1,048,576 to `kern.maxfilesperproc`, 184,320. Linux, FreeBSD and macOS. |
 | `process_cpu_seconds_total` | counter | `component` | User plus system CPU time the process has used, in seconds. `rate()` of it is the share of one core: an idle node's CPU over days is `rate(process_cpu_seconds_total{component="node"}[1h])`. Linux, FreeBSD, macOS and Windows (on the tier-3 BSDs, illumos and Solaris too). |
-| `process_start_time_seconds` | gauge | `component` | When the kernel says the process started, in seconds since the epoch. `time() - process_start_time_seconds` is its uptime, and a change is a restart, including one that did not change the build and so did not move `halite_build_info`. Linux, FreeBSD (amd64, arm64), macOS and Windows; absent elsewhere rather than approximated. |
+| `process_start_time_seconds` | gauge | `component` | When the kernel says the process started, in seconds since the epoch. `time() - process_start_time_seconds` is its uptime, and a change is a restart, including one that did not change the build and so did not move `halostat_build_info`. Linux, FreeBSD (amd64, arm64), macOS and Windows; absent elsewhere rather than approximated. |
 | `go_goroutines` | gauge | `component` | Goroutines that exist now. Every platform. |
-| `go_threads` | gauge | `component` | OS threads the Go runtime has created. The runtime destroys a thread only when a goroutine exits locked to it, and nothing in halite locks one, so this is also the number alive. #715 was a hub that ran out of these. Every platform. |
+| `go_threads` | gauge | `component` | OS threads the Go runtime has created. The runtime destroys a thread only when a goroutine exits locked to it, and nothing in halostat locks one, so this is also the number alive. #715 was a hub that ran out of these. Every platform. |
 | `go_memstats_sys_bytes` | gauge | `component` | Memory the Go runtime has obtained from the OS, including what it has since given back. Every platform. |
 | `go_memstats_heap_inuse_bytes` | gauge | `component` | Heap in spans that hold objects. Every platform. |
 | `go_memstats_heap_released_bytes` | gauge | `component` | Heap returned to the OS: counted in `go_memstats_sys_bytes`, not resident. Every platform. |
@@ -934,26 +934,26 @@ queue that does not exist would read zero for ever:
 
 | Family | Appears when |
 |---|---|
-| `halite_reactor_queue_depth` | `reactor:` has entries and the reactor is running |
-| `halite_beacon_queue_depth`, `halite_node_job_queue_depth`, `halite_node_return_queue_depth` | the node is the running agent, and for the first, has beacons |
-| `halite_node_evidence_log_open` | the node is the running agent and `evidence` is on, which it is by default |
-| `halite_relay_subordinates`, `halite_relay_upstream_connected`, `halite_relay_spool_entries`, `halite_relay_spool_dropped_total`, `halite_relay_returns_forwarded_total`, `halite_relay_events_forwarded_total` | `relay: true` |
+| `halostat_reactor_queue_depth` | `reactor:` has entries and the reactor is running |
+| `halostat_beacon_queue_depth`, `halostat_node_job_queue_depth`, `halostat_node_return_queue_depth` | the node is the running agent, and for the first, has beacons |
+| `halostat_node_evidence_log_open` | the node is the running agent and `evidence` is on, which it is by default |
+| `halostat_relay_subordinates`, `halostat_relay_upstream_connected`, `halostat_relay_spool_entries`, `halostat_relay_spool_dropped_total`, `halostat_relay_returns_forwarded_total`, `halostat_relay_events_forwarded_total` | `relay: true` |
 
 An alert against one of these on a hub that is not a relay never fires,
 and not because nothing is wrong.
 
-The gitfs three — `halite_gitfs_fetch_duration_seconds`,
-`halite_gitfs_signature_failures_total` and
-`halite_gitfs_refusals_total` — are not among them. They are declared
+The gitfs three — `halostat_gitfs_fetch_duration_seconds`,
+`halostat_gitfs_signature_failures_total` and
+`halostat_gitfs_refusals_total` — are not among them. They are declared
 with the rest of the hub's families, so they are in the exposition of
 any hub with metrics on; they simply never move on one whose
 `fileserver_backend` names no `git`.
 
 ### What SPEC 26.2 names and this build does not have
 
-One of the specification's thirty-two `halite_` families is not registered, so an
+One of the specification's thirty-two `halostat_` families is not registered, so an
 alert written from its table rather than from this one sits silent:
-`halite_pillar_cache_hits_total`. [DIVERGENCE 5.23](DIVERGENCE.md)
+`halostat_pillar_cache_hits_total`. [DIVERGENCE 5.23](DIVERGENCE.md)
 records why: there is no pillar cache to count hits in. It waits on a
 feature rather than on a counter.
 
@@ -969,7 +969,7 @@ counted together under `__overflow__` rather than dropped, so the total
 stays right and the overflow is visible:
 
 ```
-halite_jobs_dispatched_total{fun="__overflow__"} 1483
+halostat_jobs_dispatched_total{fun="__overflow__"} 1483
 ```
 
 Seeing it means a label is taking unbounded values — most likely `fun`
@@ -983,24 +983,24 @@ the estate being scraped.
 What is worth a dashboard, in rough order of how often it answers a
 question:
 
-- **`halite_hub_nodes_connected`** against `halite_hub_keys_accepted`.
+- **`halostat_hub_nodes_connected`** against `halostat_hub_keys_accepted`.
   The gap is machines that should be talking and are not, and it is the
   single most useful number on the estate.
-- **`rate(halite_jobs_dispatched_total[5m])` by `fun`.** What the estate
+- **`rate(halostat_jobs_dispatched_total[5m])` by `fun`.** What the estate
   is actually doing.
-- **`halite_state_changes_total`.** On a converged estate this is flat
+- **`halostat_state_changes_total`.** On a converged estate this is flat
   between deployments. A step means something changed; a slope means
   something is not converging and is being re-applied every run.
-- **`histogram_quantile(0.95, rate(halite_job_duration_seconds_bucket[5m]))`
+- **`histogram_quantile(0.95, rate(halostat_job_duration_seconds_bucket[5m]))`
   by `fun`.** Which functions are slow, and whether that is new.
-- **`halite_hub_keys_pending`.** Enrollment requests nobody has decided
+- **`halostat_hub_keys_pending`.** Enrollment requests nobody has decided
   on. On a manual-enrollment estate this should return to zero.
-- **`halite_hub_ca_expiry_seconds`.** The one number whose reaching zero
+- **`halostat_hub_ca_expiry_seconds`.** The one number whose reaching zero
   takes the whole estate with it, and the one certificate nothing
-  renews on a timer. `halite_hub_keys_expiring` is the same question
+  renews on a timer. `halostat_hub_keys_expiring` is the same question
   about the nodes.
-- **`halite_api_request_duration_seconds` against
-  `halite_api_hub_request_duration_seconds`.** Two lines on one graph.
+- **`halostat_api_request_duration_seconds` against
+  `halostat_api_hub_request_duration_seconds`.** Two lines on one graph.
   Where they move together the hub is the slow half; where only the
   first moves, the API is.
 
@@ -1009,7 +1009,7 @@ question:
 [`contrib/examples/grafana-dashboard.json`](../contrib/examples/grafana-dashboard.json)
 is an importable Grafana dashboard over these families. In Grafana:
 **Dashboards → New → Import → Upload JSON file**, then pick the
-Prometheus that scrapes halite-api.
+Prometheus that scrapes halostat-api.
 
 **To pick up a newer version of the dashboard, import it again and
 choose Overwrite** when Grafana says the `uid` exists. Pasting the new JSON
@@ -1025,9 +1025,9 @@ top pick what you are looking at:
 
 | Variable | What it is |
 |---|---|
-| `job` | the scrape job name in `prometheus.yml`, `halite` unless you renamed it |
-| `instance` | which `halite-api` to read, when more than one is scraped |
-| `node_job` | the scrape job for the nodes themselves, `halite-nodes` in the example above |
+| `job` | the scrape job name in `prometheus.yml`, `halostat` unless you renamed it |
+| `instance` | which `halostat-api` to read, when more than one is scraped |
+| `node_job` | the scrape job for the nodes themselves, `halostat-nodes` in the example above |
 | `node_instance` | which nodes the node row covers |
 
 The last two exist because a node's metrics do not arrive in the same
@@ -1047,9 +1047,9 @@ Four panels are worth knowing about before you need them:
 
 - **Scrape** reads `up`, and is empty rather than 0 when the scrape pool
   failed to build. An empty stat there means the whole dashboard is
-  showing nothing for a reason that has nothing to do with halite.
+  showing nothing for a reason that has nothing to do with halostat.
 - **Hub scrape failures** is the one that says the dashboard is lying to
-  you: while it climbs, every `halite_hub_*` panel is empty because the
+  you: while it climbs, every `halostat_hub_*` panel is empty because the
   API could not read the hub's half, not because the fleet is idle.
 - **Where the time goes**, in the API row, is two lines: how long the
   API took to answer and how long the hub took to answer the API. Where
@@ -1079,39 +1079,39 @@ starting point.
 Every metric in the rules below exists in this build, which is checked
 by a test. The three blocks in this section, appended in order into one
 group, are accepted by `promtool check rules`: every rule on the page on
-2026-12-07, `HaliteDescriptorsNearLimit` and `HaliteTrustKeySkipped`
+2026-12-07, `HalostatDescriptorsNearLimit` and `HalostatTrustKeySkipped`
 included, with promtool 2.55.1 (DIVERGENCE 5.793.1). No test holds that,
-so run it again after changing a rule. `HaliteTrustKeySkipped` has also
+so run it again after changing a rule. `HalostatTrustKeySkipped` has also
 been through `promtool test rules` against made-up series. None of the
 rules has been evaluated against live data, so the thresholds are a
 starting point rather than tuned figures.
 
 ```yaml
 groups:
-  - name: halite
+  - name: halostat
     rules:
       # First, that the scrape exists at all. A scrape pool that fails
       # to build — an unreadable ca_file or token — registers no target,
       # so `up` is absent rather than 0 and every other rule here goes
       # quiet without firing. This is the only rule that catches that.
-      - alert: HaliteScrapeMissing
-        expr: absent(up{job="halite"})
+      - alert: HalostatScrapeMissing
+        expr: absent(up{job="halostat"})
         for: 5m
         labels: {severity: critical}
         annotations:
-          summary: "No halite target exists; check prometheus.yml and the log"
+          summary: "No halostat target exists; check prometheus.yml and the log"
 
-      - alert: HaliteScrapeDown
-        expr: up{job="halite"} == 0
+      - alert: HalostatScrapeDown
+        expr: up{job="halostat"} == 0
         for: 5m
         labels: {severity: critical}
         annotations:
-          summary: "halite-api is not answering the scrape"
+          summary: "halostat-api is not answering the scrape"
 
       # Nothing should ever be dropped. Both of these are bounded
       # queues whose overflow SPEC 26.2 requires be counted.
-      - alert: HaliteEventsDropped
-        expr: increase(halite_events_dropped_total[10m]) > 0
+      - alert: HalostatEventsDropped
+        expr: increase(halostat_events_dropped_total[10m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "The event bus dropped {{ $value }} events"
@@ -1119,14 +1119,14 @@ groups:
       # An event returner that cannot reach its receiver loses nothing,
       # and says so here rather than in the dropped count: the events are
       # sent again when it is back, as long as the bus still holds them.
-      - alert: HaliteEventReturnerFailing
-        expr: increase(halite_event_returner_failures_total[10m]) > 0
+      - alert: HalostatEventReturnerFailing
+        expr: increase(halostat_event_returner_failures_total[10m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "The event returner could not ship {{ $value }} events; it is retrying"
 
-      - alert: HaliteReactorDropped
-        expr: increase(halite_reactor_dropped_total[10m]) > 0
+      - alert: HalostatReactorDropped
+        expr: increase(halostat_reactor_dropped_total[10m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "Reactions were discarded; the queue overflowed"
@@ -1137,8 +1137,8 @@ groups:
       # window is 10m and the rule waits 15m, so one short loss, such as
       # a collector restart, does not fire. Loss that continues for about
       # 15 minutes does. Only traces are missing, so this is a warning.
-      - alert: HaliteTraceSpansDropped
-        expr: increase(halite_trace_spans_dropped_total[10m]) > 0
+      - alert: HalostatTraceSpansDropped
+        expr: increase(halostat_trace_spans_dropped_total[10m]) > 0
         for: 15m
         labels: {severity: warning}
         annotations:
@@ -1147,20 +1147,20 @@ groups:
       # A node getting no pillar. SPEC 12.7 prefers that to a partial
       # one, which makes this the signal that something is wrong rather
       # than quietly half-configured.
-      - alert: HalitePillarFailing
-        expr: increase(halite_pillar_failures_total[15m]) > 0
+      - alert: HalostatPillarFailing
+        expr: increase(halostat_pillar_failures_total[15m]) > 0
         for: 5m
         labels: {severity: critical}
         annotations:
           summary: "The hub cannot compile pillar for some node"
 
       # Machines that hold a certificate and are not connected.
-      - alert: HaliteNodesAbsent
-        expr: halite_hub_keys_accepted - halite_hub_nodes_connected > 0
+      - alert: HalostatNodesAbsent
+        expr: halostat_hub_keys_accepted - halostat_hub_nodes_connected > 0
         for: 15m
         labels: {severity: warning}
         annotations:
-          summary: "{{ $value }} enrolled nodes are not connected (aggregate; HaliteNodeDisconnected and HaliteNodeScrapeDown name them)"
+          summary: "{{ $value }} enrolled nodes are not connected (aggregate; HalostatNodeDisconnected and HalostatNodeScrapeDown name them)"
 
       # A process near its descriptor limit. A hub holds at least one
       # descriptor per connected node, so this follows the fleet; at the
@@ -1169,8 +1169,8 @@ groups:
       # neither, so the rule cannot fire there. Both sides carry the
       # same labels (instance, component), so the division matches them
       # one to one.
-      - alert: HaliteDescriptorsNearLimit
-        expr: process_open_fds{job="halite"} / process_max_fds{job="halite"} > 0.8
+      - alert: HalostatDescriptorsNearLimit
+        expr: process_open_fds{job="halostat"} / process_max_fds{job="halostat"} > 0.8
         for: 10m
         labels: {severity: warning}
         annotations:
@@ -1178,20 +1178,20 @@ groups:
 
       # A rate rather than a total: a rise is either a role somebody
       # got wrong or somebody trying.
-      - alert: HaliteAuthzDenials
-        expr: rate(halite_authz_decisions_total{result="denied"}[5m]) > 0.2
+      - alert: HalostatAuthzDenials
+        expr: rate(halostat_authz_decisions_total{result="denied"}[5m]) > 0.2
         for: 10m
         labels: {severity: warning}
 
-      - alert: HaliteLoginRefusals
-        expr: rate(halite_auth_attempts_total{result="refused"}[5m]) > 0.2
+      - alert: HalostatLoginRefusals
+        expr: rate(halostat_auth_attempts_total{result="refused"}[5m]) > 0.2
         for: 10m
         labels: {severity: warning}
 
       # The API cannot read the hub. The scrape still succeeds and
       # returns the API's own numbers, so nothing else tells you.
-      - alert: HaliteHubUnreadable
-        expr: increase(halite_api_hub_scrape_failures_total[10m]) > 0
+      - alert: HalostatHubUnreadable
+        expr: increase(halostat_api_hub_scrape_failures_total[10m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "The API cannot reach the hub's exposition"
@@ -1203,8 +1203,8 @@ groups:
       # queued one waiting an hour for an absent node, holds it up for
       # as long as it waits; read `jobs active` and `jobs missing`
       # before acting on it.
-      - alert: HaliteJobsUnanswered
-        expr: halite_jobs_missing_returns > 0
+      - alert: HalostatJobsUnanswered
+        expr: halostat_jobs_missing_returns > 0
         for: 15m
         labels: {severity: warning}
 
@@ -1214,30 +1214,30 @@ groups:
       # match it, so this watches `fun` — the likeliest — and an
       # overflow in `route`, `tag_prefix`, `beacon`, `name` or `source`
       # needs its own line.
-      - alert: HaliteSeriesOverflow
-        expr: count({__name__=~"halite_.*", fun="__overflow__"}) > 0
+      - alert: HalostatSeriesOverflow
+        expr: count({__name__=~"halostat_.*", fun="__overflow__"}) > 0
         labels: {severity: info}
 
       # Certificates. An estate meets this all at once: a batch
       # enrolled on one afternoon a year ago expires on one afternoon
-      # this year, and `halite_hub_keys_accepted` does not fall for
+      # this year, and `halostat_hub_keys_accepted` does not fall for
       # them, because the record is still there.
-      - alert: HaliteCAExpiringSoon
-        expr: halite_hub_ca_expiry_seconds < 60 * 60 * 24 * 60
+      - alert: HalostatCAExpiringSoon
+        expr: halostat_hub_ca_expiry_seconds < 60 * 60 * 24 * 60
         for: 1h
         labels: {severity: critical}
         annotations:
           summary: "The enrollment CA expires in under sixty days; every node's identity is signed by it"
 
-      - alert: HaliteCertificatesExpiring
-        expr: halite_hub_keys_expiring > 0
+      - alert: HalostatCertificatesExpiring
+        expr: halostat_hub_keys_expiring > 0
         for: 1h
         labels: {severity: warning}
         annotations:
           summary: "{{ $value }} node certificates expire within thirty days"
 
-      - alert: HaliteCertificatesExpired
-        expr: halite_hub_keys_expired > 0
+      - alert: HalostatCertificatesExpired
+        expr: halostat_hub_keys_expired > 0
         for: 15m
         labels: {severity: warning}
         annotations:
@@ -1247,8 +1247,8 @@ groups:
       # reaches the hub except as the overflow event this counts.
       # A beacon's first drop is not seen: its series is born at 1, and
       # beacon names are not known in advance to start them at 0.
-      - alert: HaliteBeaconEventsDropped
-        expr: increase(halite_beacon_dropped_total[10m]) > 0
+      - alert: HalostatBeaconEventsDropped
+        expr: increase(halostat_beacon_dropped_total[10m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.beacon }} lost {{ $value }} events to a full queue on some node"
@@ -1256,16 +1256,16 @@ groups:
       # A ref that fails verification is not served, which SPEC 13.3
       # makes a control rather than a warning. Silence here is a tree
       # the estate has quietly stopped applying.
-      - alert: HaliteGitSignatureFailures
-        expr: increase(halite_gitfs_signature_failures_total[15m]) > 0
+      - alert: HalostatGitSignatureFailures
+        expr: increase(halostat_gitfs_signature_failures_total[15m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "A git ref is not served because its signature did not verify"
 
       # A subscriber that is steadily behind the bus. A reconnection
       # from an old offset is a spike and is not this.
-      - alert: HaliteSubscribersBehind
-        expr: histogram_quantile(0.95, rate(halite_event_subscriber_lag_seconds_bucket[5m])) > 120
+      - alert: HalostatSubscribersBehind
+        expr: histogram_quantile(0.95, rate(halostat_event_subscriber_lag_seconds_bucket[5m])) > 120
         for: 15m
         labels: {severity: warning}
         annotations:
@@ -1274,20 +1274,20 @@ groups:
       # An orchestration that never ran because its tree would not
       # compile. Nothing was attempted anywhere, and the operator who
       # started it may not be watching.
-      - alert: HaliteOrchestrationWillNotCompile
-        expr: increase(halite_orch_runs_total{result="compile_failed"}[15m]) > 0
+      - alert: HalostatOrchestrationWillNotCompile
+        expr: increase(halostat_orch_runs_total{result="compile_failed"}[15m]) > 0
         labels: {severity: warning}
 
       # A node reported an evidence head that contradicts what this hub
       # recorded: its chain was rewritten, reset or rolled back since it
       # last reported (SPEC 25.7). The series carries no node label --
       # one per node would be unbounded -- so the node is in the hub's
-      # log and in the halite/node/<node>/evidence/conflict event, and
+      # log and in the halostat/node/<node>/evidence/conflict event, and
       # the finding is the hub's anchor file. A snapshot restore and
       # removing a node's evidence directory both do this innocently;
       # operations.md says how to tell and how to start the record again.
-      - alert: HaliteEvidenceConflict
-        expr: increase(halite_hub_evidence_anchors_total{result="conflict"}[15m]) > 0
+      - alert: HalostatEvidenceConflict
+        expr: increase(halostat_hub_evidence_anchors_total{result="conflict"}[15m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "A node's evidence chain contradicts the hub's record of it; see the hub log"
@@ -1295,15 +1295,15 @@ groups:
       # The hub could not write an anchor line, so the node got no
       # receipt and its head is not recorded. Usually a full or
       # read-only state directory.
-      - alert: HaliteEvidenceNotRecorded
-        expr: increase(halite_hub_evidence_anchors_total{result="failed"}[10m]) > 0
+      - alert: HalostatEvidenceNotRecorded
+        expr: increase(halostat_hub_evidence_anchors_total{result="failed"}[10m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "The hub failed to record {{ $value }} evidence heads"
 ```
 
 One of these reads a family that only moves on a hub with the feature
-running — `halite_gitfs_signature_failures_total` needs
+running — `halostat_gitfs_signature_failures_total` needs
 `fileserver_backend` to name `git`. The family is declared either way,
 so the rule is quiet rather than absent, and quiet is correct on a hub
 with no git remote.
@@ -1312,8 +1312,8 @@ On a relay, add its spool — an outage that is not draining is the thing
 you want to know about before the cap is reached:
 
 ```yaml
-      - alert: HaliteRelaySpoolGrowing
-        expr: halite_relay_spool_entries > 0 and halite_relay_upstream_connected == 1
+      - alert: HalostatRelaySpoolGrowing
+        expr: halostat_relay_spool_entries > 0 and halostat_relay_upstream_connected == 1
         for: 15m
         annotations:
           summary: "The relay is connected upstream and its spool is not draining"
@@ -1327,77 +1327,77 @@ so its target is down or never exists. The next nine read the nodes'
 own job rather than the hub's, and they are the only place their
 subject appears at all — a return a node discarded never reached the
 hub to be counted there, and neither did a record it failed to write.
-The last, `HaliteTrustKeySkipped`, reads the node's gauge and the hub's
+The last, `HalostatTrustKeySkipped`, reads the node's gauge and the hub's
 together, so one rule covers a skipped key on either:
 
 ```yaml
-      - alert: HaliteNodeScrapeMissing
-        expr: absent(up{job="halite-nodes"})
+      - alert: HalostatNodeScrapeMissing
+        expr: absent(up{job="halostat-nodes"})
         for: 5m
         labels: {severity: critical}
         annotations:
-          summary: "No halite-nodes target exists; check prometheus.yml and the log"
+          summary: "No halostat-nodes target exists; check prometheus.yml and the log"
 
-      - alert: HaliteNodeScrapeDown
-        expr: up{job="halite-nodes"} == 0
+      - alert: HalostatNodeScrapeDown
+        expr: up{job="halostat-nodes"} == 0
         for: 5m
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.instance }} is not answering the node scrape"
 
-      # The hub's HaliteNodesAbsent above is a subtraction of two
+      # The hub's HalostatNodesAbsent above is a subtraction of two
       # totals and cannot say which node is missing; this one reads each
       # node's own view of its stream, so the page names the machine. A
       # node that is down altogether serves nothing and is named by
-      # HaliteNodeScrapeDown instead.
-      - alert: HaliteNodeDisconnected
-        expr: halite_node_connected{job="halite-nodes"} == 0
+      # HalostatNodeScrapeDown instead.
+      - alert: HalostatNodeDisconnected
+        expr: halostat_node_connected{job="halostat-nodes"} == 0
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.instance }} is running but not connected to the hub"
 
-      - alert: HaliteNodeReturnsDropped
-        expr: increase(halite_node_returns_dropped_total[10m]) > 0
+      - alert: HalostatNodeReturnsDropped
+        expr: increase(halostat_node_returns_dropped_total[10m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} threw away {{ $value }} job returns; its queue to the hub is full"
 
-      - alert: HaliteNodeJobsRefused
-        expr: rate(halite_node_jobs_refused_total{reason!="replayed"}[10m]) > 0
+      - alert: HalostatNodeJobsRefused
+        expr: rate(halostat_node_jobs_refused_total{reason!="replayed"}[10m]) > 0
         for: 15m
         labels: {severity: warning}
         annotations:
           summary: "{{ $labels.instance }} is refusing jobs: {{ $labels.reason }}"
 
-      - alert: HaliteExtensionTimeouts
-        expr: increase(halite_ext_timeouts_total[15m]) > 0
+      - alert: HalostatExtensionTimeouts
+        expr: increase(halostat_ext_timeouts_total[15m]) > 0
         labels: {severity: warning}
         annotations:
           summary: "The extension {{ $labels.name }} ran out of time on {{ $labels.instance }}"
 
-      - alert: HaliteNodeEvidenceNotWritten
-        expr: increase(halite_node_evidence_failures_total[10m]) > 0
+      - alert: HalostatNodeEvidenceNotWritten
+        expr: increase(halostat_node_evidence_failures_total[10m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} could not write its evidence record; those jobs have no entry"
 
-      - alert: HaliteNodeEvidenceStopped
+      - alert: HalostatNodeEvidenceStopped
         expr: |
-          sum by (instance) (increase(halite_node_jobs_accepted_total[1h])) > 0
+          sum by (instance) (increase(halostat_node_jobs_accepted_total[1h])) > 0
           and on (instance)
-          sum by (instance) (increase(halite_node_evidence_records_total[1h])) == 0
+          sum by (instance) (increase(halostat_node_evidence_records_total[1h])) == 0
         for: 30m
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} is running jobs and recording none of them"
 
       # Jobs ran and the node wrote no record of them, because its
-      # evidence log is not open. HaliteNodeEvidenceNotKept below says the
+      # evidence log is not open. HalostatNodeEvidenceNotKept below says the
       # log is shut; this one says that something has been lost, and how
       # much, from the first job.
-      - alert: HaliteNodeEvidenceUnrecorded
-        expr: increase(halite_node_evidence_unrecorded_total[10m]) > 0
+      - alert: HalostatNodeEvidenceUnrecorded
+        expr: increase(halostat_node_evidence_unrecorded_total[10m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} did not record {{ $value }} evidence records; its evidence log is not open"
@@ -1405,21 +1405,21 @@ together, so one rule covers a skipped key on either:
       # The node got a receipt it would not file: one for a head it did
       # not report, or one that does not verify against the CA it pins.
       # Only the node can see this; the hub believes it answered. A
-      # conflict is not here, because HaliteEvidenceConflict pages for it
+      # conflict is not here, because HalostatEvidenceConflict pages for it
       # from the hub.
-      - alert: HaliteNodeEvidenceReceiptRefused
-        expr: increase(halite_node_evidence_anchor_problems_total{problem=~"mismatch|receipt"}[15m]) > 0
+      - alert: HalostatNodeEvidenceReceiptRefused
+        expr: increase(halostat_node_evidence_anchor_problems_total{problem=~"mismatch|receipt"}[15m]) > 0
         labels: {severity: critical}
         annotations:
           summary: "{{ $labels.instance }} refused the hub's evidence receipt: {{ $labels.problem }}"
 
       # The node is configured to keep an evidence record and its log is
       # not open: it failed to open at startup and said so once in the log.
-      # Every other evidence alert but HaliteNodeEvidenceUnrecorded is
+      # Every other evidence alert but HalostatNodeEvidenceUnrecorded is
       # quiet for this node. The gauge does not exist on a node with `evidence: false`, so
       # a node that chose to keep no record is never matched.
-      - alert: HaliteNodeEvidenceNotKept
-        expr: halite_node_evidence_log_open == 0
+      - alert: HalostatNodeEvidenceNotKept
+        expr: halostat_node_evidence_log_open == 0
         for: 5m
         labels: {severity: critical}
         annotations:
@@ -1432,8 +1432,8 @@ together, so one rule covers a skipped key on either:
       # the start, so no increase() and no absent() is needed. Warning
       # and not critical: what the key signed is refused, which fails
       # closed, and the refusals have alerts of their own.
-      - alert: HaliteTrustKeySkipped
-        expr: max by (instance, setting) (halite_node_trust_keys_skipped or halite_hub_trust_keys_skipped) > 0
+      - alert: HalostatTrustKeySkipped
+        expr: max by (instance, setting) (halostat_node_trust_keys_skipped or halostat_hub_trust_keys_skipped) > 0
         for: 5m
         labels: {severity: warning}
         annotations:
@@ -1454,7 +1454,7 @@ carries `fun` and `result` where the records series carries `kind`: the
 sides never matched, and the rule as first written could not fire even for
 a node whose record had stopped (DIVERGENCE 5.236).
 
-**This rule is silent on a node that has no `halite_node_evidence_records_total`
+**This rule is silent on a node that has no `halostat_node_evidence_records_total`
 series at all, and that is a decision, not an oversight.** A node that keeps
 a record exports every record kind at 0 from the start; a node with
 `evidence: false` exports none, so it has no series, and the rule does not
@@ -1463,14 +1463,14 @@ critical alert on a choice would be ignored within a day.
 
 A node that is configured to keep a record and whose log failed to open
 has the kinds at 0 and no records, so if it accepts jobs this rule fires
-for it too. The gauge `halite_node_evidence_log_open` and
-`HaliteNodeEvidenceNotKept` above report that same node sooner and say why,
-and neither this rule nor `HaliteNodeEvidenceNotWritten` could have seen it
+for it too. The gauge `halostat_node_evidence_log_open` and
+`HalostatNodeEvidenceNotKept` above report that same node sooner and say why,
+and neither this rule nor `HalostatNodeEvidenceNotWritten` could have seen it
 before they existed.
 
 Both sides of the comparison are counters that start at 0. The jobs side
-reads `halite_node_jobs_accepted_total`, which is unlabelled. It used to
-read `halite_node_jobs_total`, labelled by function: on a node that has just
+reads `halostat_node_jobs_accepted_total`, which is unlabelled. It used to
+read `halostat_node_jobs_total`, labelled by function: on a node that has just
 started, a labelled counter's first series is born at 1, `increase()` of it
 does not count that first job, and a node that ran exactly one job and then
 stopped recording was invisible. The records side needed the same: a
@@ -1479,17 +1479,17 @@ born at 1, every kind's `increase()` reads 0, and the rule fired on a node
 that had recorded the job correctly. The record kinds are a closed set,
 unlike function names, so each is exported at 0 (DIVERGENCE 5.239).
 
-`reason!="replayed"` on `HaliteNodeJobsRefused` is deliberate: a replayed job is
+`reason!="replayed"` on `HalostatNodeJobsRefused` is deliberate: a replayed job is
 the guard of SPEC 6.3 doing its work, and a hub retrying a delivery is
 the ordinary cause. The other three reasons are not.
 
 ### What not to alert on
 
-`halite_state_states_total{result="failed"}` looks tempting and is
+`halostat_state_states_total{result="failed"}` looks tempting and is
 usually noise: a state that fails once because a package mirror was
 briefly down is not an incident. Alert on the rate over a window long
 enough to survive one bad run, or on the estate not converging —
-`halite_state_changes_total` still climbing hours after a deployment.
+`halostat_state_changes_total` still climbing hours after a deployment.
 
 ## When the hub cannot be reached
 
@@ -1499,20 +1499,20 @@ ignores:
 
 ```
 # the hub's metrics are absent: /v1/metrics: no rule in [apionly] permits metrics.show against ""
-halite_api_hub_scrape_failures_total 1
+halostat_api_hub_scrape_failures_total 1
 ```
 
 The counter increments in the scrape that failed, not the one after —
 checked by scraping twice against a hub the API was not permitted to
-read and watching it go 1, 2. That is why `HaliteHubUnreadable` above
+read and watching it go 1, 2. That is why `HalostatHubUnreadable` above
 uses `increase(...) > 0` rather than waiting for a gap in the data:
 there is no gap, and every hub metric simply stops being reported.
 
 ## Reading them without a scraper
 
 ```sh
-halite-hub metrics --as ed
-halite-hub metrics --as ed --filter reactor
+halostat-hub metrics --as ed
+halostat-hub metrics --as ed --filter reactor
 ```
 
 `--filter` keeps the `# HELP` and `# TYPE` lines, which `grep` loses and

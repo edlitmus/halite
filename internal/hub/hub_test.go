@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	hlog "github.com/edlitmus/halite/internal/log"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	hlog "github.com/halostat/halostat/internal/log"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // lab is a hub with its CA, its listener, and its denylist, all real.
@@ -96,7 +96,7 @@ func newLabCAs(t *testing.T, configure func(*Server), fromFiles bool) *lab {
 	t.Helper()
 	dir := t.TempDir()
 	files := pki.Files{Dir: dir}
-	ca, err := files.CreateCA(pki.ECDSAP384, "halite test CA", 365*24*time.Hour)
+	ca, err := files.CreateCA(pki.ECDSAP384, "halostat test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,7 +301,7 @@ func TestHealthNeedsNoCertificate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.HasPrefix(body, "halite-hub ") || !strings.HasSuffix(body, "ok") {
+	if !strings.HasPrefix(body, "halostat-hub ") || !strings.HasSuffix(body, "ok") {
 		t.Errorf("health answered %q", body)
 	}
 }
@@ -564,7 +564,7 @@ func TestTheServerFollowsTheStoreForSupersededSerials(t *testing.T) {
 	}
 }
 
-// `halite-hub keys delete` is another process. It revoked in its own
+// `halostat-hub keys delete` is another process. It revoked in its own
 // memory and then removed the record, so the running hub's reconcile
 // loop found nothing to follow and the deleted node went on connecting.
 func TestTheServerFollowsTheStoreForDeletedNodes(t *testing.T) {

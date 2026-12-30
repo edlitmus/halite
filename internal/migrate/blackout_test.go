@@ -19,7 +19,7 @@ func blackoutFindings(rep *Report) []string {
 	return out
 }
 
-// Salt reads blackout from pillar and grains only. halite reads it from
+// Salt reads blackout from pillar and grains only. halostat reads it from
 // pillar too (DIVERGENCE 5.703) and not from grains, so a grain's
 // blackout is lost on migration and a pillar's is kept. The audit names
 // each place Salt would have read it, and says which is which (issue
@@ -75,7 +75,7 @@ func TestABlackoutSetWhereSaltReadsItIsReported(t *testing.T) {
 }
 
 // The shim converts the top-level key, which Salt never read from its
-// configuration file, so "halite calls it quiesce" read as though the
+// configuration file, so "halostat calls it quiesce" read as though the
 // node had been blacked out. The finding has to say it was not, and that
 // here it will be.
 func TestTheConvertedBlackoutKeySaysSaltNeverReadItThere(t *testing.T) {

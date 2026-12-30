@@ -39,7 +39,7 @@ type Engine interface {
 	Describe() []string
 }
 
-// InProcess renders in the calling process, which is what halite did
+// InProcess renders in the calling process, which is what halostat did
 // everywhere before the sandbox existed and still does wherever the
 // sandbox is not turned on.
 type InProcess struct{}

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/hub"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/hub"
 )
 
 // writeTree lays out a tree of SLS files and returns its root.
@@ -212,11 +212,11 @@ func TestAReportSaysWhichBuildProducedIt(t *testing.T) {
 	if len(lines) < 2 {
 		t.Fatal("the report has no header")
 	}
-	if !strings.HasPrefix(lines[1], "  by halite-hub ") {
+	if !strings.HasPrefix(lines[1], "  by halostat-hub ") {
 		t.Errorf("the second line does not name the build that produced the "+
 			"report, so two copies cannot be told apart: %q", lines[1])
 	}
-	if strings.TrimSpace(strings.TrimPrefix(lines[1], "  by halite-hub")) == "" {
+	if strings.TrimSpace(strings.TrimPrefix(lines[1], "  by halostat-hub")) == "" {
 		t.Error("the build stamp is empty")
 	}
 }

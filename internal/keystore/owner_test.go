@@ -10,14 +10,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // A record written by root into a store owned by the service account
 // must belong to that account, or the hub cannot read what the operator
 // just accepted.
 //
-// `halite-hub keys accept` runs as root and `halite-hub serve` runs as
+// `halostat-hub keys accept` runs as root and `halostat-hub serve` runs as
 // an unprivileged account. Without this the accepted record was written
 // owned by root, and the node's next enrollment failed with
 // `/v1/enroll: reading the record for mail.example: permission denied` —
@@ -111,7 +111,7 @@ func fakeRoot(t *testing.T) *chownLog {
 	return l
 }
 
-// `halite-hub keys token create` run as root made state_dir/keys/tokens as
+// `halostat-hub keys token create` run as root made state_dir/keys/tokens as
 // root:root, inside the hub account's keys directory, and every token written
 // into it took that owner from it: the hub read none of them, and every
 // token enrolment was refused with nothing on the node but "the hub's log

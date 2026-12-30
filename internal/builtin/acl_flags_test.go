@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // Nothing in this package may pass `-s` to getfacl.

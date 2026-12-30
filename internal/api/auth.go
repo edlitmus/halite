@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
-	"github.com/edlitmus/halite/internal/apitoken"
+	"github.com/halostat/halostat/internal/account"
+	"github.com/halostat/halostat/internal/apitoken"
 )
 
 // LoginRequest is what `/v1/login` takes.

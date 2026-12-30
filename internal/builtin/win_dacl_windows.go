@@ -6,8 +6,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winsec"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winsec"
 )
 
 // The Windows half of win_dacl. internal/winsec holds the security

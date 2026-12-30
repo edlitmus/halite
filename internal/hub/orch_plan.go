@@ -9,23 +9,23 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/orchplan"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/treesign"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/orchplan"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/treesign"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Issue 765: an orchestration on nodes that require signed jobs.
 //
 // The operator compiles the orchestration off the hub, from their own
 // checkout, with the compiler below, and signs every fleet step as an
-// ordinary SPEC 25.6 job (`halite-hub orch plan`). The hub compiles it
+// ordinary SPEC 25.6 job (`halostat-hub orch plan`). The hub compiles it
 // again, compares every step with the plan before it dispatches anything,
 // and at each step sends the plan's signed job in place of an unsigned
 // one. The node verifies each one as it verifies any signed job; it does
@@ -464,7 +464,7 @@ func planExpiresIn(p *orchplan.Plan, now time.Time) time.Duration {
 	return p.ExpiresAt().Sub(now).Round(time.Second)
 }
 
-// PlanOptions is what `halite-hub orch plan` compiles a plan for.
+// PlanOptions is what `halostat-hub orch plan` compiles a plan for.
 type PlanOptions struct {
 	SLS    []string
 	Env    string

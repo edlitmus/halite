@@ -1,10 +1,10 @@
-# Threat model: halite
+# Threat model: halostat
 <!-- threat-model-format: 1 -->
 
 ## System
-Salt reimplemented in Go: `halite-hub` (control plane, CA, pillar, file server, events, reactor),
-`halite-node` (root agent per host), `halite-api` (REST/SSE/WebSocket/webhooks; separate unprivileged
-client of the hub), bridged extensions (`cmd/halite-ext-*`). Nodes dial the hub over mutual TLS 1.3 on
+Salt reimplemented in Go: `halostat-hub` (control plane, CA, pillar, file server, events, reactor),
+`halostat-node` (root agent per host), `halostat-api` (REST/SSE/WebSocket/webhooks; separate unprivileged
+client of the hub), bridged extensions (`cmd/halostat-ext-*`). Nodes dial the hub over mutual TLS 1.3 on
 one port (SPEC 5.1). Manages a production fleet as root; FreeBSD is tier 1 (SPEC 27.1). Does not ship:
 `*_test.go`, `internal/{chaos,perf,saltdiff,specaudit,docsaudit,buildpolicy}`, `contrib/`, `docs/`,
 `tools/` (release tooling only, S10). Hub port reachable from all node networks; API reached by
@@ -16,14 +16,14 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 - P1 Unauthenticated network peer. Controls: TLS ClientHello, `POST /v1/enroll` body and CSR on the hub;
   `/v1/login*` and `/v1/hook/{path}` on the API. Trusted for: creating a pending enrollment record.
 - P2 Webhook sender with a per-path HMAC secret, bearer token or client cert. Controls: hook body and
-  headers. Trusted for: an event under `halite/hook/{path}`.
+  headers. Trusted for: an event under `halostat/hook/{path}`.
 - P3 Enrolled node, possibly compromised. Controls: grains, returns, events, mine data, evidence heads,
   file and pillar requests, renewal CSRs. Trusted for: its own pillar, the served tree, facts about itself.
 - P4 Relay (`--relay`, own certificate). Controls: traffic proxied for its nodes. Trusted for: proxying
   for those nodes only (SPEC 23.1).
 - P5 API token holder (local account, LDAP, OIDC). Controls: target, function, args, client type,
   orchestration, pillar reads. Trusted for: what RBAC grants its frozen role set.
-- P6 Operator certificate on the hub port (CLI, and `halite-api` itself). Controls: submissions, runner
+- P6 Operator certificate on the hub port (CLI, and `halostat-api` itself). Controls: submissions, runner
   calls, delegation claims. Trusted for: what RBAC grants that principal.
 - P7 State/pillar tree author (`file_roots`, `pillar_roots`, gitfs, S3). Controls: SLS, templates, files,
   pillar tops. Trusted for: node configuration; not code execution on the hub (SPEC 25.5).
@@ -68,7 +68,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 - V2 A platform-sensitive finding (sandbox, modes, identity) names the platform; FreeBSD behaviour is not
   inferred from a Linux shell, and a fix's test must fail when the fix is reverted. Source: CLAUDE.md.
 - V3 Check with `go test -count=1 ./internal/<pkg>/...` (`GOFLAGS=-mod=vendor GOPROXY=off`) or
-  `make check`; live tests need `HALITE_SYSTEM_LIVE=1` and root, and a skip is not a pass. Fuzz targets:
+  `make check`; live tests need `HALOSTAT_SYSTEM_LIVE=1` and root, and a skip is not a pass. Fuzz targets:
   `internal/yaml`, `internal/template`, `internal/target`, `internal/rendersandbox`.
 
 ## Surfaces
@@ -77,7 +77,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
   `internal/hub/jobs.go`, `internal/hub/grains.go`, `internal/hub/anchors.go`, `internal/hub/relay.go`,
   `internal/hub/enrolllimit.go`, `internal/hub/connlimit.go`, `internal/hub/returnscrub.go`,
   `internal/transport/**`, `internal/keystore/**`, `internal/pki/**`, `internal/renewal/**`,
-  `internal/relay/**`, `cmd/halite-hub/**`
+  `internal/relay/**`, `cmd/halostat-hub/**`
 - reached by: P1, P3, P4
 - input: TLS handshake, enrollment CSR and token, renewal CSR, returns, grains, evidence heads, relay data.
 - invariants:
@@ -104,7 +104,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 - paths: `internal/hub/jobs.go`, `internal/hub/runner*.go`, `internal/hub/delegation.go`,
   `internal/hub/dispatch.go`, `internal/hub/batch.go`, `internal/hub/orch*.go`,
   `internal/hub/queue.go`, `internal/policy/**`, `internal/target/**`, `internal/orchplan/**`
-- reached by: P6, P5 (through `halite-api`), P8
+- reached by: P6, P5 (through `halostat-api`), P8
 - input: target expression and kind, function, args, kwargs, runner name, delegation claim.
 - invariants:
   - I6 Every job submission, job read, resume and kill is decided by `Policy.Authorize` with the
@@ -119,7 +119,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 
 ### S3 HTTP API and webhooks
 - paths: `internal/api/**`, `internal/apitoken/**`, `internal/account/**`, `internal/ldap/**`,
-  `internal/oidc/**`, `internal/websocket/**`, `internal/ratelimit/**`, `cmd/halite-api/**`
+  `internal/oidc/**`, `internal/websocket/**`, `internal/ratelimit/**`, `cmd/halostat-api/**`
 - reached by: P1, P2, P5
 - input: credentials, OIDC callbacks, bearer tokens, job and orchestration requests, hook bodies.
 - invariants:
@@ -135,11 +135,11 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
     `verifiedClient`.
   - I12 Failed logins are throttled per source and name without revealing which names exist.
     Enforced: `internal/api/auth.go` `loginThrottled`, `loginFailed`; `internal/api/loginlimit.go`.
-- sinks: hub submissions on the API's operator certificate; event bus `halite/hook/*`.
+- sinks: hub submissions on the API's operator certificate; event bus `halostat/hook/*`.
 
 ### S4 Pillar compilation
 - paths: `internal/pillar/**`, `internal/hub/pillar.go`, `internal/extpillar/**`,
-  `internal/pillarstore/**`, `cmd/halite-hub/pillaropts.go`
+  `internal/pillarstore/**`, `cmd/halostat-hub/pillaropts.go`
 - reached by: P3 (grains, env), P7 (pillar tree), P8
 - input: node grains and requested environment; pillar top files and SLS.
 - invariants:
@@ -164,7 +164,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
     `containedPath`, `within`.
   - I18 Under `require_state_signature`, a node reads only files named by a signed, unexpired,
     non-rolled-back manifest and whose bodies hash to it. Enforced: `internal/fileserver/signed.go`,
-    `internal/fileserver/fetch_signed.go`; `cmd/halite-node/statesignature.go`.
+    `internal/fileserver/fetch_signed.go`; `cmd/halostat-node/statesignature.go`.
   - I19 gitfs verifies ref signatures on the hub when configured. Enforced: `internal/gitfs/git.go`
     `verify`; `internal/gitfs/backend.go` `reverify`.
 - sinks: file bytes delivered to root nodes.
@@ -188,7 +188,7 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 - reached by: P3, P2, P7 (reactor SLS)
 - input: node event tag and data; hook events; mine publish and query.
 - invariants:
-  - I22 A node event is placed under `halite/node/<cert id>/` or `halite/beacon/<cert id>/`, never a hub
+  - I22 A node event is placed under `halostat/node/<cert id>/` or `halostat/beacon/<cert id>/`, never a hub
     tag, and is rate-limited per node. Enforced: `internal/hub/events.go` `nodeEventTag`,
     `allowNodeEvent`.
   - I23 A reaction dispatches as its configured principal through RBAC; no principal means no grant.
@@ -199,24 +199,24 @@ internet-facing; single-tenant. Defaults: `manual` enrollment (SPEC 7.3),
 - sinks: job dispatch from reactions; mine data to other nodes.
 
 ### S8 Node job admission and execution
-- paths: `cmd/halite-node/**`, `internal/job/**`, `internal/jobsign/**`, `internal/exec/**`,
+- paths: `cmd/halostat-node/**`, `internal/job/**`, `internal/jobsign/**`, `internal/exec/**`,
   `internal/state/**`, `internal/states/**`, `internal/builtin/**`, `internal/nodeevidence/**`,
   `internal/schedule/**`, `internal/win*/**`
 - reached by: P8, P6 (signed jobs), P7
 - input: jobs on the subscribe stream; compiled low state; pillar; served files.
 - invariants:
   - I25 A job is refused when its jid or nonce was seen or it has expired, checked before the signature
-    and recorded after. Enforced: `cmd/halite-node/execute.go` `Offer`; `internal/job/guard.go`
+    and recorded after. Enforced: `cmd/halostat-node/execute.go` `Offer`; `internal/job/guard.go`
     `Check`; `internal/job/model.go` `Expired`.
   - I26 Under `require_job_signature`, a job needs a P-384 (and ML-DSA-87 once trusted) signature by a
     node-configured key over the typed canonical payload, an expiry within `job_signature_max_ttl`, and
-    a durable jid replay record. Enforced: `cmd/halite-node/jobsignature.go` `checkJobSignature`;
+    a durable jid replay record. Enforced: `cmd/halostat-node/jobsignature.go` `checkJobSignature`;
     `internal/jobsign/jobsign.go` `Canonical`; `internal/job/signedreplay.go` `Admit`.
 - sinks: package, service, file, user, cmd modules as root (A1).
 
 ### S9 Extensions and bridged signers
 - paths: `internal/extension/**`, `internal/bridge/**`, `internal/extsigner/**`, `internal/extconform/**`,
-  `internal/awskms/**`, `cmd/halite-ext-*/**`, `ext/**`
+  `internal/awskms/**`, `cmd/halostat-ext-*/**`, `ext/**`
 - reached by: P7, P8, P9
 - input: bundles under `_ext/`, manifests, signatures, pins, stdio frames from extension processes.
 - invariants:

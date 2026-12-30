@@ -1,4 +1,4 @@
-# The halite Handbook: what is in it, and in what order.
+# The halostat Handbook: what is in it, and in what order.
 #
 # One `part` line per part, then the chapters of that part, as paths relative
 # to docs/handbook. A path may climb out of the directory: the pages written
@@ -10,7 +10,7 @@
 # edit them.
 
 part Orientation
-01-what-is-halite.md
+01-what-is-halostat.md
 02-concepts.md
 03-guided-tour.md
 

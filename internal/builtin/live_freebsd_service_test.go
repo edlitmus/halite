@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `service` module's **FreeBSD rc** provider, driven against a real
@@ -35,7 +35,7 @@ import (
 // against `/usr/sbin/daemon`, finds no match, and reports a running
 // service as stopped. DIVERGENCE 5.21 records exactly that trap against
 // this project's own rc.d scripts -- "rc looked for `daemon` at a pid
-// belonging to `halite-hub` and reported a running service as stopped"
+// belonging to `halostat-hub` and reported a running service as stopped"
 // -- so this script was written from that row rather than by finding it
 // again.
 //
@@ -47,11 +47,11 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root, the gate the rest of the FreeBSD row
+// `HALOSTAT_SYSTEM_LIVE=1` and root, the gate the rest of the FreeBSD row
 // shares: this writes an rc.d script, edits rc.conf and starts a
 // process. Run it:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveFreeBSDService -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveFreeBSDService -v ./internal/builtin/
 
 const liveRCName = "haliteprobe"
 
@@ -65,7 +65,7 @@ const liveRCScript = `#!/bin/sh
 # REQUIRE: LOGIN
 # KEYWORD: shutdown
 #
-# A throwaway service written by halite's live test. If this file is
+# A throwaway service written by halostat's live test. If this file is
 # still here, the test that wrote it did not finish; it is safe to
 # remove, and nothing starts it unless rc.conf says so.
 
@@ -88,14 +88,14 @@ run_rc_command "$1"
 // the module actually choosing the provider this file is about.
 func freebsdServiceLive(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this writes an rc.d script and edits rc.conf")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this writes an rc.d script and edits rc.conf")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("rc.d and sysrc are FreeBSD's, and this is %s", runtime.GOOS)
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set on FreeBSD and this is not root; rc.conf and rc.d both need it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set on FreeBSD and this is not root; rc.conf and rc.d both need it")
 	}
 	c := realCtx(t)
 	p, err := pickServiceProvider(c)
@@ -226,7 +226,7 @@ func TestLiveFreeBSDServiceDrivesTheWholeArc(t *testing.T) {
 	// a tree that says `service.running` without `enable: true` gets,
 	// and it is what found the defect: rc.subr refuses a plain `start`
 	// for a service whose rcvar is not YES, and refuses it by exiting
-	// 0, so halite reported a service started while nothing had
+	// 0, so halostat reported a service started while nothing had
 	// started. It is `service.running`'s meaning on every other
 	// platform, and rc.subr's own `one`-prefixed verbs are how FreeBSD
 	// spells it. DIVERGENCE 5.123.
@@ -387,7 +387,7 @@ func waitForRCPID(t *testing.T, c *exec.Context, wantRunning bool) int {
 // 321, M-43). The probe is named the way the base system's own exceptions
 // are: its file name has a hyphen, as `avahi-daemon` and `ftp-proxy` do,
 // and its rcvar is unrelated to that name, as `ipfw`'s `firewall_enable`
-// is. Before the fix `service.enable` wrote `halite-probe-rcvar_enable`,
+// is. Before the fix `service.enable` wrote `halostat-probe-rcvar_enable`,
 // which sysrc accepts and exits 0 on and rc never reads, and the
 // `service.enabled` state then wrote it again on every run.
 //
@@ -396,11 +396,11 @@ func waitForRCPID(t *testing.T, c *exec.Context, wantRunning bool) int {
 func TestLiveFreeBSDServiceEnablesTheScriptsOwnRCVar(t *testing.T) {
 	c := freebsdServiceLive(t)
 	const (
-		file  = "halite-probe-rcvar"
+		file  = "halostat-probe-rcvar"
 		rcvar = "haliteprobe_other_on"
 		wrong = file + "_enable"
 	)
-	installMinimalRCScript(t, c, file, `name="halite_probe_rcvar"
+	installMinimalRCScript(t, c, file, `name="halostat_probe_rcvar"
 rcvar="`+rcvar+`"
 start_cmd=":"
 stop_cmd=":"
@@ -451,8 +451,8 @@ load_rc_config $name
 // variable nothing reads on every run.
 func TestLiveFreeBSDServiceRefusesToEnableAScriptWithNoRCVar(t *testing.T) {
 	c := freebsdServiceLive(t)
-	const file = "halite-probe-norcvar"
-	installMinimalRCScript(t, c, file, `name="halite_probe_norcvar"
+	const file = "halostat-probe-norcvar"
+	installMinimalRCScript(t, c, file, `name="halostat_probe_norcvar"
 start_cmd=":"
 stop_cmd=":"
 load_rc_config $name
@@ -475,7 +475,7 @@ func installMinimalRCScript(t *testing.T, c *exec.Context, file, body string, va
 		t.Fatalf("%s already exists; this test will not overwrite it", path)
 	}
 	script := "#!/bin/sh\n#\n# PROVIDE: " + strings.ReplaceAll(file, "-", "_") +
-		"\n#\n# A throwaway script written by halite's live test; safe to remove.\n\n. /etc/rc.subr\n\n" +
+		"\n#\n# A throwaway script written by halostat's live test; safe to remove.\n\n. /etc/rc.subr\n\n" +
 		body + "run_rc_command \"$1\"\n"
 	if err := os.WriteFile(path, []byte(script), 0o755); err != nil {
 		t.Fatalf("writing %s: %v", path, err)
@@ -495,7 +495,7 @@ func installMinimalRCScript(t *testing.T, c *exec.Context, file, body string, va
 //
 // Read from the file rather than through `sysrc -n`, because sysrc does
 // not read a name with a hyphen: on beastie `sysrc -n
-// halite-probe-rcvar_enable` printed `probe-rcvar_enable`, having split
+// halostat-probe-rcvar_enable` printed `probe-rcvar_enable`, having split
 // the name at the hyphen, whether or not the line was there. A hyphenated
 // variable is exactly what the old provider wrote, so the check has to be
 // able to see one.

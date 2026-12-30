@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // runnerPollInterval is how often a waited-for runner call's job is read.
-// A second, as `halite-hub orch run` reads it: a read writes nothing on
+// A second, as `halostat-hub orch run` reads it: a read writes nothing on
 // the hub, and a second is how late the answer may be.
 var runnerPollInterval = time.Second
 
@@ -22,12 +22,12 @@ var runnerGiveUpAfter = time.Minute
 // one whose work can outlast a request.
 //
 // This service reaches the hub through a client that gives each request
-// thirty seconds (cmd/halite-api), and it waited for an orchestration on
+// thirty seconds (cmd/halostat-api), and it waited for an orchestration on
 // the one request that started it. A run longer than that -- `POST
 // /v1/orch`, or `state.orchestrate` through `/v1/run`'s runner client --
 // was answered 502 while it went on on the hub, and the caller, told it
 // had failed, had no jid to look at (issue 822; 815 is the same in
-// `halite-hub orch run`).
+// `halostat-hub orch run`).
 //
 // So a runner that takes `async` is started with it, and its call's job is
 // polled, each poll an ordinary request, as `orch run` does it

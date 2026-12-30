@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A newline cannot add a second authorized key** (issue 321, section

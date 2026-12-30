@@ -8,10 +8,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerUser installs the user and group modules.
@@ -291,7 +291,7 @@ func pickAccountTool(c *exec.Context) (accountTool, error) {
 		}
 	}
 	return accountTool{}, fmt.Errorf(
-		"no account management tool was found on this node (%s); halite drives pw on FreeBSD and useradd on Linux", runtime.GOOS)
+		"no account management tool was found on this node (%s); halostat drives pw on FreeBSD and useradd on Linux", runtime.GOOS)
 }
 
 func registerUserExec(r *Registries) {
@@ -959,7 +959,7 @@ func groupPresent(c *exec.Context, args *value.Map) (states.Result, error) {
 		if gid > 0 {
 			if cur, _ := current.Get("gid"); cur != gid {
 				return states.False(fmt.Sprintf(
-					"The group %s exists with a different gid; halite does not renumber a group, because every file owned by it would be orphaned.", name)), nil
+					"The group %s exists with a different gid; halostat does not renumber a group, because every file owned by it would be orphaned.", name)), nil
 			}
 		}
 		if !hasMembers {

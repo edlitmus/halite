@@ -26,7 +26,7 @@ import (
 // MaxExprLen refuses a longer expression before it is parsed, which would
 // make the test pass without reaching the parser (DIVERGENCE 5.559).
 
-const stackHelperEnv = "HALITE_TARGET_STACK_HELPER"
+const stackHelperEnv = "HALOSTAT_TARGET_STACK_HELPER"
 
 // hostileShapes are expressions that the old code could not survive with
 // a 4 MiB stack. Each is under MaxExprLen, which TestHostileShapesFit holds. want is what the fixed code

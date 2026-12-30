@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These tests reach the paths the behavioural suite does not: the loader,

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // observations is what a caller keeping metrics would be handed.
@@ -36,7 +36,7 @@ func (o *observations) get(event string) int {
 // The queue is bounded and drops the oldest. SPEC 26.2 asks for a
 // counter behind every drop path, and this one reported its loss as a
 // log line and an event: neither is a number an alert can watch, and
-// `halite_beacon_dropped_total` was the half of SPEC's own pair that
+// `halostat_beacon_dropped_total` was the half of SPEC's own pair that
 // this build did not have.
 //
 // Driven through offer rather than through Run, because the engine

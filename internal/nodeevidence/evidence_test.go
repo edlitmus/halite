@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func open(t *testing.T, dir string, opts Options) *Log {

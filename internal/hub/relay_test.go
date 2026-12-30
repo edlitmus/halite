@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A job for a node behind a relay goes down the relay's stream, naming
@@ -299,7 +299,7 @@ func TestOnlyANodeAcceptedNowIsTargetable(t *testing.T) {
 // certificate it arrived on.
 //
 // Behind a relay the two differ, and using the certificate tagged every
-// relayed return halite/job/<jid>/ret/relay1.example. A reactor
+// relayed return halostat/job/<jid>/ret/relay1.example. A reactor
 // watching for its own node never fired, and the whole estate behind a
 // relay looked like one machine.
 func TestARelayedReturnIsTaggedWithTheNodeThatRanIt(t *testing.T) {
@@ -351,7 +351,7 @@ func TestARelayedReturnIsTaggedWithTheNodeThatRanIt(t *testing.T) {
 			t.Errorf("the event names %q as the node, not the one that ran it", e.Node)
 		}
 	}
-	want := "halite/job/20260826T150532427456/ret/web1.example"
+	want := "halostat/job/20260826T150532427456/ret/web1.example"
 	for _, tag := range tags {
 		if tag == want {
 			return

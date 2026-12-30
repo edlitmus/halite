@@ -327,7 +327,7 @@ func TestTheGoFamiliesAreReadEverywhere(t *testing.T) {
 	}
 }
 
-// **The API's merged exposition stays valid.** halite-api merges the
+// **The API's merged exposition stays valid.** halostat-api merges the
 // hub's metrics into its own, and both register these families. Without
 // the component label that would be the same unlabelled series twice,
 // which a scraper rejects as a whole body.
@@ -358,7 +358,7 @@ func TestProcessFamiliesMergeWithoutDuplicateSeries(t *testing.T) {
 
 // **Every process family is documented, in docs/metrics.md and in SPEC
 // 26.2.** TestEveryRegisteredMetricIsDocumented and specaudit's 26.2
-// check read `halite_` names out of the source, and these keep the
+// check read `halostat_` names out of the source, and these keep the
 // names the Prometheus client libraries use, so neither would notice
 // one of them arriving undocumented. This reads the families out of
 // what Process actually exposes on this platform.
@@ -402,7 +402,7 @@ func TestProcessFamiliesAreDocumented(t *testing.T) {
 
 // **Every process family has a panel, the hub's and API's under their
 // scrape job and the node's under the nodes' own.**
-// TestEveryRegisteredFamilyIsOnTheDashboard reads `halite_` names out of
+// TestEveryRegisteredFamilyIsOnTheDashboard reads `halostat_` names out of
 // the source and cannot see these, so 5.675 shipped them with no panel
 // at all. This reads the families out of what Process exposes and
 // requires each to be queried once under `job="$job"` and once under

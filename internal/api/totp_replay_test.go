@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
+	"github.com/halostat/halostat/internal/account"
 )
 
 // rfc6238 is the code for a step, computed here from the RFC rather than

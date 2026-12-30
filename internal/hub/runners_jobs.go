@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerJobsRunner installs the `jobs` runner of SPEC section 19.2:

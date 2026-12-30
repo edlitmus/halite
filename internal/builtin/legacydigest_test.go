@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A source_hash in MD5 or SHA-1 is refused in FIPS mode**, before

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // GET /v1/events is event.listen, and a caller sees the events its scope
@@ -36,12 +36,12 @@ bindings:
 	}
 	catalogued(p)
 	l.server.Policy = p
-	l.server.emit("halite/node/db1.example/note", "", map[string]any{"secret": "db"})
-	l.server.emit("halite/node/web1.example/note", "", map[string]any{"i": 1})
+	l.server.emit("halostat/node/db1.example/note", "", map[string]any{"secret": "db"})
+	l.server.emit("halostat/node/web1.example/note", "", map[string]any{"i": 1})
 
 	read := func(name string) ([]string, error) {
 		var tags []string
-		err := l.operator(t, name).FollowEvents(context.Background(), []string{"halite/node/**"},
+		err := l.operator(t, name).FollowEvents(context.Background(), []string{"halostat/node/**"},
 			eventbus.Earliest, false, 50, func(raw json.RawMessage) error {
 				var e struct {
 					Tag string `json:"_tag"`
@@ -60,7 +60,7 @@ bindings:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tags) != 1 || !strings.HasPrefix(tags[0], "halite/node/web1.example/") {
+	if len(tags) != 1 || !strings.HasPrefix(tags[0], "halostat/node/web1.example/") {
 		t.Errorf("a caller bound to web nodes read %v", tags)
 	}
 }

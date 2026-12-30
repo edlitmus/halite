@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winreg"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winreg"
 )
 
 // ---- win_registry ----
@@ -16,7 +16,7 @@ import (
 // administrator rights and is removed when the test finishes.
 func scratchKey(t *testing.T) string {
 	t.Helper()
-	const path = `Software\halite-module-test`
+	const path = `Software\halostat-module-test`
 	if _, err := winreg.CreateKey("HKCU", path, winreg.Native); err != nil {
 		t.Fatalf("creating the scratch key: %v", err)
 	}
@@ -150,7 +150,7 @@ func TestWinTaskListsThroughTheModule(t *testing.T) {
 func TestWinTaskPresentRegistersAndThenConverges(t *testing.T) {
 	r := New()
 	c := realCtx(t)
-	const path = `\halite-module-test`
+	const path = `\halostat-module-test`
 
 	me, err := user.Current()
 	if err != nil {
@@ -163,7 +163,7 @@ func TestWinTaskPresentRegistersAndThenConverges(t *testing.T) {
 		"run_as", me.Username,
 		"run_level", "limited",
 		"trigger", "daily at 04:15",
-		"description", "written by halite's tests",
+		"description", "written by halostat's tests",
 	)
 	t.Cleanup(func() {
 		_, _ = r.Exec.Call(realCtx(t), "win_task.delete", value.MapOf("name", path))
@@ -256,7 +256,7 @@ func TestWinTaskPresentRegistersAndThenConverges(t *testing.T) {
 func TestWinTaskPresentNeedsACommand(t *testing.T) {
 	r := New()
 	res, err := r.States.Call(realCtx(t), "win_task.present",
-		value.MapOf("name", `\halite-nothing`))
+		value.MapOf("name", `\halostat-nothing`))
 	if err != nil {
 		t.Fatal(err)
 	}

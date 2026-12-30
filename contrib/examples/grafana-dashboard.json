@@ -3,7 +3,7 @@
     {
       "name": "DS_PROMETHEUS",
       "label": "Prometheus",
-      "description": "The Prometheus that scrapes halite-api. The node row also needs the job that scrapes the nodes themselves, which is usually the same server.",
+      "description": "The Prometheus that scrapes halostat-api. The node row also needs the job that scrapes the nodes themselves, which is usually the same server.",
       "type": "datasource",
       "pluginId": "prometheus",
       "pluginName": "Prometheus"
@@ -44,7 +44,7 @@
   "annotations": {
     "list": []
   },
-  "description": "halite's control plane: the hub, the API, and the node agents. Point it at the Prometheus that scrapes halite-api; the node row reads the nodes' own scrape job and has its own variables.",
+  "description": "halostat's control plane: the hub, the API, and the node agents. Point it at the Prometheus that scrapes halostat-api; the node row reads the nodes' own scrape job and has its own variables.",
   "editable": true,
   "fiscalYearStartMonth": 0,
   "graphTooltip": 1,
@@ -68,7 +68,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "up for this job. EMPTY rather than 0 when the scrape pool failed to build \u2014 an unreadable ca_file or token means Prometheus never registers a target, so there is nothing to be down. An empty stat here means every other panel is showing nothing for a reason that has nothing to do with halite.",
+      "description": "up for this job. EMPTY rather than 0 when the scrape pool failed to build \u2014 an unreadable ca_file or token means Prometheus never registers a target, so there is nothing to be down. An empty stat here means every other panel is showing nothing for a reason that has nothing to do with halostat.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -193,7 +193,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_nodes_connected{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_nodes_connected{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -254,7 +254,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_keys_accepted{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_keys_accepted{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -315,7 +315,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_keys_pending{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_keys_pending{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -328,7 +328,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Times the API could not read the hub's exposition. While this climbs every halite_hub_* panel on this dashboard is empty because the API could not read the hub's half, not because the fleet is idle. Usually a missing metrics.show grant for the API's certificate.",
+      "description": "Times the API could not read the hub's exposition. While this climbs every halostat_hub_* panel on this dashboard is empty because the API could not read the hub's half, not because the fleet is idle. Usually a missing metrics.show grant for the API's certificate.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -376,7 +376,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_api_hub_scrape_failures_total{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_api_hub_scrape_failures_total{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -437,7 +437,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_jobs_missing_returns{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_jobs_missing_returns{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -511,7 +511,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_ca_expiry_seconds{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_ca_expiry_seconds{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -572,7 +572,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_soonest_certificate_expiry_seconds{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_soonest_certificate_expiry_seconds{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -633,7 +633,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_keys_expiring{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_keys_expiring{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -694,7 +694,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_hub_keys_expired{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_hub_keys_expired{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -785,7 +785,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_hub_enrollments_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_hub_enrollments_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -877,7 +877,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_hub_node_connect_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_hub_node_connect_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "connected"
@@ -888,7 +888,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (reason) (rate(halite_hub_node_disconnect_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (reason) (rate(halostat_hub_node_disconnect_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "{{reason}}"
@@ -899,7 +899,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_hub_node_connect_refused_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_hub_node_connect_refused_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "C",
           "range": true,
           "legendFormat": "refused"
@@ -1004,7 +1004,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (fun) (rate(halite_jobs_dispatched_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (fun) (rate(halostat_jobs_dispatched_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{fun}}"
@@ -1096,7 +1096,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_job_returns_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_job_returns_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -1188,7 +1188,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (fun, le) (rate(halite_job_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (fun, le) (rate(halostat_job_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{fun}}"
@@ -1280,7 +1280,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_jobs_expired_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_jobs_expired_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "expired"
@@ -1346,7 +1346,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum(halite_returns_foreign_schema_total{job=\"$job\", instance=~\"$instance\"})",
+          "expr": "sum(halostat_returns_foreign_schema_total{job=\"$job\", instance=~\"$instance\"})",
           "refId": "A",
           "range": true
         }
@@ -1450,7 +1450,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_state_states_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_state_states_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -1542,7 +1542,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_state_changes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_state_changes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "changes"
@@ -1634,7 +1634,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_state_run_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_state_run_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95"
@@ -1645,7 +1645,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(halite_state_run_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(halostat_state_run_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "B",
           "range": true,
           "legendFormat": "p50"
@@ -1737,7 +1737,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_state_compile_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_state_compile_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95"
@@ -1829,7 +1829,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_orch_runs_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_orch_runs_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -1934,7 +1934,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_pillar_compile_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_pillar_compile_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95"
@@ -2026,7 +2026,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_pillar_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_pillar_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "failed"
@@ -2118,7 +2118,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (source) (rate(halite_pillar_ext_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (source) (rate(halostat_pillar_ext_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{source}}"
@@ -2223,7 +2223,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (tag_prefix) (rate(halite_events_published_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (tag_prefix) (rate(halostat_events_published_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{tag_prefix}}"
@@ -2315,7 +2315,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (reason) (rate(halite_events_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (reason) (rate(halostat_events_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "event: {{reason}}"
@@ -2326,7 +2326,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_reactor_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_reactor_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "reactor queue"
@@ -2337,7 +2337,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_event_returner_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_event_returner_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "C",
           "range": true,
           "legendFormat": "event returner (retried)"
@@ -2429,7 +2429,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_event_subscriber_lag_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_event_subscriber_lag_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95"
@@ -2521,7 +2521,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (tag_prefix, le) (rate(halite_reactor_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (tag_prefix, le) (rate(halostat_reactor_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95 {{tag_prefix}}"
@@ -2532,7 +2532,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (reason) (rate(halite_reactor_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (reason) (rate(halostat_reactor_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "failed: {{reason}}"
@@ -2624,7 +2624,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (beacon) (rate(halite_beacon_events_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (beacon) (rate(halostat_beacon_events_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{beacon}}"
@@ -2716,7 +2716,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (beacon) (rate(halite_beacon_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (beacon) (rate(halostat_beacon_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{beacon}}"
@@ -2778,7 +2778,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_reactor_queue_depth{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_reactor_queue_depth{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -2882,7 +2882,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (backend, code) (rate(halite_fileserver_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (backend, code) (rate(halostat_fileserver_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{backend}} {{code}}"
@@ -2974,7 +2974,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_fileserver_bytes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_fileserver_bytes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "bytes"
@@ -3066,7 +3066,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_gitfs_fetch_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_gitfs_fetch_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "p95"
@@ -3158,7 +3158,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_gitfs_signature_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_gitfs_signature_failures_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "signature"
@@ -3169,7 +3169,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (reason) (rate(halite_gitfs_refusals_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (reason) (rate(halostat_gitfs_refusals_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "{{reason}}"
@@ -3274,7 +3274,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (method, result) (rate(halite_auth_attempts_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (method, result) (rate(halostat_auth_attempts_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{method}} {{result}}"
@@ -3366,7 +3366,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_authz_decisions_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_authz_decisions_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -3428,7 +3428,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_api_tokens_live{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_api_tokens_live{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "range": true
         }
@@ -3519,7 +3519,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (method) (rate(halite_api_tokens_issued_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (method) (rate(halostat_api_tokens_issued_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "issued: {{method}}"
@@ -3530,7 +3530,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_api_tokens_revoked_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_api_tokens_revoked_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "revoked"
@@ -3609,7 +3609,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum(increase(halite_hub_evidence_anchors_total{result=\"conflict\", job=\"$job\", instance=~\"$instance\"}[24h]))",
+          "expr": "sum(increase(halostat_hub_evidence_anchors_total{result=\"conflict\", job=\"$job\", instance=~\"$instance\"}[24h]))",
           "refId": "A",
           "range": true
         }
@@ -3700,7 +3700,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (result) (rate(halite_hub_evidence_anchors_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (result) (rate(halostat_hub_evidence_anchors_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{result}}"
@@ -3805,7 +3805,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (route, code) (rate(halite_hub_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (route, code) (rate(halostat_hub_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{route}} {{code}}"
@@ -3897,7 +3897,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(halite_hub_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (route, le) (rate(halostat_hub_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{route}}"
@@ -3911,7 +3911,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Spans the hub recorded and never exported, per second, by why: queue_full is a span dropped because the export queue was full, export_failed is a span in a batch the collector did not take (down, refusing, or slower than the 30-second export deadline). Both lines sit at 0 on a hub with tracing off. Losing spans never slows a job; it costs only the traces. HaliteTraceSpansDropped alerts on a loss that lasts.",
+      "description": "Spans the hub recorded and never exported, per second, by why: queue_full is a span dropped because the export queue was full, export_failed is a span in a batch the collector did not take (down, refusing, or slower than the 30-second export deadline). Both lines sit at 0 on a hub with tracing off. Losing spans never slows a job; it costs only the traces. HalostatTraceSpansDropped alerts on a loss that lasts.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -3989,7 +3989,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (reason) (rate(halite_trace_spans_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (reason) (rate(halostat_trace_spans_dropped_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{reason}}"
@@ -4055,7 +4055,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (setting) (halite_hub_trust_keys_skipped{job=\"$job\", instance=~\"$instance\"})",
+          "expr": "sum by (setting) (halostat_hub_trust_keys_skipped{job=\"$job\", instance=~\"$instance\"})",
           "refId": "A",
           "range": true,
           "legendFormat": "{{setting}}"
@@ -4160,7 +4160,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (route, code) (rate(halite_api_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (route, code) (rate(halostat_api_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{route}} {{code}}"
@@ -4252,7 +4252,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_api_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_api_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "A",
           "range": true,
           "legendFormat": "api p95"
@@ -4263,7 +4263,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_api_hub_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_api_hub_request_duration_seconds_bucket{job=\"$job\", instance=~\"$instance\"}[5m])))",
           "refId": "B",
           "range": true,
           "legendFormat": "hub p95"
@@ -4355,7 +4355,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (route) (halite_api_requests_in_flight{job=\"$job\", instance=~\"$instance\"})",
+          "expr": "sum by (route) (halostat_api_requests_in_flight{job=\"$job\", instance=~\"$instance\"})",
           "refId": "A",
           "range": true,
           "legendFormat": "{{route}}"
@@ -4447,7 +4447,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (route, code) (rate(halite_api_hub_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (route, code) (rate(halostat_api_hub_requests_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{route}} {{code}}"
@@ -4509,7 +4509,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum(halite_api_event_streams{job=\"$job\", instance=~\"$instance\"})",
+          "expr": "sum(halostat_api_event_streams{job=\"$job\", instance=~\"$instance\"})",
           "refId": "A",
           "range": true
         }
@@ -4600,7 +4600,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (transport) (rate(halite_api_stream_events_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (transport) (rate(halostat_api_stream_events_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{transport}}"
@@ -4611,7 +4611,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum (rate(halite_api_response_bytes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum (rate(halostat_api_response_bytes_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "B",
           "range": true,
           "legendFormat": "bytes/s"
@@ -4703,7 +4703,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "sum by (path, result) (rate(halite_api_hook_deliveries_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
+          "expr": "sum by (path, result) (rate(halostat_api_hook_deliveries_total{job=\"$job\", instance=~\"$instance\"}[5m]))",
           "refId": "A",
           "range": true,
           "legendFormat": "{{path}} {{result}}"
@@ -4933,7 +4933,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Goroutines that exist, and OS threads the Go runtime has created (it destroys none in halite, so that is also the number alive). Goroutines that climb and never come back down are a leak; threads that climb are blocking system calls, which is how #715 ran a hub out of threads. One line per component (hub, api) per instance.",
+      "description": "Goroutines that exist, and OS threads the Go runtime has created (it destroys none in halostat, so that is also the number alive). Goroutines that climb and never come back down are a leak; threads that climb are blocking system calls, which is how #715 ran a hub out of threads. One line per component (hub, api) per instance.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -5242,7 +5242,7 @@
         "type": "prometheus",
         "uid": "${DS_PROMETHEUS}"
       },
-      "description": "Seconds since the process started, from the kernel's own start time where the platform gives it (Linux, FreeBSD) and from when the process began running otherwise. A line falling back to zero is a restart, including one within the same build, which halite_build_info cannot show. One line per component per instance.",
+      "description": "Seconds since the process started, from the kernel's own start time where the platform gives it (Linux, FreeBSD) and from when the process began running otherwise. A line falling back to zero is a restart, including one within the same build, which halostat_build_info cannot show. One line per component per instance.",
       "fieldConfig": {
         "defaults": {
           "color": {
@@ -5392,7 +5392,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_node_connected{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_node_connected{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -5453,7 +5453,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_node_returns_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_node_returns_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -5514,7 +5514,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_node_return_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_node_return_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -5575,7 +5575,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_node_job_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_node_job_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -5666,7 +5666,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (reason) (rate(halite_node_jobs_refused_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (reason) (rate(halostat_node_jobs_refused_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{reason}}"
@@ -5758,7 +5758,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_state_compile_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_state_compile_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
               "refId": "A",
               "range": true,
               "legendFormat": "compile p95"
@@ -5769,7 +5769,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "histogram_quantile(0.95, sum by (le) (rate(halite_state_run_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (le) (rate(halostat_state_run_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
               "refId": "B",
               "range": true,
               "legendFormat": "run p95"
@@ -5861,7 +5861,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (name, result) (rate(halite_ext_invocations_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (name, result) (rate(halostat_ext_invocations_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{name}} {{result}}"
@@ -5953,7 +5953,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "histogram_quantile(0.95, sum by (name, le) (rate(halite_ext_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (name, le) (rate(halostat_ext_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
               "refId": "A",
               "range": true,
               "legendFormat": "p95 {{name}}"
@@ -5964,7 +5964,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (name) (rate(halite_ext_timeouts_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (name) (rate(halostat_ext_timeouts_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "B",
               "range": true,
               "legendFormat": "timeouts {{name}}"
@@ -6056,7 +6056,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (beacon) (rate(halite_beacon_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (beacon) (rate(halostat_beacon_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "dropped {{beacon}}"
@@ -6067,7 +6067,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (beacon) (rate(halite_beacon_rate_limited_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (beacon) (rate(halostat_beacon_rate_limited_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "B",
               "range": true,
               "legendFormat": "rate limited {{beacon}}"
@@ -6078,7 +6078,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (beacon) (rate(halite_beacon_failures_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (beacon) (rate(halostat_beacon_failures_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "C",
               "range": true,
               "legendFormat": "failed {{beacon}}"
@@ -6170,7 +6170,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "histogram_quantile(0.95, sum by (route, le) (rate(halite_node_hub_request_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (route, le) (rate(halostat_node_hub_request_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{route}}"
@@ -6181,7 +6181,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum (rate(halite_node_hub_reconnects_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum (rate(halostat_node_hub_reconnects_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "B",
               "range": true,
               "legendFormat": "reconnects/s"
@@ -6273,7 +6273,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (name) (rate(halite_node_schedule_runs_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (name) (rate(halostat_node_schedule_runs_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{name}}"
@@ -6365,7 +6365,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (result) (rate(halite_node_jobs_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (result) (rate(halostat_node_jobs_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{result}}"
@@ -6379,7 +6379,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Records appended to this node's SPEC 25.7 chain: job.accepted, job.refused, job.result, config, extension, node.start and node.stop. A node running jobs while this is flat is what HaliteNodeEvidenceStopped watches for. A node with evidence turned off has no series and draws nothing, which is not the same as a node whose log failed to open: that one also draws nothing.",
+          "description": "Records appended to this node's SPEC 25.7 chain: job.accepted, job.refused, job.result, config, extension, node.start and node.stop. A node running jobs while this is flat is what HalostatNodeEvidenceStopped watches for. A node with evidence turned off has no series and draws nothing, which is not the same as a node whose log failed to open: that one also draws nothing.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6457,7 +6457,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (kind) (rate(halite_node_evidence_records_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (kind) (rate(halostat_node_evidence_records_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{kind}}"
@@ -6523,7 +6523,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_node_evidence_failures_total{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_node_evidence_failures_total{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -6584,7 +6584,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(halite_beacon_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum(halostat_beacon_queue_depth{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -6675,7 +6675,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (route, code) (rate(halite_node_hub_requests_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (route, code) (rate(halostat_node_hub_requests_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{route}} {{code}}"
@@ -6767,7 +6767,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "histogram_quantile(0.95, sum by (fun, le) (rate(halite_node_job_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
+              "expr": "histogram_quantile(0.95, sum by (fun, le) (rate(halostat_node_job_duration_seconds_bucket{job=\"$node_job\", instance=~\"$node_instance\"}[5m])))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{fun}}"
@@ -6781,7 +6781,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "1 when the node has its evidence chain open for writing; 0 when it is configured to keep one and the log failed to open. That failure is logged once and counted nowhere else, so every other evidence panel looks fine while jobs run with no record: this is the panel that shows it (HaliteNodeEvidenceNotKept alerts on it). A node with evidence turned off does not export the series, so it is missing here rather than 0.",
+          "description": "1 when the node has its evidence chain open for writing; 0 when it is configured to keep one and the log failed to open. That failure is logged once and counted nowhere else, so every other evidence panel looks fine while jobs run with no record: this is the panel that shows it (HalostatNodeEvidenceNotKept alerts on it). A node with evidence turned off does not export the series, so it is missing here rather than 0.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6833,7 +6833,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "min(halite_node_evidence_log_open{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "min(halostat_node_evidence_log_open{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true
             }
@@ -6846,7 +6846,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Evidence records this node did not write because its evidence log is not open. Each is a job or an event that has no entry in the record. The log says once that the log did not open, and this is the count of what was lost after it (HaliteNodeEvidenceUnrecorded alerts when it rises). 0 while the log is open.",
+          "description": "Evidence records this node did not write because its evidence log is not open. Each is a job or an event that has no entry in the record. The log says once that the log did not open, and this is the count of what was lost after it (HalostatNodeEvidenceUnrecorded alerts when it rises). 0 while the log is open.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6898,7 +6898,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(increase(halite_node_evidence_unrecorded_total{job=\"$node_job\", instance=~\"$node_instance\"}[$__range]))",
+              "expr": "sum(increase(halostat_node_evidence_unrecorded_total{job=\"$node_job\", instance=~\"$node_instance\"}[$__range]))",
               "refId": "A",
               "range": true
             }
@@ -6911,7 +6911,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Jobs this node accepted to run, per second: past the replay guard and the signature check, counted where the evidence record for the acceptance is written. Compare with Evidence records, by kind: jobs accepted while the records are flat is what HaliteNodeEvidenceStopped alerts on. A job refused afterwards because the queue was full was accepted first.",
+          "description": "Jobs this node accepted to run, per second: past the replay guard and the signature check, counted where the evidence record for the acceptance is written. Compare with Evidence records, by kind: jobs accepted while the records are flat is what HalostatNodeEvidenceStopped alerts on. A job refused afterwards because the queue was full was accepted first.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -6989,7 +6989,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum(rate(halite_node_jobs_accepted_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum(rate(halostat_node_jobs_accepted_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "accepted"
@@ -7081,7 +7081,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (reason) (rate(halite_trace_spans_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (reason) (rate(halostat_trace_spans_dropped_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{reason}}"
@@ -7095,7 +7095,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Reports of this node's evidence head that the hub did not anchor, or whose receipt the node did not file. conflict: the chain was rewritten, reset or rolled back since it last reported (HaliteEvidenceConflict pages for it from the hub). mismatch and receipt: the node refused the hub's receipt (HaliteNodeEvidenceReceiptRefused). unsupported: the hub keeps no anchors. failed: the report did not reach the hub. The node's log says each problem once; this counts every report.",
+          "description": "Reports of this node's evidence head that the hub did not anchor, or whose receipt the node did not file. conflict: the chain was rewritten, reset or rolled back since it last reported (HalostatEvidenceConflict pages for it from the hub). mismatch and receipt: the node refused the hub's receipt (HalostatNodeEvidenceReceiptRefused). unsupported: the hub keeps no anchors. failed: the report did not reach the hub. The node's log says each problem once; this counts every report.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -7173,7 +7173,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (problem) (increase(halite_node_evidence_anchor_problems_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (problem) (increase(halostat_node_evidence_anchor_problems_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{problem}}"
@@ -7390,7 +7390,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Goroutines that exist, and OS threads the Go runtime has created (it destroys none in halite, so that is also the number alive). Goroutines that climb and never come back down are a leak; threads that climb are blocking system calls, which is how #715 ran a hub out of threads. One line per node; a node exports these only when it sets metrics_listen.",
+          "description": "Goroutines that exist, and OS threads the Go runtime has created (it destroys none in halostat, so that is also the number alive). Goroutines that climb and never come back down are a leak; threads that climb are blocking system calls, which is how #715 ran a hub out of threads. One line per node; a node exports these only when it sets metrics_listen.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -7699,7 +7699,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "description": "Seconds since the process started, from the kernel's own start time where the platform gives it (Linux, FreeBSD) and from when the process began running otherwise. A line falling back to zero is a restart, including one within the same build, which halite_build_info cannot show. One line per component per instance.",
+          "description": "Seconds since the process started, from the kernel's own start time where the platform gives it (Linux, FreeBSD) and from when the process began running otherwise. A line falling back to zero is a restart, including one within the same build, which halostat_build_info cannot show. One line per component per instance.",
           "fieldConfig": {
             "defaults": {
               "color": {
@@ -7869,7 +7869,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (reason) (increase(halite_node_tree_refusals_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
+              "expr": "sum by (reason) (increase(halostat_node_tree_refusals_total{job=\"$node_job\", instance=~\"$node_instance\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "{{reason}}"
@@ -7961,7 +7961,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "time() - halite_node_tree_revision_issued_timestamp_seconds{job=\"$node_job\", instance=~\"$node_instance\"}",
+              "expr": "time() - halostat_node_tree_revision_issued_timestamp_seconds{job=\"$node_job\", instance=~\"$node_instance\"}",
               "refId": "A",
               "range": true,
               "legendFormat": "{{instance}} {{env}}"
@@ -8027,7 +8027,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum by (setting) (halite_node_trust_keys_skipped{job=\"$node_job\", instance=~\"$node_instance\"})",
+              "expr": "sum by (setting) (halostat_node_trust_keys_skipped{job=\"$node_job\", instance=~\"$node_instance\"})",
               "refId": "A",
               "range": true,
               "legendFormat": "{{setting}}"
@@ -8103,7 +8103,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "halite_relay_subordinates{job=\"$job\"}",
+              "expr": "halostat_relay_subordinates{job=\"$job\"}",
               "refId": "A",
               "range": true
             }
@@ -8180,7 +8180,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "halite_relay_upstream_connected{job=\"$job\"}",
+              "expr": "halostat_relay_upstream_connected{job=\"$job\"}",
               "refId": "A",
               "range": true
             }
@@ -8241,7 +8241,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "halite_relay_spool_entries{job=\"$job\"}",
+              "expr": "halostat_relay_spool_entries{job=\"$job\"}",
               "refId": "A",
               "range": true
             }
@@ -8302,7 +8302,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "halite_relay_spool_dropped_total{job=\"$job\"}",
+              "expr": "halostat_relay_spool_dropped_total{job=\"$job\"}",
               "refId": "A",
               "range": true
             }
@@ -8393,7 +8393,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum (rate(halite_relay_returns_forwarded_total{job=\"$job\"}[5m]))",
+              "expr": "sum (rate(halostat_relay_returns_forwarded_total{job=\"$job\"}[5m]))",
               "refId": "A",
               "range": true,
               "legendFormat": "returns"
@@ -8404,7 +8404,7 @@
                 "uid": "${DS_PROMETHEUS}"
               },
               "editorMode": "code",
-              "expr": "sum (rate(halite_relay_events_forwarded_total{job=\"$job\"}[5m]))",
+              "expr": "sum (rate(halostat_relay_events_forwarded_total{job=\"$job\"}[5m]))",
               "refId": "B",
               "range": true,
               "legendFormat": "events"
@@ -8484,7 +8484,7 @@
             "uid": "${DS_PROMETHEUS}"
           },
           "editorMode": "code",
-          "expr": "halite_build_info{job=\"$job\", instance=~\"$instance\"}",
+          "expr": "halostat_build_info{job=\"$job\", instance=~\"$instance\"}",
           "refId": "A",
           "format": "table",
           "instant": true
@@ -8511,7 +8511,7 @@
   "refresh": "30s",
   "schemaVersion": 39,
   "tags": [
-    "halite"
+    "halostat"
   ],
   "templating": {
     "list": [
@@ -8532,15 +8532,15 @@
       {
         "current": {
           "selected": false,
-          "text": "halite",
-          "value": "halite"
+          "text": "halostat",
+          "value": "halostat"
         },
         "datasource": {
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(halite_build_info, job)",
-        "description": "The scrape job name in prometheus.yml for halite-api. `halite` unless you named it something else.",
+        "definition": "label_values(halostat_build_info, job)",
+        "description": "The scrape job name in prometheus.yml for halostat-api. `halostat` unless you named it something else.",
         "hide": 0,
         "includeAll": false,
         "label": "Job",
@@ -8548,7 +8548,7 @@
         "name": "job",
         "options": [],
         "query": {
-          "query": "label_values(halite_build_info, job)",
+          "query": "label_values(halostat_build_info, job)",
           "refId": "job"
         },
         "refresh": 1,
@@ -8571,8 +8571,8 @@
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(halite_build_info{job=\"$job\"}, instance)",
-        "description": "Which halite-api to look at, when more than one is scraped.",
+        "definition": "label_values(halostat_build_info{job=\"$job\"}, instance)",
+        "description": "Which halostat-api to look at, when more than one is scraped.",
         "hide": 0,
         "includeAll": true,
         "label": "Instance",
@@ -8580,7 +8580,7 @@
         "name": "instance",
         "options": [],
         "query": {
-          "query": "label_values(halite_build_info{job=\"$job\"}, instance)",
+          "query": "label_values(halostat_build_info{job=\"$job\"}, instance)",
           "refId": "instance"
         },
         "refresh": 1,
@@ -8592,15 +8592,15 @@
       {
         "current": {
           "selected": false,
-          "text": "halite-nodes",
-          "value": "halite-nodes"
+          "text": "halostat-nodes",
+          "value": "halostat-nodes"
         },
         "datasource": {
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(halite_node_connected, job)",
-        "description": "The scrape job for the halite nodes themselves \u2014 `halite-nodes` in the documented prometheus.yml. Only the node row uses it, and it is empty on an estate where no node sets metrics_listen.",
+        "definition": "label_values(halostat_node_connected, job)",
+        "description": "The scrape job for the halostat nodes themselves \u2014 `halostat-nodes` in the documented prometheus.yml. Only the node row uses it, and it is empty on an estate where no node sets metrics_listen.",
         "hide": 0,
         "includeAll": false,
         "label": "Node job",
@@ -8608,7 +8608,7 @@
         "name": "node_job",
         "options": [],
         "query": {
-          "query": "label_values(halite_node_connected, job)",
+          "query": "label_values(halostat_node_connected, job)",
           "refId": "node_job"
         },
         "refresh": 1,
@@ -8631,7 +8631,7 @@
           "type": "prometheus",
           "uid": "${DS_PROMETHEUS}"
         },
-        "definition": "label_values(halite_node_connected{job=\"$node_job\"}, instance)",
+        "definition": "label_values(halostat_node_connected{job=\"$node_job\"}, instance)",
         "description": "Which nodes the node row covers.",
         "hide": 0,
         "includeAll": true,
@@ -8640,7 +8640,7 @@
         "name": "node_instance",
         "options": [],
         "query": {
-          "query": "label_values(halite_node_connected{job=\"$node_job\"}, instance)",
+          "query": "label_values(halostat_node_connected{job=\"$node_job\"}, instance)",
           "refId": "node_instance"
         },
         "refresh": 1,
@@ -8657,8 +8657,8 @@
   },
   "timepicker": {},
   "timezone": "",
-  "title": "halite",
-  "uid": "halite-control-plane",
+  "title": "halostat",
+  "uid": "halostat-control-plane",
   "version": 10,
   "weekStart": ""
 }

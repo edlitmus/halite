@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // **Filling the queue index reads a record at a time and keeps only what is

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // rotateToFinish runs `keys rotate-ca` begin, switch and finish on the
@@ -16,7 +16,7 @@ import (
 // find it.
 func rotateToFinish(t *testing.T, l *lab) {
 	t.Helper()
-	if _, _, err := l.files.BeginRotation(pki.ECDSAP384, "halite test CA 2", 365*24*time.Hour, time.Now()); err != nil {
+	if _, _, err := l.files.BeginRotation(pki.ECDSAP384, "halostat test CA 2", 365*24*time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.files.SwitchRotation(time.Now()); err != nil {
@@ -110,7 +110,7 @@ func TestRetiringACAClosesTheConnectionsItAdmitted(t *testing.T) {
 
 	// The new CA issues from `switch` on, so a node enrolled after it
 	// holds the new CA's certificate.
-	if _, _, err := l.files.BeginRotation(pki.ECDSAP384, "halite test CA 2", 365*24*time.Hour, time.Now()); err != nil {
+	if _, _, err := l.files.BeginRotation(pki.ECDSAP384, "halostat test CA 2", 365*24*time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := l.files.SwitchRotation(time.Now()); err != nil {

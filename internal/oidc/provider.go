@@ -19,7 +19,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // MaxDiscoveryBody bounds the discovery document.
@@ -64,7 +64,7 @@ type Config struct {
 	// GroupsClaim is the colon-delimited path to the claim holding the
 	// operator's groups. SPEC 23.4 lets an estate name it because
 	// providers disagree: `groups`, `roles`, and
-	// `resource_access:halite:roles` are all real.
+	// `resource_access:halostat:roles` are all real.
 	GroupsClaim string
 	// RoleMap maps a group from the provider to roles in the RBAC
 	// policy. A group with no entry grants nothing.

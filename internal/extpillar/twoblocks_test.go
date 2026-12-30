@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // perKeyAWS answers GetSecretValue according to which access key signed

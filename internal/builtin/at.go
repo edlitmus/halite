@@ -7,10 +7,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // atPlatforms are the platforms this module has been checked against.
@@ -38,7 +38,7 @@ var atPlatforms = []string{"linux", "freebsd"}
 // next run writes an identifying comment where it can read it back,
 // rather than matching on the command text, which a tree may
 // legitimately want to schedule more than once. `at.present` and
-// `at.absent` do the same thing cron does -- write `#HALITE_AT_
+// `at.absent` do the same thing cron does -- write `#HALOSTAT_AT_
 // IDENTIFIER: <id>` as the first line of the job -- so the same trick
 // that lets `cron.present` recognise its own line lets `at.present`
 // recognise its own job.
@@ -428,7 +428,7 @@ func atJobQueued(jobs []atJobLine, job int64) bool {
 // of a job's script, mirroring the trick cron.go's managed entries use
 // -- see the doc comment on registerAt for what is and is not shared
 // between the two.
-const atIdentifierPrefix = "#HALITE_AT_IDENTIFIER:"
+const atIdentifierPrefix = "#HALOSTAT_AT_IDENTIFIER:"
 
 func atScriptWithIdentifier(identifier, cmd string) string {
 	return atIdentifierPrefix + " " + identifier + "\n" + cmd + "\n"

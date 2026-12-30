@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/metrics"
+	"github.com/halostat/halostat/internal/metrics"
 )
 
 // A failed login holds its name to a window that doubles, refused with
@@ -99,8 +99,8 @@ func TestALoginIsRefusedWhenEveryPasswordCheckSlotIsTaken(t *testing.T) {
 		t.Fatal(err)
 	}
 	metricsBody := out.String()
-	if !strings.Contains(metricsBody, `halite_auth_attempts_total{method="local",result="busy"} 1`) {
-		t.Errorf("the refusal was not counted:\n%s", section(metricsBody, "halite_auth_attempts_total"))
+	if !strings.Contains(metricsBody, `halostat_auth_attempts_total{method="local",result="busy"} 1`) {
+		t.Errorf("the refusal was not counted:\n%s", section(metricsBody, "halostat_auth_attempts_total"))
 	}
 }
 

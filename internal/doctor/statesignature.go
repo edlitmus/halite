@@ -68,7 +68,7 @@ func StateSignatures(s StateSignatureState) Check {
 				res.Status = status
 				res.Detail = fmt.Sprintf("require_state_signature is %s and state_signer_keys is empty", s.Mode)
 				res.Remedy = "Every state run is refused (or, under warn, counted as one true would " +
-					"refuse). Add the signer's key: the line halite-hub keys signer create prints."
+					"refuse). Add the signer's key: the line halostat-hub keys signer create prints."
 				return res
 			}
 			scope := "the hub's tree"
@@ -103,7 +103,7 @@ func StateSignatures(s StateSignatureState) Check {
 					"arrives. %s", strings.Join(stale, ", "), pillarNote)
 			case s.Mode == "warn":
 				res.Status = Warn
-				res.Remedy = "Nothing is refused yet. Watch halite_node_tree_refusals_total over real " +
+				res.Remedy = "Nothing is refused yet. Watch halostat_node_tree_refusals_total over real " +
 					"highstates, then set require_state_signature: true. " + pillarNote
 			default:
 				res.Status = Pass
@@ -141,7 +141,7 @@ func ServedTreeSignatures(envs int, reserved []string, hidden bool) Check {
 			default:
 				res.Status = Pass
 				res.Detail = fmt.Sprintf("%d environment(s) served; no _halite/ holds anything but a manifest "+
-					"and its signature. Whether they are signed is for halite-hub tree verify.", envs)
+					"and its signature. Whether they are signed is for halostat-hub tree verify.", envs)
 			}
 			return res
 		},

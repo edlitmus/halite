@@ -91,7 +91,7 @@ func newFakeIssuer(t *testing.T) *fakeIssuer {
 		f.exchanged = r.Form
 		audience := f.audience
 		if audience == "" {
-			audience = "halite"
+			audience = "halostat"
 		}
 		claims := map[string]any{
 			"iss": f.server.URL, "sub": "ed", "aud": audience,
@@ -122,9 +122,9 @@ func providerFor(t *testing.T, f *fakeIssuer, adjust func(*Config)) *Provider {
 	t.Helper()
 	cfg := Config{
 		Issuer:       f.server.URL,
-		ClientID:     "halite",
+		ClientID:     "halostat",
 		ClientSecret: "s3cret",
-		Audience:     "halite",
+		Audience:     "halostat",
 		RedirectURL:  "https://api.example/v1/login/callback",
 		GroupsClaim:  "groups",
 		RoleMap:      map[string][]string{"platform": {"operator"}, "oncall": {"responder"}},
@@ -290,7 +290,7 @@ func TestAnUnmappedGroupGrantsNothing(t *testing.T) {
 // The issuer decides who an operator is, so it does not travel over
 // plaintext.
 func TestAPlaintextIssuerIsRefused(t *testing.T) {
-	if _, err := New(Config{Issuer: "http://idp.example", ClientID: "halite"}); err == nil {
+	if _, err := New(Config{Issuer: "http://idp.example", ClientID: "halostat"}); err == nil {
 		t.Fatal("an http issuer was accepted")
 	}
 }
@@ -298,11 +298,11 @@ func TestAPlaintextIssuerIsRefused(t *testing.T) {
 func TestTheGroupsClaimPathIsConfigurable(t *testing.T) {
 	claims := map[string]any{
 		"resource_access": map[string]any{
-			"halite": map[string]any{"roles": []any{"platform", "oncall"}},
+			"halostat": map[string]any{"roles": []any{"platform", "oncall"}},
 		},
 		"groups": "single-group",
 	}
-	nested := ClaimStrings(claims, "resource_access:halite:roles")
+	nested := ClaimStrings(claims, "resource_access:halostat:roles")
 	if len(nested) != 2 || nested[0] != "platform" {
 		t.Errorf("a nested path read %v", nested)
 	}

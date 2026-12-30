@@ -8,9 +8,9 @@ import (
 )
 
 // resumingClient is a client that keeps the session tickets the hub
-// hands it, as halite-node does not today: ClientConfig sets no session
+// hands it, as halostat-node does not today: ClientConfig sets no session
 // cache, so a node never offers a ticket. A different client, or a later
-// halite-node, could.
+// halostat-node, could.
 func (f *fixture) resumingClient(pair tls.Certificate, cache tls.ClientSessionCache) *http.Client {
 	cfg := ClientConfig(pair, Roots{f.ca.Cert}, "localhost")
 	cfg.ClientSessionCache = cache

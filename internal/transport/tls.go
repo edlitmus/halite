@@ -20,8 +20,8 @@ import (
 	"slices"
 	"sync"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // ALPN is the protocol identifier of SPEC 6.1. A peer that does not
@@ -213,7 +213,7 @@ func (r Roots) pool() *x509.CertPool {
 //
 // The lists follow the NSA advisory "Immediate Actions to Push Toward
 // Post-Quantum" (PP-26-4956, December 2026) and the profile chosen from
-// it on 2026-12-04: CNSA 1.0 wherever halite chooses, which for key
+// it on 2026-12-04: CNSA 1.0 wherever halostat chooses, which for key
 // exchange means P-384, plus the post-quantum hybrids of RFC 10024. The
 // advisory's step 2 asks for post-quantum settings where available and
 // the strongest approved classical option otherwise, and lets a hybrid

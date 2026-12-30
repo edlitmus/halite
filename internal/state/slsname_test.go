@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/template"
+	"github.com/halostat/halostat/internal/template"
 )
 
 // CanonicalSLS is the one spelling. DIVERGENCE 5.294.

@@ -60,7 +60,7 @@ func TestListReadsTheRecordsOnceWhileNothingChanges(t *testing.T) {
 	}
 }
 
-// What another process writes is seen at once: `halite-hub keys`
+// What another process writes is seen at once: `halostat-hub keys`
 // accepts, revokes and deletes in this directory while the hub serves,
 // and a hub that kept dispatching to a revoked node, or could not target
 // a node just accepted, would be wrong in both directions.

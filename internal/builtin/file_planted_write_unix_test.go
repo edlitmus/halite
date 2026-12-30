@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The write half of audit findings 6 and 14, which 5.854 left open: a

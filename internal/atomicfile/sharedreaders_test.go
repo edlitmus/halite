@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // Nothing reads a file that this package replaces with a plain `os.ReadFile`
@@ -114,7 +114,7 @@ func sharedReadExemptions() map[string]string {
 		// Windows and not a sink here, so nothing about either changed.
 		// Each writes a signer key of its own, which matches the node
 		// pairs keys.go replaces only by its ".key" suffix.
-		"cmd/halite-hub/keys.go:runKeysSigner": "writes a signer key in place " +
+		"cmd/halostat-hub/keys.go:runKeysSigner": "writes a signer key in place " +
 			"through fileperm.WriteFile, as it did through os.WriteFile before " +
 			"DIVERGENCE 5.975; not a read, and not a file atomicfile replaces",
 		"tools/simfleet/main.go:writePair": "writes a simulated node's key in " +
@@ -143,7 +143,7 @@ var (
 	}
 )
 
-const atomicfileImport = "github.com/edlitmus/halite/internal/atomicfile"
+const atomicfileImport = "github.com/halostat/halostat/internal/atomicfile"
 
 // unknown is an origin the audit could not work out.
 const unknown = "*"
@@ -671,7 +671,7 @@ func (s *funcScope) origins(e ast.Expr, seen map[string]bool) []string {
 // operatorInput is the package whose accessors return a state's arguments.
 // `states.Str(args, "name", "")` is whatever file the operator named, and
 // two states that both spell it are not naming one file.
-const operatorInput = "github.com/edlitmus/halite/internal/states."
+const operatorInput = "github.com/halostat/halostat/internal/states."
 
 // fixed reports whether a key is a literal or a package-level name, which
 // is the same file wherever it is written.

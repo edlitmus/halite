@@ -18,15 +18,15 @@ instead; it builds a tree from nothing.
 
 ## The shape, side by side
 
-| Salt | halite |
+| Salt | halostat |
 |---|---|
-| `salt-master` | `halite-hub serve` | <!-- lexicon:allow -->
-| `salt-minion` | `halite-node connect` | <!-- lexicon:allow -->
+| `salt-master` | `halostat-hub serve` | <!-- lexicon:allow -->
+| `salt-minion` | `halostat-node connect` | <!-- lexicon:allow -->
 | `/etc/salt/master` | `<config root>/hub.yaml` | <!-- lexicon:allow -->
 | `/etc/salt/minion` | `<config root>/node.yaml` | <!-- lexicon:allow -->
-| `salt-key -A` | `halite-hub keys accept --all` — and there is no `auto_accept` |
-| `salt '*' state.apply` | `halite-hub run '*' state.apply` |
-| `salt-call --local state.apply` | `halite-node state apply --local` |
+| `salt-key -A` | `halostat-hub keys accept --all` — and there is no `auto_accept` |
+| `salt '*' state.apply` | `halostat-hub run '*' state.apply` |
+| `salt-call --local state.apply` | `halostat-node state apply --local` |
 | `publisher_acl`, `external_auth`, `peer`, `peer_run`, `client_acl` | one `policy.yaml` |
 | a minion's `schedule:` | a node's `schedule:`, same keys | <!-- lexicon:allow -->
 
@@ -38,7 +38,7 @@ Do this before installing anything. It reads the tree and reports what
 will not work, and it executes nothing:
 
 ```sh
-halite-hub migrate /srv/salt
+halostat-hub migrate /srv/salt
 ```
 
 The pillar tree is found automatically when it sits beside the states as
@@ -51,7 +51,7 @@ from a real run; the long lines are wrapped here):
 
 ```
 Migration report for /srv/salt
-  by halite-hub 0.0.0-dev+bb5a08dd8fe0
+  by halostat-hub 0.0.0-dev+bb5a08dd8fe0
   3 state files, 2 pillar files
   pillar read from /srv/salt/pillar
 
@@ -136,7 +136,7 @@ read by being root, the hub reads by being given access — and the
 commonest migration failure is a directory it cannot use.
 
 ```sh
-pw useradd halite -c "halite service account" -d /nonexistent -s /usr/sbin/nologin
+pw useradd halostat -c "halostat service account" -d /nonexistent -s /usr/sbin/nologin
 make build
 sudo make install
 ```
@@ -146,7 +146,7 @@ directories in place for the platform it runs on, owned by that account.
 Create the account first: it says so if you have not, rather than
 leaving root-owned directories behind quietly.
 
-Resist running `halite-hub` by hand as root before that. It creates
+Resist running `halostat-hub` by hand as root before that. It creates
 whatever is missing as root, and the service then cannot use it — with symptoms that name
 neither the directory nor the account. `daemon: open: Permission denied`
 and a service that will not start is one; a hub that starts and then
@@ -179,7 +179,7 @@ pillar_trusted_grains:
   - fips_mode
   - nodename
 
-policy: /usr/local/etc/halite/policy.yaml
+policy: /usr/local/etc/halostat/policy.yaml
 ```
 
 Start it as the service, so that it runs as that account. It creates
@@ -189,22 +189,22 @@ about:
 
 ```sh
 # FreeBSD
-sudo sysrc halite_hub_enable=YES && sudo service halite_hub start
+sudo sysrc halostat_hub_enable=YES && sudo service halostat_hub start
 # Linux
-sudo systemctl enable --now halite-hub
+sudo systemctl enable --now halostat-hub
 ```
 
 Take the CA fingerprint — a node checks it before trusting anything:
 
 ```sh
-halite-hub keys fingerprint
+halostat-hub keys fingerprint
 ```
 
 Then give yourself an operator certificate. This is your identity; it is
 not a shared secret, and each operator gets their own:
 
 ```sh
-sudo halite-hub keys operator create alice
+sudo halostat-hub keys operator create alice
 ```
 
 ## Step 2: authorization, before the first node
@@ -230,8 +230,8 @@ bindings:
 Check it before you rely on it:
 
 ```sh
-halite-hub policy show
-halite-hub policy test 'cert:CN=alice' 'web1.example' state.apply
+halostat-hub policy show
+halostat-hub policy test 'cert:CN=alice' 'web1.example' state.apply
 ```
 
 One thing to know now rather than at 3am: `functions: ['*']` does **not**
@@ -244,7 +244,7 @@ and the `pillar.show_pillar` runner are never granted by `'*'`, so an
 administrator who reads pillar needs them named too.
 
 If you have a `publisher_acl` or an `external_auth` block,
-`halite-hub migrate --salt-config /usr/local/etc/salt/master` <!-- lexicon:allow -->
+`halostat-hub migrate --salt-config /usr/local/etc/salt/master` <!-- lexicon:allow -->
 (`/etc/salt/master` on Linux) reports each ACL key it finds, at review <!-- lexicon:allow -->
 severity. None of them is translated: the configuration shim keeps them
 all under `legacy_acl`, which is never consulted, for you to read and
@@ -259,18 +259,18 @@ and the private key stays on the hub.
 
 The part that catches people is the account. Salt decrypted as root and
 read its keyring at `/usr/local/etc/salt/gpgkeys` by owning it; the hub
-runs as `halite` and does not. Give it a keyring of its own rather than
+runs as `halostat` and does not. Give it a keyring of its own rather than
 opening Salt's:
 
 ```sh
-sudo install -d -o halite -g halite -m 0700 /usr/local/etc/halite/gpgkeys
-sudo cp /usr/local/etc/salt/gpgkeys/* /usr/local/etc/halite/gpgkeys/
-sudo chown halite:halite /usr/local/etc/halite/gpgkeys/*
+sudo install -d -o halostat -g halostat -m 0700 /usr/local/etc/halostat/gpgkeys
+sudo cp /usr/local/etc/salt/gpgkeys/* /usr/local/etc/halostat/gpgkeys/
+sudo chown halostat:halostat /usr/local/etc/halostat/gpgkeys/*
 ```
 
 ```yaml
 # hub.yaml
-gpg_home: /usr/local/etc/halite/gpgkeys
+gpg_home: /usr/local/etc/halostat/gpgkeys
 ```
 
 That private key now decrypts your whole pillar and is readable by the
@@ -280,7 +280,7 @@ exposure Salt had as root, moved to a smaller account.
 Check it before you point a node at it:
 
 ```sh
-halite-hub runner pillar.show_pillar node=web1.example --as <operator>
+halostat-hub runner pillar.show_pillar node=web1.example --as <operator>
 ```
 
 Every value that will not decrypt is reported by the pillar key it sits
@@ -304,7 +304,7 @@ a build-and-sign step the Python file did not have.
 key, then:
 
 ```sh
-halite-hub extensions sync
+halostat-hub extensions sync
 ```
 
 Delete the Python file and configure the source:
@@ -334,7 +334,7 @@ says why. Check it before you point a node at it, the same way you would
 a GPG tree:
 
 ```sh
-halite-hub runner pillar.show_pillar node=web1.example --as <operator>
+halostat-hub runner pillar.show_pillar node=web1.example --as <operator>
 ```
 
 If your tree names secrets per machine rather than listing them all on
@@ -362,7 +362,7 @@ Pick one machine. Leave `salt-minion` running; the two do not <!-- lexicon:allow
 interfere.
 
 ```sh
-sudo install -m 0755 bin/halite-node /usr/local/bin/
+sudo install -m 0755 bin/halostat-node /usr/local/bin/
 ```
 
 `<config root>/node.yaml`:
@@ -381,15 +381,15 @@ fingerprint is the whole of the trust decision at first contact.
 Enrol. The node asks; the hub holds the request until you accept it:
 
 ```sh
-sudo halite-node enroll
+sudo halostat-node enroll
 ```
 
 On the hub, compare the fingerprint out of band and accept:
 
 ```sh
-halite-hub keys list --state pending
-halite-hub keys fingerprint web1.example.com
-halite-hub keys accept web1.example.com
+halostat-hub keys list --state pending
+halostat-hub keys fingerprint web1.example.com
+halostat-hub keys accept web1.example.com
 ```
 
 There is no `auto_accept`. This is the one manual step, and it is the
@@ -398,14 +398,14 @@ step that decides what is in your estate.
 Then connect:
 
 ```sh
-sudo halite-node connect
+sudo halostat-node connect
 ```
 
 On the hub:
 
 ```sh
-halite-hub run 'web1.example.com' test.ping
-halite-hub run 'web1.example.com' grains.items
+halostat-hub run 'web1.example.com' test.ping
+halostat-hub run 'web1.example.com' grains.items
 ```
 
 ### If your tree reads instance metadata
@@ -442,32 +442,32 @@ what each says it would do:
 # What Salt says
 salt 'web1.example.com' state.apply test=True > /tmp/salt.txt   # lexicon:allow
 
-# What halite says
-halite-hub run 'web1.example.com' state.apply --test --out json > /tmp/halite.json
+# What halostat says
+halostat-hub run 'web1.example.com' state.apply --test --out json > /tmp/halostat.json
 ```
 
 They will not be byte-identical — the output formats differ — but the set
 of states, their ordering, and which ones report changes should match.
 Where they do not, the Step 0 report usually says why.
 
-`halite-hub lint` renders and parses a file without executing it, which
+`halostat-hub lint` renders and parses a file without executing it, which
 is the fastest way to check one SLS while you are working through a
 difference:
 
 ```sh
-halite-hub lint /srv/salt/state/plex.sls
-halite-hub lint --rendered /srv/salt/state/plex.sls   # and print what it rendered to
+halostat-hub lint /srv/salt/state/plex.sls
+halostat-hub lint --rendered /srv/salt/state/plex.sls   # and print what it rendered to
 ```
 
 A YAML error shows the rendered lines around it, each with the template
-line it came from. Where Salt shows rendered SLS at `-l debug`, halite
+line it came from. Where Salt shows rendered SLS at `-l debug`, halostat
 logs them at `--log-level debug` without the module loading around them;
 `docs/operations.md` has the detail.
 
 ## Step 5: apply for real, on that one machine
 
 ```sh
-halite-hub run 'web1.example.com' state.apply
+halostat-hub run 'web1.example.com' state.apply
 ```
 
 Then run it again. The second run should report no changes. A state that
@@ -475,8 +475,8 @@ reports changes on every run is not converging, and finding that on one
 machine is much cheaper than finding it on forty.
 
 ```sh
-halite-hub jobs list
-halite-hub jobs show <jid>
+halostat-hub jobs list
+halostat-hub jobs show <jid>
 ```
 
 ## Step 6: move the schedule
@@ -494,7 +494,7 @@ schedule:
 ```
 
 The keys are Salt's — `cron`, `when`, `seconds`/`minutes`/`hours`/`days`,
-`range`, `after`, `until`, `splay`, `maxrunning` — plus two of halite's
+`range`, `after`, `until`, `splay`, `maxrunning` — plus two of halostat's
 own that SPEC 20.1 adds: `every`, a duration, and `catchup`.
 
 Two settings worth having:
@@ -508,8 +508,8 @@ Set `timezone:` explicitly if the fleet spans zones, or `17 3 * * *` means
 a different moment on every machine.
 
 If you would rather keep the schedule in the machine's own scheduler,
-that is a legitimate choice: `contrib/systemd/halite-highstate.timer` on
-Linux, and `contrib/rc.d/halite_highstate` run from cron on FreeBSD.
+that is a legitimate choice: `contrib/systemd/halostat-highstate.timer` on
+Linux, and `contrib/rc.d/halostat_highstate` run from cron on FreeBSD.
 Both apply from local roots (`state apply --local`), which is the
 arrangement for a node with no hub, so for a node whose tree is on the
 hub change the command to drop `--local` first. The built-in one is worth using when
@@ -523,20 +523,20 @@ the job here rather than of your terminal, so closing the terminal does
 not abandon it half-done:
 
 ```sh
-halite-hub run '*' state.apply --batch 10%
-halite-hub jobs resume <jid>      # if it was interrupted
+halostat-hub run '*' state.apply --batch 10%
+halostat-hub jobs resume <jid>      # if it was interrupted
 ```
 
 Watch it happen:
 
 ```sh
-halite-hub event listen
-halite-hub metrics | grep halite_jobs
+halostat-hub event listen
+halostat-hub metrics | grep halostat_jobs
 ```
 
 ## Step 8: turn Salt off
 
-Once every machine has converged twice under halite and a scheduled run
+Once every machine has converged twice under halostat and a scheduled run
 has fired at least once:
 
 ```sh
@@ -552,8 +552,8 @@ it is the rollback.
 ## Rolling back
 
 At every step before Step 8, Salt is still installed and still works.
-Rolling back is stopping `halite-node` and starting `salt-minion`. <!-- lexicon:allow -->
-Nothing in halite modifies Salt's configuration, its keys, or its cache,
+Rolling back is stopping `halostat-node` and starting `salt-minion`. <!-- lexicon:allow -->
+Nothing in halostat modifies Salt's configuration, its keys, or its cache,
 and the tree is read-only to both.
 
 The one thing that is not reversible is a state that has already been
@@ -618,7 +618,7 @@ full:
 7. **Blackout set in a grain does not carry over; blackout set in pillar
    does.** Salt reads `minion_blackout` and `minion_blackout_whitelist` <!-- lexicon:allow -->
    from pillar and grains, and never from its configuration file. A
-   halite node reads `quiesce` from its configuration and from its
+   halostat node reads `quiesce` from its configuration and from its
    pillar, and in pillar it reads Salt's two keys as well, so a pillar
    tree that blacks a machine out keeps doing so after migration. It does
    not read grains, so a node blacked out through a grain goes back into
@@ -627,7 +627,7 @@ full:
    Two smaller differences in pillar. A pillar can set quiesce and never
    lift one the node's configuration sets. And Salt always lets
    `saltutil.refresh_pillar` through so that a pillar can lift its own
-   blackout; halite needs no such exception, because the node reads its
+   blackout; halostat needs no such exception, because the node reads its
    pillar again before refusing a job for a pillar's quiesce.
 
    The reverse also happens. A Salt configuration file that sets the key

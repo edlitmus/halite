@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // mtlsLab is the API serving through its own Listen, with hook_client_ca
@@ -122,7 +122,7 @@ func TestAnMTLSHookAdmitsOnlyTheSenderItNames(t *testing.T) {
 		if err != nil || status != http.StatusAccepted {
 			t.Fatalf("got %d %s %v, want the delivery accepted", status, body, err)
 		}
-		if !strings.Contains(body, "halite/hook/deploy") {
+		if !strings.Contains(body, "halostat/hook/deploy") {
 			t.Errorf("the answer is %s", body)
 		}
 	})

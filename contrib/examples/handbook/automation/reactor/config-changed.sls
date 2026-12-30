@@ -16,7 +16,7 @@
 announce_{{ node }}:
   runner.event.send:
     - args:
-        tag: halite/audit/config_changed
+        tag: halostat/audit/config_changed
         data:
           node: {{ node }}
           path: {{ data['path'] | yaml_dquote }}

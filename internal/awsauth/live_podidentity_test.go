@@ -13,12 +13,12 @@ import (
 
 // Issue 613, item 1, against the real thing: a pod on EKS with a Pod
 // Identity association, whose agent answers on 169.254.170.23 and wants
-// the pod's token. Gated on HALITE_SYSTEM_LIVE=1, and skipped, saying
+// the pod's token. Gated on HALOSTAT_SYSTEM_LIVE=1, and skipped, saying
 // why, anywhere EKS has not set the two variables. Nothing here changes
 // anything: the credential fetch is a read, and the STS call is
 // GetCallerIdentity. Nothing logged is a credential.
 //
-// HALITE_POD_IDENTITY_ROLE, when set, is the role name the association
+// HALOSTAT_POD_IDENTITY_ROLE, when set, is the role name the association
 // grants; the caller's ARN must name it, which is what shows the
 // credentials came from Pod Identity and not from the node's role
 // through the metadata service.
@@ -26,8 +26,8 @@ import (
 var assumedRoleARN = regexp.MustCompile(`<Arn>([^<]+)</Arn>`)
 
 func TestLivePodIdentityCredentialsAnswerSTS(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 in an EKS pod with a Pod Identity association")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 in an EKS pod with a Pod Identity association")
 	}
 	uri := os.Getenv("AWS_CONTAINER_CREDENTIALS_FULL_URI")
 	tokenFile := os.Getenv("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
@@ -92,7 +92,7 @@ func TestLivePodIdentityCredentialsAnswerSTS(t *testing.T) {
 	}
 	arn := string(m[1])
 	t.Logf("caller %s", arn)
-	if role := os.Getenv("HALITE_POD_IDENTITY_ROLE"); role != "" &&
+	if role := os.Getenv("HALOSTAT_POD_IDENTITY_ROLE"); role != "" &&
 		!strings.Contains(arn, ":assumed-role/"+role+"/") {
 		t.Errorf("the caller is %s, not the association's role %s", arn, role)
 	}

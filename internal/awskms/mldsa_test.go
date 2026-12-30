@@ -16,8 +16,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // fakePQKMS answers GetPublicKey and Sign for one ML-DSA key, as AWS's
@@ -125,7 +125,7 @@ func (f *fakePQKMS) client(t *testing.T) *Client {
 	// key under 112 bits, which "AWS4secret" -- the P-384 fake's -- is.
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
-	return &Client{KeyID: "alias/halite-release-mldsa87", Region: "us-west-2", Endpoint: f.server.URL}
+	return &Client{KeyID: "alias/halostat-release-mldsa87", Region: "us-west-2", Endpoint: f.server.URL}
 }
 
 // **A long message is signed through μ and never sent**: KMS is asked

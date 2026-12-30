@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // stubHub stands in for the control plane, recording what the API
@@ -38,7 +38,7 @@ type stubHub struct {
 	// eventsHold keeps the event stream open after eventLines, until the
 	// request is cancelled, the way the hub's follow does.
 	eventsHold bool
-	// eventStart is the Halite-Event-Start header the stream answers with.
+	// eventStart is the Halostat-Event-Start header the stream answers with.
 	eventStart string
 	// metricsBody is the hub's exposition; metricsFails makes the hub
 	// refuse the scrape instead.
@@ -63,7 +63,7 @@ func newStubHub(t *testing.T) *stubHub {
 	h := &stubHub{t: t, runnerReturn: `{"ok":true}`}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/v1/health", func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprintln(w, "halite-hub test ok")
+		fmt.Fprintln(w, "halostat-hub test ok")
 	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		body := readAll(r)
@@ -539,14 +539,14 @@ bindings:
 // section 5), so what they get is that it failed, and where to look.
 func TestAHubFailureDoesNotReachTheCallerWithItsDetail(t *testing.T) {
 	l, hub := executeLab(t, operatorPolicy)
-	hub.runnerBreaks = "reading the job cache: open /var/lib/halite/hub/jobs/20260824: permission denied"
+	hub.runnerBreaks = "reading the job cache: open /var/lib/halostat/hub/jobs/20260824: permission denied"
 	out := l.login(t, "ed", "hunter2")
 
 	res, body := l.get(t, PathJobs, out.Token)
 	if res.StatusCode != http.StatusBadGateway {
 		t.Fatalf("a failing hub answered %d: %s", res.StatusCode, body)
 	}
-	for _, leak := range []string{"/var/lib/halite", "permission denied"} {
+	for _, leak := range []string{"/var/lib/halostat", "permission denied"} {
 		if strings.Contains(body, leak) {
 			t.Errorf("the hub's detail %q reached the caller: %s", leak, body)
 		}

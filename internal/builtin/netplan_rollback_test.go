@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The second run after a failure (DIVERGENCE 5.38, and the section that
@@ -96,7 +96,7 @@ func netplanTreeFixture(t *testing.T, applyFails bool) (string, *exec.Context, *
 
 func netplanRefusedArgs() *value.Map {
 	return value.MapOf(
-		"name", "01-halite",
+		"name", "01-halostat",
 		"config", value.MapOf("network", value.MapOf(
 			"version", int64(2),
 			"ethernets", value.MapOf("eth0", value.MapOf(
@@ -112,7 +112,7 @@ func netplanRefusedArgs() *value.Map {
 // it.
 func TestARefusedDocumentFailsOnTheSecondRunToo(t *testing.T) {
 	dir, c, run := netplanTreeFixture(t, false)
-	path := filepath.Join(dir, "01-halite.yaml")
+	path := filepath.Join(dir, "01-halostat.yaml")
 
 	for i := 1; i <= 2; i++ {
 		res, err := netplanManaged(c, netplanRefusedArgs())
@@ -147,7 +147,7 @@ func TestARefusedDocumentFailsOnTheSecondRunToo(t *testing.T) {
 // bytes and mode, and the tree renders again.
 func TestARefusedDocumentPutsThePreviousFileBack(t *testing.T) {
 	dir, c, _ := netplanTreeFixture(t, false)
-	path := filepath.Join(dir, "01-halite.yaml")
+	path := filepath.Join(dir, "01-halostat.yaml")
 	previous := "network:\n  version: 2\n"
 	if err := os.WriteFile(path, []byte(previous), 0o600); err != nil {
 		t.Fatal(err)
@@ -188,7 +188,7 @@ func TestAFailedApplyIsRetriedOnTheNextRun(t *testing.T) {
 	if res.Succeeded() {
 		t.Fatalf("a failed apply was reported as a success: %s", res.Comment)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "01-halite.yaml")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(dir, "01-halostat.yaml")); !os.IsNotExist(err) {
 		t.Errorf("the unapplied file was left to read as converged next run (%v)", err)
 	}
 

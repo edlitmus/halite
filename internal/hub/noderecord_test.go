@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // recordCache is a node cache in a temporary directory with staleness at

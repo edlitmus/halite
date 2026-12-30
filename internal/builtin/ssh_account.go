@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // sshAccountFile is a file in a named account's home, ~/.ssh/<name> by
@@ -221,7 +221,7 @@ func (f *sshAccountFile) write(data []byte, mode os.FileMode) error {
 		return err
 	}
 	dir := filepath.Dir(f.rel)
-	tmp := filepath.Join(dir, "."+filepath.Base(f.rel)+".halite-"+hex.EncodeToString(suffix))
+	tmp := filepath.Join(dir, "."+filepath.Base(f.rel)+".halostat-"+hex.EncodeToString(suffix))
 	out, err := root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err

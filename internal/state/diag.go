@@ -1,4 +1,4 @@
-// Package state is halite's state compiler: SLS declarations in, an
+// Package state is halostat's state compiler: SLS declarations in, an
 // ordered list of executable low chunks out.
 //
 // The compiler reproduces Salt's semantics including the parts that are
@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Diag is one compilation error or warning.

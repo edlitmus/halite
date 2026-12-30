@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The scheduling command is a table keyed on platform, checked from any
@@ -25,8 +25,8 @@ func TestEveryPlatformsRebootCommandIsTheOneItsToolTakes(t *testing.T) {
 	}{
 		{"freebsd", 5, "", []string{"shutdown", "-r", "+5"}},
 		{"linux", 5, "", []string{"shutdown", "-r", "+5"}},
-		{"freebsd", 1, "halite: kernel update", []string{"shutdown", "-r", "+1", "halite: kernel update"}},
-		{"linux", 90, "halite: kernel update", []string{"shutdown", "-r", "+90", "halite: kernel update"}},
+		{"freebsd", 1, "halostat: kernel update", []string{"shutdown", "-r", "+1", "halostat: kernel update"}},
+		{"linux", 90, "halostat: kernel update", []string{"shutdown", "-r", "+90", "halostat: kernel update"}},
 		// A message that is only spaces is no message, not an empty
 		// trailing argument, which shutdown would take as the text and
 		// broadcast as a blank line.

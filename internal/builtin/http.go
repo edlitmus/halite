@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/safehttp"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/safehttp"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // http, SPEC section 15.2.

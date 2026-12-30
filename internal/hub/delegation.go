@@ -3,11 +3,11 @@ package hub
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
-// A delegated call is one a caller makes for somebody else: halite-api,
+// A delegated call is one a caller makes for somebody else: halostat-api,
 // calling the hub with its own certificate for the operator who logged
 // in to it (issue 618).
 //
@@ -26,8 +26,8 @@ import (
 // so a caller may name one only with `act_for` in its own role.
 //
 // "Every record" is the jobs a delegated runner sends, the runner call's
-// own job record and its `halite/run/<jid>/new` event, an orchestration
-// run, the `halite/key/<node>/<action>` event of a key action, and an
+// own job record and its `halostat/run/<jid>/new` event, an orchestration
+// run, the `halostat/key/<node>/<action>` event of a key action, and an
 // event put on the bus with `event.send` (`_on_behalf_of`, beside the
 // `_principal` that stays the certificate). The last two were added by
 // issue 649; before it, a key accepted or an event sent through the API

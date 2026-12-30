@@ -21,8 +21,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // MerkleRoot is the root of a bundle's file tree: the file half of
@@ -113,12 +113,12 @@ var ErrRetiredKey = errors.New("a retired extension signing algorithm")
 
 // ParseTrustKey reads `<name> <base64 public key>`, the form
 // `extension_trust_keys` takes. The key is DER SubjectPublicKeyInfo, as
-// `halite-hub keys signer create` prints a job signer's, and must be
+// `halostat-hub keys signer create` prints a job signer's, and must be
 // ECDSA on P-384.
 //
 // It was Ed25519, a raw 32-byte key, chosen because it has one key size
 // and no parameters to get wrong. The crypto profile is CNSA 1.0
-// (P-384 and SHA-384 wherever halite chooses), Ed25519 is not in it, and
+// (P-384 and SHA-384 wherever halostat chooses), Ed25519 is not in it, and
 // a curve check is a parameter this package can get right once. An
 // Ed25519 key is refused by name, with ErrRetiredKey, so the message says
 // what to do rather than that a signature failed (DIVERGENCE 5.791).
@@ -200,7 +200,7 @@ func ParseTrustKeys(lines []string) ([]TrustKey, []error) {
 
 func retiredEd25519(name string) error {
 	return fmt.Errorf("the key for %s is Ed25519, which extensions are no longer signed with: make a "+
-		"P-384 key with `halite-hub extensions key create`, sign every bundle again with it, and "+
+		"P-384 key with `halostat-hub extensions key create`, sign every bundle again with it, and "+
 		"trust it in place of this one (DIVERGENCE 5.791): %w", name, ErrRetiredKey)
 }
 
@@ -333,7 +333,7 @@ func Verify(keys []TrustKey, root, signature []byte) (TrustKey, error) {
 		for _, key := range keys {
 			if key.Key != nil && ecdsa.VerifyASN1(key.Key, digest, ec) {
 				if err := jobsign.CheckPQRemedy(signerKeys(keys), key.Name, pqMessage(root), pqs,
-					"`halite-hub extensions key create`"); err != nil {
+					"`halostat-hub extensions key create`"); err != nil {
 					return TrustKey{}, fmt.Errorf("the bundle: %w", err)
 				}
 				return key, nil
@@ -344,7 +344,7 @@ func Verify(keys []TrustKey, root, signature []byte) (TrustKey, error) {
 		// Said by name, because "does not verify" sends an operator to
 		// the keys, and the keys may be the new ones already.
 		return TrustKey{}, fmt.Errorf("the signature is Ed25519, which extensions are no longer " +
-			"signed with: sign the bundle again with a P-384 key (`halite-hub extensions sign`) and " +
+			"signed with: sign the bundle again with a P-384 key (`halostat-hub extensions sign`) and " +
 			"move its pin to the root that prints (DIVERGENCE 5.791)")
 	}
 	if splitErr != nil {

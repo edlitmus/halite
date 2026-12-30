@@ -41,7 +41,7 @@ import (
 // process is already inside the namespace.
 func netnsReexec(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HALITE_NETNS_INNER") == "1" {
+	if os.Getenv("HALOSTAT_NETNS_INNER") == "1" {
 		return // already inside; run the body
 	}
 	if runtime.GOOS != "linux" {
@@ -58,7 +58,7 @@ func netnsReexec(t *testing.T) {
 	}
 	cmd := exec.Command(unshare, "--net", "--map-root-user", "--",
 		self, "-test.run", "^"+t.Name()+"$", "-test.v", "-test.count=1")
-	cmd.Env = append(os.Environ(), "HALITE_NETNS_INNER=1")
+	cmd.Env = append(os.Environ(), "HALOSTAT_NETNS_INNER=1")
 	out, err := cmd.CombinedOutput()
 	text := string(out)
 

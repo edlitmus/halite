@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // resolveTrusted resolves the links in path one at a time, and refuses a

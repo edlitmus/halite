@@ -25,19 +25,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TagPrefix marks an event as a beacon's, so that whatever carries it
-// can place it under `halite/beacon/<node_id>/`, the tag SPEC 17.1
+// can place it under `halostat/beacon/<node_id>/`, the tag SPEC 17.1
 // names. The node id is added by the hub from the certificate, never by
 // the node, so this marks the kind of event and not who sent it.
 const TagPrefix = "beacon/"
 
 // Event is one beacon firing.
 type Event struct {
-	// Suffix is appended to `halite/beacon/<node>/<beacon>/`, so a
+	// Suffix is appended to `halostat/beacon/<node>/<beacon>/`, so a
 	// beacon names only the part that varies. Empty is allowed: the
 	// beacon's own name is then the whole tag.
 	Suffix string

@@ -1,7 +1,7 @@
 package builtin
 
 import (
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 	"testing"
 )
 

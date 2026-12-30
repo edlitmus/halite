@@ -6,10 +6,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // parallelByFun records, per function, whether the job that reached the
@@ -43,7 +43,7 @@ func (p *parallelByFun) want(t *testing.T, fun string, want bool) {
 }
 
 // A salt.function step with `run_parallel: true` sends a job that may run
-// beside others on the node, as `halite-hub run --parallel` does (SPEC
+// beside others on the node, as `halostat-hub run --parallel` does (SPEC
 // 9.6), and a step without it sends one that runs alone.
 func TestARunParallelStepSendsAParallelJobAndOthersDoNot(t *testing.T) {
 	l := orchLab(t, map[string]string{"deploy.sls": `
@@ -285,9 +285,9 @@ caller_plain:
 	if err != nil {
 		t.Fatal(err)
 	}
-	entry := ReactorEntry{Tag: "halite/test", Principal: "cert:CN=ed"}
+	entry := ReactorEntry{Tag: "halostat/test", Principal: "cert:CN=ed"}
 	results := l.server.runReactions(context.Background(), entry,
-		&eventbus.Event{Tag: "halite/test", Node: "web1.example"}, reactions)
+		&eventbus.Event{Tag: "halostat/test", Node: "web1.example"}, reactions)
 
 	want := map[string]bool{
 		"local_parallel": true, "local_plain": false,

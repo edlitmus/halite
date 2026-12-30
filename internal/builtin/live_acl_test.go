@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // liveACLRegistry builds a bare Registries with only `acl` in it: the
@@ -41,8 +41,8 @@ func liveUFSWithACLs(t *testing.T, c *exec.Context, option string) string {
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("this makes a UFS filesystem with a memory disk; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this attach a memory disk")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this attach a memory disk")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("attaching a memory disk and mounting it both need root")
@@ -106,7 +106,7 @@ func liveUFSWithACLs(t *testing.T, c *exec.Context, option string) string {
 //
 // Where the temp directory does *not* speak NFSv4 — a stock FreeBSD,
 // where /tmp is UFS — it builds a filesystem that does, and that needs
-// root and `HALITE_SYSTEM_LIVE=1` for the memory disk. Before that it
+// root and `HALOSTAT_SYSTEM_LIVE=1` for the memory disk. Before that it
 // simply skipped, which meant the mutating half of this module ran on
 // one machine in the world and in no CI leg, on SPEC 27.1's tier 1
 // platform. DIVERGENCE 5.123.
@@ -253,8 +253,8 @@ func TestLiveACLReadsAPOSIXOneACLOnARealUFSFilesystem(t *testing.T) {
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("this leg makes a UFS filesystem with a POSIX.1e ACL; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this attach a memory disk")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this attach a memory disk")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("attaching a memory disk and mounting it both need root")

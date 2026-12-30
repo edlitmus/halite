@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/doctor"
+	"github.com/halostat/halostat/internal/doctor"
 )
 
 // Every command a certificate remedy names is one the program it names
@@ -28,7 +28,7 @@ import (
 // certificate is internal/doctor's TestEachCertificateKindHasItsOwnRemedy.
 func TestEveryCommandACertificateRemedyNamesExists(t *testing.T) {
 	root := repoRoot(t)
-	span := regexp.MustCompile("`(halite-(?:node|hub|api)) ([^`]*)`")
+	span := regexp.MustCompile("`(halostat-(?:node|hub|api)) ([^`]*)`")
 
 	top := map[string]map[string]bool{}
 	words := map[string]map[string]bool{}
@@ -79,7 +79,7 @@ func TestEveryCommandACertificateRemedyNamesExists(t *testing.T) {
 func TestEveryCheckedCertificateHasAKind(t *testing.T) {
 	root := repoRoot(t)
 	found := 0
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		dir := filepath.Join(root, "cmd", binary)
 		entries, err := os.ReadDir(dir)
 		if err != nil {

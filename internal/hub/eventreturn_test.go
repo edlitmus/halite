@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/metrics"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/metrics"
 )
 
 // recordingReturner stands in for a SIEM, and can be made to fail.
@@ -69,7 +69,7 @@ func TestTheEventStreamReachesTheReturner(t *testing.T) {
 	sink := &recordingReturner{}
 	shipper, bus, _ := eventReturnLab(t, sink)
 
-	for _, tag := range []string{"halite/job/1/new", "halite/job/1/ret/web1", "halite/node/web1/start"} {
+	for _, tag := range []string{"halostat/job/1/new", "halostat/job/1/ret/web1", "halostat/node/web1/start"} {
 		if _, err := bus.Append(&eventbus.Event{Tag: tag, Stamp: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func TestAFailedShipmentAdvancesOnlyPastWhatArrived(t *testing.T) {
 	var second string
 	for i := 0; i < 4; i++ {
 		off, err := bus.Append(&eventbus.Event{
-			Tag: fmt.Sprintf("halite/job/%d/new", i), Stamp: time.Now(),
+			Tag: fmt.Sprintf("halostat/job/%d/new", i), Stamp: time.Now(),
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -137,7 +137,7 @@ func TestAFailedShipmentAdvancesOnlyPastWhatArrived(t *testing.T) {
 	runInBackground(t, again.Run)
 	waitForTags(t, sink, 4)
 	time.Sleep(100 * time.Millisecond)
-	want := []string{"halite/job/0/new", "halite/job/1/new", "halite/job/2/new", "halite/job/3/new"}
+	want := []string{"halostat/job/0/new", "halostat/job/1/new", "halostat/job/2/new", "halostat/job/3/new"}
 	if got := sink.tags(); !slices.Equal(got, want) {
 		t.Errorf("the receiver was sent %v, want each event once: %v", got, want)
 	}
@@ -156,14 +156,14 @@ func TestALaggedEventReturnerResumesAtTheOldestRetainedEvent(t *testing.T) {
 	bus.MaxBytes = 2048
 
 	stale, err := bus.Append(&eventbus.Event{
-		Tag: "halite/chaos/stale", Data: map[string]any{"pad": strings.Repeat("q", 64)},
+		Tag: "halostat/chaos/stale", Data: map[string]any{"pad": strings.Repeat("q", 64)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 200; i++ {
 		if _, err := bus.Append(&eventbus.Event{
-			Tag:  "halite/chaos/churn",
+			Tag:  "halostat/chaos/churn",
 			Data: map[string]any{"n": i, "pad": strings.Repeat("q", 64)},
 		}); err != nil {
 			t.Fatal(err)
@@ -183,7 +183,7 @@ func TestALaggedEventReturnerResumesAtTheOldestRetainedEvent(t *testing.T) {
 	runInBackground(t, shipper.Run)
 	waitForTags(t, sink, 1)
 	for _, tag := range sink.tags() {
-		if tag != "halite/chaos/churn" {
+		if tag != "halostat/chaos/churn" {
 			t.Errorf("shipped %q, which should have been pruned", tag)
 		}
 	}
@@ -201,7 +201,7 @@ func TestAnUnreadableBusDoesNotMoveTheEventReturnersOffset(t *testing.T) {
 	sink := &recordingReturner{}
 	shipper, bus, offsetFile := eventReturnLab(t, sink)
 	for i := 0; i < 3; i++ {
-		if _, err := bus.Append(&eventbus.Event{Tag: "halite/job/x/new", Stamp: time.Now()}); err != nil {
+		if _, err := bus.Append(&eventbus.Event{Tag: "halostat/job/x/new", Stamp: time.Now()}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -283,8 +283,8 @@ func waitForTags(t *testing.T, sink *recordingReturner, want int) {
 // A returner that cannot be reached is a failure to ship, which is retried,
 // and not an event dropped.
 //
-// It was counted in `halite_events_dropped_total{reason="returner_failed"}`,
-// so `HaliteEventsDropped` told an operator the bus had dropped events when it
+// It was counted in `halostat_events_dropped_total{reason="returner_failed"}`,
+// so `HalostatEventsDropped` told an operator the bus had dropped events when it
 // had dropped none and the events were still there to be sent. DIVERGENCE
 // 5.518.
 func TestAReturnerOutageIsNotCountedAsDroppedEvents(t *testing.T) {
@@ -292,7 +292,7 @@ func TestAReturnerOutageIsNotCountedAsDroppedEvents(t *testing.T) {
 	shipper, bus, _ := eventReturnLab(t, sink)
 	srv := shipper.Server
 	srv.Metrics = metrics.NewRegistry()
-	if _, err := bus.Append(&eventbus.Event{Tag: "halite/job/x/new", Stamp: time.Now()}); err != nil {
+	if _, err := bus.Append(&eventbus.Event{Tag: "halostat/job/x/new", Stamp: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 700*time.Millisecond)
@@ -304,7 +304,7 @@ func TestAReturnerOutageIsNotCountedAsDroppedEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 	expo := out.String()
-	if !strings.Contains(expo, "\nhalite_event_returner_failures_total 1\n") {
+	if !strings.Contains(expo, "\nhalostat_event_returner_failures_total 1\n") {
 		t.Errorf("the failed shipment was not counted as a returner failure:\n%s", grepLines(expo, "returner_fail"))
 	}
 	if strings.Contains(expo, `reason="returner_failed"`) {

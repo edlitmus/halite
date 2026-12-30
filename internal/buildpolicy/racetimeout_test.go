@@ -10,7 +10,7 @@ import (
 // **Every race run passes the Makefile's RACE_TIMEOUT** (DIVERGENCE 5.764).
 //
 // go test kills a package binary after ten minutes unless told otherwise,
-// and cmd/halite-node outgrew that under the detector on macOS: the race
+// and cmd/halostat-node outgrew that under the detector on macOS: the race
 // leg failed with "test timed out after 10m0s" while the same package
 // passed in about 520 s on Linux. The fix is one value, and the race suite
 // is started from four places -- `make race` (which the Linux leg runs),
@@ -72,7 +72,7 @@ func TestEveryRaceRunPassesTheSameTimeout(t *testing.T) {
 // **Every plain full-suite run passes the Makefile's TEST_TIMEOUT**
 // (DIVERGENCE 5.986), as every race run passes RACE_TIMEOUT. The plain
 // suite outgrew go test's default ten minutes the same way the race suite
-// had: cmd/halite-node took 474-562 s on CI's plain legs and timed out
+// had: cmd/halostat-node took 474-562 s on CI's plain legs and timed out
 // on macOS on 2026-12-24, its 275 tests running one after another. The
 // suite is started from `make test`, `make cover`, `make fips-test` and
 // the Windows and macOS legs in ci.yml, which call go test themselves.

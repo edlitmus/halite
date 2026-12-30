@@ -25,7 +25,7 @@ func newHubCA(t *testing.T) (Files, *CA) {
 	}
 	// Finished over the P-256 key, as a hub finds a CA key without its
 	// certificate: the one way left to make a P-256 CA (5.789).
-	ca, err := f.CreateCA(ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	ca, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestARotationMovesTheIssuerOnlyAtSwitch(t *testing.T) {
 	f, old := newHubCA(t)
 	now := time.Now()
 
-	r, next, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, now)
+	r, next, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestARotationMovesTheIssuerOnlyAtSwitch(t *testing.T) {
 func TestASwitchRunTwiceKeepsTheOldKey(t *testing.T) {
 	f, old := newHubCA(t)
 	now := time.Now()
-	_, next, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, now)
+	_, next, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -142,7 +142,7 @@ func TestASwitchRunTwiceKeepsTheOldKey(t *testing.T) {
 
 func TestAbortBeforeSwitchPutsTheOneCABack(t *testing.T) {
 	f, old := newHubCA(t)
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, time.Now()); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.AbortRotation(); err != nil {
@@ -253,7 +253,7 @@ func TestACACrtHoldingTheMLDSACAIgnoresItAndCanStillRotate(t *testing.T) {
 	if got := len(set.Bundle()); got != 2 {
 		t.Errorf("the bundle has %d certificates, want the classical CA and the ML-DSA-87 CA once each", got)
 	}
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, time.Now()); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, time.Now()); err != nil {
 		t.Errorf("a rotation could not begin: %v", err)
 	}
 }

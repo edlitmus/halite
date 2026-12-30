@@ -1,9 +1,9 @@
 make_dirs:
   file.directory:
     - names:
-      - /tmp/halite-diff-a
-      - /tmp/halite-diff-b
-      - /tmp/halite-diff-c
+      - /tmp/halostat-diff-a
+      - /tmp/halostat-diff-b
+      - /tmp/halostat-diff-c
     - mode: '0755'
 
 ordered_last:
@@ -20,8 +20,8 @@ per_name_arguments:
   file.managed:
     - user: root
     - names:
-      - /tmp/halite-diff-first:
+      - /tmp/halostat-diff-first:
         - contents: first file
-      - /tmp/halite-diff-second:
+      - /tmp/halostat-diff-second:
         - contents: second file
         - mode: '0600'

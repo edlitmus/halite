@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A script run as another account works** (issue 321, M-27). As root,
@@ -18,8 +18,8 @@ import (
 // every unix this runs on. The first fix still failed on macOS, where the
 // script was given to nobody inside root's private $TMPDIR.
 func TestLiveScriptRunsAsAnotherAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1; this runs a command as another account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1; this runs a command as another account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("running as another account needs root; run it under sudo")

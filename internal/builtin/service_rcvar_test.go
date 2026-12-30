@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // What `service <name> rcvar` printed on beastie (FreeBSD 15.1-RELEASE-p5),

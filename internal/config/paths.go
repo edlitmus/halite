@@ -10,7 +10,7 @@ import (
 
 // A path for a named target is built with that target's separator, never
 // with the host's. filepath.Join takes its separator from the machine it
-// runs on, so RootFor("linux") answered `\etc\halite` on a Windows host
+// runs on, so RootFor("linux") answered `\etc\halostat` on a Windows host
 // and the whole point of taking the target as an argument — checking
 // every platform's layout from one machine — was lost on the one host
 // where it was most needed. These two joins are explicit about which
@@ -27,8 +27,8 @@ func winJoin(elem ...string) string {
 			parts = append(parts, e)
 		}
 	}
-	// A bare drive letter keeps its separator: `D:\Halite`, never
-	// `D:Halite`, which names that drive's working directory rather than
+	// A bare drive letter keeps its separator: `D:\Halostat`, never
+	// `D:Halostat`, which names that drive's working directory rather than
 	// its root.
 	if len(parts) > 1 && len(parts[0]) == 2 && parts[0][1] == ':' {
 		return parts[0] + `\` + strings.Join(parts[1:], `\`)
@@ -40,8 +40,8 @@ func winJoin(elem ...string) string {
 // does not use those paths for anything. `/usr/local/etc` is where a
 // port's configuration lives, `/var/db` is durable state, and `/run`
 // does not exist. Following the specification literally there would put
-// halite's files in three places no BSD administrator looks, and it did:
-// the rc.d scripts in contrib/ already say `/usr/local/etc/halite`,
+// halostat's files in three places no BSD administrator looks, and it did:
+// the rc.d scripts in contrib/ already say `/usr/local/etc/halostat`,
 // which meant a service and a hand-run command read different
 // configuration on the one platform this build is verified on.
 //
@@ -49,20 +49,20 @@ func winJoin(elem ...string) string {
 // layout expressed in the local convention.
 
 // windowsRoot is where SPEC 27.3 puts configuration on Windows:
-// %PROGRAMDATA%\Halite, which is the location the .msi registers and the
+// %PROGRAMDATA%\Halostat, which is the location the .msi registers and the
 // only one an administrator would think to look in.
 //
 // Without this the FHS paths were used literally there — filepath.Join
-// turns "/etc/halite" into "\etc\halite" — so a Windows node kept its
+// turns "/etc/halostat" into "\etc\halostat" — so a Windows node kept its
 // configuration, its keys, and its cache in three directories off the
 // root of whichever drive the process started on.
 func windowsRoot() string {
 	if dir := os.Getenv("PROGRAMDATA"); dir != "" {
-		return winJoin(dir, "Halite")
+		return winJoin(dir, "Halostat")
 	}
 	// PROGRAMDATA is set on every supported Windows, but a service
 	// started with a scrubbed environment is not worth crashing over.
-	return winJoin(`C:\ProgramData`, "Halite")
+	return winJoin(`C:\ProgramData`, "Halostat")
 }
 
 func isBSDFor(goos string) bool {
@@ -94,7 +94,7 @@ func RootFor(goos string) string {
 	if goos == "windows" {
 		return windowsRoot()
 	}
-	return posixJoin(prefixFor(goos), "halite")
+	return posixJoin(prefixFor(goos), "halostat")
 }
 
 // DefaultPKIDir, DefaultStateDir, DefaultCacheDir, and DefaultSocketDir
@@ -120,11 +120,11 @@ var (
 	DefaultNodeCacheDir = nodeVarPath("cache")
 )
 
-// varPath maps FHS's /var/<kind>/halite onto the local convention. A BSD
+// varPath maps FHS's /var/<kind>/halostat onto the local convention. A BSD
 // keeps durable state in /var/db and has no /var/lib at all.
 func varPath(kind string) string { return VarPathFor(runtime.GOOS, kind) }
 
-// VarPathFor is /var/<kind>/halite in the local convention.
+// VarPathFor is /var/<kind>/halostat in the local convention.
 func VarPathFor(goos, kind string) string {
 	if goos == "windows" {
 		// Windows has no /var. Everything lives under the one root the
@@ -132,15 +132,15 @@ func VarPathFor(goos, kind string) string {
 		return winJoin(windowsRoot(), kind)
 	}
 	if isBSDFor(goos) && kind == "lib" {
-		return "/var/db/halite"
+		return "/var/db/halostat"
 	}
-	return posixJoin("/var", kind, "halite")
+	return posixJoin("/var", kind, "halostat")
 }
 
 // nodeVarPath is varPath for the node's own directories.
 func nodeVarPath(kind string) string { return NodeVarPathFor(runtime.GOOS, kind) }
 
-// NodeVarPathFor is /var/<kind>/halite-node in the local convention: a
+// NodeVarPathFor is /var/<kind>/halostat-node in the local convention: a
 // sibling of the hub's directory rather than a child of it, because a
 // child inherits nothing useful and a parent writable by the hub's user
 // could rename the child away.
@@ -149,9 +149,9 @@ func NodeVarPathFor(goos, kind string) string {
 		return winJoin(windowsRoot(), "node", kind)
 	}
 	if isBSDFor(goos) && kind == "lib" {
-		return "/var/db/halite-node"
+		return "/var/db/halostat-node"
 	}
-	return posixJoin("/var", kind, "halite-node")
+	return posixJoin("/var", kind, "halostat-node")
 }
 
 // runPath is /run on Linux and /var/run on a BSD.
@@ -163,9 +163,9 @@ func RunPathFor(goos string) string {
 		return winJoin(windowsRoot(), "run")
 	}
 	if isBSDFor(goos) {
-		return "/var/run/halite"
+		return "/var/run/halostat"
 	}
-	return "/run/halite"
+	return "/run/halostat"
 }
 
 // pathTokens map a resolved platform path back to the portable name the
@@ -217,12 +217,12 @@ func PortablePath(p string) string {
 // that uses them.
 func PathTable() []struct{ Token, Linux, BSD string } {
 	return []struct{ Token, Linux, BSD string }{
-		{"<config root>", "/etc/halite", "/usr/local/etc/halite"},
-		{"<state dir>", "/var/lib/halite", "/var/db/halite"},
-		{"<cache dir>", "/var/cache/halite", "/var/cache/halite"},
-		{"<node state dir>", "/var/lib/halite-node", "/var/db/halite-node"},
-		{"<node cache dir>", "/var/cache/halite-node", "/var/cache/halite-node"},
-		{"<socket dir>", "/run/halite", "/var/run/halite"},
-		{"<log dir>", "/var/log/halite", "/var/log/halite"},
+		{"<config root>", "/etc/halostat", "/usr/local/etc/halostat"},
+		{"<state dir>", "/var/lib/halostat", "/var/db/halostat"},
+		{"<cache dir>", "/var/cache/halostat", "/var/cache/halostat"},
+		{"<node state dir>", "/var/lib/halostat-node", "/var/db/halostat-node"},
+		{"<node cache dir>", "/var/cache/halostat-node", "/var/cache/halostat-node"},
+		{"<socket dir>", "/run/halostat", "/var/run/halostat"},
+		{"<log dir>", "/var/log/halostat", "/var/log/halostat"},
 	}
 }

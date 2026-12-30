@@ -9,7 +9,7 @@ import (
 //
 // Concatenation is not enough. The text format allows one `# HELP` and
 // one `# TYPE` per metric name in a document, and two components that
-// both expose `halite_build_info` — which is the point of its
+// both expose `halostat_build_info` — which is the point of its
 // `component` label — produce two of each. A scraper rejects the whole
 // body for that, so the failure is total and arrives as "no metrics at
 // all" rather than as one duplicated family.

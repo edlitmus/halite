@@ -16,7 +16,7 @@ import (
 
 // RefusesP256 reports whether this process refuses a P-256 certificate:
 // whether GODEBUG=tlsauth is no256ecc or pq, by the binary's default
-// (`//go:debug` in halite-hub and halite-api, DIVERGENCE 5.804.10) or by
+// (`//go:debug` in halostat-hub and halostat-api, DIVERGENCE 5.804.10) or by
 // the environment it was started with.
 //
 // Measured, not read from the setting: one handshake, in memory, against a
@@ -104,9 +104,9 @@ func RefusedP256(what string, certs ...*x509.Certificate) error {
 	for _, c := range certs {
 		if IsP256(c) {
 			return fmt.Errorf("%s holds a P-256 certificate (%q), and this process refuses P-256 "+
-				"certificates: GODEBUG tlsauth=no256ecc, the default of halite-hub and halite-api "+
+				"certificates: GODEBUG tlsauth=no256ecc, the default of halostat-hub and halostat-api "+
 				"(DIVERGENCE 5.804.10), so nothing that depends on it can connect; start this process "+
-				"with GODEBUG=tlsauth=all until it is replaced by a P-384 one, a CA by `halite-hub keys "+
+				"with GODEBUG=tlsauth=all until it is replaced by a P-384 one, a CA by `halostat-hub keys "+
 				"rotate-ca`", what, c.Subject.CommonName)
 		}
 	}

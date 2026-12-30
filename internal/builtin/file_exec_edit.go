@@ -3,17 +3,17 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerFileEditExec exposes as execution functions the six file edits
 // that were reachable only from an SLS.
 //
 // Salt has all six in `salt.modules.file`, so `salt['file.line'](…)` in
-// a template and `halite-node call file.comment` both work there and
+// a template and `halostat-node call file.comment` both work there and
 // failed here. Note that `file.managed`, `file.absent` and
 // `file.directory` are *not* among them: they are states in Salt too,
 // and a report that called them missing execution functions was wrong

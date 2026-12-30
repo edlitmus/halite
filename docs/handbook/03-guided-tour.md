@@ -2,38 +2,38 @@
 
 <!-- abstract: Ten minutes, one machine, no server: describe a machine, rehearse the change, apply it, apply it again, and watch drift being repaired. -->
 <!-- kind: tutorial -->
-<!-- index: tutorial; playground; local mode; test mode; exit codes; drift; convergence; halite-node state apply -->
+<!-- index: tutorial; playground; local mode; test mode; exit codes; drift; convergence; halostat-node state apply -->
 
-In this chapter you will configure a machine with halite for the first
+In this chapter you will configure a machine with halostat for the first
 time, using no server and no special privileges. By the end you will
 have seen every idea in Part II in action: a described state, a
 rehearsal, an apply, a second apply that does nothing, drift being
 repaired, a template, pillar data, and a dependency between two states.
 
-You need `halite-node` on your path and a shell. Installing it from a
+You need `halostat-node` on your path and a shell. Installing it from a
 release archive or from source takes a minute and is covered in
 [the installation runbook](31-install-nodes.md); the short version is
-`make build` and then copy `bin/halite-node` somewhere on your `PATH`.
+`make build` and then copy `bin/halostat-node` somewhere on your `PATH`.
 
 Nothing here needs root. The tour only writes into
-`/tmp/halite-playground`, which is why it is called the playground.
+`/tmp/halostat-playground`, which is why it is called the playground.
 
 ## What "local mode" is
 
-`halite-node` can work completely alone. With `--local` it reads states
+`halostat-node` can work completely alone. With `--local` it reads states
 and pillar from directories on the machine it is running on, instead of
-asking a hub for them. This is the quickest way to learn halite, and it
+asking a hub for them. This is the quickest way to learn halostat, and it
 is a real mode you will use in production for bootstrapping, for
 air-gapped machines, and for testing a tree before it is committed.
 
-The playground tree ships with halite, in `contrib/examples/handbook/playground`
+The playground tree ships with halostat, in `contrib/examples/handbook/playground`
 in the source and `examples/handbook/playground` in a release archive.
 Copy it somewhere you own:
 
 ```sh
-mkdir -p ~/halite-tour
-cp -R examples/handbook/playground/* ~/halite-tour/
-cd ~/halite-tour
+mkdir -p ~/halostat-tour
+cp -R examples/handbook/playground/* ~/halostat-tour/
+cd ~/halostat-tour
 find . -type f
 ```
 
@@ -89,7 +89,7 @@ playground_motd:
     - require:
       - file: playground_dir
     - contents: |
-        This directory is managed by halite.
+        This directory is managed by halostat.
         Host:  {{ grains['id'] }}
         OS:    {{ grains['os'] }} {{ grains['osrelease'] }}
         Owner: {{ pillar['playground']['owner'] }}
@@ -124,7 +124,7 @@ The pillar half provides the data:
 <!-- example: handbook/playground/pillar/playground.sls -->
 ```yaml
 playground:
-  dir: /tmp/halite-playground
+  dir: /tmp/halostat-playground
   owner: the documentation team
 ```
 
@@ -132,12 +132,12 @@ and its own top file (`pillar/top.sls`) says every node receives it.
 
 ## Step 2: Look at the machine
 
-halite has already collected facts about the machine you are on. These
+halostat has already collected facts about the machine you are on. These
 are the **grains**:
 
 ```sh
-halite-node grains get os --local
-halite-node grains item os osrelease --local
+halostat-node grains get os --local
+halostat-node grains item os osrelease --local
 ```
 
 ```
@@ -147,18 +147,18 @@ system76-pc:
     osrelease: 24.04
 ```
 
-`halite-node grains items --local` prints all of them, a few hundred
+`halostat-node grains items --local` prints all of them, a few hundred
 lines. The first column of every answer is the **node ID**, which here
 defaults to the host name. Look at the pillar the node will receive:
 
 ```sh
-halite-node pillar items $T
+halostat-node pillar items $T
 ```
 
 ```
 system76-pc:
     playground:
-        dir: /tmp/halite-playground
+        dir: /tmp/halostat-playground
         owner: the documentation team
 ```
 
@@ -168,20 +168,20 @@ system76-pc:
 you find syntax errors in an editor save, a commit hook or CI:
 
 ```sh
-halite-node lint states/playground.sls $T
+halostat-node lint states/playground.sls $T
 ```
 
 ```
 states/playground.sls: renders and parses; pipeline jinja|yaml
 ```
 
-Now ask halite to show you the plan. These three commands each stop at a
+Now ask halostat to show you the plan. These three commands each stop at a
 different stage of compiling the tree:
 
 ```sh
-halite-node state show_top $T
-halite-node state show_states $T
-halite-node state show_lowstate $T --out yaml
+halostat-node state show_top $T
+halostat-node state show_states $T
+halostat-node state show_lowstate $T --out yaml
 ```
 
 ```
@@ -207,9 +207,9 @@ read when a tree surprises you:
   __run_num__: 1
   state: file
   fun: managed
-  name: /tmp/halite-playground/motd
+  name: /tmp/halostat-playground/motd
   mode: '0644'
-  contents: "This directory is managed by halite.\nHost:  system76-pc\nOS:    Ubuntu 24.04\nOwner: the documentation team\n"
+  contents: "This directory is managed by halostat.\nHost:  system76-pc\nOS:    Ubuntu 24.04\nOwner: the documentation team\n"
   __requisites__:
   - require: 'file: playground_dir'
 ```
@@ -223,7 +223,7 @@ order in which they will run.)
 reports what it *would* do:
 
 ```sh
-halite-node state apply $T --test
+halostat-node state apply $T --test
 ```
 
 ```
@@ -231,9 +231,9 @@ local:
 ----------
           ID: playground_dir
     Function: file.directory
-        Name: /tmp/halite-playground
+        Name: /tmp/halostat-playground
       Result: None
-     Comment: The directory /tmp/halite-playground would be created.
+     Comment: The directory /tmp/halostat-playground would be created.
      Started: 11:31:35.614737
     Duration: 0.018 ms
      Changes:
@@ -247,16 +247,16 @@ local:
 ----------
           ID: playground_motd
     Function: file.managed
-        Name: /tmp/halite-playground/motd
+        Name: /tmp/halostat-playground/motd
       Result: None
-     Comment: /tmp/halite-playground/motd would be created: its contents, its mode.
+     Comment: /tmp/halostat-playground/motd would be created: its contents, its mode.
      Changes:
               ----------
               diff:
-                  --- /tmp/halite-playground/motd (current)
-                  +++ /tmp/halite-playground/motd (managed)
+                  --- /tmp/halostat-playground/motd (current)
+                  +++ /tmp/halostat-playground/motd (managed)
                   @@ -1,0 +1,4 @@
-                  +This directory is managed by halite.
+                  +This directory is managed by halostat.
                   +Host:  system76-pc
                   +OS:    Ubuntu 24.04
                   +Owner: the documentation team
@@ -290,7 +290,7 @@ production with confidence.
 Drop `--test`:
 
 ```sh
-halite-node state apply $T
+halostat-node state apply $T
 echo "exit status: $?"
 ```
 
@@ -298,12 +298,12 @@ The output is the same shape as the rehearsal, with `Result: True` and
 `was created` in place of `would be created`. Look at the result:
 
 ```sh
-cat /tmp/halite-playground/motd
-cat /tmp/halite-playground/changes.log
+cat /tmp/halostat-playground/motd
+cat /tmp/halostat-playground/changes.log
 ```
 
 ```
-This directory is managed by halite.
+This directory is managed by halostat.
 Host:  system76-pc
 OS:    Ubuntu 24.04
 Owner: the documentation team
@@ -315,16 +315,16 @@ The log has one line: the file changed, so the `onchanges` state ran.
 ## Step 6: Apply again — and nothing happens
 
 ```sh
-halite-node state apply $T
+halostat-node state apply $T
 echo "exit status: $?"
 ```
 
 ```
           ID: playground_motd
     Function: file.managed
-        Name: /tmp/halite-playground/motd
+        Name: /tmp/halostat-playground/motd
       Result: True
-     Comment: /tmp/halite-playground/motd is already in the requested state.
+     Comment: /tmp/halostat-playground/motd is already in the requested state.
      Changes:
 ----------
           ID: playground_changelog
@@ -340,7 +340,7 @@ exit status: 2
 ```
 
 Every `Changes:` is empty. `changes.log` did not grow. The exit status is
-`2`, which halite uses to mean *already converged, nothing to do*. That
+`2`, which halostat uses to mean *already converged, nothing to do*. That
 run is **idempotent**: applying the same description to a machine that
 already matches it does nothing. Everything else rests on this.
 
@@ -361,22 +361,22 @@ machine that simply had nothing to do.
 Now be the colleague who edits a managed file by hand:
 
 ```sh
-echo "tampered" > /tmp/halite-playground/motd
-halite-node state apply $T --test
+echo "tampered" > /tmp/halostat-playground/motd
+halostat-node state apply $T --test
 ```
 
 ```
           ID: playground_motd
       Result: None
-     Comment: /tmp/halite-playground/motd would be updated: its contents.
+     Comment: /tmp/halostat-playground/motd would be updated: its contents.
      Changes:
               ----------
               diff:
-                  --- /tmp/halite-playground/motd (current)
-                  +++ /tmp/halite-playground/motd (managed)
+                  --- /tmp/halostat-playground/motd (current)
+                  +++ /tmp/halostat-playground/motd (managed)
                   @@ -1,1 +1,4 @@
                   -tampered
-                  +This directory is managed by halite.
+                  +This directory is managed by halostat.
                   +Host:  system76-pc
                   +OS:    Ubuntu 24.04
                   +Owner: the documentation team
@@ -386,8 +386,8 @@ The rehearsal found the drift and shows you the exact difference.
 Apply it:
 
 ```sh
-halite-node state apply $T
-cat /tmp/halite-playground/changes.log
+halostat-node state apply $T
+cat /tmp/halostat-playground/changes.log
 ```
 
 The file is repaired, and `changes.log` has a second line, because the
@@ -401,7 +401,7 @@ Edit `pillar/playground.sls` and change the owner:
 
 ```sh
 sed -i 's/the documentation team/the platform team/' pillar/playground.sls
-halite-node state apply $T
+halostat-node state apply $T
 ```
 
 (On BSD or macOS `sed -i ''` — or just open the file in an editor.)
@@ -419,25 +419,25 @@ in a real tree are pillar edits like this one.
 
 ## Step 9: See how errors look
 
-halite catches whole classes of mistake that its predecessors let
+halostat catches whole classes of mistake that its predecessors let
 through silently. Make two on purpose in a scratch copy:
 
 ```sh
-cp -R ~/halite-tour ~/halite-tour-bad && cd ~/halite-tour-bad
+cp -R ~/halostat-tour ~/halostat-tour-bad && cd ~/halostat-tour-bad
 T2="--local --file-root $PWD/states --pillar-root $PWD/pillar"
 
 # 1. An unquoted file mode.
 sed -i "s/mode: '0644'/mode: 0644/" states/playground.sls
-halite-node state apply $T2 --test
+halostat-node state apply $T2 --test
 ```
 
 ```
-halite: state compilation failed with 1 error(s):
+halostat: state compilation failed with 1 error(s):
   states/playground.sls:9:3 [playground_motd]: file.managed: argument "mode": must be a quoted string, found the integer 420; write it as '0420' if you meant that mode, or '0644' if you meant the number 420
 ```
 
 YAML reads an unquoted `0644` as an octal number — decimal 420 — and
-older tools then write the wrong permissions. halite refuses and
+older tools then write the wrong permissions. halostat refuses and
 explains. It also prints a warning on stderr before the error. The
 warning names the leading zero. The file names in the output are the
 paths that you gave in `$T2`, so they are absolute and longer than the
@@ -445,13 +445,13 @@ paths shown here.
 
 ```sh
 # 2. A misspelt pillar key.
-cp ~/halite-tour/states/playground.sls states/
+cp ~/halostat-tour/states/playground.sls states/
 sed -i "s/\['owner'\]/['ownr']/" states/playground.sls
-halite-node state apply $T2 --test
+halostat-node state apply $T2 --test
 ```
 
 ```
-halite: state compilation failed with 1 error(s):
+halostat: state compilation failed with 1 error(s):
   states/playground.sls:18:39: ownr is undefined (mapping has no key ownr); use `| default(...)`, `is defined`, or `.get(name, fallback)` to make it optional
 ```
 
@@ -462,13 +462,13 @@ empty string quietly written into a file. Both runs exited with status
 ## Step 10: Ask a question
 
 Everything so far was *configuration management*: describing an end state.
-The other half is *asking*. `halite-node call` runs one function now:
+The other half is *asking*. `halostat-node call` runs one function now:
 
 ```sh
-halite-node call test.ping --local
-halite-node call test.echo hello --local
-halite-node call status.uptime --local
-halite-node call cmd.run 'uname -a' --local
+halostat-node call test.ping --local
+halostat-node call test.echo hello --local
+halostat-node call status.uptime --local
+halostat-node call cmd.run 'uname -a' --local
 ```
 
 ```
@@ -481,14 +481,14 @@ system76-pc:
 ```
 
 On a fleet the same functions run as
-`halite-hub run '*' status.uptime`: the same functions, aimed at many
-machines ([chapter 14](14-remote-execution.md)). Ask halite what any
+`halostat-hub run '*' status.uptime`: the same functions, aimed at many
+machines ([chapter 14](14-remote-execution.md)). Ask halostat what any
 function does and what arguments it takes:
 
 ```sh
-halite-node call sys.doc cmd.run --local
-halite-node call sys.state_doc file.managed --local
-halite-node call sys.list_modules --local
+halostat-node call sys.doc cmd.run --local
+halostat-node call sys.state_doc file.managed --local
+halostat-node call sys.list_modules --local
 ```
 
 The reference for every function is generated from the same signatures
@@ -497,7 +497,7 @@ and is in [the module reference](../modules.md).
 ## Clean up
 
 ```sh
-rm -rf /tmp/halite-playground ~/halite-tour ~/halite-tour-bad
+rm -rf /tmp/halostat-playground ~/halostat-tour ~/halostat-tour-bad
 ```
 
 ## What you just did

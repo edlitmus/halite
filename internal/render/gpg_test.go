@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The keyring is built once for the whole package, not once per test.
@@ -65,7 +65,7 @@ func buildGPGKeyring() {
 		gpgSkip = "gpg differential skipped: no gpg on PATH. SPEC 12.6 drives the system binary."
 		return
 	}
-	dir, err := os.MkdirTemp("", "halite-gpg")
+	dir, err := os.MkdirTemp("", "halostat-gpg")
 	if err != nil {
 		gpgSkip = "gpg differential skipped: no temporary directory: " + err.Error()
 		return
@@ -74,12 +74,12 @@ func buildGPGKeyring() {
 		gpgSkip = "gpg differential skipped: " + err.Error()
 		return
 	}
-	recipient := "halite-test@example.invalid"
+	recipient := "halostat-test@example.invalid"
 
 	ctx, cancel := context.WithTimeout(context.Background(), gpgKeygenTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "gpg", "--batch", "--pinentry-mode", "loopback",
-		"--passphrase", "", "--quick-generate-key", "halite test <"+recipient+">",
+		"--passphrase", "", "--quick-generate-key", "halostat test <"+recipient+">",
 		"default", "default", "never")
 	cmd.Env = append(os.Environ(), "GNUPGHOME="+dir)
 	out, err := cmd.CombinedOutput()
@@ -129,7 +129,7 @@ func TestMain(m *testing.M) {
 // "invalid item 'S2' in preference string" on the way past, S2 being
 // 3DES, which is the preference in question.
 //
-// This is GnuPG's problem rather than halite's, and the distinction
+// This is GnuPG's problem rather than halostat's, and the distinction
 // matters: it is in *encryption*, which only this fixture does.
 // Decryption -- the thing SPEC 12.6's renderer actually performs -- is
 // unaffected, and forcing an approved cipher here is what lets these
@@ -228,7 +228,7 @@ func TestGPGCiphertextGoesOnStandardInputNeverTheArgumentVector(t *testing.T) {
 	// that this ciphertext never reaches an argument vector did not run
 	// there.
 	stand := buildStandIn(t, dir)
-	t.Setenv("HALITE_STANDIN_ARGV", argvFile)
+	t.Setenv("HALOSTAT_STANDIN_ARGV", argvFile)
 
 	const ciphertext = pgpHeader + "\nZGVmaW5pdGVseS1zZWNyZXQ=\n-----END PGP MESSAGE-----"
 	src := "#!yaml|gpg\nk: |\n  " + strings.ReplaceAll(ciphertext, "\n", "\n  ") + "\n"
@@ -343,8 +343,8 @@ func TestNoMoreThanFourDecryptionsRunAtOnce(t *testing.T) {
 	if err := os.Mkdir(inflight, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HALITE_STANDIN_INFLIGHT", inflight)
-	t.Setenv("HALITE_STANDIN_HOLD", "300")
+	t.Setenv("HALOSTAT_STANDIN_INFLIGHT", inflight)
+	t.Setenv("HALOSTAT_STANDIN_HOLD", "300")
 
 	const asked = 16
 	var wg sync.WaitGroup
@@ -401,8 +401,8 @@ func TestADecryptionWaitingForASlotFailsAtItsTimeout(t *testing.T) {
 	if err := os.Mkdir(inflight, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv("HALITE_STANDIN_INFLIGHT", inflight)
-	t.Setenv("HALITE_STANDIN_HOLD", "3000")
+	t.Setenv("HALOSTAT_STANDIN_INFLIGHT", inflight)
+	t.Setenv("HALOSTAT_STANDIN_HOLD", "3000")
 
 	// Every slot held by a decryption that takes three seconds.
 	var wg sync.WaitGroup

@@ -6,15 +6,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/pki/pkitest"
-	"github.com/edlitmus/halite/internal/renewal"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/pki/pkitest"
+	"github.com/halostat/halostat/internal/renewal"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // pqLab is a lab hub that has an ML-DSA-87 CA and serves its chain, and
 // one node, web1.example, enrolled on P-384 and holding its identity in
-// files as halite-node does.
+// files as halostat-node does.
 type pqLab struct {
 	*lab
 	both  transport.Roots
@@ -27,7 +27,7 @@ type pqLab struct {
 func newPQLab(t *testing.T) *pqLab {
 	t.Helper()
 	l := newLabCAs(t, nil, true)
-	pqCA, _, err := l.files.EnsurePQCA("halite enrollment CA (ML-DSA-87)", time.Hour)
+	pqCA, _, err := l.files.EnsurePQCA("halostat enrollment CA (ML-DSA-87)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

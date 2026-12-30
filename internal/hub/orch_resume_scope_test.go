@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Resuming a run is held to the same visibility as showing it.

@@ -3,7 +3,7 @@ package fileserver
 import (
 	"errors"
 	"fmt"
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 	"os"
 	"sort"
 	"strings"

@@ -7,10 +7,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A node with no pillarenv asks for every environment's pillar with

@@ -22,26 +22,26 @@ hub/ or node/ stops it with nothing moved. On a host that runs both roles it
 handles both, and the hub's ca.crt is the one left at the top level.
 `
 
-// UndoCommand is the body of `undo-pki-layout`, shared by halite-hub and
-// halite-node so that the page that quotes its output quotes one thing. It
+// UndoCommand is the body of `undo-pki-layout`, shared by halostat-hub and
+// halostat-node so that the page that quotes its output quotes one thing. It
 // returns the exit status.
 func UndoCommand(stdout, stderr io.Writer, root string, dryRun bool) int {
 	report, err := UndoLayout(root, dryRun)
 	var conflict *UndoConflictError
 	switch {
 	case errors.As(err, &conflict):
-		fmt.Fprintf(stderr, "halite: %v\n", err)
+		fmt.Fprintf(stderr, "halostat: %v\n", err)
 		fmt.Fprintln(stderr, "Do not delete anything yet. The older hub may have made a new CA here; see \"If the older hub already started\" in docs/upgrading-from-0.2.0.md.")
 		return 1
 	case err != nil:
-		fmt.Fprintf(stderr, "halite: %v\n", err)
+		fmt.Fprintf(stderr, "halostat: %v\n", err)
 		return 1
 	}
 	if report.Nothing() {
 		fmt.Fprintf(stdout, "%s is already in the flat layout; nothing to do.\n", root)
 		return 0
 	}
-	fmt.Fprintln(stdout, "Stop halite-hub and halite-node before using the older binaries; this command does not check whether they are running.")
+	fmt.Fprintln(stdout, "Stop halostat-hub and halostat-node before using the older binaries; this command does not check whether they are running.")
 	verb := ""
 	if dryRun {
 		verb = "would have "
@@ -68,7 +68,7 @@ func UndoCommand(stdout, stderr io.Writer, root string, dryRun bool) int {
 	}
 	fmt.Fprintln(stdout, "Start the older hub, then the older node, and check:")
 	fmt.Fprintln(stdout, "  - the hub log does not contain \"created a new enrollment CA\"")
-	fmt.Fprintln(stdout, "  - halite-hub keys fingerprint prints the fingerprint you wrote down before the upgrade")
+	fmt.Fprintln(stdout, "  - halostat-hub keys fingerprint prints the fingerprint you wrote down before the upgrade")
 	fmt.Fprintln(stdout, "  - the node log does not contain \"refused the CA bundle\"")
 	return 0
 }

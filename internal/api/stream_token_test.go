@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/apitoken"
+	"github.com/halostat/halostat/internal/apitoken"
 )
 
 // An open event stream ends when its token stops being usable. The token was
@@ -35,7 +35,7 @@ bindings:
 func streamLab(t *testing.T) (*lab, *stubHub) {
 	t.Helper()
 	l, hub := executeLab(t, streamPolicy)
-	hub.eventLines = []string{`{"_tag":"halite/job/20260824T1/new","_offset":"1:1"}`}
+	hub.eventLines = []string{`{"_tag":"halostat/job/20260824T1/new","_offset":"1:1"}`}
 	hub.eventsHold = true
 	l.server.tokenRecheck = 50 * time.Millisecond
 	return l, hub
@@ -99,9 +99,9 @@ func TestARevokedTokensEventStreamEnds(t *testing.T) {
 	l, _ := streamLab(t)
 	out := l.login(t, "ed", "hunter2")
 	lines, ended := openSSE(t, l, out.Token)
-	awaitLine(t, lines, "event: halite/job/")
+	awaitLine(t, lines, "event: halostat/job/")
 
-	// From another Store on the same directory, as `halite-api token
+	// From another Store on the same directory, as `halostat-api token
 	// revoke` does from another process.
 	other, err := apitoken.Open(l.server.Tokens.Dir())
 	if err != nil {
@@ -145,7 +145,7 @@ func TestAnExpiredTokensEventStreamEnds(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines, ended := openSSE(t, l, secret)
-	awaitLine(t, lines, "event: halite/job/")
+	awaitLine(t, lines, "event: halostat/job/")
 	clock.Add(int64(time.Hour + time.Second))
 	awaitEnd(t, ended, 3*time.Second, "its token expired")
 
@@ -181,7 +181,7 @@ func TestAnOpenStreamIsNotEndedByTheIdleLimit(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines, ended := openSSE(t, l, secret)
-	awaitLine(t, lines, "event: halite/job/")
+	awaitLine(t, lines, "event: halostat/job/")
 	clock.Add(int64(10 * time.Minute))
 	select {
 	case <-ended:

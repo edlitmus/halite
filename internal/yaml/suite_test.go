@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The YAML Test Suite, required by SPEC section 31: "the parser runs
@@ -20,12 +20,12 @@ import (
 // constructs section 10.1.2 rejects recorded explicitly rather than
 // skipped silently."
 //
-// Recorded explicitly is the whole design here. Every case where halite
+// Recorded explicitly is the whole design here. Every case where halostat
 // disagrees with the suite has a row in the table below saying which way
 // it disagrees and why, and the disagreement is one of two things:
 //
 //   - a deliberate restriction of SPEC section 10.1.2 or a resolution rule
-//     of 10.1.3, in which case halite is right and the suite's YAML 1.2
+//     of 10.1.3, in which case halostat is right and the suite's YAML 1.2
 //     expectation does not apply. Marked bySpec.
 //
 //   - a defect. Marked as a gap, and counted, so that the number is a
@@ -54,13 +54,13 @@ type suiteCase struct {
 type devKind int
 
 const (
-	// devRejects: the suite says the document is valid and halite errors.
+	// devRejects: the suite says the document is valid and halostat errors.
 	devRejects devKind = iota
-	// devAccepts: the suite says the document is invalid and halite parses
+	// devAccepts: the suite says the document is invalid and halostat parses
 	// it. Being lenient is the less dangerous direction for a Salt tree,
 	// but it is still a disagreement.
 	devAccepts
-	// devValue: halite parses it, and the tree differs from in.json.
+	// devValue: halostat parses it, and the tree differs from in.json.
 	devValue
 )
 
@@ -75,7 +75,7 @@ func (k devKind) String() string {
 }
 
 // reason explains a class of disagreement. bySpec marks the ones where
-// halite is deliberately not YAML 1.2.
+// halostat is deliberately not YAML 1.2.
 type reason struct {
 	bySpec bool
 	text   string
@@ -97,25 +97,25 @@ var reasons = map[string]reason{
 	specTabQuoted: {true,
 		"the suite refuses a tab used as the indentation of a continuation line inside a " +
 			"double-quoted scalar; PyYAML reads it, folding the line as it would any other. " +
-			"halite reads it too, for the same reason it refuses the cases above: SPEC 10.1 " +
+			"halostat reads it too, for the same reason it refuses the cases above: SPEC 10.1 " +
 			"picks the dialect an existing tree was written against. It was recorded as a " +
 			"leniency defect until the two references were actually compared."},
 	specPyYAMLReads: {true,
 		"the suite refuses these and PyYAML 6.0.3 reads them -- both SafeLoader, which " +
-			"Salt's loader is built on, and libyaml's CSafeLoader -- to the values halite " +
+			"Salt's loader is built on, and libyaml's CSafeLoader -- to the values halostat " +
 			"reads. A flow sequence whose entries start in column zero (9C9N) and a " +
 			"double-quoted scalar whose continuation lines do (QB6E) are both found in " +
 			"real trees, and SPEC 10.1 makes PyYAML's the dialect. They were counted as " +
 			"leniency defects until the two references were compared on them. A directive " +
 			"in column zero ends the document it follows, as `...` would, where the suite " +
 			"requires the `...` (EB22, RHX7, MUS6/01): PyYAML reads each as the documents " +
-			"halite now reads, where halite used to refuse the first two and read the " +
+			"halostat now reads, where halostat used to refuse the first two and read the " +
 			"third's directive as the string \"%YAML 1.2\"."},
 	specPyYAMLRefuses: {true,
 		"the suite reads these and PyYAML 6.0.3 refuses them, and SPEC 10.1 makes " +
 			"PyYAML's the dialect. A tag runs to white space there -- the flow indicators " +
 			"are URI characters it may contain -- so in `foo : !!str,` the tag is `str,`, " +
-			"which nothing constructs (WZ62). halite stopped the tag at the comma, which is " +
+			"which nothing constructs (WZ62). halostat stopped the tag at the comma, which is " +
 			"what let `- !!str, xxx` load (U99R); reading it as PyYAML does refuses both. " +
 			"And an implicit key in a flow mapping starts on one line with its colon: YAML " +
 			"1.2 lets the colon, or the key itself, run onto the next line, and PyYAML " +
@@ -137,7 +137,7 @@ var reasons = map[string]reason{
 	gapDirective: {false,
 		"a %YAML or %TAG directive is emitted as a scalar document instead of being consumed."},
 	gapExplicitKey: {false,
-		"an explicit `? ` key with no `:` line is legal and means a null value; halite " +
+		"an explicit `? ` key with no `:` line is legal and means a null value; halostat " +
 			"requires the `:` line."},
 	gapAfterDocument: {false,
 		"content that belongs to the document is read as trailing content after it."},
@@ -182,7 +182,7 @@ type deviation struct {
 	Reason string
 }
 
-// deviations is the expected-failure set. Every row is a case where halite
+// deviations is the expected-failure set. Every row is a case where halostat
 // and the suite disagree, and why.
 var deviations = []deviation{
 	{"26DV", devRejects, gapMappingKey},
@@ -288,10 +288,10 @@ func deviationIndex(t *testing.T) map[string]deviation {
 	return out
 }
 
-// outcome is what halite made of one case.
+// outcome is what halostat made of one case.
 type outcome struct {
 	kind devKind
-	// agrees reports that halite and the suite say the same thing.
+	// agrees reports that halostat and the suite say the same thing.
 	agrees bool
 	detail string
 }
@@ -315,7 +315,7 @@ func runSuiteCase(c suiteCase) outcome {
 
 	want, jerr := decodeJSONStream(c.JSON)
 	if jerr != nil {
-		// The suite's own file did not decode, which is not halite's
+		// The suite's own file did not decode, which is not halostat's
 		// business to fail over.
 		return outcome{agrees: true}
 	}
@@ -342,12 +342,12 @@ func TestYAMLTestSuite(t *testing.T) {
 	// Fixing a gap moves many rows at once, so the table can be rebuilt
 	// from what the parser now does:
 	//
-	//	HALITE_YAML_SUITE_REGEN=1 go test ./internal/yaml/ -run TestYAMLTestSuite
+	//	HALOSTAT_YAML_SUITE_REGEN=1 go test ./internal/yaml/ -run TestYAMLTestSuite
 	//
 	// It prints the rows and fails, deliberately: the reasons it carries
 	// forward are the ones already recorded, and a newly deviating case
 	// gets a placeholder that a person has to classify.
-	if os.Getenv("HALITE_YAML_SUITE_REGEN") != "" {
+	if os.Getenv("HALOSTAT_YAML_SUITE_REGEN") != "" {
 		regenerateTable(t, cases, index)
 		return
 	}
@@ -411,7 +411,7 @@ func TestYAMLTestSuiteSummary(t *testing.T) {
 	t.Logf("  agree with the suite:            %d (%.1f%%)", agree, pct(agree, len(cases)))
 	t.Logf("  deliberate, per SPEC 10.1.2/3:   %d", bySpec)
 	t.Logf("  gaps:                            %d", gaps)
-	t.Logf("  conformance where halite claims to conform: %.1f%%", pct(agree, len(cases)-bySpec))
+	t.Logf("  conformance where halostat claims to conform: %.1f%%", pct(agree, len(cases)-bySpec))
 
 	names := make([]string, 0, len(byReason))
 	for k := range byReason {

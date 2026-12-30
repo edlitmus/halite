@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 
 	"context"
 	"encoding/json"

@@ -6,7 +6,7 @@
 // Salt derives this by Python introspection at runtime. Here it is
 // declared at build time, which is what lets the state compiler validate a
 // whole tree without executing anything. SPEC section 15.6. SPEC 11.9's
-// `halite-hub state.compile`, which would gate a tree in CI this way, is
+// `halostat-hub state.compile`, which would gate a tree in CI this way, is
 // not built (DIVERGENCE 6.4); this comment used to say it was.
 package signature
 
@@ -16,7 +16,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Type is a parameter's declared type. The state compiler uses it to
@@ -478,7 +478,7 @@ func coerce(s Signature, p Param, v any) (any, error) {
 			// parameter declared Int takes `days=30` from the command
 			// line, while one declared String keeps `version=1.0` a
 			// string. Without this every numeric parameter was unusable
-			// from `halite-node call`.
+			// from `halostat-node call`.
 			if n, err := strconv.ParseInt(strings.TrimSpace(t), 10, 64); err == nil {
 				return n, nil
 			}

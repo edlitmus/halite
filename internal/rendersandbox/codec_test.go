@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // describeValue renders a parsed value as its types and its contents, so

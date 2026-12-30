@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The kqueue beacon: file notification from the kernel on FreeBSD and

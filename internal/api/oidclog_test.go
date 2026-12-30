@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/log"
+	"github.com/halostat/halostat/internal/log"
 )
 
 // What an unauthenticated caller puts in the callback's `error` and

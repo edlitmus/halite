@@ -46,7 +46,7 @@ func TestADocumentationChangeRunsOnlyTheDocLegs(t *testing.T) {
 		{".github/workflows/ci.yml", false},
 		{"internal/hub/orch.go", false},
 		{"contrib/tofu/README.md", false},
-		{"cmd/halite-node/README.md", false},
+		{"cmd/halostat-node/README.md", false},
 	} {
 		if got := doc.MatchString(c.path); got != c.doc {
 			kind := map[bool]string{true: "documentation", false: "code"}

@@ -1,20 +1,20 @@
 # Runbook: migrating a Salt estate
 
-<!-- abstract: The staged path from an existing Salt estate: audit the tree, stand up halite beside it, prove one machine, widen, switch off, and what is different on the way. -->
+<!-- abstract: The staged path from an existing Salt estate: audit the tree, stand up halostat beside it, prove one machine, widen, switch off, and what is different on the way. -->
 <!-- kind: runbook -->
-<!-- index: migration; migrate; halite-hub migrate; audit; Salt compatibility; SLS tree; compatibility shim; salt://; grains; pillar; --fail-on; bridge skeleton; differential test; coexist; cutover; rollback; vocabulary; publisher_acl; custom modules -->
+<!-- index: migration; migrate; halostat-hub migrate; audit; Salt compatibility; SLS tree; compatibility shim; salt://; grains; pillar; --fail-on; bridge skeleton; differential test; coexist; cutover; rollback; vocabulary; publisher_acl; custom modules -->
 
-**Use this runbook to** move an estate from Salt to halite without a flag day.
+**Use this runbook to** move an estate from Salt to halostat without a flag day.
 It is written for someone who knows Salt well; if you do not, the rest of this
 handbook is the better place to begin.
 
-halite's first goal is that **existing state and pillar trees keep working**:
+halostat's first goal is that **existing state and pillar trees keep working**:
 the YAML dialect (including its quirks), the Jinja dialect, SLS, requisites,
 top files, grains and pillar. What changes is the machinery around the trees.
-The migration is therefore mostly an *audit of differences*, and halite
+The migration is therefore mostly an *audit of differences*, and halostat
 ships the audit.
 
-**You will end with** your trees running under halite on every machine, Salt
+**You will end with** your trees running under halostat on every machine, Salt
 switched off, and a record of what you changed and why.
 
 > **The honest caveat.** The migration tool has been run against two real
@@ -31,32 +31,32 @@ switched off, and a record of what you changed and why.
   the audit tool and the full list of deliberate differences. Read the second's
   "six differences that will actually bite" before you apply anything.
 - **Vocabulary changes** (this is policy, not preference; the old role names are
-  banned from halite's source, configuration and documentation, and accepted
+  banned from halostat's source, configuration and documentation, and accepted
   from your files by a compatibility shim that warns). The translation:
 
-  | Salt | halite |
+  | Salt | halostat |
   |---|---|
   | master | hub | <!-- lexicon:allow -->
   | minion | node | <!-- lexicon:allow -->
   | minion key acceptance | enrolment | <!-- lexicon:allow -->
   | syndic | relay |
-  | `salt-key` | `halite-hub keys` |
-  | `salt` | `halite-hub run` |
-  | `salt-call` | `halite-node call` (or `halite-node state apply --local`) |
-  | `salt-run` | `halite-hub runner` and `halite-hub orch` |
-  | `salt-ssh` | `halite-hub ssh` |
+  | `salt-key` | `halostat-hub keys` |
+  | `salt` | `halostat-hub run` |
+  | `salt-call` | `halostat-node call` (or `halostat-node state apply --local`) |
+  | `salt-run` | `halostat-hub runner` and `halostat-hub orch` |
+  | `salt-ssh` | `halostat-hub ssh` |
   | `salt-cp` | not built |
   | `saltenv` | `env` (the old name is accepted in templates and `salt://` URLs) |
-  | `salt://` | unchanged; `halite://` is the same |
+  | `salt://` | unchanged; `halostat://` is the same |
   | `publisher_acl`, `external_auth`, `peer`, `peer_run` | `policy.yaml` ([chapter 26](26-authorization.md)) |
   | blacklist, whitelist | denylist, allowlist | <!-- lexicon:allow -->
 
   The retained words are the accurate ones: **grains, pillar, mine, state, top
   file, SLS, highstate, beacon, reactor, orchestration, runner, returner,
   requisite**.
-- A **place to run both**: they share a machine happily. halite's hub does not
-  use Salt's ports; its configuration lives in `/etc/halite`
-  (`/usr/local/etc/halite` on a BSD); and its tree can be the very directory
+- A **place to run both**: they share a machine happily. halostat's hub does not
+  use Salt's ports; its configuration lives in `/etc/halostat`
+  (`/usr/local/etc/halostat` on a BSD); and its tree can be the very directory
   Salt reads.
 - A **representative sample** of machines, including the awkward ones.
 
@@ -65,7 +65,7 @@ switched off, and a record of what you changed and why.
 ### 1. Audit the tree (no machine involved)
 
 ```sh
-halite-hub migrate /srv/salt --pillar-root /srv/pillar --salt-config /path/to/your/salt/server/config
+halostat-hub migrate /srv/salt --pillar-root /srv/pillar --salt-config /path/to/your/salt/server/config
 ```
 
 It reads your trees and your Salt configuration, and prints a report. This one
@@ -73,7 +73,7 @@ is from a small deliberately-flawed tree:
 
 ```
 Migration report for /…/srv/salt
-  by halite-hub 0.2.0
+  by halostat-hub 0.2.0
   2 state files, 2 pillar files
   pillar read from /…/srv/pillar
 
@@ -176,7 +176,7 @@ reasons, is in the migration guide):
    misreported in Salt).
 8. **Authorization is rewritten.** `functions: ['*']` does not grant
    `cmd.run`.
-9. **Events** live under `halite/…`; set `event_tag_compat: true` while a
+9. **Events** live under `halostat/…`; set `event_tag_compat: true` while a
    consumer still expects the old tags.
 10. **Nodes dial the hub on one port (4510).** Nothing else needs opening.
 
@@ -198,7 +198,7 @@ This is the step not to skip. Ask both systems what they would do, and compare:
 
 ```sh
 salt-call --local state.apply test=True          # what Salt says
-halite-node state apply --test                    # what halite says
+halostat-node state apply --test                    # what halostat says
 ```
 
 A difference is a finding: either a deliberate difference in the guide, or a
@@ -216,7 +216,7 @@ days. Compare the machine's behaviour, not just the reports.
 
 ### 7. Move the schedule
 
-Replace Salt's schedule entries with halite's (`schedule:` in `node.yaml`,
+Replace Salt's schedule entries with halostat's (`schedule:` in `node.yaml`,
 [chapter 23](23-scheduler-and-returners.md)) or a systemd timer / cron line,
 with `splay`. Re-create beacons and reactors. Reactions run as principals now,
 so each needs a policy role ([chapter 20](20-reactors.md)).
@@ -229,7 +229,7 @@ report. Keep Salt running on the machines not yet moved.
 
 ### 9. Turn Salt off
 
-When a node has run clean under halite for a defined period: stop and disable
+When a node has run clean under halostat for a defined period: stop and disable
 its Salt agent, remove its key on the old Salt server, and remove the old packages
 at your leisure. Keep the old Salt server read-only for a while: it holds the old
 job history. Remember `salt-cp`-style file pushing is not built; and
@@ -237,15 +237,15 @@ job history. Remember `salt-cp`-style file pushing is not built; and
 
 ### Rolling back
 
-At every stage, the way back is the previous stage: halite's agent is a
+At every stage, the way back is the previous stage: halostat's agent is a
 separate program with its own state, so removing it leaves Salt untouched, and
-a machine can be returned to Salt by stopping `halite-node`. Do not remove
+a machine can be returned to Salt by stopping `halostat-node`. Do not remove
 Salt's agent from a machine until you are certain you are not going back.
 
 ## Verify
 
-- [ ] `halite-hub migrate` exits `0` at your chosen threshold, in CI.
-- [ ] For each class of machine, `halite-node state apply --test` agrees with
+- [ ] `halostat-hub migrate` exits `0` at your chosen threshold, in CI.
+- [ ] For each class of machine, `halostat-node state apply --test` agrees with
       Salt, or each difference is explained in your record.
 - [ ] A second apply exits `2` on every migrated class.
 - [ ] Reactions, beacons, schedules and returners have been rebuilt and
@@ -275,7 +275,7 @@ Salt's agent from a machine until you are certain you are not going back.
 For planning, the larger absences today (the ledger is the authority):
 
 - most **external pillar** sources (one ships; others are extensions you write);
-- **`halite-hub files`** (the `salt-cp` direction);
+- **`halostat-hub files`** (the `salt-cp` direction);
 - **most Windows modules**, and the cloud / virtualization / network-device
   families;
 - **`salt.parallel`** and the **`queue`** orchestration option, the durable
@@ -288,7 +288,7 @@ For planning, the larger absences today (the ledger is the authority):
 
 ## Key ideas
 
-- The migration is an **audit of differences**, run by `halite-hub migrate`
+- The migration is an **audit of differences**, run by `halostat-hub migrate`
   against your trees, with a gating exit status.
 - **Run both**, side by side; prove **one** machine; compare `--test` against
   Salt; require **exit 2** on the second apply; then widen by class.

@@ -1,8 +1,8 @@
 package builtin
 
 import (
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winreg"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winreg"
 )
 
 // The Windows half of win_registry. internal/winreg holds the registry

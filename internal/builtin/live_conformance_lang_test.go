@@ -7,9 +7,9 @@ import (
 	"runtime"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The six language-manager states: `gem`, `npm` and `pip`.
@@ -217,7 +217,7 @@ func npmCases() []liveCase {
 		if err != nil {
 			return "", err
 		}
-		manifest := `{"name":"halite-conformance","version":"1.0.0","private":true}`
+		manifest := `{"name":"halostat-conformance","version":"1.0.0","private":true}`
 		if err := os.WriteFile(filepath.Join(dir, "package.json"),
 			[]byte(manifest+"\n"), 0o644); err != nil {
 			return "", err

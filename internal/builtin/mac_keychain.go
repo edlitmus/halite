@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_keychain, SPEC section 15.3's macOS row.
@@ -262,7 +262,7 @@ func macKeychainList(c *exec.Context, domain string) ([]any, error) {
 //	found.
 //
 // **root is such an account on a stock Mac**, and root is what
-// halite-node runs as. So `mac_keychain.default_keychain` failed on
+// halostat-node runs as. So `mac_keychain.default_keychain` failed on
 // every real node, while working perfectly for the developer running
 // the tests from a login session. It was found by running this
 // package's existing read test under `sudo` for the first time --

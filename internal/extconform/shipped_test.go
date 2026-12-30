@@ -12,7 +12,7 @@ import (
 
 // The extensions this project ships have to pass their own harness.
 //
-// Both are documentation as much as code: `cmd/halite-ext-aws-secrets`
+// Both are documentation as much as code: `cmd/halostat-ext-aws-secrets`
 // is what `docs/extensions.md` walks through, and the Python one exists
 // to show the protocol needs no Go. An example that has quietly stopped
 // conforming teaches the wrong thing to everyone who copies it, and
@@ -63,7 +63,7 @@ func TestTheGoExtensionConforms(t *testing.T) {
 		name += ".exe"
 	}
 	path := filepath.Join(dir, name)
-	build := exec.Command("go", "build", "-o", path, "../../cmd/halite-ext-aws-secrets")
+	build := exec.Command("go", "build", "-o", path, "../../cmd/halostat-ext-aws-secrets")
 	build.Stderr = os.Stderr
 	if err := build.Run(); err != nil {
 		t.Fatalf("building it: %v", err)

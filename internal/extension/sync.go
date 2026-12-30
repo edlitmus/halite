@@ -8,8 +8,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // ExtPrefix is where bundles live on the file server, as SPEC 24.4
@@ -144,7 +144,7 @@ func (s *Syncer) syncOne(name, version string, files []SourceFile) Change {
 		return change
 	}
 
-	staging, err := os.MkdirTemp(filepath.Dir(s.Dir), "halite-ext-staging-*")
+	staging, err := os.MkdirTemp(filepath.Dir(s.Dir), "halostat-ext-staging-*")
 	if err != nil {
 		change.Status, change.Reason = "refused", err.Error()
 		return change

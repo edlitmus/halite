@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **A node cannot answer for a job it was not sent** (issue 321, M-12).
@@ -52,7 +52,7 @@ func TestAReturnFromANodeOutsideTheJobIsRefused(t *testing.T) {
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	for _, e := range readEvents(t, l.operator(t, "ed"), []string{"halite/job/" + res.JID + "/ret/*"}) {
+	for _, e := range readEvents(t, l.operator(t, "ed"), []string{"halostat/job/" + res.JID + "/ret/*"}) {
 		if strings.HasSuffix(e.Tag, "/web2.example") {
 			t.Errorf("the bus carries %s", e.Tag)
 		}

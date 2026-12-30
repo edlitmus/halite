@@ -1,4 +1,4 @@
-// Package migrate audits an existing Salt tree and reports what halite can
+// Package migrate audits an existing Salt tree and reports what halostat can
 // compile as written, what has to be translated, and what it does not
 // support at all.
 //
@@ -19,13 +19,13 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/config"
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/config"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Category names a kind of finding, and is what the effort estimate counts.
@@ -402,7 +402,7 @@ func auditCustomModuleDir(rep *Report, root, path, rel string) {
 		// TrimPrefix("_modules", "_") is "modules", which read "a
 		// Python modules cannot be loaded", and trimming a trailing "s"
 		// to fix that turns "_pillar" into "_pilla".
-		msg := fmt.Sprintf("a Python file in %s/ cannot be loaded; halite has no in-process plugin loading",
+		msg := fmt.Sprintf("a Python file in %s/ cannot be loaded; halostat has no in-process plugin loading",
 			dir)
 		if len(module.Functions) > 0 {
 			msg += fmt.Sprintf(" (%d function(s): %s)",
@@ -621,7 +621,7 @@ func auditYAMLVariant(rep *Report, rel, stripped string) {
 		case yaml.WarnOctalImplicit:
 			action = "Quote the value; an unquoted 0644 is read as the decimal 420. SPEC section 10.1.3."
 		case yaml.WarnSexagesimal:
-			action = "Quote the value; halite reads it as a string where YAML 1.1 would read a number. SPEC section 10.1.2."
+			action = "Quote the value; halostat reads it as a string where YAML 1.1 would read a number. SPEC section 10.1.2."
 		}
 		rep.Findings = append(rep.Findings, Finding{
 			Category: CatYAML, Severity: sev, File: rel, Line: w.Pos.Line, Col: w.Pos.Col,
@@ -638,7 +638,7 @@ func auditYAMLVariant(rep *Report, rel, stripped string) {
 	if ok {
 		f.Line, f.Col, f.Msg = ye.Pos.Line, ye.Pos.Col, ye.Msg
 		if strings.Contains(ye.Msg, "unsupported tag") {
-			f.Action = "halite constructs only the nine types of SPEC section 10.1.1; a Python tag is refused by design."
+			f.Action = "halostat constructs only the nine types of SPEC section 10.1.1; a Python tag is refused by design."
 		}
 	}
 	// With templating stripped the file may legitimately not parse, so
@@ -1015,7 +1015,7 @@ func auditConfig(rep *Report, path string) {
 	}
 	for _, r := range cfg.Shim.Translated {
 		sev := Note
-		action := fmt.Sprintf("halite calls it %q. The compatibility shim is removed in %s.", r.Halite, config.ShimRemovalVersion)
+		action := fmt.Sprintf("halostat calls it %q. The compatibility shim is removed in %s.", r.Halostat, config.ShimRemovalVersion)
 		cat := CatConfig
 		if note := blackoutTranslationNote(r.Salt); note != "" {
 			// Review rather than note: the conversion is a rename, but
@@ -1023,7 +1023,7 @@ func auditConfig(rep *Report, path string) {
 			// a node that ran everything starts refusing jobs.
 			sev, action = Review, action+note
 		}
-		if r.Halite == "policy" {
+		if r.Halostat == "policy" {
 			// This line used to say the key was "Translated into a draft
 			// RBAC rule; review it before it is applied." Nothing drafts
 			// one, here or anywhere: the report carries no policy, and
@@ -1039,7 +1039,7 @@ func auditConfig(rep *Report, path string) {
 			// runs with the key present, and it is the operator's own
 			// policy file, not this key, that decides what is allowed. A
 			// translator would be the larger fix and is not this one; a
-			// Salt ACL and a halite rule differ in shape enough (regex
+			// Salt ACL and a halostat rule differ in shape enough (regex
 			// targets, `.*` grants that here would include `cmd.run`)
 			// that a mechanical one would be a claim of its own.
 			sev, cat = Review, CatACL
@@ -1056,7 +1056,7 @@ func auditConfig(rep *Report, path string) {
 	for _, r := range cfg.Shim.Refused {
 		rep.Findings = append(rep.Findings, Finding{
 			Category: CatConfig, Severity: Blocking, File: path, Subject: r.Salt,
-			Msg:    fmt.Sprintf("configuration key %q has no halite equivalent", r.Salt),
+			Msg:    fmt.Sprintf("configuration key %q has no halostat equivalent", r.Salt),
 			Action: r.Reason,
 		})
 	}
@@ -1064,7 +1064,7 @@ func auditConfig(rep *Report, path string) {
 		rep.Findings = append(rep.Findings, Finding{
 			Category: CatConfig, Severity: Note, File: path, Subject: u,
 			Msg:    fmt.Sprintf("configuration key %q is not recognised and would be ignored", u),
-			Action: "Confirm it is obsolete, or open an issue if halite should honour it.",
+			Action: "Confirm it is obsolete, or open an issue if halostat should honour it.",
 		})
 	}
 	auditConfigBlackout(rep, path, cfg)

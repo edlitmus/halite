@@ -86,7 +86,7 @@ const (
 // that every refusal names the way off it rather than only the rule.
 func errP256(what string) error {
 	return fmt.Errorf("%s is P-256, and this build issues only %s (SPEC 7.1, CNSA 1.0, DIVERGENCE 5.789); "+
-		"an estate whose enrollment CA is P-256 moves with `halite-hub keys rotate-ca begin`, "+
+		"an estate whose enrollment CA is P-256 moves with `halostat-hub keys rotate-ca begin`, "+
 		"and a node moves to P-384 at its next renewal", what, ECDSAP384)
 }
 
@@ -515,7 +515,7 @@ func (ca *CA) IssueHub(key crypto.Signer, names []string, lifetime time.Duration
 	dns, ips := splitNames(names)
 	tmpl := &x509.Certificate{
 		SerialNumber: serial,
-		Subject:      pkix.Name{CommonName: "halite hub"},
+		Subject:      pkix.Name{CommonName: "halostat hub"},
 		DNSNames:     dns,
 		IPAddresses:  ips,
 		NotBefore:    now.Add(-IssueBackdate),

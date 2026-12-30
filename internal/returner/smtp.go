@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/job"
 )
 
 func init() {
@@ -67,7 +67,7 @@ func (r *smtpReturner) subject(detail string) string {
 	if r.opts.SMTPSubject != "" {
 		return r.opts.SMTPSubject
 	}
-	return "halite: " + detail
+	return "halostat: " + detail
 }
 
 func (r *smtpReturner) send(ctx context.Context, subject string, body []byte) error {

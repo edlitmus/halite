@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // These check the per-platform tables from whatever host is running,
@@ -37,7 +37,7 @@ func TestTheSysctlFileIsRightForEveryPlatform(t *testing.T) {
 	for goos, want := range map[string]string{
 		// Linux has a drop-in directory, and using it keeps an estate's
 		// setting out of the file the distribution also edits.
-		"linux": "/etc/sysctl.d/99-halite.conf",
+		"linux": "/etc/sysctl.d/99-halostat.conf",
 		// The BSDs and macOS have one file.
 		"freebsd":   "/etc/sysctl.conf",
 		"openbsd":   "/etc/sysctl.conf",

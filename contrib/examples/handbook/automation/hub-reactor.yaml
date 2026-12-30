@@ -1,13 +1,13 @@
 # The reactor: section of hub.yaml.
 reactor:
   # The Salt-shaped form: a tag glob and the reaction files it runs.
-  - 'halite/node/*/start':
-      - /etc/halite/reactor/node-started.sls
+  - 'halostat/node/*/start':
+      - /etc/halostat/reactor/node-started.sls
 
   # The form that carries the controls and the identity.
-  - tag: 'halite/beacon/*/filechanges/**'
+  - tag: 'halostat/beacon/*/filechanges/**'
     sls:
-      - /etc/halite/reactor/config-changed.sls
+      - /etc/halostat/reactor/config-changed.sls
     principal: 'reactor:watch'
     debounce: 5s
     dedupe_window: 30s

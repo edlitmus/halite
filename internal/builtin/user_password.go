@@ -7,7 +7,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // Setting a password means handling a hash, and the obvious ways of doing

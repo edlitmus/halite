@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // The protocol operations SPEC 23.3 names, and no others.

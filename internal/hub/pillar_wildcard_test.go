@@ -6,10 +6,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // pillarWildcardPolicy grants star everything by `*` and named the
@@ -46,7 +46,7 @@ bindings:
 
 // **No route through the hub reads pillar on a wildcard grant**
 // (DIVERGENCE 5.563). The hub's CallRunner asked the policy without the
-// flag that `GET /v1/pillar/{id}` set, so `halite-hub runner
+// flag that `GET /v1/pillar/{id}` set, so `halostat-hub runner
 // pillar.show_pillar`, a reactor's `runner.` reaction and an
 // orchestration's `salt.runner` step were all granted it by
 // `runners: ['*']`; and a job of `pillar.items` was granted by
@@ -60,7 +60,7 @@ func TestNoHubRouteReadsPillarOnAWildcard(t *testing.T) {
 	named := l.operator(t, "named")
 	ctx := context.Background()
 
-	// The operator's runner call: `halite-hub runner`, and what the API
+	// The operator's runner call: `halostat-hub runner`, and what the API
 	// forwards.
 	_, err := star.Runner(ctx, transport.RunnerRequest{Fun: "pillar.show_pillar", Arg: []string{"web1.example"}})
 	if err == nil || !strings.Contains(err.Error(), "wildcard") {
@@ -107,7 +107,7 @@ func TestAReactorCannotReadPillarOnAWildcard(t *testing.T) {
 				"leak.sls": "read_it:\n  runner.pillar.show_pillar:\n    - args:\n        node: web1.example\n",
 			}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/leak.sls']
     principal: '`+c.principal+`'
 `)
@@ -115,7 +115,7 @@ reactor:
 			l.enrolled(t, "web1.example")
 
 			res, err := l.operator(t, "named").Runner(context.Background(), runnerRequest("reactor.test", map[string]any{
-				"tag":  "halite/beacon/web1.example/x",
+				"tag":  "halostat/beacon/web1.example/x",
 				"node": "web1.example",
 				"data": map[string]any{"id": "web1.example"},
 			}))
@@ -139,7 +139,7 @@ reactor:
 			defer cancel()
 			r.start(ctx)
 			r.Offer(&eventbus.Event{
-				Tag: "halite/beacon/web1.example/x", Node: "web1.example",
+				Tag: "halostat/beacon/web1.example/x", Node: "web1.example",
 				Data: map[string]any{"id": "web1.example"},
 			})
 			var did []ReactionResult

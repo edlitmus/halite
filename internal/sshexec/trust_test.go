@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // Whether a cached binary can have been planted by another account.
@@ -62,10 +62,10 @@ func newHarness(t *testing.T, thinDir string) *harness {
 	ssh := filepath.Join(bin, "ssh")
 	// The last argument is the remote command: `/bin/sh -s` with a
 	// script on stdin, or the job's invocation with the job on stdin.
-	// HALITE_TEST_TARGET_SH runs the scripts under another shell --
+	// HALOSTAT_TEST_TARGET_SH runs the scripts under another shell --
 	// dash, ksh, a `bash --posix` -- which is the nearest this gets to a
 	// target whose /bin/sh is not this machine's.
-	shell := os.Getenv("HALITE_TEST_TARGET_SH")
+	shell := os.Getenv("HALOSTAT_TEST_TARGET_SH")
 	if shell == "" {
 		shell = "/bin/sh"
 	}
@@ -75,7 +75,7 @@ func newHarness(t *testing.T, thinDir string) *harness {
 	scp := filepath.Join(bin, "scp")
 	writeExec(t, scp, "#!/bin/sh\nfor a; do src=$dst; dst=$a; done\nexec cp \"$src\" \"${dst#*:}\"\n")
 
-	binary := filepath.Join(bin, "halite-node")
+	binary := filepath.Join(bin, "halostat-node")
 	writeExec(t, binary, "#!/bin/sh\ncat >/dev/null\necho '"+begin+"'\necho '{\"from\":\"pushed\"}'\necho '"+end+"'\n")
 	digest, err := digestOf(binary)
 	if err != nil {
@@ -158,7 +158,7 @@ func mkdir(t *testing.T, path string, mode os.FileMode) string {
 }
 
 func TestAnAgentlessRunPushesThenUsesItsCache(t *testing.T) {
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	h := newHarness(t, dir)
 
 	first := h.run()
@@ -198,45 +198,45 @@ func TestABinaryPlantedWhereAnotherAccountCouldWriteIsNotRun(t *testing.T) {
 		why string
 	}{
 		{"a world-writable thin_dir", func(h *harness, root string) string {
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o777)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o777)
 			h.plant(dir, 0o755)
 			return dir
-		}, "/halite-thin: accounts other than its owner may write to it (drwxrwxrwx"},
+		}, "/halostat-thin: accounts other than its owner may write to it (drwxrwxrwx"},
 		{"a group-writable thin_dir", func(h *harness, root string) string {
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o770)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o770)
 			h.plant(dir, 0o755)
 			return dir
-		}, "/halite-thin: accounts other than its owner may write to it (drwxrwx---"},
+		}, "/halostat-thin: accounts other than its owner may write to it (drwxrwx---"},
 		{"a sticky world-writable thin_dir", func(h *harness, root string) string {
 			// Sticky excuses a parent, never thin_dir itself: in a
 			// sticky directory anybody may still add a file.
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o777|os.ModeSticky)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o777|os.ModeSticky)
 			h.plant(dir, 0o755)
 			return dir
-		}, "/halite-thin: accounts other than its owner may write to it (drwxrwxrwt"},
+		}, "/halostat-thin: accounts other than its owner may write to it (drwxrwxrwt"},
 		{"a group-writable binary", func(h *harness, root string) string {
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o700)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o700)
 			h.plant(dir, 0o775)
 			return dir
-		}, "/halite-thin/" + "<digest>" + ": accounts other than its owner may write to it (-rwxrwxr-x"},
+		}, "/halostat-thin/" + "<digest>" + ": accounts other than its owner may write to it (-rwxrwxr-x"},
 		{"a world-writable binary", func(h *harness, root string) string {
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o700)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o700)
 			h.plant(dir, 0o757)
 			return dir
-		}, "/halite-thin/" + "<digest>" + ": accounts other than its owner may write to it (-rwxr-xrwx"},
+		}, "/halostat-thin/" + "<digest>" + ": accounts other than its owner may write to it (-rwxr-xrwx"},
 		{"a binary that is a link", func(h *harness, root string) string {
 			elsewhere := mkdir(t, filepath.Join(root, "elsewhere"), 0o700)
 			planted := h.plant(elsewhere, 0o755)
-			dir := mkdir(t, filepath.Join(root, "halite-thin"), 0o700)
+			dir := mkdir(t, filepath.Join(root, "halostat-thin"), 0o700)
 			if err := os.Symlink(planted, filepath.Join(dir, h.digest)); err != nil {
 				t.Fatal(err)
 			}
 			return dir
-		}, "/halite-thin/" + "<digest>" + ": it is not a regular file (l"},
+		}, "/halostat-thin/" + "<digest>" + ": it is not a regular file (l"},
 		{"a thin_dir that is a link to a writable directory", func(h *harness, root string) string {
 			writable := mkdir(t, filepath.Join(root, "writable"), 0o777)
 			h.plant(writable, 0o755)
-			dir := filepath.Join(root, "halite-thin")
+			dir := filepath.Join(root, "halostat-thin")
 			if err := os.Symlink(writable, dir); err != nil {
 				t.Fatal(err)
 			}
@@ -244,7 +244,7 @@ func TestABinaryPlantedWhereAnotherAccountCouldWriteIsNotRun(t *testing.T) {
 		}, "/writable: accounts other than its owner may write to it (drwxrwxrwx"},
 		{"a parent that is world-writable and not sticky", func(h *harness, root string) string {
 			parent := mkdir(t, filepath.Join(root, "shared"), 0o777)
-			dir := mkdir(t, filepath.Join(parent, "halite-thin"), 0o700)
+			dir := mkdir(t, filepath.Join(parent, "halostat-thin"), 0o700)
 			h.plant(dir, 0o755)
 			return dir
 		}, "/shared: accounts other than its owner may write to it (drwxrwxrwx"},
@@ -264,7 +264,7 @@ func TestABinaryPlantedWhereAnotherAccountCouldWriteIsNotRun(t *testing.T) {
 			if why := strings.ReplaceAll(tc.why, "<digest>", h.digest); !strings.Contains(r.Err.Error(), why) {
 				t.Errorf("refused, but not for %q:\n%v", why, r.Err)
 			}
-			for _, want := range []string{"web1.example", "cannot be trusted", "thin_dir", "halite: refusing"} {
+			for _, want := range []string{"web1.example", "cannot be trusted", "thin_dir", "halostat: refusing"} {
 				if !strings.Contains(r.Err.Error(), want) {
 					t.Errorf("the refusal does not mention %q:\n%v", want, r.Err)
 				}
@@ -291,7 +291,7 @@ func TestAThinDirOwnedByAnotherAccountIsRefused(t *testing.T) {
 	}
 	for _, planted := range []bool{true, false} {
 		h := newHarness(t, "")
-		dir := mkdir(t, filepath.Join(privateTempDir(t), "halite-thin"), 0o700)
+		dir := mkdir(t, filepath.Join(privateTempDir(t), "halostat-thin"), 0o700)
 		if planted {
 			h.plant(dir, 0o700)
 		}
@@ -312,12 +312,12 @@ func TestAThinDirOwnedByAnotherAccountIsRefused(t *testing.T) {
 }
 
 // `/var/tmp` itself is world-writable. It is sticky, so nobody but its
-// owner may rename or remove `halite-thin` inside it, and that is what
+// owner may rename or remove `halostat-thin` inside it, and that is what
 // makes it an acceptable parent. Without this the default would refuse
 // on every machine.
 func TestAStickySharedParentIsAccepted(t *testing.T) {
 	parent := mkdir(t, filepath.Join(privateTempDir(t), "var-tmp"), 0o777|os.ModeSticky)
-	h := newHarness(t, filepath.Join(parent, "halite-thin"))
+	h := newHarness(t, filepath.Join(parent, "halostat-thin"))
 	if r := h.run(); r.Err != nil || !r.Pushed {
 		t.Fatalf("a run under a sticky parent: pushed=%v err=%v", r.Pushed, r.Err)
 	}
@@ -332,7 +332,7 @@ func TestAStickySharedParentIsAccepted(t *testing.T) {
 // repairing it would mean deciding which of its entries to believe.
 // Before this change `prepare` quietly `chmod 700`ed it.
 func TestAThinDirOfOurOwnThatOthersMayWriteIsRefused(t *testing.T) {
-	dir := mkdir(t, filepath.Join(privateTempDir(t), "halite-thin"), 0o777)
+	dir := mkdir(t, filepath.Join(privateTempDir(t), "halostat-thin"), 0o777)
 	h := newHarness(t, dir)
 	r := h.run()
 	if r.Err == nil || !strings.Contains(r.Err.Error(), "accounts other than its owner may write to it") {
@@ -344,7 +344,7 @@ func TestAThinDirOfOurOwnThatOthersMayWriteIsRefused(t *testing.T) {
 // a new directory comes from `mkdir -p` with the umask's mode, and the
 // `chmod 700` after the owner check is what makes it private.
 func TestANewThinDirIsMadePrivate(t *testing.T) {
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	h := newHarness(t, dir)
 	if r := h.run(); r.Err != nil || !r.Pushed {
 		t.Fatalf("pushed=%v err=%v", r.Pushed, r.Err)
@@ -361,7 +361,7 @@ func TestANewThinDirIsMadePrivate(t *testing.T) {
 // A binary in a trusted place whose content is not its name is replaced,
 // not run: the hash is taken in the same script as the check.
 func TestACachedBinaryThatIsNotItsDigestIsReplaced(t *testing.T) {
-	dir := mkdir(t, filepath.Join(privateTempDir(t), "halite-thin"), 0o700)
+	dir := mkdir(t, filepath.Join(privateTempDir(t), "halostat-thin"), 0o700)
 	h := newHarness(t, dir)
 	h.plant(dir, 0o700)
 
@@ -397,7 +397,7 @@ func TestARootOwnedBinaryIsTrusted(t *testing.T) {
 }
 
 func TestARelativeThinDirIsRefusedBeforeConnecting(t *testing.T) {
-	h := newHarness(t, "halite-thin")
+	h := newHarness(t, "halostat-thin")
 	h.o.SSH = filepath.Join(privateTempDir(t), "no-such-ssh")
 	r := h.run()
 	if r.Err == nil || !strings.Contains(r.Err.Error(), "not an absolute path") {
@@ -424,7 +424,7 @@ func TestARelativeThinDirIsRefusedBeforeConnecting(t *testing.T) {
 // no local file it then runs: its only execs are the system's `ssh` and
 // `scp`. DIVERGENCE 5.332.
 func TestConcurrentRunsAgainstOneMachineBothSucceed(t *testing.T) {
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	var wg sync.WaitGroup
 	results := make([]Result, 6)
 	harnesses := make([]*harness, len(results))
@@ -452,19 +452,19 @@ func TestConcurrentRunsAgainstOneMachineBothSucceed(t *testing.T) {
 // 2 on it. This is the deterministic half of the concurrent test above,
 // which passed locally and failed in CI on timing.
 func TestTheProbeNameIsNotFixed(t *testing.T) {
-	dir := mkdir(t, filepath.Join(privateTempDir(t), "halite-thin"), 0o700)
-	if err := os.Mkdir(filepath.Join(dir, ".halite-probe"), 0o700); err != nil {
+	dir := mkdir(t, filepath.Join(privateTempDir(t), "halostat-thin"), 0o700)
+	if err := os.Mkdir(filepath.Join(dir, ".halostat-probe"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	h := newHarness(t, dir)
 	if _, err := h.o.prepare(context.Background(), h.target, dir); err != nil {
-		t.Fatalf("a taken `.halite-probe` stopped the run: %v", err)
+		t.Fatalf("a taken `.halostat-probe` stopped the run: %v", err)
 	}
 }
 
 // The staging file is made by mktemp, not computed from the digest.
 func TestTheStagingNameIsNotPredictable(t *testing.T) {
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	h := newHarness(t, dir)
 	first, err := h.o.prepare(context.Background(), h.target, dir)
 	if err != nil {

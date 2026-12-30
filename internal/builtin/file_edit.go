@@ -9,11 +9,11 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerFileEdit installs the in-place editing half of the file module:
@@ -460,7 +460,7 @@ func fileRenameState(c *exec.Context, args *value.Map) (states.Result, error) {
 	// disk on the copy across filesystems -- had already lost it.
 	aside := ""
 	if destExists {
-		aside = "." + dbase + ".halite-old-" + randomSuffix()
+		aside = "." + dbase + ".halostat-old-" + randomSuffix()
 		asidePath := filepath.Join(filepath.Dir(dest), aside)
 		if err := renameBetween(dstRoot, dbase, dstRoot, aside, dest, asidePath); err != nil {
 			return states.False(fmt.Sprintf("%s could not be moved aside to make way for the move: %v", dest, err)), nil
@@ -534,7 +534,7 @@ func compilePattern(pattern string, flags []string) (*regexp.Regexp, error) {
 		case "DOTALL", "S":
 			dotAll = true
 		default:
-			return nil, fmt.Errorf("unknown pattern flag %q; halite accepts ignorecase, multiline, and dotall", f)
+			return nil, fmt.Errorf("unknown pattern flag %q; halostat accepts ignorecase, multiline, and dotall", f)
 		}
 	}
 	// Multiline is the default for a file edit, because a pattern written
@@ -717,9 +717,9 @@ func pythonGroupRefs(repl string) string {
 //
 //	file.append:
 //	  - text: |
-//	      Managed by halite
+//	      Managed by halostat
 //
-// hands this function `"Managed by halite\n"` -- one element with a
+// hands this function `"Managed by halostat\n"` -- one element with a
 // newline inside it, which never matched a line of the file and was
 // therefore appended on every run. The file grew forever and nothing
 // reported it: a state that cannot converge is worse than one that fails.

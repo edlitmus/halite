@@ -17,9 +17,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // MaxTokenTTL is SPEC 7.3's ceiling. A token cannot be created without
@@ -33,7 +33,7 @@ const tokenBytes = 32
 //
 // It exists so that a secret never begins with a hyphen. The random part
 // is unpadded base64url, whose alphabet includes `-`, so one token in 64
-// began with one, and `halite-node enroll --token SECRET` -- the form an
+// began with one, and `halostat-node enroll --token SECRET` -- the form an
 // operator, a cloud-init script and the rc script before 5.666 all write
 // -- then read the secret as a flag and refused it (DIVERGENCE 5.429,
 // 5.666, 5.674). The CLI is right to: a value after a space that begins

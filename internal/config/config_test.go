@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func write(t *testing.T, path, content string) {
@@ -108,12 +108,12 @@ nonsense_key: 1
 	if !strings.Contains(joined, ShimRemovalVersion) {
 		t.Errorf("warnings must name the removal version: %s", joined)
 	}
-	// A key that is neither halite's nor Salt's is reported, not silently
+	// A key that is neither halostat's nor Salt's is reported, not silently
 	// dropped.
 	if len(cfg.Shim.Unknown) != 1 || cfg.Shim.Unknown[0] != "nonsense_key" {
 		t.Errorf("unknown = %v", cfg.Shim.Unknown)
 	}
-	// A key halite already owns is not reported as translated.
+	// A key halostat already owns is not reported as translated.
 	if got := cfg.Map("grains"); got == nil {
 		t.Error("grains should pass through untouched")
 	}
@@ -187,7 +187,7 @@ func TestACLWarningsDoNotClaimATranslation(t *testing.T) {
 	}
 	seen := 0
 	for _, w := range cfg.Warnings {
-		if !strings.Contains(w, `halite calls it "policy"`) {
+		if !strings.Contains(w, `halostat calls it "policy"`) {
 			continue
 		}
 		seen++
@@ -278,24 +278,24 @@ func TestKeyTableCoversTheShimTargets(t *testing.T) {
 	// Every key the shim renames into must be a key some role recognises,
 	// or the loader would report the translated key as unknown.
 	for _, r := range Renames() {
-		if r.Halite == r.Salt || r.Halite == "policy" {
+		if r.Halostat == r.Salt || r.Halostat == "policy" {
 			continue
 		}
 		known := false
 		for _, role := range []Role{Node, Hub, API} {
-			if IsKnownKey(role, r.Halite) {
+			if IsKnownKey(role, r.Halostat) {
 				known = true
 				break
 			}
 		}
 		if !known {
-			t.Errorf("the shim renames %q to %q, which no role recognises", r.Salt, r.Halite)
+			t.Errorf("the shim renames %q to %q, which no role recognises", r.Salt, r.Halostat)
 		}
 	}
 }
 
 // A key that names a location holds a path, and the path is not the
-// secret. Redacting it turns "the secret at /etc/halite/deploy.secret is
+// secret. Redacting it turns "the secret at /etc/halostat/deploy.secret is
 // mode 644" into a diagnostic with the one fact an operator needed taken
 // out of it — which is how this was found.
 func TestAKeyNamingAFileIsNotItselfSecret(t *testing.T) {
@@ -364,8 +364,8 @@ func TestASecretFilesContentsAreRefusedWhenReadable(t *testing.T) {
 }
 
 // A Salt configuration file read in place brings its drop-in directory,
-// as Salt's own does, and as `halite-hub migrate` always assumed; a
-// halite file passed by path keeps <config root>/<role>.d.
+// as Salt's own does, and as `halostat-hub migrate` always assumed; a
+// halostat file passed by path keeps <config root>/<role>.d.
 //
 // The node and hub loaded a `--config /etc/salt/minion` without
 // `minion.d/`, so an estate that keeps `id:` there -- Salt's common
@@ -414,7 +414,7 @@ func TestASaltConfigFileReadsItsDropInsAndAHaliteOneKeepsTheRoots(t *testing.T) 
 		t.Errorf("a Salt master file read %v; its drop-in was missed", hub.Files) // lexicon:allow
 	}
 
-	// A halite file passed by path still takes the root's drop-ins, and
+	// A halostat file passed by path still takes the root's drop-ins, and
 	// node.yaml.d is not consulted.
 	write(filepath.Join(dir, "etc", "node.yaml"), "hub: hub.example\n")
 	write(filepath.Join(dir, "etc", "node.yaml.d", "x.yaml"), "node_id: wrong\n")
@@ -423,7 +423,7 @@ func TestASaltConfigFileReadsItsDropInsAndAHaliteOneKeepsTheRoots(t *testing.T) 
 		t.Fatal(err)
 	}
 	if got := cfg.String("node_id", ""); got != "from-root" {
-		t.Errorf("a halite file's drop-ins came from somewhere other than the root: node_id = %q", got)
+		t.Errorf("a halostat file's drop-ins came from somewhere other than the root: node_id = %q", got)
 	}
 }
 

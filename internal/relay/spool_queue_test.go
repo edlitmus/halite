@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // spoolingRelay is relayForTest with one job known to be this relay's and

@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // DefaultSpoolMax bounds what a relay holds while its upstream is

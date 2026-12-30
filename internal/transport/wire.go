@@ -59,7 +59,7 @@ const (
 	// (DIVERGENCE 5.869). From the hub, because the hub's setting is the
 	// one that decides it: a node that assumed its own figure would drop
 	// every healthy stream of a hub set to ping less often.
-	HeaderPingInterval = "X-Halite-Ping-Interval"
+	HeaderPingInterval = "X-Halostat-Ping-Interval"
 	// SilentPings is how many ping intervals of silence end a stream.
 	// Three, so that one ping held up behind a large message, or one
 	// slow scheduling round on a loaded hub, does not.
@@ -96,7 +96,7 @@ const (
 	PathMineGet     = "/v1/mine/get"
 	PathRunners     = "/v1/runners"
 	// PathWhoami answers an operator with the principal its certificate
-	// is, and nothing else: halite-api's readiness asks it, so that
+	// is, and nothing else: halostat-api's readiness asks it, so that
 	// "ready" means the hub accepts the API's certificate (issue 1241).
 	PathWhoami = "/v1/whoami"
 	// PathEvidenceAnchor is where a node reports its evidence head.
@@ -385,7 +385,7 @@ type SubmitRequest struct {
 	Env        string         `json:"env,omitempty"`
 	Test       bool           `json:"test,omitempty"`
 	Offline    string         `json:"offline,omitempty"`
-	// Parallel is `halite-hub run --parallel`. SPEC 9.6.
+	// Parallel is `halostat-hub run --parallel`. SPEC 9.6.
 	Parallel bool `json:"parallel,omitempty"`
 	// OnBehalfOf is who asked the submitter to submit this, for the
 	// audit record. The API fills it in with the operator it
@@ -466,7 +466,7 @@ type RunnerRequest struct {
 // Delegation is who a caller says it is acting for: the operator it
 // authenticated, and the roles that operator's token was issued with.
 //
-// It exists because halite-api calls the hub with its own certificate,
+// It exists because halostat-api calls the hub with its own certificate,
 // and the hub had nothing else to judge. Narrow carried the operator's
 // target scope for the runners that read nodes (M-56), and nothing
 // carried it anywhere else: a runner that dispatches a job authorized
@@ -786,4 +786,4 @@ func PeerCert(r *http.Request) (*x509.Certificate, error) {
 // HeaderEventStart is where on the bus a hub began an event stream, as an
 // offset. A follower that has seen no event yet resumes from it, where
 // asking for `latest` again would skip what happened in between.
-const HeaderEventStart = "Halite-Event-Start"
+const HeaderEventStart = "Halostat-Event-Start"

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The sixteen `iptables` and `nftables` state functions, through SPEC 11.6's
@@ -50,7 +50,7 @@ func netfilterCases() []liveCase {
 // appended to INPUT inside a namespace is harmless, but a case that named a
 // real chain would be one edit away from being harmful if the namespace ever
 // failed open.
-const conformanceChain = "HALITECF"
+const conformanceChain = "HALOSTATCF"
 
 func iptablesCases() []liveCase {
 	r := New()
@@ -352,15 +352,15 @@ func nftablesCases() []liveCase {
 // reason to repeat it rather than share a helper is that the helper names the
 // test it re-runs: `-test.run ^<name>$`. Two tests cannot share one.
 func TestLiveConformanceNetfilter(t *testing.T) {
-	if os.Getenv("HALITE_NETNS_INNER") != "1" {
+	if os.Getenv("HALOSTAT_NETNS_INNER") != "1" {
 		if runtime.GOOS != "linux" {
 			t.Skipf("network namespaces are Linux's, and this is %s", runtime.GOOS)
 		}
-		if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-			t.Skip("set HALITE_SYSTEM_LIVE=1; these drive the real iptables and nft")
+		if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+			t.Skip("set HALOSTAT_SYSTEM_LIVE=1; these drive the real iptables and nft")
 		}
-		if os.Getenv("HALITE_CONFORMANCE_LIVE") != "1" {
-			t.Skip("HALITE_CONFORMANCE_LIVE is not set; see live_conformance_test.go for why " +
+		if os.Getenv("HALOSTAT_CONFORMANCE_LIVE") != "1" {
+			t.Skip("HALOSTAT_CONFORMANCE_LIVE is not set; see live_conformance_test.go for why " +
 				"this suite asks for a second variable")
 		}
 		unshare, err := exec.LookPath("unshare")
@@ -373,7 +373,7 @@ func TestLiveConformanceNetfilter(t *testing.T) {
 		}
 		cmd := exec.Command(unshare, "--net", "--map-root-user", "--",
 			self, "-test.run", "^"+t.Name()+"$", "-test.v", "-test.count=1")
-		cmd.Env = append(os.Environ(), "HALITE_NETNS_INNER=1")
+		cmd.Env = append(os.Environ(), "HALOSTAT_NETNS_INNER=1")
 		out, err := cmd.CombinedOutput()
 		t.Logf("inside the namespace:\n%s", out)
 		if err != nil {
@@ -428,7 +428,7 @@ func TestLiveConformanceNetfilter(t *testing.T) {
 // sixteen cases editing the real firewall and reporting success. That is the
 // same shape as a skip nobody noticed, and it is worth one assertion.
 func TestLiveConformanceNamespaceIsolated(t *testing.T) {
-	if os.Getenv("HALITE_NETNS_INNER") != "1" {
+	if os.Getenv("HALOSTAT_NETNS_INNER") != "1" {
 		t.Skip("this assertion is made by the namespaced child of TestLiveConformanceNetfilter")
 	}
 	root := liveRoot()

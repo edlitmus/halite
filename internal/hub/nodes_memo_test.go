@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // The tests below wait out nodeMemoMargin, the production value, before

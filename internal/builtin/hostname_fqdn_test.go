@@ -3,7 +3,7 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The state, on each platform's own persistent record, moving a node to

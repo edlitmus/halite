@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // A target that is only a list of IDs reads no node's file at all.

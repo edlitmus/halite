@@ -15,7 +15,7 @@ import (
 // where each program writes on Linux, and the sandbox in each systemd
 // unit, which says where it may. The hub's unit ran with
 // ProtectSystem=strict and made writable its StateDirectory=, its
-// LogsDirectory= and /etc/halite/pki -- and not /var/cache/halite, the
+// LogsDirectory= and /etc/halostat/pki -- and not /var/cache/halostat, the
 // default cache_dir. `serve` creates and probe-writes
 // <cache dir>/nodes before it will start, so the stock unit on default
 // paths described a hub that exits at startup. Nothing compared the two;
@@ -32,7 +32,7 @@ import (
 // What it does not check, and cannot from here: that the unit starts
 // under a real systemd, that a ReadWritePaths= entry exists at start
 // (systemd refuses the unit with 226/NAMESPACE when it does not, and
-// `make install` is what creates /etc/halite/pki), and that the
+// `make install` is what creates /etc/halostat/pki), and that the
 // directory is owned by the unit's account. *Directory= entries are
 // created and chowned by systemd; ReadWritePaths= entries are not.
 func TestUnitsMakeWritableEveryDirectoryTheirBinaryWrites(t *testing.T) {
@@ -51,7 +51,7 @@ func TestUnitsMakeWritableEveryDirectoryTheirBinaryWrites(t *testing.T) {
 	// binary no longer names the setting -- fails below rather than
 	// excusing nothing quietly.
 	readOnly := map[string]map[string]string{
-		"halite-api": {
+		"halostat-api": {
 			"pki_dir": "the API presents an operator certificate the hub issued, and reads the CA; it creates nothing there",
 		},
 	}
@@ -66,11 +66,11 @@ func TestUnitsMakeWritableEveryDirectoryTheirBinaryWrites(t *testing.T) {
 	// The API's token store is the one entry. It sits inside the hub's
 	// state directory on the built-in default, and its unit opens that
 	// one subdirectory rather than the whole of it. It used to open only
-	// /var/lib/halite-api, so a service on the default could not write a
+	// /var/lib/halostat-api, so a service on the default could not write a
 	// token, and this check carried an excuse saying api.yaml would move
 	// state_dir.
 	subdirOnly := map[string]map[string]string{
-		"halite-api": {"state_dir": "tokens"},
+		"halostat-api": {"state_dir": "tokens"},
 	}
 	for binary, keys := range subdirOnly {
 		for key, sub := range keys {
@@ -95,7 +95,7 @@ func TestUnitsMakeWritableEveryDirectoryTheirBinaryWrites(t *testing.T) {
 		}
 		fields := strings.Fields(exec[len(exec)-1])
 		binary := path.Base(strings.TrimLeft(fields[0], "-+!@:"))
-		role, ok := map[string]Role{"halite-hub": Hub, "halite-node": Node, "halite-api": API}[binary]
+		role, ok := map[string]Role{"halostat-hub": Hub, "halostat-node": Node, "halostat-api": API}[binary]
 		if !ok {
 			t.Errorf("%s runs %s, which this check does not know the role of", unitPath, binary)
 			continue

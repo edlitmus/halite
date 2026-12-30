@@ -1,11 +1,11 @@
-# Salt commands and their halite equivalents
+# Salt commands and their halostat equivalents
 
 Every Salt command an operator types, and what to type instead. The
 **Status** column says whether it works in this build; the phases are
 SPEC section 32's, and [DIVERGENCE.md](DIVERGENCE.md) says what each
 covers.
 
-halite has no `--local` by default the way `salt-call` has none: a node
+halostat has no `--local` by default the way `salt-call` has none: a node
 with no hub configured still needs to be told it is working from local
 roots, and `--local` is that. `--file-root` and `--pillar-root` imply
 `--local` on the one-shot commands that read a tree or pillar (`state`,
@@ -13,46 +13,46 @@ roots, and `--local` is that. `--file-root` and `--pillar-root` imply
 node with a hub configured and a certificate either one makes the whole
 run local — tree and pillar both — and the hub is not asked. Until the
 fix that made this true they did not: the hub's tree and pillar were used
-and the local roots ignored. `halite-node connect` is the exception: a
+and the local roots ignored. `halostat-node connect` is the exception: a
 root flag there names the tree and pillar the agent falls back on while
 the hub serves none, the agent stays on the hub, and a warning at startup
 says so. Pass `--local` to `connect` to make the agent work from them.
 
 ## Running states on one machine
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-call --local state.apply` | `halite-node state apply --local` | works |
-| `salt-call --local state.highstate` | `halite-node state highstate --local` | works |
-| `salt-call --local state.apply test=True` | `halite-node state apply --local --test` | works |
-| `salt-call --local state.apply test=True` | `halite-node state apply --local test=True` | works; until DIVERGENCE 5.192 it was ignored and the states applied for real |
-| `salt-call --local state.apply web` | `halite-node state apply web --local` | works |
-| `salt-call --local state.sls web,db` | `halite-node state sls web db --local` | works |
-| `salt-call --local state.show_top` | `halite-node state show_top --local` | works |
-| `salt-call --local state.show_highstate` | `halite-node state show_highstate --local` | works |
-| `salt-call --local state.show_lowstate` | `halite-node state show_lowstate --local` | works |
-| `salt-call --local state.show_sls web` | `halite-node state show_sls web --local` | works |
-| `salt-call --local state.show_states` | `halite-node state show_states --local` | works |
+| `salt-call --local state.apply` | `halostat-node state apply --local` | works |
+| `salt-call --local state.highstate` | `halostat-node state highstate --local` | works |
+| `salt-call --local state.apply test=True` | `halostat-node state apply --local --test` | works |
+| `salt-call --local state.apply test=True` | `halostat-node state apply --local test=True` | works; until DIVERGENCE 5.192 it was ignored and the states applied for real |
+| `salt-call --local state.apply web` | `halostat-node state apply web --local` | works |
+| `salt-call --local state.sls web,db` | `halostat-node state sls web db --local` | works |
+| `salt-call --local state.show_top` | `halostat-node state show_top --local` | works |
+| `salt-call --local state.show_highstate` | `halostat-node state show_highstate --local` | works |
+| `salt-call --local state.show_lowstate` | `halostat-node state show_lowstate --local` | works |
+| `salt-call --local state.show_sls web` | `halostat-node state show_sls web --local` | works |
+| `salt-call --local state.show_states` | `halostat-node state show_states --local` | works |
 
-`state.apply` is also reachable as `halite-node call state.apply`, which
+`state.apply` is also reachable as `halostat-node call state.apply`, which
 is the spelling muscle memory produces.
 
 ## Reading a node
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-call --local grains.items` | `halite-node grains items --local` | works |
-| `salt-call --local grains.get os` | `halite-node grains get os --local` | works |
-| `salt-call --local grains.item os kernel` | `halite-node grains item os kernel --local` | works |
-| `salt-call --local grains.ls` | `halite-node grains ls --local` | works |
-| `salt-call --local pillar.items` | `halite-node pillar items --local` | works |
-| `salt-call --local pillar.get a:b` | `halite-node pillar get a:b --local` | works |
-| `salt-call --local test.ping` | `halite-node call test.ping --local` | works |
-| `salt-call --local cmd.run 'uname -a'` | `halite-node call cmd.run /usr/bin/uname args='["-a"]' --local` | works |
-| `salt-call --local pkg.list_pkgs` | `halite-node call pkg.list_pkgs --local` | works |
-| `salt-call --local service.get_all` | `halite-node call service.get_all --local` | works |
-| `salt-call --local sys.list_modules` | `halite-node call sys.list_modules --local` | works |
-| `salt-call --local sys.state_doc file.managed` | `halite-node call sys.state_doc file.managed --local` | works |
+| `salt-call --local grains.items` | `halostat-node grains items --local` | works |
+| `salt-call --local grains.get os` | `halostat-node grains get os --local` | works |
+| `salt-call --local grains.item os kernel` | `halostat-node grains item os kernel --local` | works |
+| `salt-call --local grains.ls` | `halostat-node grains ls --local` | works |
+| `salt-call --local pillar.items` | `halostat-node pillar items --local` | works |
+| `salt-call --local pillar.get a:b` | `halostat-node pillar get a:b --local` | works |
+| `salt-call --local test.ping` | `halostat-node call test.ping --local` | works |
+| `salt-call --local cmd.run 'uname -a'` | `halostat-node call cmd.run /usr/bin/uname args='["-a"]' --local` | works |
+| `salt-call --local pkg.list_pkgs` | `halostat-node call pkg.list_pkgs --local` | works |
+| `salt-call --local service.get_all` | `halostat-node call service.get_all --local` | works |
+| `salt-call --local sys.list_modules` | `halostat-node call sys.list_modules --local` | works |
+| `salt-call --local sys.state_doc file.managed` | `halostat-node call sys.state_doc file.managed --local` | works |
 
 `grains.get` takes one key and answers with the value; `grains.item`
 takes any number and answers with a mapping. Salt's do the same, and
@@ -60,17 +60,17 @@ mixing them up is why `grains item a b c` used to answer about `a`.
 
 ## Asking a machine what is wrong with it
 
-`halite-node doctor`, `halite-hub doctor` and `halite-api doctor` run the checks of SPEC
+`halostat-node doctor`, `halostat-hub doctor` and `halostat-api doctor` run the checks of SPEC
 section 26.4 and print a pass, warning, failure or skip for each, with a
 line saying what to do about anything that is not a pass.
 
 ```
-$ halite-node doctor --root . --config node.yaml
-halite-node doctor — web1.example
+$ halostat-node doctor --root . --config node.yaml
+halostat-node doctor — web1.example
 
   pass  configuration validity           node.yaml loads, and matches what the agent recorded when it last started (evidence record 2, 2026-11-05T18:56:05.241805Z)
   pass  certificate validity and expiry  the hub's CA: 3649 days left; this node's certificate: 89 days left
-  pass  connectivity                     127.0.0.1:45510 answered in 1ms: halite-hub 0.0.0-dev+bb5a08dd8fe0 ok
+  pass  connectivity                     127.0.0.1:45510 answered in 1ms: halostat-hub 0.0.0-dev+bb5a08dd8fe0 ok
   pass  clock skew against the hub       within 1m of the hub (236ms ahead of)
   pass  file server reachability         the hub's file server: 1 root(s)
   pass  pillar compilation               compiles, 1 top-level key(s)
@@ -93,19 +93,19 @@ Salt has no equivalent. Most of what these checks look at is why a
 `salt-call` fails with something unhelpful, and finding out means
 knowing which of a dozen things to look at by hand.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| — | `halite-node doctor` | works |
-| — | `halite-hub doctor` | works |
-| — | `halite-api doctor` | works |
-| — | `halite-node doctor --out json` | works |
-| — | `halite-node verify-evidence` | works |
-| — | `halite-node verify-evidence --out json` | works |
+| — | `halostat-node doctor` | works |
+| — | `halostat-hub doctor` | works |
+| — | `halostat-api doctor` | works |
+| — | `halostat-node doctor --out json` | works |
+| — | `halostat-node verify-evidence` | works |
+| — | `halostat-node verify-evidence --out json` | works |
 
 **The exit code is 0 unless something is broken.** A warning does not
 fail the command: a certificate three weeks from expiry is a thing to do
 this month rather than a reason for a cron job to page somebody. Only a
-`fail` exits non-zero, so `halite-node doctor` is safe in a state's
+`fail` exits non-zero, so `halostat-node doctor` is safe in a state's
 `onlyif` and in a monitoring check that should not fire on a warning.
 
 **A skip is not a pass.** A check that cannot run says so and says what
@@ -132,7 +132,7 @@ says "not applicable here" is one nobody reads to the end.
 | evidence chain | ✓ | | |
 | FIPS mode consistency | ✓ | ✓ | ✓ |
 
-`halite-api` runs four. It serves no tree and holds no queue, so most of
+`halostat-api` runs four. It serves no tree and holds no queue, so most of
 the rows above are not questions about it; what it does hold is three
 certificates — the one it presents to callers, the operator certificate
 it presents to the hub, and the CA it verifies the hub with — and a hub
@@ -148,12 +148,12 @@ The FIPS check compares the host kernel's mode with this binary's, which
 SPEC 27.4 asks for and which neither fact answers alone. A `-fips`
 artifact on a host whose kernel is not in FIPS mode reads as compliant
 and is not; an ordinary build on a host that *is* in FIPS mode makes
-halite the non-compliant component on an otherwise compliant host. Both
+halostat the non-compliant component on an otherwise compliant host. Both
 warn, with different remedies. On the BSDs and macOS there is no kernel
 FIPS mode to be consistent with, and the check skips rather than warning
 about a switch the platform does not have.
 
-**Module verification is a statement about halite, not about the node.**
+**Module verification is a statement about halostat, not about the node.**
 Most modules that change a machine work by running another program and
 reading what it says back, and a unit test cannot establish that half:
 it supplies the output, so it checks that the parser reads what the test
@@ -166,14 +166,14 @@ So this check answers a question an operator would otherwise have to
 take on trust: of the modules that change this machine as root, which
 have never been pointed at the tool they drive. It warns and never
 fails, because nothing is wrong with the node — what it means is that if
-one of those modules does the wrong thing, halite is not ruled out as
+one of those modules does the wrong thing, halostat is not ruled out as
 the cause. `sys.evidence` gives the same answer per module, with the
 note saying what is and is not established. On this build no
 root-mutating module is undemonstrated, so `undemonstrated_only=true`
 lists none of them; asking for one by name shows the note:
 
 ```
-$ halite-node call sys.evidence name=mac_defaults --local --id web1.example --root . --config node.yaml --out yaml
+$ halostat-node call sys.evidence name=mac_defaults --local --id web1.example --root . --config node.yaml --out yaml
 web1.example:
   mac_defaults:
     level: hardware
@@ -212,7 +212,7 @@ checks:
     remedy: ''
   connectivity:
     status: pass
-    detail: '127.0.0.1:45510 answered in 1ms: halite-hub 0.0.0-dev+bb5a08dd8fe0 ok'
+    detail: '127.0.0.1:45510 answered in 1ms: halostat-hub 0.0.0-dev+bb5a08dd8fe0 ok'
     remedy: ''
   clock skew against the hub:
     status: pass
@@ -266,11 +266,11 @@ and the configuration in effect at each start. Each entry carries the
 hash of the one before it, so altering an entry — or removing one from
 the middle — breaks every entry after it. SPEC section 25.7.
 
-`halite-node verify-evidence` checks it:
+`halostat-node verify-evidence` checks it:
 
 ```
-$ halite-node verify-evidence --root . --config node.yaml
-halite-node verify-evidence — web1.example
+$ halostat-node verify-evidence --root . --config node.yaml
+halostat-node verify-evidence — web1.example
 
 directory: state/evidence
 segments:  1
@@ -284,27 +284,27 @@ follows the one before it.
 
 What that does not establish: anything with root on this node can rewrite
 the whole chain. The hub keeps the heads this node reported; check the chain
-against them with --anchors and the file `halite-hub evidence anchors`
+against them with --anchors and the file `halostat-hub evidence anchors`
 prints for this node.
 ```
 
 The agent reports its head to the hub when its stream opens and after
 every job, and files the receipt the hub signs in the chain. On the hub,
-`halite-hub evidence anchors <node>` prints what it recorded for a node,
+`halostat-hub evidence anchors <node>` prints what it recorded for a node,
 exactly as stored; on the node, `--anchors` checks the chain against it:
 
 ```sh
-halite-hub evidence anchors web1.example > web1.example.jsonl   # on the hub
-halite-node verify-evidence --anchors web1.example.jsonl        # on the node
+halostat-hub evidence anchors web1.example > web1.example.jsonl   # on the hub
+halostat-node verify-evidence --anchors web1.example.jsonl        # on the node
 ```
 
 What `verify-evidence --anchors` printed in the end-to-end test
 (`TestTheAgentAnchorsOnConnectAndAfterAJob`, which runs a real hub and
-`halite-node connect` and reads the hub's file directly), with the
+`halostat-node connect` and reads the hub's file directly), with the
 temporary directories shortened to `…`:
 
 ```
-halite-node verify-evidence — web1.example
+halostat-node verify-evidence — web1.example
 
 directory: …/state/evidence
 segments:  1
@@ -334,12 +334,12 @@ the hub's file it exits 1 with, hashes shortened:
   web1.example.jsonl line 2 (record 5): the hub recorded record 5 as sha256:7fe410dd… and this chain's record 5 is sha256:4790a91d…, so the chain has been rewritten since it was reported
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| no equivalent | `halite-node verify-evidence` | works |
-| no equivalent | `halite-node verify-evidence --out json` | works |
-| no equivalent | `halite-node verify-evidence --anchors <file>` | works |
-| no equivalent | `halite-hub evidence anchors <node>` | works |
+| no equivalent | `halostat-node verify-evidence` | works |
+| no equivalent | `halostat-node verify-evidence --out json` | works |
+| no equivalent | `halostat-node verify-evidence --anchors <file>` | works |
+| no equivalent | `halostat-hub evidence anchors <node>` | works |
 
 It exits non-zero on a break, so a monitoring job can run it, and it
 changes nothing — including a chain it finds broken, because a verifier
@@ -371,7 +371,7 @@ section 25.6.
 ```sh
 # once, anywhere but the hub; without --out it needs a hub's pki_dir
 # and writes the private key there, onto the hub
-halite-hub keys signer create ops --out ~/.halite/signer-ops
+halostat-hub keys signer create ops --out ~/.halostat/signer-ops
 
 # on each node, in node.yaml
 require_job_signature: [arbitrary_code, state]
@@ -379,14 +379,14 @@ job_signer_keys:
   - 'ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE...'
 
 # from then on
-halite-hub run '*' state.apply --sign-key ~/.halite/signer-ops.key
+halostat-hub run '*' state.apply --sign-key ~/.halostat/signer-ops.key
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| no equivalent | `halite-hub keys signer create <name> --out <path>` | works |
-| no equivalent | `halite-hub run ... --sign-key <path>` | works |
-| no equivalent | `halite-hub run ... --sign-extension <path>` | works |
+| no equivalent | `halostat-hub keys signer create <name> --out <path>` | works |
+| no equivalent | `halostat-hub run ... --sign-key <path>` | works |
+| no equivalent | `halostat-hub run ... --sign-extension <path>` | works |
 | no equivalent | `require_job_signature: true` | works |
 | no equivalent | `require_job_signature: [arbitrary_code, state]` | works |
 
@@ -430,9 +430,9 @@ it names. SPEC section 25.8. Pillar is not covered.
 
 ```sh
 # in CI, against the tree as the hub serves it
-halite-hub tree manifest "$TREE" --env base --source "commit $COMMIT" --config hub.yaml
-halite-hub tree sign "$TREE" --sign-key ~/.halite/tree-ci.key
-halite-hub tree verify "$TREE" --env base --keys trusted-tree-keys --config hub.yaml
+halostat-hub tree manifest "$TREE" --env base --source "commit $COMMIT" --config hub.yaml
+halostat-hub tree sign "$TREE" --sign-key ~/.halostat/tree-ci.key
+halostat-hub tree verify "$TREE" --env base --keys trusted-tree-keys --config hub.yaml
 
 # on each node, in node.yaml
 require_state_signature: warn        # then true
@@ -440,30 +440,30 @@ state_signer_keys:
   - 'tree-ci MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE...'
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| no equivalent | `halite-hub tree manifest <dir> --env <name>` | works |
-| no equivalent | `halite-hub tree sign <dir> --sign-key <path>` | works |
-| no equivalent | `halite-hub tree sign <dir> --sign-extension <path>` | not run |
-| no equivalent | `halite-hub tree verify <dir> --env <name> --keys <file>` | works |
+| no equivalent | `halostat-hub tree manifest <dir> --env <name>` | works |
+| no equivalent | `halostat-hub tree sign <dir> --sign-key <path>` | works |
+| no equivalent | `halostat-hub tree sign <dir> --sign-extension <path>` | not run |
+| no equivalent | `halostat-hub tree verify <dir> --env <name> --keys <file>` | works |
 | no equivalent | `require_state_signature: true` | works |
 
-Make the key with `halite-hub keys signer create`, under a name of its
+Make the key with `halostat-hub keys signer create`, under a name of its
 own: the node's `state_signer_keys` are separate from its
 `job_signer_keys`. The procedure for CI and for rotating the key is in the
 handbook's configuration runbook.
 
 ## Checking a tree without running it
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| no equivalent | `halite-hub migrate /srv/salt --pillar-root /srv/pillar` | works |
-| no equivalent | `halite-hub migrate /srv/salt --salt-config /etc/salt/master` | works | <!-- lexicon:allow -->
-| no equivalent | `halite-hub migrate /srv/salt --fail-on review` | works |
-| no equivalent | `halite-hub migrate /srv/salt --no-cmd-default-shell` | works |
-| no equivalent | `halite-hub migrate /srv/salt --bridge-skeleton ./bridges` | works |
-| `salt-call --local state.show_sls web` (to find errors) | `halite-node lint /srv/salt/web.sls` | works |
-| no equivalent | `halite-hub lint /srv/salt/web.sls` | works |
+| no equivalent | `halostat-hub migrate /srv/salt --pillar-root /srv/pillar` | works |
+| no equivalent | `halostat-hub migrate /srv/salt --salt-config /etc/salt/master` | works | <!-- lexicon:allow -->
+| no equivalent | `halostat-hub migrate /srv/salt --fail-on review` | works |
+| no equivalent | `halostat-hub migrate /srv/salt --no-cmd-default-shell` | works |
+| no equivalent | `halostat-hub migrate /srv/salt --bridge-skeleton ./bridges` | works |
+| `salt-call --local state.show_sls web` (to find errors) | `halostat-node lint /srv/salt/web.sls` | works |
+| no equivalent | `halostat-hub lint /srv/salt/web.sls` | works |
 
 `migrate` is the one with no Salt counterpart and the one to run first.
 It reads a tree and reports what will break, without applying anything
@@ -471,13 +471,13 @@ and without needing a node. See [Migrating from Salt](migrating-from-salt.md).
 
 ## Output
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `--out=json` | `--out json` | works |
 | `--out=yaml` | `--out yaml` | works |
 | `--out=quiet` | `--out quiet` | works |
 | `--out=txt` | `--out txt` | scalars only: a mapping or a list prints Go's internal form (`&{[{os MacOS …`), a defect |
-| default nested output | `--out nested`, the default on `halite-node` and `halite-api`; `halite-hub` defaults to `summary` | works |
+| default nested output | `--out nested`, the default on `halostat-node` and `halostat-api`; `halostat-hub` defaults to `summary` | works |
 | `--out-indent=2` | `--indent 2` | works |
 
 ## The file server
@@ -486,10 +486,10 @@ The hub serves the state tree, and a node compiles against it. Set
 `file_roots` on the hub; a node with a `hub` configured uses it unless
 `--local` says otherwise.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `salt://web/nginx.conf` in a state | works unchanged | works |
-| `salt-run fileserver.file_list` | `halite-hub runner fileserver.file_list` | works |
+| `salt-run fileserver.file_list` | `halostat-hub runner fileserver.file_list` | works |
 | the master serves `file_roots` | the hub serves `file_roots` | works | <!-- lexicon:allow -->
 | `cp.cache_file` | happens automatically; the cache is under `cache_dir` | works |
 | gitfs | `fileserver_backend: [roots, git]` | works |
@@ -505,21 +505,21 @@ The hub's bus is a durable append-only log, not Salt's in-memory one.
 A subscriber resumes from an offset, so a reactor that restarts loses
 nothing and an incident can be reconstructed afterwards.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-run state.event` | `halite-hub event listen` | works |
-| `salt-run state.event tagmatch='salt/job/*'` | `halite-hub event listen --tag 'halite/job/**'` | works |
-| `salt-call event.send tag data` | `halite-node event send <tag> '{"k":"v"}'` | works |
-| `event.send` from a state or a job | `halite-hub run '*' event.send tag=… data='{"k":"v"}'` | works |
-| no equivalent | `halite-hub event listen --from earliest` (replay) | works |
-| no equivalent | `halite-hub event tags` | works |
-| no equivalent | `halite-hub metrics` (the hub's own exposition) | works |
+| `salt-run state.event` | `halostat-hub event listen` | works |
+| `salt-run state.event tagmatch='salt/job/*'` | `halostat-hub event listen --tag 'halostat/job/**'` | works |
+| `salt-call event.send tag data` | `halostat-node event send <tag> '{"k":"v"}'` | works |
+| `event.send` from a state or a job | `halostat-hub run '*' event.send tag=… data='{"k":"v"}'` | works |
+| no equivalent | `halostat-hub event listen --from earliest` (replay) | works |
+| no equivalent | `halostat-hub event tags` | works |
+| no equivalent | `halostat-hub metrics` (the hub's own exposition) | works |
 | `salt-api` event stream | SSE at `/v1/events`, WebSocket at `/v1/ws/events` | works |
 | no equivalent | Prometheus metrics at `/v1/metrics` | works |
 
-A node's events are namespaced under `halite/node/<node_id>/`
+A node's events are namespaced under `halostat/node/<node_id>/`
 regardless of the tag it asks for, except that a tag starting `beacon/`
-goes under `halite/beacon/<node_id>/` instead — still the node's own ID,
+goes under `halostat/beacon/<node_id>/` instead — still the node's own ID,
 from its certificate. Salt's reactor runs with the control
 plane's full privilege, so a node that can fire the right event can
 cause fleet-wide execution; here it cannot write another node's tag or
@@ -530,11 +530,11 @@ the hub's.
 The hub compiles each node's pillar and sends that node only its own.
 Set `pillar_roots` on the hub.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-call pillar.items` | `halite-node pillar items` | works |
-| `salt-call --local pillar.items` | `halite-node pillar items --local` | works |
-| `salt '*' pillar.items` | `halite-hub run '*' pillar.items` | works |
+| `salt-call pillar.items` | `halostat-node pillar items` | works |
+| `salt-call --local pillar.items` | `halostat-node pillar items --local` | works |
+| `salt '*' pillar.items` | `halostat-hub run '*' pillar.items` | works |
 | `#!yaml|gpg` in a pillar file | works, decrypted on the hub | works |
 | `ext_pillar` | `ext_pillar`, in Salt's own shape | `aws_secrets_manager` only |
 | `_pillar/aws_secrets_manager.py` | the `aws_secrets_manager` extension, kind `pillar` | works |
@@ -558,26 +558,26 @@ a pillar top is refused by name rather than quietly matching nothing.
 This works. A hub issues, an operator decides, and a node holds a
 certificate it generated the key for. SPEC section 7.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-master` (the daemon) | `halite-hub serve` | works | <!-- lexicon:allow -->
-| `salt-key -L` | `halite-hub keys list` | works |
-| `salt-key -f web1` | `halite-hub keys fingerprint web1` | works |
-| `salt-key -p web1` | `halite-hub keys show web1` | works |
-| `salt-key -a web1` | `halite-hub keys accept web1` | works |
-| `salt-key -A` | `halite-hub keys accept --all` | works |
-| `salt-key -r web1` | `halite-hub keys reject web1 --reason "not ours"` | works |
-| `salt-key -d web1` | `halite-hub keys delete web1` | works |
-| no equivalent | `halite-hub keys revoke web1 --reason "decommissioned"` | works |
-| no equivalent | `halite-hub keys export-crl` | works |
-| `auto_accept: True` | `halite-hub keys token create --ttl 1h --nodes 'web*'` | works |
-| no equivalent | `halite-hub keys token list` | works |
-| no equivalent | `halite-hub keys token revoke <id>` | works |
-| no equivalent | `halite-hub keys token delete <id>` | works |
-| the minion generates a key on first start | `halite-node enroll` | works | <!-- lexicon:allow -->
-| no equivalent | `halite-node renew` | works |
-| `salt-minion` (the daemon) | `halite-node connect` | works | <!-- lexicon:allow -->
-| no equivalent | `halite-hub undo-pki-layout` (or `halite-node undo-pki-layout`) | works |
+| `salt-master` (the daemon) | `halostat-hub serve` | works | <!-- lexicon:allow -->
+| `salt-key -L` | `halostat-hub keys list` | works |
+| `salt-key -f web1` | `halostat-hub keys fingerprint web1` | works |
+| `salt-key -p web1` | `halostat-hub keys show web1` | works |
+| `salt-key -a web1` | `halostat-hub keys accept web1` | works |
+| `salt-key -A` | `halostat-hub keys accept --all` | works |
+| `salt-key -r web1` | `halostat-hub keys reject web1 --reason "not ours"` | works |
+| `salt-key -d web1` | `halostat-hub keys delete web1` | works |
+| no equivalent | `halostat-hub keys revoke web1 --reason "decommissioned"` | works |
+| no equivalent | `halostat-hub keys export-crl` | works |
+| `auto_accept: True` | `halostat-hub keys token create --ttl 1h --nodes 'web*'` | works |
+| no equivalent | `halostat-hub keys token list` | works |
+| no equivalent | `halostat-hub keys token revoke <id>` | works |
+| no equivalent | `halostat-hub keys token delete <id>` | works |
+| the minion generates a key on first start | `halostat-node enroll` | works | <!-- lexicon:allow -->
+| no equivalent | `halostat-node renew` | works |
+| `salt-minion` (the daemon) | `halostat-node connect` | works | <!-- lexicon:allow -->
+| no equivalent | `halostat-hub undo-pki-layout` (or `halostat-node undo-pki-layout`) | works |
 
 `undo-pki-layout` is for rolling back to a binary older than the per-role
 `pki_dir` layout: it moves `<pki_dir>/hub` and `<pki_dir>/node` back to
@@ -598,45 +598,45 @@ and posts a return.
 
 `run` needs an operator certificate — there is no "trusted because it
 is running on the hub" — and a policy that permits the request.
-`halite-hub keys operator create <name> --admin` issues the certificate
+`halostat-hub keys operator create <name> --admin` issues the certificate
 and, if there is no policy yet, a bootstrap one. `run` finds the
 certificate if there is exactly one in the key directory.
 
 Without a policy file nothing is authorized, and the hub says so at
 startup rather than treating the absence as permission.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt '*' test.ping` | `halite-hub run '*' test.ping` | works |
-| `salt -G 'os:FreeBSD' state.apply` | `halite-hub run -G 'os:FreeBSD' state.apply` | works |
-| `salt -G 'os:FreeBSD' cmd.run 'checkrestart'` | `halite-hub run -G 'os:FreeBSD' cmd.run checkrestart` | works, once the role names `cmd.run` |
-| `salt '*' cmd.run 'uname -s'` | `halite-hub run '*' cmd.run uname args='["-s"]'` | works |
-| `salt '*' state.apply test=True` | `halite-hub run '*' state.apply --test` | works |
-| `salt --async '*' state.apply` | `halite-hub run --async '*' state.apply` | works |
-| `salt --timeout=60 '*' test.ping` | `halite-hub run --timeout 60s '*' test.ping` | works |
-| `salt-run jobs.list_jobs` | `halite-hub jobs list` | works |
-| `salt-run jobs.lookup_jid <jid>` | `halite-hub jobs lookup <jid>` | works |
-| `salt-run jobs.print_job <jid>` | `halite-hub jobs show <jid>` | works |
-| no equivalent | `halite-hub jobs missing <jid>` | works |
-| no equivalent | `halite-hub jobs prune` | works |
-| no equivalent | `halite-hub keys operator create <name>` | works |
+| `salt '*' test.ping` | `halostat-hub run '*' test.ping` | works |
+| `salt -G 'os:FreeBSD' state.apply` | `halostat-hub run -G 'os:FreeBSD' state.apply` | works |
+| `salt -G 'os:FreeBSD' cmd.run 'checkrestart'` | `halostat-hub run -G 'os:FreeBSD' cmd.run checkrestart` | works, once the role names `cmd.run` |
+| `salt '*' cmd.run 'uname -s'` | `halostat-hub run '*' cmd.run uname args='["-s"]'` | works |
+| `salt '*' state.apply test=True` | `halostat-hub run '*' state.apply --test` | works |
+| `salt --async '*' state.apply` | `halostat-hub run --async '*' state.apply` | works |
+| `salt --timeout=60 '*' test.ping` | `halostat-hub run --timeout 60s '*' test.ping` | works |
+| `salt-run jobs.list_jobs` | `halostat-hub jobs list` | works |
+| `salt-run jobs.lookup_jid <jid>` | `halostat-hub jobs lookup <jid>` | works |
+| `salt-run jobs.print_job <jid>` | `halostat-hub jobs show <jid>` | works |
+| no equivalent | `halostat-hub jobs missing <jid>` | works |
+| no equivalent | `halostat-hub jobs prune` | works |
+| no equivalent | `halostat-hub keys operator create <name>` | works |
 | `publisher_acl`, `external_auth`, `client_acl` | one `policy.yaml`, SPEC 23.5 | works |
-| no equivalent | `halite-hub policy show` | works |
-| no equivalent | `halite-hub policy test <principal> <target> <fun>` | works |
-| `salt --batch=25% '*' state.apply` | `halite-hub run --batch 25% '*' state.apply` | works |
-| `salt --batch-wait=30 …` | `halite-hub run --batch-wait 30s …` | works |
-| no equivalent | `halite-hub run --batch-safe-limit 3 …` | works |
-| `salt --subset=5 '*' test.ping` | `halite-hub run --subset 5 '*' test.ping` | works |
-| `salt --progress …` | `halite-hub run --progress …` | works |
-| no equivalent | `halite-hub jobs resume <jid>` | works |
-| `salt-run jobs.active` | `halite-hub jobs active` | works |
-| `salt-cp '*' file /tmp/file` | `halite-hub files push` | not built |
-| `salt-run jobs.kill <jid>` | `halite-hub jobs kill <jid>` | works |
-| no equivalent | `halite-hub jobs export <jid>` | works |
-| `salt '*' --queue state.apply` | `halite-hub run '*' state.apply --offline queue` | works |
+| no equivalent | `halostat-hub policy show` | works |
+| no equivalent | `halostat-hub policy test <principal> <target> <fun>` | works |
+| `salt --batch=25% '*' state.apply` | `halostat-hub run --batch 25% '*' state.apply` | works |
+| `salt --batch-wait=30 …` | `halostat-hub run --batch-wait 30s …` | works |
+| no equivalent | `halostat-hub run --batch-safe-limit 3 …` | works |
+| `salt --subset=5 '*' test.ping` | `halostat-hub run --subset 5 '*' test.ping` | works |
+| `salt --progress …` | `halostat-hub run --progress …` | works |
+| no equivalent | `halostat-hub jobs resume <jid>` | works |
+| `salt-run jobs.active` | `halostat-hub jobs active` | works |
+| `salt-cp '*' file /tmp/file` | `halostat-hub files push` | not built |
+| `salt-run jobs.kill <jid>` | `halostat-hub jobs kill <jid>` | works |
+| no equivalent | `halostat-hub jobs export <jid>` | works |
+| `salt '*' --queue state.apply` | `halostat-hub run '*' state.apply --offline queue` | works |
 | `salt '*' saltutil.sync_grains` | pushed automatically on `grains_refresh_interval` | works |
-| `salt-ssh '*' test.ping` | `halite-hub ssh '*' test.ping` | works |
-| `salt-api` | `halite-api serve` | works |
+| `salt-ssh '*' test.ping` | `halostat-hub ssh '*' test.ping` | works |
+| `salt-api` | `halostat-api serve` | works |
 
 `cmd.run` across the fleet needs the policy to name it. `functions: ['*']`
 does not include it, or `cmd.script`, `cmd.shell`, `module.run`,
@@ -674,7 +674,7 @@ not take, a duration that does not parse, or a `--subset` or
 
 ## Runners
 
-A runner runs on the hub rather than on a node. `halite-hub runner
+A runner runs on the hub rather than on a node. `halostat-hub runner
 <module.function>` is the old `salt-run`, and it is a request to the hub
 even when it is typed on the hub: an operator authenticates with a
 certificate, and being logged in on the hub is not a credential.
@@ -689,45 +689,45 @@ it dispatches, so a `runners:` grant alone cannot become fleet-wide
 execution.
 
 Every runner call gets a jid, is recorded in the job cache with the
-principal that asked for it, and emits `halite/run/<jid>/new` and
-`halite/run/<jid>/ret` on the event bus.
+principal that asked for it, and emits `halostat/run/<jid>/new` and
+`halostat/run/<jid>/ret` on the event bus.
 
-`halite-hub runner list` prints the whole SPEC 19.2 inventory, including
+`halostat-hub runner list` prints the whole SPEC 19.2 inventory, including
 the runners that are declared and not built yet, each with the phase it
-arrives in. `halite-hub runner doc <name>` prints one signature. Both
+arrives in. `halostat-hub runner doc <name>` prints one signature. Both
 answer from the binary, so they work when the hub does not.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-run jobs.list_jobs` | `halite-hub runner jobs.list_jobs` | works |
-| `salt-run jobs.lookup_jid <jid>` | `halite-hub runner jobs.lookup_jid <jid>` | works |
-| `salt-run jobs.list_job <jid>` | `halite-hub runner jobs.list_job <jid>` | works |
-| `salt-run jobs.print_job <jid>` | `halite-hub runner jobs.print_job <jid>` | works |
-| `salt-run jobs.active` | `halite-hub runner jobs.active` | works |
-| `salt-run jobs.missing <jid>` | `halite-hub runner jobs.missing <jid>` | works |
-| `salt-run jobs.exit_success <jid>` | `halite-hub runner jobs.exit_success <jid>` | works |
-| `salt-run manage.status` | `halite-hub runner manage.status` | works |
-| `salt-run manage.up` | `halite-hub runner manage.up` | works |
-| `salt-run manage.down` | `halite-hub runner manage.down` | works |
-| `salt-run manage.versions` | `halite-hub runner manage.versions` | works |
-| `salt-run manage.list_state` | `halite-hub runner manage.list_state up` | works |
-| `salt-run key.list_all` | `halite-hub runner key.list` | works |
-| `salt-run key.accept <node>` | `halite-hub runner key.accept <node>` | works |
-| no equivalent | `halite-hub runner key.revoke <node>` | works |
-| `salt-run nodegroups.list` | `halite-hub runner nodegroups.list` | works |
-| no equivalent | `halite-hub runner nodegroups.expand <name>` | works |
-| `salt-run pillar.show_pillar` | `halite-hub runner pillar.show_pillar <node>` | works |
-| `salt-run cache.grains <node>` | `halite-hub runner cache.grains <node>` | works |
-| `salt-run fileserver.file_list` | `halite-hub runner fileserver.file_list` | works |
-| `salt-run event.send <tag>` | `halite-hub runner event.send <tag>` | works |
-| `salt-run survey.hash <jid>` | `halite-hub runner survey.hash <jid>` | works |
-| `salt-run saltutil.refresh_pillar` | `halite-hub runner saltutil.refresh_pillar` | works |
-| `salt-run state.orchestrate <sls>` | `halite-hub orch run <sls>` | works |
-| `salt-run mine.get` | `halite-hub runner mine.get '<tgt>' <fun>` | works |
-| `salt-run queue.process_queue` | `halite-hub runner queue.process_queue` | not built |
-| `salt-run net.find` | `halite-hub runner net.find` | not built |
-| `salt-run fileserver.update` | `halite-hub runner fileserver.update` | works |
-| `salt-run manage.bootstrap` | `halite-hub runner manage.bootstrap` | phase 5 |
+| `salt-run jobs.list_jobs` | `halostat-hub runner jobs.list_jobs` | works |
+| `salt-run jobs.lookup_jid <jid>` | `halostat-hub runner jobs.lookup_jid <jid>` | works |
+| `salt-run jobs.list_job <jid>` | `halostat-hub runner jobs.list_job <jid>` | works |
+| `salt-run jobs.print_job <jid>` | `halostat-hub runner jobs.print_job <jid>` | works |
+| `salt-run jobs.active` | `halostat-hub runner jobs.active` | works |
+| `salt-run jobs.missing <jid>` | `halostat-hub runner jobs.missing <jid>` | works |
+| `salt-run jobs.exit_success <jid>` | `halostat-hub runner jobs.exit_success <jid>` | works |
+| `salt-run manage.status` | `halostat-hub runner manage.status` | works |
+| `salt-run manage.up` | `halostat-hub runner manage.up` | works |
+| `salt-run manage.down` | `halostat-hub runner manage.down` | works |
+| `salt-run manage.versions` | `halostat-hub runner manage.versions` | works |
+| `salt-run manage.list_state` | `halostat-hub runner manage.list_state up` | works |
+| `salt-run key.list_all` | `halostat-hub runner key.list` | works |
+| `salt-run key.accept <node>` | `halostat-hub runner key.accept <node>` | works |
+| no equivalent | `halostat-hub runner key.revoke <node>` | works |
+| `salt-run nodegroups.list` | `halostat-hub runner nodegroups.list` | works |
+| no equivalent | `halostat-hub runner nodegroups.expand <name>` | works |
+| `salt-run pillar.show_pillar` | `halostat-hub runner pillar.show_pillar <node>` | works |
+| `salt-run cache.grains <node>` | `halostat-hub runner cache.grains <node>` | works |
+| `salt-run fileserver.file_list` | `halostat-hub runner fileserver.file_list` | works |
+| `salt-run event.send <tag>` | `halostat-hub runner event.send <tag>` | works |
+| `salt-run survey.hash <jid>` | `halostat-hub runner survey.hash <jid>` | works |
+| `salt-run saltutil.refresh_pillar` | `halostat-hub runner saltutil.refresh_pillar` | works |
+| `salt-run state.orchestrate <sls>` | `halostat-hub orch run <sls>` | works |
+| `salt-run mine.get` | `halostat-hub runner mine.get '<tgt>' <fun>` | works |
+| `salt-run queue.process_queue` | `halostat-hub runner queue.process_queue` | not built |
+| `salt-run net.find` | `halostat-hub runner net.find` | not built |
+| `salt-run fileserver.update` | `halostat-hub runner fileserver.update` | works |
+| `salt-run manage.bootstrap` | `halostat-hub runner manage.bootstrap` | phase 5 |
 
 Salt separates `manage.present`, `manage.alived`, and `manage.up`
 because its transport cannot tell a live connection from a dead one
@@ -760,7 +760,7 @@ certificate and no other, which is what makes the answer worth
 believing, and it never talks to another node directly — SPEC 5.1 has
 nodes connect outward only.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `mine_functions`, `mine_interval` | same | works |
 | `mine.send` | same | works |
@@ -768,10 +768,10 @@ nodes connect outward only.
 | `mine.get` | same, authorized as a `node:` principal | works |
 | `mine.delete`, `mine.flush`, `mine.valid` | same | works |
 | `allow_tgt` | same, decided by the publisher | works |
-| `salt-run mine.get` | `halite-hub runner mine.get '<tgt>' <fun>` | works |
-| `salt-run mine.update` | `halite-hub runner mine.update` | works |
+| `salt-run mine.get` | `halostat-hub runner mine.get '<tgt>' <fun>` | works |
+| `salt-run mine.update` | `halostat-hub runner mine.update` | works |
 | `salt-run mine.flush`, `mine.delete`, `mine.valid` | same; `mine.flush` takes the node, and `mine.delete` the node and the function | works |
-| `salt-run cache.mine` | `halite-hub runner cache.mine <node>` | works |
+| `salt-run cache.mine` | `halostat-hub runner cache.mine <node>` | works |
 | `peer`, `peer_run` in the master config | the RBAC policy, deny by default | works | <!-- lexicon:allow -->
 | a node publishing on another node's behalf | refused; the certificate decides | by design |
 | `publish.publish`, `publish.runner` | node-initiated execution on other nodes | not built |
@@ -827,7 +827,7 @@ schedule:
     run_on_start: True
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `schedule:` in the minion config | `schedule:` in the node config | works | <!-- lexicon:allow -->
 | `cron: '17 3 * * *'` | same | works |
@@ -842,14 +842,14 @@ schedule:
 | `maxrunning`, `return_job`, `run_on_start`, `enabled`, `offset`, `metadata` | same | works |
 | no equivalent | `catchup: true` runs a missed job once on start | works |
 | `timezone: <IANA name>` | same, from Go's embedded database | works |
-| `salt-call schedule.list` | `halite-node call schedule.list` | works |
-| no equivalent | `halite-node call schedule.show_next_fire_time name=…` | works |
+| `salt-call schedule.list` | `halostat-node call schedule.list` | works |
+| no equivalent | `halostat-node call schedule.show_next_fire_time name=…` | works |
 | `schedule.add`, `modify`, `delete` | same, on a node that already runs at least one scheduled job; with none every one is refused | works |
 | `schedule.enable`, `disable` | same, holding the whole schedule | works |
 | `schedule.enable_job`, `disable_job` | same, holding one | works |
 | `schedule.run_job` | same, out of turn and without splay | works |
 | `schedule.save`, `reload` | same | works |
-| `/etc/halite/schedule.d/` | same | works |
+| `/etc/halostat/schedule.d/` | same | works |
 | schedules through pillar | same | not built |
 | `L`, `W`, `#`, `?`, a seconds field in cron | refused by name | by design |
 | `jid_include` | accepted and means nothing here | by design |
@@ -888,7 +888,7 @@ defaults to `local`. See below.
 `returner:` in the node configuration says where a return goes. SPEC
 20.3 marks six as Full and this build has all six:
 
-| Returner | halite | Status |
+| Returner | halostat | Status |
 |---|---|---|
 | `local` | append-only NDJSON at `<state_dir>/returns.ndjson` | works |
 | `local_cache` | the hub's job cache | works |
@@ -919,15 +919,15 @@ The webhook returner is the one worth reading about:
 
 ```yaml
 returner: webhook
-returner_webhook_url: https://ci.example/halite/returns
-returner_webhook_secret_file: /usr/local/etc/halite/returner.secret
-returner_webhook_ca_file: /usr/local/etc/halite/internal-ca.pem
+returner_webhook_url: https://ci.example/halostat/returns
+returner_webhook_secret_file: /usr/local/etc/halostat/returner.secret
+returner_webhook_ca_file: /usr/local/etc/halostat/internal-ca.pem
 returner_webhook_attempts: 5
 returner_spool_max_size: 268435456
 ```
 
 The signature is HMAC-SHA-256 over the timestamp and the raw body
-together, in `X-Halite-Signature` with `X-Halite-Timestamp` — the same
+together, in `X-Halostat-Signature` with `X-Halostat-Timestamp` — the same
 construction the API's webhook ingress verifies, so an estate that has
 written one verifier has written both. `returner_webhook_hash: sha384`
 signs with HMAC-SHA-384 instead and sends `sha384=<hex>`; the ingress
@@ -946,15 +946,15 @@ anyone reaching for a way to skip verification.
 
 ## Machines with no agent
 
-`halite-hub ssh` replaces `salt-ssh`. It is simpler than the original
+`halostat-hub ssh` replaces `salt-ssh`. It is simpler than the original
 for one reason: it pushes a static binary. Salt ships a Python "thin"
 tarball and then has to find or bootstrap a compatible Python on the
 target, which is where most `salt-ssh` failures come from.
 
 ```sh
-halite-hub ssh '*' test.ping
-halite-hub ssh 'role:edge' state.apply -G
-halite-hub ssh '*' test.ping --clean
+halostat-hub ssh '*' test.ping
+halostat-hub ssh 'role:edge' state.apply -G
+halostat-hub ssh '*' test.ping --clean
 ```
 
 The roster is `<root>/roster` by default:
@@ -994,7 +994,7 @@ The connection is the system `ssh` binary, so your `ssh_config`,
 `ProxyJump`, `ProxyCommand`, certificate authentication, agent policy,
 and `known_hosts` all work; none of it is reimplemented.
 
-A static `halite-node` is pushed once, verified by digest **after**
+A static `halostat-node` is pushed once, verified by digest **after**
 transfer, and cached at `<thin_dir>/<digest>`. A second run skips the
 transfer. `--clean` removes it before and after.
 
@@ -1077,7 +1077,7 @@ A bare mirror lives under `gitfs_cache_dir`; the ref that is served is
 materialised into a directory, and everything else about serving it is
 the `roots` backend's code.
 
-`halite-hub runner fileserver.update` fetches on demand and reports what
+`halostat-hub runner fileserver.update` fetches on demand and reports what
 each ref resolved to, including the refs it refused.
 
 ## Serving the tree from S3
@@ -1103,7 +1103,7 @@ the instance metadata service. Prefer a role to a key; prefer
 `s3_secret_access_key_file` to `s3_secret_access_key`.
 
 ```yaml
-s3_role_arn: arn:aws:iam::123456789012:role/halite
+s3_role_arn: arn:aws:iam::123456789012:role/halostat
 s3_web_identity_token_file: /var/run/secrets/eks.amazonaws.com/serviceaccount/token
 ```
 
@@ -1128,7 +1128,7 @@ SDK would be hundreds of packages to get it.
 
 ```yaml
 gitfs_verify_signatures: true
-gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
+gitfs_keyring: /usr/local/etc/halostat/gitfs-keyring
 ```
 
 A ref whose tip commit or tag does not carry a signature from a key in
@@ -1157,10 +1157,10 @@ SPEC 20.3 calls the recommended path to a SIEM:
 
 ```yaml
 event_return: syslog
-event_return_tags: 'halite/job/**,halite/state/**'
+event_return_tags: 'halostat/job/**,halostat/state/**'
 returner_syslog_address: siem.example:6514
 returner_syslog_tls: true
-returner_syslog_ca_file: /usr/local/etc/halite/siem-ca.pem
+returner_syslog_ca_file: /usr/local/etc/halostat/siem-ca.pem
 ```
 
 It resumes from a bus offset, so a receiver that was unreachable for an
@@ -1197,13 +1197,13 @@ beacons:
     - onchangeonly: True
 ```
 
-A beacon fires under `halite/beacon/<node_id>/<beacon>/<what>`, so a
+A beacon fires under `halostat/beacon/<node_id>/<beacon>/<what>`, so a
 reactor can watch one filesystem rather than all of them. A path becomes
 the tag's tail with its leading slash removed; the root filesystem is
 `root`, because a tag that ends at the beacon's own name cannot be
-reached by `halite/beacon/*/diskusage/**`.
+reached by `halostat/beacon/*/diskusage/**`.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `beacons:` in the minion config | `beacons:` in the node config | works | <!-- lexicon:allow -->
 | `diskusage` | same | works |
@@ -1216,13 +1216,13 @@ reached by `halite/beacon/*/diskusage/**`.
 | `interval`, `onchangeonly`, `delay`, `emitatstartup` | same | works |
 | `disable_during_state_run` | same | works |
 | no equivalent | `rate_limit`, `coalesce_window`, `queue_depth` per beacon | works |
-| `salt-call beacons.list` | `halite-node call beacons.list` | works |
-| no equivalent | `halite-node call beacons.list available=True` | works |
+| `salt-call beacons.list` | `halostat-node call beacons.list` | works |
+| no equivalent | `halostat-node call beacons.list available=True` | works |
 | `beacons.add`, `modify`, `delete` | same, on a node that already runs at least one beacon; with none configured every one is refused | works |
 | `beacons.enable`, `disable` | same, holding every beacon | works |
 | `beacons.enable_beacon`, `disable_beacon` | same, holding one | works |
 | `beacons.save`, `reset` | same | works |
-| `/etc/halite/beacons.d/` | same | works |
+| `/etc/halostat/beacons.d/` | same | works |
 | beacons through pillar | same | not built |
 | `inotify` | `filechanges` polls instead, or `fanotify` as root | not built |
 | no equivalent | `fanotify`, everything under a path on its whole filesystem, as root on Linux 5.9 or later; notification events only | works |
@@ -1248,7 +1248,7 @@ cannot be typed as a keyword argument, so `beacons.add` takes the
 configuration as JSON instead:
 
 ```
-halite-hub run '*' beacons.add name=load beacon_data='{"1m": [">", 2.0], "interval": 5}'
+halostat-hub run '*' beacons.add name=load beacon_data='{"1m": [">", 2.0], "interval": 5}'
 ```
 
 Simple keys can be typed inline: `beacons.add name=diskusage interval=60`.
@@ -1274,9 +1274,9 @@ is Salt's, and so are the four reaction types.
 
 ```yaml
 reactor:
-  - 'halite/node/*/start':
+  - 'halostat/node/*/start':
       - /srv/reactor/start.sls
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - /srv/reactor/beacon.sls
     principal: 'reactor:beacons'
@@ -1303,24 +1303,24 @@ restart_nginx:
 record_it:
   runner.event.send:
     - args:
-        tag: halite/audit/nginx_restarted
+        tag: halostat/audit/nginx_restarted
         data:
           node: {{ node }}
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `reactor:` in the master config | `reactor:` in the hub config | works | <!-- lexicon:allow -->
 | `local.<function>` | same | works |
 | `runner.<function>` | same | works |
 | `wheel.<function>` | same, against one hub-function namespace | works |
 | `caller.<function>` | same, on the node that fired the event | works |
-| `salt-run reactor.list` | `halite-hub runner reactor.list` | works |
-| no equivalent | `halite-hub runner reactor.test tag=… data=…` | works |
+| `salt-run reactor.list` | `halostat-hub runner reactor.list` | works |
+| no equivalent | `halostat-hub runner reactor.test tag=… data=…` | works |
 | the reactor runs with full master privilege | each entry names a `principal`, denied by default | works | <!-- lexicon:allow -->
 | single-threaded and serialized | worker pool, bounded queue, ordering by causality chain | works |
 | no equivalent | `debounce`, `dedupe_window`, `rate_limit` per glob | works |
-| a reaction that fails is silent | `halite/reactor/error` on the bus | works |
+| a reaction that fails is silent | `halostat/reactor/error` on the bus | works |
 | no equivalent | `max_causality_depth` breaks a beacon-reactor loop | works |
 | a lossy bus, so a restart loses events | the reactor records its offset and resumes | works |
 
@@ -1337,7 +1337,7 @@ at three in the morning.
 
 ## Orchestration
 
-`halite-hub orch run <sls>` is the old `salt-run state.orchestrate`. The
+`halostat-hub orch run <sls>` is the old `salt-run state.orchestrate`. The
 SLS syntax is Salt's, and so is the meaning: an orchestration here is a
 state run whose modules act on the fleet, compiled and executed by the
 same compiler and runner a node uses. `require`, `onfail`, `prereq`, and
@@ -1375,23 +1375,23 @@ An orchestration template sees the `pillar` the caller passed and
 nothing else — `--pillar '{"version":"1.2"}'` — because the hub is not a
 node and has no pillar of its own.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-run state.orchestrate <sls>` | `halite-hub orch run <sls>` | works |
-| `salt-run state.orch <sls>` | `halite-hub orch run <sls>` | works |
-| `salt-run state.orchestrate_show_sls <sls>` | `halite-hub orch lint <sls> --out yaml` | works; without `--out` a clean file prints nothing |
+| `salt-run state.orchestrate <sls>` | `halostat-hub orch run <sls>` | works |
+| `salt-run state.orch <sls>` | `halostat-hub orch run <sls>` | works |
+| `salt-run state.orchestrate_show_sls <sls>` | `halostat-hub orch lint <sls> --out yaml` | works; without `--out` a clean file prints nothing |
 | `salt.state`, `salt.sls`, `salt.highstate` | same | works |
 | `salt.function` | same | works |
 | `salt.runner`, `salt.wheel` | same, against one hub-function namespace | works |
 | `salt.wait_for_event` | same | works |
 | `fail_minions` | `tolerate_failures`, old name accepted | works |
 | `batch`, `subset`, `batch_safe_limit` per step | same | works |
-| `batch_timeout`, `batch_wait` per step | halite's own: `run --batch-timeout` and `--batch-wait` for a step; Salt has no such key | works |
+| `batch_timeout`, `batch_wait` per step | halostat's own: `run --batch-timeout` and `--batch-wait` for a step; Salt has no such key | works |
 | `timeout` per step | same, the per-state option of SPEC 11.7 | works |
 | `require`, `onfail`, `onchanges`, `prereq` between steps | same | works |
-| no equivalent | `halite-hub orch show <jid>` | works |
-| no equivalent | `halite-hub orch list` | works |
-| no equivalent | `halite-hub orch resume <jid> --from <step> [--pillar '<json>']` | works; a real resume of a `--test` run is refused, since none of its steps happened, and so is one whose `--pillar` is not the override the run was started with |
+| no equivalent | `halostat-hub orch show <jid>` | works |
+| no equivalent | `halostat-hub orch list` | works |
+| no equivalent | `halostat-hub orch resume <jid> --from <step> [--pillar '<json>']` | works; a real resume of a `--test` run is refused, since none of its steps happened, and so is one whose `--pillar` is not the override the run was started with |
 | `salt.parallel` | refused when the step runs; `orch lint` does not catch it | not built |
 | `parallel: True` per step | accepted and run in order, with a warning in the hub's log only (DIVERGENCE 4.4) | by design |
 | `queue` per step | refused by name | not built |
@@ -1413,7 +1413,7 @@ prints the timeline either way, because the next command is
 
 ## The HTTP API
 
-`halite-api serve` is the old `salt-api`. It is a client of the hub, not
+`halostat-api serve` is the old `salt-api`. It is a client of the hub, not
 a component of it: it holds its own operator certificate, and its worst
 case is bounded by the policy that certificate is bound to. In Salt the
 API process loads the control plane's configuration and calls into its
@@ -1423,17 +1423,17 @@ internals, so a flaw in the API is a flaw in the control plane. <!-- lexicon:all
 # api.yaml
 listen: 127.0.0.1:4511
 hub: hub.example
-tls_cert: /etc/halite/pki/api.crt
-tls_key: /etc/halite/pki/api.key
+tls_cert: /etc/halostat/pki/api.crt
+tls_key: /etc/halostat/pki/api.key
 api_operator: api
-accounts: /etc/halite/accounts.yaml
+accounts: /etc/halostat/accounts.yaml
 token_lifetime: 12h
 token_idle: 4h
 ```
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-api` | `halite-api serve` | works |
+| `salt-api` | `halostat-api serve` | works |
 | `POST /login` | `POST /v1/login` | works |
 | no equivalent | `POST /v1/logout`, revoking the presented token | works |
 | `GET /token` | `GET /v1/token`, introspecting the presented token | works |
@@ -1457,7 +1457,7 @@ token_idle: 4h
 | no equivalent | `GET /v1/pillar/{id}`, behind a named permission | works |
 | `client: local`, `local_async`, `local_batch` | same | works |
 | `client: runner`, `runner_async`, `wheel`, `wheel_async` | same, one hub namespace | works |
-| `client: ssh` | not exposed by the API | `halite-hub ssh` is built; the API has no route to it |
+| `client: ssh` | not exposed by the API | `halostat-hub ssh` is built; the API has no route to it |
 | `GET /events` | SSE, and a WebSocket at `/v1/ws/events` | works |
 | `POST /hook/{path}` | webhook ingress, always authenticated | works |
 | no equivalent | `GET /v1/metrics`, this service's and the hub's | works |
@@ -1468,11 +1468,11 @@ optional source network. It is returned once, at login, and never
 appears in a log, an event, an error, or a URL — so it goes in the
 `Authorization: Bearer` header and nowhere else.
 
-`halite-api token list|show|revoke|prune` is the operator's side of it.
+`halostat-api token list|show|revoke|prune` is the operator's side of it.
 `revoke --principal <method:name>`, such as `local:alice`, withdraws every token an identity holds,
 which is what disabling an account means for the tokens already issued.
 
-`halite-api account hash` produces the verifier to paste into the
+`halostat-api account hash` produces the verifier to paste into the
 account file. The password is read from standard input, never from an
 argument — an argument reaches the process table and the shell history.
 
@@ -1526,9 +1526,9 @@ password — the request shape Salt's clients already send.
 ```yaml
 ldap_address: dir.example:636
 ldap_tls: ldaps
-ldap_ca_file: /usr/local/etc/halite/internal-ca.pem
-ldap_bind_dn: cn=halite,ou=services,dc=example,dc=com
-ldap_bind_password_file: /usr/local/etc/halite/ldap.secret
+ldap_ca_file: /usr/local/etc/halostat/internal-ca.pem
+ldap_bind_dn: cn=halostat,ou=services,dc=example,dc=com
+ldap_bind_password_file: /usr/local/etc/halostat/ldap.secret
 ldap_user_base_dn: ou=people,dc=example,dc=com
 ldap_user_filter: '(uid=%s)'
 ldap_member_of_attribute: memberOf
@@ -1593,10 +1593,10 @@ SPEC 23.4 calls this the modern path. Configure it on the API:
 
 ```yaml
 oidc_issuer: https://idp.example/realms/estate
-oidc_client_id: halite
-oidc_client_secret_file: /usr/local/etc/halite/oidc.secret
+oidc_client_id: halostat
+oidc_client_secret_file: /usr/local/etc/halostat/oidc.secret
 oidc_redirect_url: https://api.example:4511/v1/login/oidc/callback
-oidc_ca_file: /usr/local/etc/halite/internal-ca.pem
+oidc_ca_file: /usr/local/etc/halostat/internal-ca.pem
 oidc_groups_claim: groups
 oidc_principal_claim: sub
 oidc_role_map:
@@ -1605,7 +1605,7 @@ oidc_role_map:
 ```
 
 `oidc_groups_claim` is a colon-delimited path because providers
-disagree: `groups` for Okta and Entra, `resource_access:halite:roles`
+disagree: `groups` for Okta and Entra, `resource_access:halostat:roles`
 for Keycloak. `oidc_principal_claim` defaults to `sub`, which is stable
 and opaque; `email` and `preferred_username` are readable and can be
 reassigned to somebody else, which is why they are not the default.
@@ -1677,7 +1677,7 @@ role's `runners:` list.
 
 ```
 curl -N -H "Authorization: Bearer $TOKEN" \
-  'https://api.example:4511/v1/events?tag=halite/job/**&from=latest'
+  'https://api.example:4511/v1/events?tag=halostat/job/**&from=latest'
 ```
 
 A webhook is configured, never improvised — there is no setting that
@@ -1688,14 +1688,14 @@ when the configuration loads rather than served:
 hooks:
   deploy:
     auth: hmac
-    secret_file: /usr/local/etc/halite/hooks/deploy.secret
+    secret_file: /usr/local/etc/halostat/hooks/deploy.secret
     principal: 'hook:deploy'
     content_types: ['application/json']
     replay_window: 5m
 ```
 
 The signature is HMAC-SHA-256 over the timestamp and the raw bytes
-together, sent as `X-Halite-Signature` with `X-Halite-Timestamp`. A
+together, sent as `X-Halostat-Signature` with `X-Halostat-Timestamp`. A
 delivery outside the replay window is refused, and one whose signature
 has already been accepted is refused, as is a second copy while the first is
 still being delivered. `auth: token` is another mode, and `auth: mtls` the
@@ -1703,9 +1703,9 @@ third: the sender's certificate must chain to `hook_client_ca` and name the
 hook's `client`.
 The `rate_limit` counts authenticated deliveries only.
 
-A delivery becomes an event under `halite/hook/<path>`. Its `_principal` is
+A delivery becomes an event under `halostat/hook/<path>`. Its `_principal` is
 the certificate of the API (`cert:CN=api` by default), and the tag path names
-the hook. An operator who acts through the API cannot send a `halite/hook/`
+the hook. An operator who acts through the API cannot send a `halostat/hook/`
 tag. A caller with its own certificate and `event.send` can, but then
 `_principal` is that certificate. So a hook event whose `_principal` is the
 certificate of the API, with no `_on_behalf_of`, is a delivery that the API
@@ -1737,7 +1737,7 @@ server, which the agent imports and runs in process, as root, with no
 signature requirement. SPEC 24.1 calls that a code distribution channel.
 An extension here is a separate signed executable.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `_modules/`, `_states/` on the file server | a signed extension bundle | works |
 | no equivalent | `migrate --bridge-skeleton` generates one from the Python | works |
@@ -1754,7 +1754,7 @@ without conversion, and there is no way around that. What the migration
 tool does is make the job bounded:
 
 ```sh
-halite-hub migrate /srv/salt --bridge-skeleton ./bridges
+halostat-hub migrate /srv/salt --bridge-skeleton ./bridges
 ```
 
 It writes one Go command per Python module, with the function names,
@@ -1793,27 +1793,27 @@ and fetched with `saltutil.sync_all`, or one of the per-kind variants:
 `sync_returners`, `sync_renderers`.
 
 ```sh
-halite-hub run '*' saltutil.sync_all
+halostat-hub run '*' saltutil.sync_all
 ```
 
 The hub runs extensions too — the external pillar sources of SPEC 12.7
 are `pillar`-kind extensions, and pillar compiles on the hub — so it
 has the same pair of commands for its own cache:
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
-| `salt-run saltutil.sync_all` on the master | `halite-hub extensions sync` | works | <!-- lexicon:allow -->
-| no equivalent | `halite-hub extensions list` | works |
-| no equivalent | `halite-hub extensions key create <name>` | works |
-| no equivalent | `halite-hub extensions sign <dir> --name <n> --exe <file> --key <k>` | works |
+| `salt-run saltutil.sync_all` on the master | `halostat-hub extensions sync` | works | <!-- lexicon:allow -->
+| no equivalent | `halostat-hub extensions list` | works |
+| no equivalent | `halostat-hub extensions key create <name>` | works |
+| no equivalent | `halostat-hub extensions sign <dir> --name <n> --exe <file> --key <k>` | works |
 
 ```sh
-halite-hub extensions sync          # fetch _ext/ from the tree
-halite-hub extensions list          # what is installed, and what it provides
-halite-hub extensions run <path>    # run one straight from a path, while writing it
-halite-hub extensions verify <path> # check one against the protocol
-halite-hub extensions key create <name>   # a key to sign extensions with
-halite-hub extensions sign <dir> --name <n> --exe <file> --key <name> [--publish <tree>]
+halostat-hub extensions sync          # fetch _ext/ from the tree
+halostat-hub extensions list          # what is installed, and what it provides
+halostat-hub extensions run <path>    # run one straight from a path, while writing it
+halostat-hub extensions verify <path> # check one against the protocol
+halostat-hub extensions key create <name>   # a key to sign extensions with
+halostat-hub extensions sign <dir> --name <n> --exe <file> --key <name> [--publish <tree>]
 ```
 
 `key create` and `sign` are for the machine that signs, which should not
@@ -1861,7 +1861,7 @@ for. An extension pinned to a different version is not fetched at all.
 ### Trusting one
 
 ```yaml
-extension_dir: /var/db/halite-node/ext
+extension_dir: /var/db/halostat-node/ext
 extension_trust_keys:
   - 'release AAAAC3NzaC1lZDI1NTE5AAAAI...'
 extension_require_signature: true
@@ -1887,8 +1887,8 @@ directory the extension can load from.
 ### What confines one
 
 ```yaml
-extension_user: _halite_ext
-extension_group: _halite_ext
+extension_user: _halostat_ext
+extension_group: _halostat_ext
 extension_timeout: 60s
 extension_pool_size: 4
 ```
@@ -1933,10 +1933,10 @@ collides with a built-in is refused rather than overriding it.
 
 ## Targeting
 
-The compound grammar is the same, on `halite-hub run` and `halite-hub
+The compound grammar is the same, on `halostat-hub run` and `halostat-hub
 ssh` and in a top file.
 
-| Salt | halite | Status |
+| Salt | halostat | Status |
 |---|---|---|
 | `-G 'os:FreeBSD'` | same | works |
 | `-E 'web.*'` | same | works |
@@ -1954,7 +1954,7 @@ grain is named in `pillar_trusted_grains`. SPEC section 12.4.
 
 ## Configuration
 
-| Salt | halite |
+| Salt | halostat |
 |---|---|
 | `/etc/salt/minion` | `<config root>/node.yaml` | <!-- lexicon:allow -->
 | `/etc/salt/master` | `<config root>/hub.yaml` | <!-- lexicon:allow -->
@@ -1965,26 +1965,26 @@ grain is named in `pillar_trusted_grains`. SPEC section 12.4.
 | `cachedir:` | `cache_dir:` |
 | `pki_dir:` | same |
 
-`<config root>` is `/usr/local/etc/halite` on a BSD, `/etc/halite` on
-Linux and macOS, and `%PROGRAMDATA%\Halite` on Windows;
+`<config root>` is `/usr/local/etc/halostat` on a BSD, `/etc/halostat` on
+Linux and macOS, and `%PROGRAMDATA%\Halostat` on Windows;
 [the configuration reference](configuration.md) has the table.
-Salt's own spellings are accepted with a warning naming the halite one,
+Salt's own spellings are accepted with a warning naming the halostat one,
 so an existing file works while it is converted. Example files are in
 [`contrib/examples/`](../contrib/examples/).
 
 ## Exit codes
 
 Salt's `salt-call` returns 0 whether or not anything changed, and
-`--retcode-passthrough` changes that inconsistently. halite's are fixed
+`--retcode-passthrough` changes that inconsistently. halostat's are fixed
 and mean one thing each. SPEC section 11.8. These are a state run's —
-`halite-node state apply`, `sls` and `highstate`; `halite-hub run` has its
+`halostat-node state apply`, `sls` and `highstate`; `halostat-hub run` has its
 own, above, and `doctor` exits non-zero only on a `fail`.
 
 | Code | Meaning |
 |---|---|
 | 0 | Something changed, or under `--test` something would. |
 | 2 | Nothing to do; the node was already as declared. |
-| 64 | The command line was not understood: no subcommand, an unknown one, a flag the subcommand does not take, an operand it needs left out, or a number that is not one (sysexits' `EX_USAGE`). `halite-hub` and `halite-api` exit 64 for the same thing. |
+| 64 | The command line was not understood: no subcommand, an unknown one, a flag the subcommand does not take, an operand it needs left out, or a number that is not one (sysexits' `EX_USAGE`). `halostat-hub` and `halostat-api` exit 64 for the same thing. |
 | anything else | The run failed. |
 
 A monitor that treats 2 as failure will alert on every healthy run. See

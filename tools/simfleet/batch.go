@@ -7,7 +7,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A batched job is SPEC 9.3's `--batch`: the hub delivers it a slice at a
@@ -16,7 +16,7 @@ import (
 // all (limit L5 of docs/simfleet-aws-plan.md), so the plan's batch step
 // had nothing to run.
 //
-// The flags are `halite-hub run`'s, spelt the same and checked the same
+// The flags are `halostat-hub run`'s, spelt the same and checked the same
 // way, so that a batch measured here is one an operator can write.
 // `--batch-safe-limit` is left out on purpose: a simulated node always
 // succeeds, so a safe limit could only ever be tripped by a node that did
@@ -29,7 +29,7 @@ type batchFlags struct {
 
 func addBatchFlags(fs *flag.FlagSet) batchFlags {
 	return batchFlags{
-		spec:    fs.String("batch", "", "deliver the job a slice at a time, as `halite-hub run --batch` does: a count, or a percentage such as 10%"),
+		spec:    fs.String("batch", "", "deliver the job a slice at a time, as `halostat-hub run --batch` does: a count, or a percentage such as 10%"),
 		wait:    fs.Duration("batch-wait", 0, "with -batch, how long the hub waits between one slice's returns and the next slice"),
 		timeout: fs.Duration("batch-timeout", 0, "with -batch, how long the hub waits for one slice's returns (0: the hub's default, 5m)"),
 	}
@@ -37,7 +37,7 @@ func addBatchFlags(fs *flag.FlagSet) batchFlags {
 
 func (b batchFlags) on() bool { return *b.spec != "" }
 
-// check refuses what `halite-hub run` refuses, before anything connects:
+// check refuses what `halostat-hub run` refuses, before anything connects:
 // a wait or timeout that is not a whole number of seconds would be
 // truncated on the wire, and the run would measure a batch nobody asked
 // for.
@@ -64,7 +64,7 @@ func (b batchFlags) request(target, fun string) transport.SubmitRequest {
 	return b.requestKind(target, "", fun)
 }
 
-// requestKind is request with a target kind, as `halite-hub run -G` and
+// requestKind is request with a target kind, as `halostat-hub run -G` and
 // its siblings send it ("grain", "list", ...; "" is a glob).
 func (b batchFlags) requestKind(target, kind, fun string) transport.SubmitRequest {
 	return transport.SubmitRequest{

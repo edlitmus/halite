@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The locale module, driven against the real localectl, locale-gen and
@@ -26,11 +26,11 @@ import (
 
 func localeLiveGate(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this changes the system locale")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this changes the system locale")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and this is not root; set_locale and gen_locale need it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and this is not root; set_locale and gen_locale need it")
 	}
 	for _, tool := range []string{"localectl", "locale"} {
 		if _, err := exec.LookPath(tool); err != nil {

@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // TokenTTL is how long an IMDSv2 session token is asked for.

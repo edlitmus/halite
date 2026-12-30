@@ -7,8 +7,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerMineRunner installs the `mine` runner of SPEC 19.2, which is

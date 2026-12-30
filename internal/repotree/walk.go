@@ -26,7 +26,7 @@ import (
 // — which means the audits that each claim to read "the whole tree" read
 // different trees, and nobody could say which. `TestNothingClaimsADeliveredPhase`
 // skipped neither `vendor` nor `dist`, so it read 511 files where the repository
-// has 483: it had been auditing `golang.org/x/sys` for claims about halite's
+// has 483: it had been auditing `golang.org/x/sys` for claims about halostat's
 // delivery phases.
 //
 // The root was found three ways too. `filepath.Join("..", "..")` in eleven

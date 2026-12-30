@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The cases below are the ones dpkg's and rpm's own test suites use:
@@ -294,7 +294,7 @@ func TestMalformedEpochIsNotAnEpoch(t *testing.T) {
 //
 // The Debian and RPM halves of that requirement need a Debian or a RHEL
 // host and are still outstanding. This half is real: every pair below is
-// put to `pkg version -t` and to halite, and the two must agree. It runs
+// put to `pkg version -t` and to halostat, and the two must agree. It runs
 // only where pkg(8) exists, and says so when it does not, rather than
 // passing quietly on a host that could not have tested anything.
 func TestFreeBSDVersionsAgreeWithPkg(t *testing.T) {
@@ -327,7 +327,7 @@ func TestFreeBSDVersionsAgreeWithPkg(t *testing.T) {
 		}
 		want := map[string]int64{"<": -1, "=": 0, ">": 1}[trimSpaceOf(res.Stdout)]
 		if got != want {
-			t.Errorf("pkg version -t %q %q said %q, halite said %v", p[0], p[1], trimSpaceOf(res.Stdout), got)
+			t.Errorf("pkg version -t %q %q said %q, halostat said %v", p[0], p[1], trimSpaceOf(res.Stdout), got)
 		}
 	}
 }

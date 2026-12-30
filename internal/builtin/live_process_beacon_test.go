@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/beacon"
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/beacon"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `proc` and `ps` beacons, against the real process table.
@@ -16,7 +16,7 @@ import (
 // this build is a function over the node's own execution modules, and
 // the registry that holds those is this package. The wiring below is
 // the node's own: a dispatcher over the execution registry, which is
-// exactly what `cmd/halite-node` hands a beacon at runtime.
+// exactly what `cmd/halostat-node` hands a beacon at runtime.
 //
 // Every process matched here is one the test started and marked, for
 // the reason live_ps_test.go gives: a pattern loose enough to match

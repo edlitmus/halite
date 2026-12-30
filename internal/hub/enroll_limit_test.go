@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Issue 321, M-06's other half: how fast one address may spend the

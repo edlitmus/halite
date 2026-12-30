@@ -4,7 +4,7 @@
 <!-- kind: concept -->
 <!-- index: authorization; authentication; policy; policy.yaml; RBAC; role; binding; principal; deny by default; policy test; policy show; allow_sls; deny_sls; allow_mods; deny_kwargs; arbitrary_code; cmd.run; wildcard; runners; local account; LDAP; OIDC; TOTP; token; least privilege; cert:CN; node: principal; reactor: principal -->
 
-Two questions decide what happens when anything asks halite to do
+Two questions decide what happens when anything asks halostat to do
 something:
 
 1. **Authentication**: *who is asking?* The answer is a **principal**, a
@@ -14,7 +14,7 @@ something:
 
 The design principle is that authorization is **deny by default**,
 expressed in **one grammar** in **one file**, and that it is **testable**.
-In the systems halite learned from, the same job was split across several
+In the systems halostat learned from, the same job was split across several
 overlapping mechanisms with different syntaxes and surprising precedence,
 which is why their access control is so often wrong in practice.
 
@@ -32,16 +32,16 @@ Everything that can ask has a principal, written `kind:name`:
 | `ldap:alice` | The same, through a directory | LDAP bind |
 | `oidc:<claim>` | The same, through an identity provider | OIDC token |
 
-Operators of the command line (`halite-hub run`, `keys`, `orch`, `policy`)
+Operators of the command line (`halostat-hub run`, `keys`, `orch`, `policy`)
 always use `cert:`. The login-based principals belong to the API. For the
 hub, **being logged in on the hub's machine is not an identity**: even root
 at the console needs a certificate and a policy that grants it something.
-The very first time, `halite-hub keys operator create <name> --admin` writes
+The very first time, `halostat-hub keys operator create <name> --admin` writes
 both a certificate and a bootstrap policy (only if no policy exists yet).
 
 ### Logging in to the API
 
-`halite-api` accepts several ways to prove who you are. Choose by how
+`halostat-api` accepts several ways to prove who you are. Choose by how
 people in your organisation already authenticate.
 
 **OIDC** (the recommended path) uses your identity provider with
@@ -62,7 +62,7 @@ password is read from standard input, never from an argument (which would
 reach the process table and shell history):
 
 ```sh
-printf 'the-password' | halite-api account hash
+printf 'the-password' | halostat-api account hash
 ```
 
 ```
@@ -98,7 +98,7 @@ SHA-256 digest, with an absolute expiry, an idle expiry, the roles it was
 **issued** with, and optionally a source network. It appears in the
 `Authorization: Bearer` header and nowhere else: never in a log, an event, an
 error or a URL. It can be revoked singly or by principal
-(`halite-api token revoke --principal local:alice`), which is what disabling an
+(`halostat-api token revoke --principal local:alice`), which is what disabling an
 account means for the tokens already issued.
 
 ## The policy file
@@ -120,7 +120,7 @@ decision shown below:
 # FUNCTIONS permitted against it together, and a request must match one rule
 # entirely. A principal bound to no role may do nothing.
 #
-# `halite-hub policy test <principal> <target> <function> [args]` evaluates a
+# `halostat-hub policy test <principal> <target> <function> [args]` evaluates a
 # request against this file and exits 1 on a denial; the handbook's chapter on
 # authorization shows each decision below, and a test checks them.
 roles:
@@ -200,7 +200,7 @@ A runner rule with no target grants the runner and reaches **no node**:
 every node. A missing field is not a wildcard, here as everywhere. An
 orchestration run, or a runner's own job, is seen only by the principal
 who started it, and by a role whose runner rule says `target: '*'`.
-`halite-hub policy test --runner` says which nodes a runner reaches.
+`halostat-hub policy test --runner` says which nodes a runner reaches.
 
 A request must match **one rule entirely**: the target *and* the function
 *and* any argument limits, together. This is the central safety: a role
@@ -264,14 +264,14 @@ A key that a rule or an argument rule does not know is refused, and the
 policy does not load. The error names the role, the rule index, the key, and
 the nearest known key, so `allow_envv` is reported as a misspelling of
 `allow_env` and is not a limit that is silently absent. The hub and the API
-do not start with such a policy. `halite-hub policy show` reports the same
+do not start with such a policy. `halostat-hub policy show` reports the same
 error.
 
 `require_kwargs: {test: true}` is how a role is held to a rehearsal. The dry-run
 flag (`run --test`, `"test": true` in the API) is a keyword on the wire, and
 both limits judge the keywords the node will receive, so `test` counts whether
 it was given as the flag or as `test=true`. A call that omits the keyword is
-refused, not assumed to be fine. `halite-hub policy test` takes `--test` for
+refused, not assumed to be fine. `halostat-hub policy test` takes `--test` for
 this: `policy test cert:CN=reporter web1 state.apply --test`.
 
 `deny_kwargs: ['pillar']` matters more than it looks. Pillar can be passed
@@ -297,7 +297,7 @@ x509.create_csr, x509.create_private_key, x509.private_key_managed
 nor any function this build does not ship, such as an extension's
 ```
 
-(That is `halite-hub policy show` for this build.) The list is taken from
+(That is `halostat-hub policy show` for this build.) The list is taken from
 the signatures the build ships, so a function marked in a later build is
 covered without anyone remembering to add it. `functions: ['*']` therefore
 covers `pkg.installed` and not `cmd.run`. The list includes the language package
@@ -312,9 +312,9 @@ that calls `myext.exec` names it, and `myext.*` does not do it either.
 The same goes for a function from a newer build than the hub's.
 
 ```
-$ halite-hub policy test cert:CN=carol web1.prod pkg.install nginx
+$ halostat-hub policy test cert:CN=carol web1.prod pkg.install nginx
 allowed by role "everything-but" rule 0
-$ halite-hub policy test cert:CN=carol web1.prod cmd.run id
+$ halostat-hub policy test cert:CN=carol web1.prod cmd.run id
 denied: cmd.run runs arbitrary code and is never granted by a wildcard; name it in the role's functions
 ```
 
@@ -329,7 +329,7 @@ reads a node's pillar, which a wildcard never grants: functions config.get, pill
 
 It is the function that decides, not the route it arrives by:
 `pillar.show_pillar` is refused to `runners: ['*']` through
-`GET /v1/pillar/{id}`, `POST /v1/run`, `halite-hub runner`, a reactor and
+`GET /v1/pillar/{id}`, `POST /v1/run`, `halostat-hub runner`, a reactor and
 an orchestration alike, and `pillar.items` sent to a node is refused to
 `functions: ['*']`. `config.get` is on the list because it searches
 pillar first. `pillar.keys` and `pillar.show_top` are not: they name the
@@ -344,7 +344,7 @@ jobs, and `mine.get`'s `tgt` too. A role that names `pillar.get` on `'*'`
 targets on pillar as before.
 
 ```
-$ halite-hub policy test cert:CN=carol web1.prod pillar.items
+$ halostat-hub policy test cert:CN=carol web1.prod pillar.items
 denied: pillar.items reads a node's pillar, which is its secrets, and is never granted by a wildcard; name it in the role's functions (SPEC 22.1)
 ```
 
@@ -363,13 +363,13 @@ bindings:
 A principal bound to nothing can do nothing:
 
 ```
-$ halite-hub policy test cert:CN=mallory web1.prod test.ping
+$ halostat-hub policy test cert:CN=mallory web1.prod test.ping
 denied: cert:CN=mallory is bound to no role in policy.yaml
 ```
 
 ## Testing a policy
 
-`halite-hub policy test <principal> <target> <function> [arguments]`
+`halostat-hub policy test <principal> <target> <function> [arguments]`
 evaluates a hypothetical request and tells you the rule that allows it or
 the reason it was denied. It exits `0` on allow and `1` on deny, so a policy
 can be tested in CI. Each of these was run against the policy above:
@@ -401,7 +401,7 @@ your policy is a shell script of these lines
 with the expected exit status: write it when you write the policy and run
 it on every change.
 
-`halite-hub policy show` prints the loaded policy in a normalised form
+`halostat-hub policy show` prints the loaded policy in a normalised form
 and, last, the never-wildcarded list for this build. Under each argument
 limit it prints the functions the limit holds. For a rule with limits, it
 also prints what the rule grants that no limit holds, so a grant wider than
@@ -423,7 +423,7 @@ info: runner authorized fun=event.send principal=reactor:watch role=watch rule=1
 
 - **The hub** reads `policy.yaml` when it starts. There is **no reload**:
   edit the file, then restart the hub (nodes reconnect on their own).
-- **`halite-api` also reads the same file, at its own start**, to decide
+- **`halostat-api` also reads the same file, at its own start**, to decide
   what an operator logged in through it may do. After a change, restart
   *both*. A stale API will deny what the hub would allow, with a message that
   names the role and not the staleness.
@@ -528,7 +528,7 @@ Habits that keep a policy honest:
 - **Functions that run arbitrary code are never granted by a wildcard**;
   name them. Nor is an extension's function, or any the hub's build does
   not ship. Reading pillar is likewise named.
-- Test with `halite-hub policy test` (exit status 0/1) and keep a test
+- Test with `halostat-hub policy test` (exit status 0/1) and keep a test
   script; every decision is logged with its rule.
 - The hub reads the policy **at start**: restart it after a change. The
   API reads it again when it changes, about a second after the file

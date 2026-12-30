@@ -3,7 +3,7 @@ package yaml
 import (
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mergeKey is YAML's merge key. A mapping carrying it takes the keys of
@@ -52,7 +52,7 @@ func (p *parser) readProps(minIndent int) (nodeProps, error) {
 			// A tag runs to white space. The flow indicators are URI
 			// characters a tag may contain, and PyYAML 6.0.3 reads them as
 			// part of it -- `!!str,` is the tag `str,`, `[!!str]` an
-			// unclosed sequence -- where halite stopped at them and read
+			// unclosed sequence -- where halostat stopped at them and read
 			// `- !!str, xxx` as a tagged string (U99R). The longer tag is
 			// one SPEC 10.1.2 does not admit, so it is refused, as there.
 			// DIVERGENCE 5.226.
@@ -166,7 +166,7 @@ func (p *parser) parseBlockValue(minIndent, parentIndent int, inline bool) (any,
 	// the next: unless that next line is a mapping entry, whose key the
 	// second set belongs to, it is one node with two anchors or two tags.
 	// `top2: &node2` then `&v2 val2` is that, and PyYAML 6.0.3 refuses it;
-	// halite read it as the string "&v2 val2" (4JVG). DIVERGENCE 5.226.
+	// halostat read it as the string "&v2 val2" (4JVG). DIVERGENCE 5.226.
 	if !p.eof() && p.line != np.pos.Line &&
 		((p.peek() == '&' && np.anchor != "") || (p.peek() == '!' && np.tag != "")) &&
 		!p.lineIsMappingEntry() {
@@ -205,7 +205,7 @@ func (p *parser) parseBlockValue(minIndent, parentIndent int, inline bool) (any,
 		}
 		// Nor on the line of its own anchor or tag: `&a - x` gives the
 		// sequence no column to be indented from. PyYAML 6.0.3 refuses
-		// it, "sequence entries are not allowed here"; halite read it as
+		// it, "sequence entries are not allowed here"; halostat read it as
 		// an anchored sequence (SY6V). `&a` alone on a line, with the
 		// sequence below it, is still read. DIVERGENCE 5.226.
 		if (np.anchor != "" || np.tag != "") && np.pos.Line == p.line {
@@ -354,7 +354,7 @@ func (p *parser) checkCollectionTag(np nodeProps, k value.Kind) error {
 		}
 		return nil
 	}
-	return p.errAt(np.pos, "unsupported tag %s on a %s; halite constructs only the nine types in SPEC section 10.1.1", np.tag, k)
+	return p.errAt(np.pos, "unsupported tag %s on a %s; halostat constructs only the nine types in SPEC section 10.1.1", np.tag, k)
 }
 
 func (p *parser) parseAlias() (any, error) {

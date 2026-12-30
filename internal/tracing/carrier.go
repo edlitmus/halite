@@ -8,7 +8,7 @@ import (
 // This file is how a span reaches code that was not written to take one.
 //
 // A trace is only useful if the span a piece of work belongs to is
-// available where that work happens, and most of what halite does is
+// available where that work happens, and most of what halostat does is
 // reached through interfaces that predate tracing and take no span: a
 // module calls `c.Files.Fetch`, a client posts a return. Threading a
 // `*Span` through every one of those signatures would be a large change
@@ -64,7 +64,7 @@ func ParentFrom(ctx context.Context) SpanContext {
 
 // Inject writes the span's identity into outgoing headers.
 //
-// Called on every request halite makes to another halite process, and
+// Called on every request halostat makes to another halostat process, and
 // on a request whose span is nil it writes nothing — a header naming an
 // all-zero trace is worse than no header, because a receiver reads it as
 // a parent that exists.

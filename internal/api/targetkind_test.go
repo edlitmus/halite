@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // The API authorizes a run as the kind it forwards to the hub.

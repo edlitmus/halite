@@ -4,7 +4,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/state"
+	"github.com/halostat/halostat/internal/state"
 )
 
 // orchestrationRunners are the runners that take orchestration names as
@@ -52,7 +52,7 @@ func OrchestrationRunners() []string {
 //
 //   - The SLS family, a job's: every function the node answers through its
 //     state compiler. Each compiles the SLS names given positionally, or
-//     the highstate when there are none (cmd/halite-node runStateJob), so
+//     the highstate when there are none (cmd/halostat-node runStateJob), so
 //     each takes what allow_sls and deny_sls judge, and each takes the
 //     keywords a state run reads. It is state.JobFunctions, the list the
 //     node dispatches on, so a function the node starts answering joins

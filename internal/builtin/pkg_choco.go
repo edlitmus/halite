@@ -5,15 +5,15 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Chocolatey, the `choco` provider of SPEC section 15.2.
 //
 // Windows had no package provider at all, so `pkg.installed` on a
 // Windows node answered "no package manager was found on this node
-// (windows); halite ships providers for apt, dnf, yum, pkgng, apk, and
+// (windows); halostat ships providers for apt, dnf, yum, pkgng, apk, and
 // mac_brew_pkg" -- a list with nothing on it for the platform SPEC 27.1
 // puts in tier 1.
 //

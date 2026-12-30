@@ -15,9 +15,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // holdNodeWrites makes every node file write wait until release is

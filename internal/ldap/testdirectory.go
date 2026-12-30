@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // TestDirectory is an LDAP server for another package's tests.
@@ -41,7 +41,7 @@ func NewTestDirectory(dir string) (*TestDirectory, error) {
 		fake.close()
 		return nil, err
 	}
-	fake.user("cn=halite,ou=services,dc=example,dc=com", "service-pw")
+	fake.user("cn=halostat,ou=services,dc=example,dc=com", "service-pw")
 	fake.user("uid=ed,ou=people,dc=example,dc=com", "hunter2")
 	fake.entry(Entry{
 		DN: "uid=ed,ou=people,dc=example,dc=com",

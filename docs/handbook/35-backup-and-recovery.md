@@ -13,7 +13,7 @@ recovery order, and an understanding of what each loss costs.
 ## Before you start
 
 The question that decides everything is: **what is lost if I lose X?** In
-halite there are four kinds of state, and they differ enormously:
+halostat there are four kinds of state, and they differ enormously:
 
 | State | Where | If lost |
 |---|---|---|
@@ -63,10 +63,10 @@ A minimal, consistent backup:
 ```sh
 # on the hub, as root or the hub's account
 umask 077
-systemctl stop halite-hub        # FreeBSD: service halite_hub stop    (see "A live backup" below)
-tar -C /var/lib/halite -czf /backup/halite-state-$(date +%F).tar.gz .
-tar -C /etc/halite     -czf /backup/halite-etc-$(date +%F).tar.gz .
-systemctl start halite-hub
+systemctl stop halostat-hub        # FreeBSD: service halostat_hub stop    (see "A live backup" below)
+tar -C /var/lib/halostat -czf /backup/halostat-state-$(date +%F).tar.gz .
+tar -C /etc/halostat     -czf /backup/halostat-etc-$(date +%F).tar.gz .
+systemctl start halostat-hub
 ```
 
 **The CA key needs more care than the rest.** The backup of `ca.key` is a copy
@@ -122,8 +122,8 @@ is that the tree rebuilds it.
 no `cache_dir` keeps no backups and says so.
 
 ```sh
-halite-hub run web1 file.list_backups /etc/app/app.conf
-halite-hub run web1 file.restore_backup /etc/app/app.conf <timestamp>
+halostat-hub run web1 file.list_backups /etc/app/app.conf
+halostat-hub run web1 file.restore_backup /etc/app/app.conf <timestamp>
 ```
 
 This is a safety net for a state that wrote something wrong. It is not a
@@ -146,18 +146,18 @@ Result, within about ten seconds of starting it, with **no action on any
 node**:
 
 ```
-$ halite-hub keys list
+$ halostat-hub keys list
 accepted (3)
   db1.lab    61:34:9e:a7:…
   web1.lab   cd:6e:55:75:…
   web2.lab   91:59:a7:7b:…
 
-$ halite-hub run '*' test.ping
+$ halostat-hub run '*' test.ping
 web1.lab: True
 web2.lab: True
 db1.lab: refused: this node requires a signature …      # (a lab node that requires signed jobs)
 
-$ halite-hub jobs list --limit 2
+$ halostat-hub jobs list --limit 2
 20261011T193100153670  test.ping   *     complete
 20261011T193047353856  event.send  hub   complete
 ```
@@ -172,8 +172,8 @@ is only easy if `pki/` and `state/keys` were in the backup.
 **A. The host survives, the data does not** (a disk failure, a bad upgrade):
 
 1. Reinstall the programs ([chapter 30](30-install-hub.md) steps 1 to 3).
-2. Restore `/etc/halite` and the state directory from backup, preserving modes
-   and ownership: `/etc/halite` and `pki/` are root's and `0755`, and `pki/hub/`
+2. Restore `/etc/halostat` and the state directory from backup, preserving modes
+   and ownership: `/etc/halostat` and `pki/` are root's and `0755`, and `pki/hub/`
    is the hub's account's and `0700`.
 3. Start the hub. Do not create a new CA.
 4. Verify as in step 3 above.
@@ -191,7 +191,7 @@ is only easy if `pki/` and `state/keys` were in the backup.
 **C. The CA key is lost and there is no backup.** Not a recovery, a rebuild:
 
 ```
-$ halite-hub keys fingerprint        # on a hub started with a new pki_dir
+$ halostat-hub keys fingerprint        # on a hub started with a new pki_dir
 46:9b:91:15:57:ec:…                  # a different CA, a different fingerprint
 ```
 
@@ -207,7 +207,7 @@ warn: compiling pillar for a beacon poll error=…/v1/pillar: … certificate si
 certificates from the old CA.) The nodes keep retrying, harmlessly, and
 recovered the moment the original data was put back. With no backup, each node
 must be re-enrolled against the new CA: give it the new `hub_fingerprint`,
-remove its old `pki_dir` contents, run `halite-node enroll`, and accept it. With
+remove its old `pki_dir` contents, run `halostat-node enroll`, and accept it. With
 a token mode and a provisioning system this is a script; with manual
 enrolment it is an afternoon per hundred nodes. This is the cost that makes
 the CA key worth a dedicated backup.
@@ -221,7 +221,7 @@ hub is up.
 
 Rebuild the machine from the tree: install the program, write `node.yaml`
 (fingerprint and ID), enrol with a token or manual approval **under the same
-node ID**. If the old record is still on the hub, `halite-hub keys revoke <id>`
+node ID**. If the old record is still on the hub, `halostat-hub keys revoke <id>`
 then `keys delete <id>` first, or the new request collides with it. The first
 highstate restores its configuration. Its old evidence chain is gone with the
 old disk; the hub still holds the anchors of what it reported.
@@ -261,7 +261,7 @@ You have a recovery plan when you can answer yes to all of these:
 |---|---|---|
 | After a restore nodes log `unknown authority` | You restored the wrong `pki/`, or started a fresh one | Stop the hub; restore the right `pki/`; start it |
 | After a restore `keys list` is empty | `state/keys` was not in the backup | Nodes hold valid certificates but the hub has no record; re-accept each, or re-enrol |
-| The hub refuses to start after a restore | Modes or ownership wrong (`pki/hub/` must be `0700` and the hub's account's) | `chown -R halite pki/hub`, `chmod 0700 pki/hub`; leave `pki/` itself root's |
+| The hub refuses to start after a restore | Modes or ownership wrong (`pki/hub/` must be `0700` and the hub's account's) | `chown -R halostat pki/hub`, `chmod 0700 pki/hub`; leave `pki/` itself root's |
 | The hub starts but nodes cannot verify it | The new host's names are not on the serving certificate | Restart with `--names` listing every name nodes use |
 | Operators cannot log in after a restore | Operator certificates expired in the meantime | `keys operator create` again |
 | `serve` refuses to start | The restored tree overlaps `state_dir`/`pki_dir` | Keep them apart |

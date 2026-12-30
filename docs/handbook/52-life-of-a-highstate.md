@@ -1,6 +1,6 @@
 # The life of a highstate
 
-<!-- abstract: A walk through the source from `halite-node state apply` to the exit status: set up, resolve the top file, render, include, extend, expand, resolve requisites, order, validate, execute, report. -->
+<!-- abstract: A walk through the source from `halostat-node state apply` to the exit status: set up, resolve the top file, render, include, extend, expand, resolve requisites, order, validate, execute, report. -->
 <!-- kind: concept -->
 <!-- index: life of a highstate; compiler; CompileHighstate; resolveTop; loadSLS; applyExtends; finish; buildChunks; resolveRequisites; order; validate; Runner.Run; evaluateRequisites; evaluateGates; high state; low state; Chunk; render pipeline; Highstate formatting; exit code -->
 
@@ -8,7 +8,7 @@ The state compiler is the heart of the project's first goal: that real trees kee
 working. This is the path of
 
 ```sh
-halite-node state apply --local --file-root states --pillar-root pillar
+halostat-node state apply --local --file-root states --pillar-root pillar
 ```
 
 through the source, from files on disk to an exit status. Ten stages, in the order
@@ -20,7 +20,7 @@ they happen, each of which you can stop after with a `show_*` command
          show_top      (lint)       show_highstate                       show_lowstate (ordered)        show_states        exit 0/2/1
 ```
 
-## 0. Setting up: `cmd/halite-node/commands.go`
+## 0. Setting up: `cmd/halostat-node/commands.go`
 
 `runState` dispatches the subcommand; `runStateFunction` builds the node (`setup`),
 compiles pillar (`n.compilePillar`, from the hub, or locally with `--local`), and
@@ -127,7 +127,7 @@ people read, and `--out json|yaml|quiet` use the structured results. The exit st
 is the one of [chapter 46](46-returns-and-exit-codes.md): `1` if any state failed,
 `0` if something changed, `2` if nothing did. In a hub-dispatched run the same
 `RunResult` becomes the job return. The hub then emits the run's events
-(`halite/state/<jid>/<node>/ok` or `failed`) when the return arrives.
+(`halostat/state/<jid>/<node>/ok` or `failed`) when the return arrives.
 
 ## What to notice
 

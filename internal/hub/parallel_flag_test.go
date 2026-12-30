@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // receiveJob connects nodeID and hands back the first job message it is

@@ -5,9 +5,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The directory a managed file is written into, when it is not there.
@@ -16,14 +16,14 @@ import (
 // writeAtomic, and the error named the temporary file it had tried to
 // create beside the target:
 //
-//	The key could not be written: writing /usr/local/etc/halite/pki/metrics.key:
-//	open /usr/local/etc/halite/pki/.metrics.key.3126321956: no such file or directory
+//	The key could not be written: writing /usr/local/etc/halostat/pki/metrics.key:
+//	open /usr/local/etc/halostat/pki/.metrics.key.3126321956: no such file or directory
 //
 // The owner met it on a Linux node, where the path was FreeBSD's
 // (DIVERGENCE 5.242). Nothing in it says the directory is what is
 // missing, and the name it gives is one nobody wrote. Salt says "Parent
 // directory not present", and its x509 states take `makedirs` and
-// `dir_mode` and pass them to file.managed; halite's x509 states took
+// `dir_mode` and pass them to file.managed; halostat's x509 states took
 // neither. DIVERGENCE 5.246.
 
 // missingParent reports the directory path would be written into, when

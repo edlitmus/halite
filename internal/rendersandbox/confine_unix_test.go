@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/render"
+	"github.com/halostat/halostat/internal/render"
 )
 
 // A misspelled render account must fail rather than be ignored.

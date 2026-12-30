@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // Counts summarises the findings by category and severity, which is the
@@ -51,7 +51,7 @@ func (r *Report) Summary() string {
 	// there is no way to tell one from the other: a run whose findings
 	// had already been fixed was indistinguishable from a stale file, and
 	// working out which cost an afternoon.
-	fmt.Fprintf(&b, "  by %s\n", version.Full("halite-hub"))
+	fmt.Fprintf(&b, "  by %s\n", version.Full("halostat-hub"))
 	fmt.Fprintf(&b, "  %d state files, %d pillar files\n", r.SLSFiles, r.PillarFiles)
 	if r.PillarRoot != "" && r.PillarRoot != r.Root {
 		fmt.Fprintf(&b, "  pillar read from %s\n", r.PillarRoot)

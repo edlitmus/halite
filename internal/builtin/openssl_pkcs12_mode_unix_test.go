@@ -9,12 +9,12 @@ import (
 	"syscall"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A pkcs12 bundle is never readable while it is written** (issue 321,
-// section 5). openssl created it under the process umask and halite
+// section 5). openssl created it under the process umask and halostat
 // chmodded it 0600 afterwards, so with an empty password -- the private
 // key in the clear -- it was world-readable for the length of the run,
 // and an existing bundle at 0644 was rewritten in place at 0644. The

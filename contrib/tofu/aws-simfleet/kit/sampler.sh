@@ -19,7 +19,7 @@ name=$1; out=$2; every=${3:-5}
 # pgrep -x matches the kernel's name for a process, which Linux cuts to
 # 15 characters, so a longer NAME matches nothing and every row would be
 # dashes. Found running this against amazon-ssm-agent (16) on a test host.
-# halite-hub and simfleet are well inside it; refuse rather than sample
+# halostat-hub and simfleet are well inside it; refuse rather than sample
 # nothing.
 if [ ${#name} -gt 15 ]; then
   echo "sampler.sh: $name is longer than the 15 characters pgrep -x can match" >&2

@@ -12,8 +12,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winsvc"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winsvc"
 )
 
 // A manual service is not enabled -- Enabled() says so, correctly -- but
@@ -40,8 +40,8 @@ import (
 // which is what the manager calls manual, so the module under test is the
 // only thing that writes its start type.
 func TestLiveServiceDisabledMovesAManualServiceToDisabled(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this create and delete a throwaway Windows service")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this create and delete a throwaway Windows service")
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {
 		t.Skip("creating a service needs an elevated token, and this process does not have one " +
@@ -106,7 +106,7 @@ func throwawayService(t *testing.T, start string) string {
 	out, err := osexec.Command(scExe(), "create", name,
 		"binPath=", `C:\Windows\System32\cmd.exe /c exit 0`,
 		"start=", start,
-		"DisplayName=", "halite test service "+name).CombinedOutput()
+		"DisplayName=", "halostat test service "+name).CombinedOutput()
 	if err != nil {
 		t.Fatalf("sc create %s: %v: %s", name, err, strings.TrimSpace(string(out)))
 	}

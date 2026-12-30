@@ -1,10 +1,10 @@
 # The module library
 
-<!-- abstract: What halite can manage: execution and state modules, how to discover them, virtual modules and providers, the evidence levels, and where the library ends. -->
+<!-- abstract: What halostat can manage: execution and state modules, how to discover them, virtual modules and providers, the evidence levels, and where the library ends. -->
 <!-- kind: concept -->
 <!-- index: modules; module library; execution module; state module; virtual module; provider; sys.doc; sys.list_modules; sys.state_doc; sys.argspec; sys.evidence; evidence level; assumed; captured; hardware; cmd.run; cmd_default_shell; arbitrary_code; platform modules; extension -->
 
-Everything halite does to a machine, it does through a **module**: a
+Everything halostat does to a machine, it does through a **module**: a
 named group of functions written in Go, compiled into the node. There is
 no code fetched from the hub at run time and no plugin directory.
 
@@ -19,7 +19,7 @@ difference is the most important thing to understand about the library.
 | | Execution function | State function |
 |---|---|---|
 | Question it answers | "Do this **now**." | "Make this **so**." |
-| Run by | `halite-hub run 'web*' service.restart nginx` | a state in an SLS file: `service.running` |
+| Run by | `halostat-hub run 'web*' service.restart nginx` | a state in an SLS file: `service.running` |
 | Idempotent? | Not necessarily. `service.restart` restarts every time. | Always: it checks first and acts only on a difference ([chapter 4](04-idempotency.md)). |
 | Result | A value you read (`True`, a list, a mapping). | The `result`/`changes`/`comment` structure. |
 | Test mode | None; it just does it. | Rehearses; changes nothing. |
@@ -40,13 +40,13 @@ You never need to remember a function. Ask the binary, on any node, with no
 hub:
 
 ```sh
-halite-node call sys.list_modules --local             # execution modules
-halite-node call sys.list_functions file --local      # functions in one module
-halite-node call sys.doc cmd.run --local              # what one function does
-halite-node call sys.argspec cmd.run --local          # its parameters, machine-readable
-halite-node call sys.list_state_modules --local       # state modules
-halite-node call sys.state_doc file.managed --local   # a state function's signature
-halite-node call sys.evidence --local                 # how much each module is trusted
+halostat-node call sys.list_modules --local             # execution modules
+halostat-node call sys.list_functions file --local      # functions in one module
+halostat-node call sys.doc cmd.run --local              # what one function does
+halostat-node call sys.argspec cmd.run --local          # its parameters, machine-readable
+halostat-node call sys.list_state_modules --local       # state modules
+halostat-node call sys.state_doc file.managed --local   # a state function's signature
+halostat-node call sys.evidence --local                 # how much each module is trusted
 ```
 
 A signature reads like this:
@@ -82,12 +82,12 @@ tooling can validate a request before sending it.
 Arguments are **strings unless the signature says otherwise**. `1.0` stays
 the string `1.0`; it does not become a float, and `no` does not become
 `false`. Structured values are written as JSON on the command line:
-`halite-hub run web1 cmd.run uname args='["-a"]'`.
+`halostat-hub run web1 cmd.run uname args='["-a"]'`.
 
 ## Virtual modules and providers
 
 Some modules have one name everywhere and several implementations. You write
-`pkg` or `service` and halite picks the right provider for the node:
+`pkg` or `service` and halostat picks the right provider for the node:
 
 | Module | Providers |
 |---|---|
@@ -101,8 +101,8 @@ platform must match". `apkpkg`, `openrc_service` and `sysvinit_service` have
 no such name: write `pkg` or `service`.
 
 ```sh
-halite-node call aptpkg.version curl          # works on a Debian node
-halite-node call freebsdpkg.version curl
+halostat-node call aptpkg.version curl          # works on a Debian node
+halostat-node call freebsdpkg.version curl
 ```
 
 On the wrong platform the second does not guess; it tells you what to do:
@@ -112,7 +112,7 @@ freebsdpkg.version: this is the pkgng spelling of `pkg`, and this node's
 package manager is aptpkg; call `pkg` instead, which picks the right one
 ```
 
-`halite-node call sys.list_aliases` prints the whole table for the node
+`halostat-node call sys.list_aliases` prints the whole table for the node
 and which spellings are usable there. In a tree, always write the generic
 name; the provider-specific ones are for the rare state that is meant for
 one platform only.
@@ -138,7 +138,7 @@ module names are the ones to search for.
 | **macOS** | `mac_user`, `mac_group`, `mac_shadow`, `mac_defaults`, `mac_power`, `mac_keychain`, `mac_softwareupdate` |
 | **Windows** | `win_dacl`, `win_registry`, `win_service`, `win_task` |
 | **Running things** | `cmd`, `module`, `environ`, `http`, `test` |
-| **The halite runtime itself** | `sys`, `config`, `grains`, `pillar`, `mine`, `event`, `beacons`, `schedule`, `saltutil` |
+| **The halostat runtime itself** | `sys`, `config`, `grains`, `pillar`, `mine`, `event`, `beacons`, `schedule`, `saltutil` |
 
 A few modules do much of the day-to-day work. A short orientation to each:
 
@@ -189,7 +189,7 @@ list_etc:
 
 An estate moves to it gradually: `cmd_default_shell: false` in the node's
 configuration makes it the default, and `shell: true` on one state opts
-that state back in. `halite-hub migrate --no-cmd-default-shell` audits a
+that state back in. `halostat-hub migrate --no-cmd-default-shell` audits a
 tree and counts the lines that would need converting. Every run through a
 shell is logged as such.
 
@@ -206,7 +206,7 @@ separate permission that a wildcard never grants
 
 ## How much to trust a module
 
-A library this broad cannot have every module equally proven, and halite
+A library this broad cannot have every module equally proven, and halostat
 says so. Every module carries an **evidence level**:
 
 | Level | Meaning |
@@ -216,7 +216,7 @@ says so. Every module carries an **evidence level**:
 | `hardware` | Its changing path has been run against the real tool on a real system, and the note says which and when. |
 
 ```sh
-halite-node call sys.evidence --local --out json
+halostat-node call sys.evidence --local --out json
 ```
 
 returns, for each module: the level, whether it was demonstrated, whether
@@ -237,17 +237,17 @@ by a test, so it cannot say a module was run when it was not.
 
 Practical advice: for a new module in your tree, **rehearse with `--test`
 on a throwaway machine first**, read its note, and apply to one canary node
-before a fleet. This advice applies to any system; halite just tells you
+before a fleet. This advice applies to any system; halostat just tells you
 which modules most deserve it.
 
 ## What is not in the library
 
-halite ships the modules a FreeBSD, Linux, macOS and Windows estate actually
+halostat ships the modules a FreeBSD, Linux, macOS and Windows estate actually
 applies, not every module its predecessor had. Notable absences:
 
 - **Cloud provisioning, virtualization and network-device modules.**
   Creating instances, driving a hypervisor, configuring a switch. Use a
-  tool built for that; halite configures what boots.
+  tool built for that; halostat configures what boots.
 - **Most Windows modules.** Four are built; the rest of the Windows set is
   listed as pending in the [ledger](../DIVERGENCE.md) (section 2.3).
 - **Container and orchestrator modules** (`docker`, `kubernetes`, `helm`).
@@ -263,7 +263,7 @@ If your estate needs one of these, the answers are, in order of effort:
 2. Write an **extension**: a separate signed program that adds a module,
    pillar source, grain provider or returner, running in its own process
    ([chapter 29](29-extensions.md)). Existing custom Python modules can be
-   ported: `halite-hub migrate --bridge-skeleton DIR` writes a Go skeleton
+   ported: `halostat-hub migrate --bridge-skeleton DIR` writes a Go skeleton
    for each one it finds.
 
 ## Key ideas
@@ -273,7 +273,7 @@ If your estate needs one of these, the answers are, in order of effort:
 - `sys.list_modules`, `sys.doc`, `sys.state_doc`, `sys.argspec` document the
   library from the binary; the module reference is the same data.
 - `pkg`, `service` and similar are **virtual**: write the generic name and
-  halite picks the provider for the platform.
+  halostat picks the provider for the platform.
 - `cmd.run` goes through a shell by default; `shell: false` plus `args` is
   the hardened form.
 - Every module has an **evidence level** and a note; use `sys.evidence`,

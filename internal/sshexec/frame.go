@@ -3,11 +3,11 @@ package sshexec
 import "strings"
 
 // The frames the pushed binary writes around its return. They match
-// `halite-node oneshot`'s, and the constants are repeated here rather
+// `halostat-node oneshot`'s, and the constants are repeated here rather
 // than imported because this package must not depend on a command.
 const (
-	begin = "--- halite-oneshot-begin ---"
-	end   = "--- halite-oneshot-end ---"
+	begin = "--- halostat-oneshot-begin ---"
+	end   = "--- halostat-oneshot-end ---"
 )
 
 // Unframe pulls the return out of a target's stdout.

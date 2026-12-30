@@ -16,7 +16,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // GeneratedNotice is the line every generated chapter carries near the top.
@@ -44,7 +44,7 @@ var Groups = []Group{
 	{
 		File:  "gen-code-language.md",
 		Title: "The language: values, YAML, templates, states",
-		Intro: `The first half of halite is a compiler. Text goes in (YAML and Jinja,
+		Intro: `The first half of halostat is a compiler. Text goes in (YAML and Jinja,
 written by people), and an ordered list of things to do comes out. These
 packages are that compiler, and they know nothing about the network. They are
 the oldest code in the tree and the best tested, because the whole premise of the
@@ -106,7 +106,7 @@ in the project that is not ` + "`internal`" + `.`,
 formats shared by the three programs, logging with a redactor at the sink, the
 metrics exposition written by hand, tracing, diagnostics, FIPS reporting, atomic
 file replacement, the profiling socket and file permissions, and the direct implementations of the
-Linux and Windows interfaces halite talks to (D-Bus, Varlink, the Windows service
+Linux and Windows interfaces halostat talks to (D-Bus, Varlink, the Windows service
 manager, registry and task scheduler), written so that no vendor library is linked.`,
 		Packages: []string{
 			"internal/cli", "internal/log", "internal/redact", "internal/metrics",
@@ -119,14 +119,14 @@ manager, registry and task scheduler), written so that no vendor library is link
 	{
 		File:  "gen-code-programs.md",
 		Title: "The programs and the tools",
-		Intro: `Three programs ship (` + "`halite-node`" + `, ` + "`halite-hub`" + `, ` + "`halite-api`" + `), plus three
+		Intro: `Three programs ship (` + "`halostat-node`" + `, ` + "`halostat-hub`" + `, ` + "`halostat-api`" + `), plus three
 reference extensions. Each program's ` + "`main`" + ` package is thin: it parses flags,
 builds the pieces above and runs them. The tools under ` + "`tools/`" + ` are the release
 and documentation machinery. They ship in no binary and have their own
 documentation here because they are how the project keeps its promises.`,
 		Packages: []string{
-			"cmd/halite-node", "cmd/halite-hub", "cmd/halite-api",
-			"cmd/halite-ext-aws-secrets", "cmd/halite-ext-signer-kms", "cmd/halite-ext-signer-local",
+			"cmd/halostat-node", "cmd/halostat-hub", "cmd/halostat-api",
+			"cmd/halostat-ext-aws-secrets", "cmd/halostat-ext-signer-kms", "cmd/halostat-ext-signer-local",
 			"tools/gendocs", "tools/handbook", "tools/ledger", "tools/disttar", "tools/sbom",
 			"tools/relsign", "tools/extbundle", "tools/simfleet", "tools/fipssnapshot",
 		},
@@ -215,7 +215,7 @@ func CheckGroups(root string) []string {
 	return bad
 }
 
-const importBase = "github.com/edlitmus/halite/"
+const importBase = "github.com/halostat/halostat/"
 
 // PackageChapter renders one group.
 func PackageChapter(root string, g Group) (string, error) {
@@ -430,7 +430,7 @@ func oneLine(s string) string {
 }
 
 // Binaries are the programs whose command line the reference reproduces.
-var Binaries = []string{"halite-node", "halite-hub", "halite-api"}
+var Binaries = []string{"halostat-node", "halostat-hub", "halostat-api"}
 
 // CLIChapter renders the command-line reference from the binaries' own help.
 // It runs them with `go run` so that the text is the one in the source, and
@@ -444,8 +444,8 @@ func CLIChapter(root string) (string, error) {
 	b.WriteString("The three programs, as they describe themselves. Everything below is the output of\n" +
 		"`<program> help`, taken from the source when this chapter was generated, so a command\n" +
 		"or flag that exists is listed here and one that does not is not. For the manual pages\n" +
-		"that ship in every release, `man 8 halite-node`, `man 8 halite-hub` and `man 8 halite-api`\n" +
-		"have the same commands with their prose, and `man 7 halite` is the overview.\n\n")
+		"that ship in every release, `man 8 halostat-node`, `man 8 halostat-hub` and `man 8 halostat-api`\n" +
+		"have the same commands with their prose, and `man 7 halostat` is the overview.\n\n")
 	for _, bin := range Binaries {
 		cmd := exec.Command("go", "run", "./cmd/"+bin, "help")
 		cmd.Dir = root
@@ -467,8 +467,8 @@ func CLIChapter(root string) (string, error) {
 // the paths built from it -- because that is the truth for the operator
 // who types it. But `go run` builds for the host, so the chapter used to
 // carry the defaults of whichever machine last ran `handbook gen`: run on
-// Windows it said C:\ProgramData\Halite everywhere, and on FreeBSD
-// /usr/local/etc/halite (issue 678). The test that compares the chapter
+// Windows it said C:\ProgramData\Halostat everywhere, and on FreeBSD
+// /usr/local/etc/halostat (issue 678). The test that compares the chapter
 // with the code could only be run on Linux for the same reason, so the
 // commit that broke it passed on the machine that made it and failed on
 // someone else's later.
@@ -523,9 +523,9 @@ func LinuxPaths(s, goos string) string {
 // someone reading on GitHub rather than in the HTML edition.
 func Contents(bk *Book) string {
 	var b strings.Builder
-	b.WriteString("# The halite Handbook\n\n")
+	b.WriteString("# The halostat Handbook\n\n")
 	b.WriteString(GeneratedNotice + "\n\n")
-	b.WriteString("This directory is the handbook: a complete guide to halite for someone who has never\n" +
+	b.WriteString("This directory is the handbook: a complete guide to halostat for someone who has never\n" +
 		"seen it, from what it is and why, through writing and running a fleet's configuration,\n" +
 		"to the runbooks for operating it, the reference, and the code. It is part of every\n" +
 		"release (the archives carry it as HTML and Markdown), and the tests that keep it\n" +

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/ldap"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/ldap"
 )
 
 // ldapLogin authenticates against the estate's directory.

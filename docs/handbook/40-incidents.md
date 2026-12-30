@@ -10,7 +10,7 @@ the same order, on purpose:
 
 1. **Contain**: stop it getting worse, even before you understand it. Prefer
    actions that are fast, safe and reversible.
-2. **Investigate**: what happened, to what, and since when. halite keeps
+2. **Investigate**: what happened, to what, and since when. halostat keeps
    records for exactly this moment.
 3. **Recover**: return to a known good state.
 4. **Afterwards**: close the hole and write it down.
@@ -52,7 +52,7 @@ handshake and on every request over an existing connection, and a connected agen
 stops itself:
 
 ```sh
-halite-hub keys revoke web2.lab --reason "suspected compromise, ticket 4411"
+halostat-hub keys revoke web2.lab --reason "suspected compromise, ticket 4411"
 ```
 ```
 revoked web2.lab
@@ -73,19 +73,19 @@ that matched it.
 
 ```sh
 # everything it did and was told, from the hub's side
-halite-hub jobs list --limit 200 | grep web2.lab
-halite-hub event listen --from earliest --once --tag 'halite/node/web2.lab/**'
+halostat-hub jobs list --limit 200 | grep web2.lab
+halostat-hub event listen --from earliest --once --tag 'halostat/node/web2.lab/**'
 
 # what it claims to have done, from its own side, if you can get at the disk
-halite-node verify-evidence                       # on the node, or a copy of its state
-halite-hub evidence anchors web2.lab > anchors.json
-halite-node verify-evidence --anchors anchors.json
+halostat-node verify-evidence                       # on the node, or a copy of its state
+halostat-hub evidence anchors web2.lab > anchors.json
+halostat-node verify-evidence --anchors anchors.json
 ```
 
 `verify-evidence` tells you whether the node's local record was **edited**
 (a break) and, with the hub's anchors, whether it was **rewritten**. What it
 cannot tell you is anything about activity after the last head the hub accepted.
-Read `halite/node/web2.lab/evidence/conflict` events: a conflict is a node whose
+Read `halostat/node/web2.lab/evidence/conflict` events: a conflict is a node whose
 chain was rewritten, reset or rolled back since it last reported.
 
 Preserve the disk before you wipe it, if you may need it later.
@@ -104,8 +104,8 @@ signing key.*
 
 | Credential | Contain | Then |
 |---|---|---|
-| **API token** | `halite-api token revoke <id>` or `--principal <method:name>` (`local:alice`) to withdraw everything an identity holds | Find what it did: `halite-api token show <id>`; the job cache's `on_behalf_of` field |
-| **A person's API password** | Set `disabled: true` on the account in `accounts.yaml`, or remove it. The API reads the file when it changes: her tokens are refused and revoked at their next use, and she cannot log in. No restart is needed | Rotate the password; check for `halite_auth_attempts_total{result="accepted"}` from odd sources |
+| **API token** | `halostat-api token revoke <id>` or `--principal <method:name>` (`local:alice`) to withdraw everything an identity holds | Find what it did: `halostat-api token show <id>`; the job cache's `on_behalf_of` field |
+| **A person's API password** | Set `disabled: true` on the account in `accounts.yaml`, or remove it. The API reads the file when it changes: her tokens are refused and revoked at their next use, and she cannot log in. No restart is needed | Rotate the password; check for `halostat_auth_attempts_total{result="accepted"}` from odd sources |
 | **LDAP/OIDC identity** | Disable it in the directory or provider; `token revoke --principal` | Review role mappings |
 | **An operator certificate** | Remove its binding from `policy.yaml` and restart the hub (the API reads the file again by itself): the certificate is still valid but is bound to nothing and can do nothing. There is no certificate revocation list for operators; it expires (30 days by default) | Issue a new one under a new name |
 | **The API's operator certificate** | **Not** by re-issuing it: a re-issue revokes nothing, and the old certificate still authenticates as `cert:CN=api` until it expires. Issue one under a new name (`keys operator create api2`), bind `api-service` to `cert:CN=api2` and remove the `cert:CN=api` binding in `policy.yaml`, set `api_operator: api2` in the API's configuration, and restart hub **and** API | Narrow the `api-service` role; delete the old `operator-api.*` files |
@@ -114,7 +114,7 @@ signing key.*
 | **A tree-signing key** | Remove its line from `state_signer_keys` on every node (a state does this). A node refuses a manifest from a withdrawn key at its next run | Make a new signer and sign the tree again ([chapter 33](33-configuration.md#7-sign-the-state-tree)) |
 | **An extension signing key** | Remove it from `extension_trust_keys` on hub and nodes; re-sign extensions with a new key and update the pins | |
 | **The CA key** | See playbook G | |
-| **A bootstrap token** | `halite-hub keys token revoke <id>` (keeps the record of what it admitted) | `keys token list` shows whether it was used |
+| **A bootstrap token** | `halostat-hub keys token revoke <id>` (keeps the record of what it admitted) | `keys token list` shows whether it was used |
 
 Investigate the same way for every row: **who used it, when, to do what.** The job
 cache records the submitter, the target, the function and the arguments for
@@ -129,8 +129,8 @@ rule. Work backward from the leak.
 **Contain.** If a batch is still in flight, stop it from reaching more:
 
 ```sh
-halite-hub jobs active                  # what is still running
-halite-hub jobs kill <jid>              # stop it reaching nodes it has not reached yet
+halostat-hub jobs active                  # what is still running
+halostat-hub jobs kill <jid>              # stop it reaching nodes it has not reached yet
 ```
 ```
 killed 20261011T193850760475
@@ -151,8 +151,8 @@ For an orchestration, its `onfail` rollback runs by design; check `orch show
 **Investigate.** What changed is a commit; what it did is in the job record:
 
 ```sh
-halite-hub jobs show <jid>                         # who failed, and who was never reached
-halite-hub run '*' state.apply --test --out json | drift-report.sh   # what is now different
+halostat-hub jobs show <jid>                         # who failed, and who was never reached
+halostat-hub run '*' state.apply --test --out json | drift-report.sh   # what is now different
 ```
 
 Run the broken state on one affected node with `--test --log-level debug`: it
@@ -165,8 +165,8 @@ the previous configuration:
 
 ```sh
 git revert <the bad commit> && git push          # the hub serves the revert
-halite-hub run -N canary state.apply --test      # does it do what you expect?
-halite-hub run '<affected>' state.apply --batch 25% --batch-safe-limit 2
+halostat-hub run -N canary state.apply --test      # does it do what you expect?
+halostat-hub run '<affected>' state.apply --batch 25% --batch-safe-limit 2
 ```
 
 What a revert cannot undo are side effects in the world (a data migration, a
@@ -179,7 +179,7 @@ change.
 
 ### D. A reactor or beacon is running away
 
-*Events pile up on a tag; the hub is busy; `halite/reactor/overflow` or
+*Events pile up on a tag; the hub is busy; `halostat/reactor/overflow` or
 `throttled` events appear; a node's file or service is being toggled.*
 
 **Contain.** The surest stop is to remove the cause and restart; there is no
@@ -187,7 +187,7 @@ reload:
 
 1. Remove (or comment out) the offending `reactor:` entry in `hub.yaml` and
    **restart the hub**. The loop ends with the process.
-2. For a beacon, on the node: `halite-hub run <node> beacons.disable_beacon
+2. For a beacon, on the node: `halostat-hub run <node> beacons.disable_beacon
    name=<beacon>` (it holds that one) or `beacons.disable` (all); changes are in
    memory until saved, so a node restart reverts them unless you also fix
    `node.yaml`.
@@ -200,9 +200,9 @@ than two hundred events in seconds with no loop event
 **Investigate.**
 
 ```sh
-halite-hub event listen --from earliest --once --tag 'halite/reactor/**' | head
-halite-hub runner reactor.list
-halite-hub metrics --filter halite_reactor
+halostat-hub event listen --from earliest --once --tag 'halostat/reactor/**' | head
+halostat-hub runner reactor.list
+halostat-hub metrics --filter halostat_reactor
 ```
 
 Look for a reaction whose output tag matches a reactor pattern, a missing
@@ -218,17 +218,17 @@ Look for a reaction whose output tag matches a reactor pattern, a missing
 *A pillar value in a log, a password in git, a token in a ticket.*
 
 1. **Rotate the secret at its source first** (the database, the service). The
-   exposure is not undone by removing it from halite.
+   exposure is not undone by removing it from halostat.
 2. Update pillar (encrypted or in the secrets manager) and apply
-   ([chapter 9](09-pillar.md)): `halite-hub run <targets> state.apply` or
+   ([chapter 9](09-pillar.md)): `halostat-hub run <targets> state.apply` or
    `saltutil.refresh_pillar`, in batches.
 3. If it was in **git history**, treat the history as compromised: rotating is
    mandatory, and rewriting history is cosmetic.
-4. Find where else it went: logs are redacted at the sink for secrets halite
+4. Find where else it went: logs are redacted at the sink for secrets halostat
    knew were secret, which means a secret that arrived any other way (a plain
    pillar value, a `cmd.run` argument, a template) is *not* redacted. Check the
    job cache (`jobs lookup`) and the event stream for the string, and
-   `halite/job/<jid>/new` events, which carry arguments. A caller whose target
+   `halostat/job/<jid>/new` events, which carry arguments. A caller whose target
    is `*` could read them from the stream
    ([chapter 27](27-http-api.md) says who else could).
 5. Afterwards: move the value to encrypted pillar or a secrets manager, and
@@ -241,18 +241,18 @@ Look for a reaction whose output tag matches a reactor pattern, a missing
 **What still works.** The fleet keeps running whatever it was configured with.
 Nodes retry with backoff forever; scheduled jobs in `node.yaml` run on their
 clocks, on the last known good pillar and the cached tree; beacons run;
-`halite-node state apply --local` always works. What stops: dispatch, new
+`halostat-node state apply --local` always works. What stops: dispatch, new
 enrolment, reactions, any change to the tree or pillar reaching a node, and
 pillar on a node with `pillar_cache_disk: false` or with no copy yet.
 
 **Diagnose.**
 
 ```sh
-systemctl status halite-hub          # FreeBSD: service halite_hub status
-journalctl -u halite-hub -n 100      # the log names the reason
-halite-hub doctor --config /etc/halite/hub.yaml
+systemctl status halostat-hub          # FreeBSD: service halostat_hub status
+journalctl -u halostat-hub -n 100      # the log names the reason
+halostat-hub doctor --config /etc/halostat/hub.yaml
 ss -ltn | grep 4510
-df -h /var/lib/halite /var/cache/halite
+df -h /var/lib/halostat /var/cache/halostat
 ```
 
 The usual causes: out of disk (job cache, event log, tree), a configuration
@@ -262,7 +262,7 @@ as nodes return (within seconds). If the hub's data is damaged, restore
 ([chapter 35](35-backup-and-recovery.md)); do **not** start a fresh CA.
 
 **Disk full.** `job_cache_retention` and `job_cache_max_size`,
-`event_retention` and `event_max_size` bound the two big stores; `halite-hub
+`event_retention` and `event_max_size` bound the two big stores; `halostat-hub
 jobs prune` enforces retention immediately. Lower them if the disk is simply too
 small, and look at what else shares the filesystem: the tree and `cache_dir`
 must not.
@@ -290,8 +290,8 @@ running on what they have and retry.
 **Investigate** from the nodes' side, which a compromised hub cannot rewrite:
 
 ```sh
-halite-node verify-evidence            # on a sample of nodes
-halite-node verify-evidence --anchors <a-copy-of-the-hub's-anchors-taken-earlier>
+halostat-node verify-evidence            # on a sample of nodes
+halostat-node verify-evidence --anchors <a-copy-of-the-hub's-anchors-taken-earlier>
 ```
 
 Each node's evidence chain records every job it accepted, with the principal
@@ -316,12 +316,12 @@ point `file_roots` at a known-good directory and restart. If gitfs signature
 verification is on, a commit that is not signed by a trusted key is not served
 at all; check the log for the refusal. A node with `require_state_signature:
 true` also refuses a tree that the signer did not sign, and it refuses an
-older signed revision. Read `halite_node_tree_refusals_total` for such
+older signed revision. Read `halostat_node_tree_refusals_total` for such
 refusals. Stop in-flight rollouts (playbook C).
 
 **Investigate.** The history (`git log -p`) is the evidence of *what*; the job
 cache is the evidence of *where it ran*: `jobs list` around the commit time,
-and `halite-node verify-evidence` on affected nodes for exactly what each
+and `halostat-node verify-evidence` on affected nodes for exactly what each
 accepted. A malicious state can run commands (`cmd.run`) as root on every node
 it targets, so assume that and review the changes for arbitrary execution,
 downloads and new users or keys.
@@ -339,7 +339,7 @@ An incident is closed when:
 
 - [ ] The cause is fixed, not only the symptom.
 - [ ] Anything that may have been exposed has been rotated.
-- [ ] `halite-hub doctor` and a fleet `state.apply --test` are clean.
+- [ ] `halostat-hub doctor` and a fleet `state.apply --test` are clean.
 - [ ] You can state, from records (job IDs, event offsets, commits), what
       happened and when. If you cannot, the record is the first improvement.
 - [ ] A short, blameless written account exists: timeline, impact, what was
@@ -351,7 +351,7 @@ An incident is closed when:
 | Symptom | Cause | Fix |
 |---|---|---|
 | `keys revoke` ran but the node still seems connected | The hub applies it within seconds; the connected node stops itself | `manage.status`; if it persists, check you revoked the right ID |
-| You cannot reach the hub to contain anything | The hub is the problem | The break-glass path: `halite-node state apply --local` on the nodes you can reach; or firewall the node's route to the hub |
+| You cannot reach the hub to contain anything | The hub is the problem | The break-glass path: `halostat-node state apply --local` on the nodes you can reach; or firewall the node's route to the hub |
 | An operator certificate leaked and there is no revocation | Operator certificates have no revocation list | Remove its policy binding; restart the hub; let it expire |
 | You are unsure whether a token was used | Tokens are stored as digests | Revoke it and read the job cache for its principal's activity |
 | Evidence verifies but you do not trust the node | It is intact up to its last anchor; later records are not covered | Rebuild it |

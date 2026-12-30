@@ -13,7 +13,7 @@ import (
 // declared here as deliberately absent with a reason.
 //
 // Nothing held that document to the code, and it showed: `doctor`
-// shipped on both `halite-node` and `halite-hub` — SPEC 26.4's whole
+// shipped on both `halostat-node` and `halostat-hub` — SPEC 26.4's whole
 // diagnostics command, the one an operator reaches for when something is
 // wrong — and neither docs/command-reference.md nor docs/operations.md
 // mentioned it. The generated pages are audited, the module tables are
@@ -35,7 +35,7 @@ func TestEverySubcommandIsInTheCommandReference(t *testing.T) {
 	ref := readDoc(t, filepath.Join(root, "docs", "command-reference.md"))
 
 	found := 0
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		for _, sub := range subcommandsOf(t, root, binary) {
 			if reason, deliberate := undocumented[binary+" "+sub]; deliberate {
 				if reason == "" {
@@ -44,7 +44,7 @@ func TestEverySubcommandIsInTheCommandReference(t *testing.T) {
 				continue
 			}
 			found++
-			// `halite-node doctor` or, in a heading or sentence that has
+			// `halostat-node doctor` or, in a heading or sentence that has
 			// already named the binary, just the subcommand in code
 			// spans. Both spellings appear in the document today.
 			if strings.Contains(ref, binary+" "+sub) {
@@ -67,34 +67,34 @@ func TestEverySubcommandIsInTheCommandReference(t *testing.T) {
 // named here.
 var undocumented = map[string]string{
 	// Not a command a person runs: it reads a job on stdin and is what
-	// `halite-hub ssh` invokes on a target after pushing the binary.
+	// `halostat-hub ssh` invokes on a target after pushing the binary.
 	// The node's own usage text leaves it out for the same reason.
-	"halite-node oneshot": "the agentless mode's callee; it reads a job on stdin and no person invokes it",
+	"halostat-node oneshot": "the agentless mode's callee; it reads a job on stdin and no person invokes it",
 
 	// `version` and `help` are on every binary and are what `--help`
 	// tells you about. A reference that spent three sections saying so
 	// would bury the commands that need explaining.
-	"halite-node version": "universal, and self-describing",
-	"halite-node help":    "universal, and self-describing",
-	"halite-hub version":  "universal, and self-describing",
-	"halite-hub help":     "universal, and self-describing",
-	"halite-api version":  "universal, and self-describing",
-	"halite-api help":     "universal, and self-describing",
+	"halostat-node version": "universal, and self-describing",
+	"halostat-node help":    "universal, and self-describing",
+	"halostat-hub version":  "universal, and self-describing",
+	"halostat-hub help":     "universal, and self-describing",
+	"halostat-api version":  "universal, and self-describing",
+	"halostat-api help":     "universal, and self-describing",
 
 	// Refused with a message naming SPEC 32, rather than implemented.
 	// Documenting it would describe something that does not run.
-	"halite-hub files": "not built; the command refuses by name and says so",
+	"halostat-hub files": "not built; the command refuses by name and says so",
 
 	// An alias of `connect`, which the reference documents. Both words
 	// reach the same function; `serve` is there because it is what
 	// somebody used to a service manager types.
-	"halite-node serve": "an alias of `connect`, which is documented",
+	"halostat-node serve": "an alias of `connect`, which is documented",
 
-	// Not a command either: it refuses and points at `halite-hub policy
+	// Not a command either: it refuses and points at `halostat-hub policy
 	// show`, because the policy is the hub's and the API reads the same
 	// file. It exists to answer somebody who guessed, and documenting
 	// the guess would suggest it was the way in.
-	"halite-api policy": "a redirect to `halite-hub policy`; it refuses and says where to go",
+	"halostat-api policy": "a redirect to `halostat-hub policy`; it refuses and says where to go",
 }
 
 // subcommandsOf reads a binary's dispatch switch.
@@ -155,7 +155,7 @@ func subcommandsOf(t *testing.T, root, binary string) []string {
 func TestNothingIsExemptedThatIsNotASubcommand(t *testing.T) {
 	root := repoRoot(t)
 	real := map[string]bool{}
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		for _, sub := range subcommandsOf(t, root, binary) {
 			real[binary+" "+sub] = true
 		}
@@ -194,7 +194,7 @@ func readDoc(t *testing.T, path string) string {
 func TestEverySubcommandIsInItsManualPage(t *testing.T) {
 	root := repoRoot(t)
 	found := 0
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		page := readDoc(t, filepath.Join(root, "contrib", "man", binary+".8"))
 		for _, sub := range subcommandsOf(t, root, binary) {
 			if _, deliberate := undocumented[binary+" "+sub]; deliberate {
@@ -249,7 +249,7 @@ func commandInPage(page, sub string) bool {
 // to be right before a reader gets as far as the content.
 func TestEachManualPageHasItsPreamble(t *testing.T) {
 	root := repoRoot(t)
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		name := filepath.Join("contrib", "man", binary+".8")
 		page := readDoc(t, filepath.Join(root, name))
 		upper := strings.ToUpper(binary)
@@ -293,7 +293,7 @@ func TestEachManualPageHasItsPreamble(t *testing.T) {
 //
 // The audits above read the code and check the documentation mentions it.
 // Nothing read the documentation and checked the code — so
-// `contrib/man/halite-node.8` documented a `state show` subcommand that has
+// `contrib/man/halostat-node.8` documented a `state show` subcommand that has
 // never existed, beside the five that do (`show_top`, `show_highstate`,
 // `show_sls`, `show_lowstate`, `show_states`). The binary's own error
 // message lists the real ones; the manual page is what an operator has on a
@@ -316,7 +316,7 @@ func TestEverySubcommandAManualPageNamesExists(t *testing.T) {
 	nested := regexp.MustCompile(`(?m)^\.(?:It )?Cm ([a-z][a-z-]*) ([a-z][a-z_-]*)`)
 
 	checked := 0
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		page := readDoc(t, filepath.Join(root, "contrib", "man", binary+".8"))
 
 		top := map[string]bool{}
@@ -328,7 +328,7 @@ func TestEverySubcommandAManualPageNamesExists(t *testing.T) {
 		for _, m := range nested.FindAllStringSubmatch(page, -1) {
 			parent, child := m[1], m[2]
 			if !top[parent] {
-				// Not a subcommand pairing: `.Cm halite-node enroll` and
+				// Not a subcommand pairing: `.Cm halostat-node enroll` and
 				// the like name the binary, and a flag is `.Fl`.
 				continue
 			}

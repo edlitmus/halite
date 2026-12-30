@@ -1,0 +1,70 @@
+[Unit]
+Description=halostat node agent
+Documentation=https://github.com/halostat/halostat
+# The tree lives on disk and the hub is reached over the network, so both
+# have to be there before the agent is useful.
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# `connect` holds the subscribe stream open to the hub. It reconnects on
+# its own, with backoff, so an unreachable hub is not a unit failure.
+# It runs the jobs that arrive on that stream and carries this node's
+# beacons and schedule. A node with no hub is driven by
+# halostat-highstate.service instead.
+ExecStart=/usr/local/bin/halostat-node connect --config /etc/halostat/node.yaml
+# No ExecReload. Nothing here handles SIGHUP, so Go's default disposition
+# applies and the signal terminates the process: `systemctl reload`
+# stopped the service and dropped every connected node's stream. Without
+# the directive systemd reports that reload is unsupported instead.
+# Changing configuration is a restart.
+Restart=on-failure
+RestartSec=5s
+# `connect` exits 1 for the two things a restart cannot fix: this node's
+# enrollment was revoked, or hub_tries was reached. Restarting on either
+# would be a loop that fills the journal and tells the operator nothing.
+RestartPreventExitStatus=1
+
+# A node applies state to the whole system, so it runs as root. Nearly
+# every sandbox systemd offers is therefore off: a state that installs a
+# package, writes into /etc, or restarts a service needs exactly the
+# access those options remove. The ones below are the ones that can be
+# kept without lying about what the agent does.
+User=root
+ProtectHome=no
+ProtectSystem=no
+# No: a state that manages a file under /tmp or /var/tmp manages the host's,
+# and `yes` gave the agent a private pair that systemd throws away with the
+# unit. A file.managed there reported itself created, was invisible from a
+# shell on the same host, and was gone at the agent's next restart -- so the
+# next rehearsal reported it missing again, and the drift report mailed the
+# same false drift every morning after every upgrade (DIVERGENCE 5.709).
+PrivateTmp=no
+NoNewPrivileges=no
+# Kernel tunables are managed by the sysctl module, so /proc/sys stays
+# writable; the rest of the kernel surface does not.
+ProtectKernelLogs=yes
+# Kernel modules are managed too: kmod and modprobe load and unload them,
+# and kernelpkg installs kernels, whose packages write the module tree.
+# `yes` here made /usr/lib/modules inaccessible to the agent, and
+# kmod.check_available answered False for a module that is there,
+# without an error (DIVERGENCE 5.427).
+ProtectKernelModules=no
+ProtectClock=no
+RestrictSUIDSGID=no
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+
+# The rendering limits of SPEC 10.2.8 bound one template; these bound the
+# process, so a runaway state cannot take the node with it.
+TasksMax=4096
+LimitNOFILE=65536
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=halostat-node
+
+[Install]
+WantedBy=multi-user.target

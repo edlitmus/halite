@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // resolvePlain applies the scalar resolution rules of SPEC section 10.1.3
@@ -45,7 +45,7 @@ func (p *parser) resolvePlain(s string, pos value.Pos) any {
 	// string, matching YAML 1.2, with a warning where it would have
 	// differed.
 	if isSexagesimal(s) {
-		p.warn(WarnSexagesimal, pos, "%q is a YAML 1.1 sexagesimal number; halite reads it as a string", s)
+		p.warn(WarnSexagesimal, pos, "%q is a YAML 1.1 sexagesimal number; halostat reads it as a string", s)
 		return s
 	}
 
@@ -318,7 +318,7 @@ func (p *parser) applyTag(tag, raw string, quoted bool, pos value.Pos) (any, err
 	case "!!seq", "tag:yaml.org,2002:seq", "!!map", "tag:yaml.org,2002:map":
 		return nil, p.errAt(pos, "tag %s cannot be applied to a scalar", tag)
 	}
-	return nil, p.errAt(pos, "unsupported tag %s; halite constructs only the nine types in SPEC section 10.1.1", tag)
+	return nil, p.errAt(pos, "unsupported tag %s; halostat constructs only the nine types in SPEC section 10.1.1", tag)
 }
 
 var timestampLayouts = []string{

@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // The identifier and the expiry of a signed job are the caller's, and

@@ -113,7 +113,7 @@ func TestNTFSDoesNotKeepAnInheritOnlyEntryOnAFile(t *testing.T) {
 }
 
 // On a directory the same entry is not inert: it is what every file
-// created inside it will be given. A directory halite calls private is a
+// created inside it will be given. A directory halostat calls private is a
 // promise about what is put in it, so the entry is reported there.
 func TestOthersReportsAnInheritOnlyEntryOnADirectory(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "store")

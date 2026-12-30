@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // grainStateContext stands in for the node: it holds the file the state
@@ -27,7 +27,7 @@ func (g *grainStateContext) context(test bool) *exec.Context {
 		SaveConfig: func(kind string, running *value.Map) (string, error) {
 			g.held = running
 			g.written++
-			return "/etc/halite/grains.d/99-runtime.yaml", nil
+			return "/etc/halostat/grains.d/99-runtime.yaml", nil
 		},
 		ReloadConfig: func(kind string) error {
 			g.reloaded++

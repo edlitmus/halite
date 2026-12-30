@@ -64,7 +64,7 @@ func TestOthersNamesAnAccountThatWasGrantedAccess(t *testing.T) {
 }
 
 // A file with an ordinary inherited list is not private, which is the
-// state every file halite writes was in.
+// state every file halostat writes was in.
 func TestAnOrdinaryFileIsNotAssumedPrivate(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "plain")

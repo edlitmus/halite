@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Killing a job that has finished must not unfinish it.

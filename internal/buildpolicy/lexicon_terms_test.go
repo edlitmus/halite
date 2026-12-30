@@ -6,7 +6,7 @@ import "testing"
 // only permitted inside a longer one.
 //
 // `\b` alone was not enough: an underscore is a word character, so
-// `halite_master` — the old name of a file this project has since
+// `halostat_master` — the old name of a file this project has since
 // renamed — went unreported while `master_port` was caught. A term is no
 // less prohibited for having something in front of it.
 func TestATermIsCaughtInEitherPosition(t *testing.T) {
@@ -14,7 +14,7 @@ func TestATermIsCaughtInEitherPosition(t *testing.T) {
 		text   string
 		banned bool
 	}{
-		{"halite_master", true},
+		{"halostat_master", true},
 		{"master_port", true},
 		{"salt-master", true},
 		{"MasterKey", true},

@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // CAs is a CA bundle read again from disk when it changes: the enrollment

@@ -4,11 +4,11 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"github.com/edlitmus/halite/internal/certreload"
+	"github.com/halostat/halostat/internal/certreload"
 	"net"
 	"net/http"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // newHubTransportPQ is newHubTransport for a node that holds an ML-DSA-87

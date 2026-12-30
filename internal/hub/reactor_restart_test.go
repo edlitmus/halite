@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // A reactor stopped with an event still debouncing reacts to it after a restart.
@@ -23,7 +23,7 @@ func TestAnEventStillDebouncingWhenTheReactorStopsIsReactedToAfterARestart(t *te
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -35,7 +35,7 @@ reactor:
 	first.OffsetFile = offsetFile
 	first.writeOffset(eventbus.Earliest)
 
-	l.server.emit("halite/beacon/web1.example/inotify/etc/thing", "web1.example",
+	l.server.emit("halostat/beacon/web1.example/inotify/etc/thing", "web1.example",
 		map[string]any{"path": "/etc/thing"})
 
 	// The first reactor reads the event and starts its debounce, then stops
@@ -91,7 +91,7 @@ func TestEventsAlreadyReactedToAreNotRepeatedAfterARestart(t *testing.T) {
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -102,7 +102,7 @@ reactor:
 	first.OffsetFile = offsetFile
 	first.writeOffset(eventbus.Earliest)
 	for i := 0; i < 3; i++ {
-		l.server.emit("halite/beacon/web1.example/inotify/etc/thing", "web1.example",
+		l.server.emit("halostat/beacon/web1.example/inotify/etc/thing", "web1.example",
 			map[string]any{"path": "/etc/thing", "n": int64(i)})
 	}
 	handled := make(chan struct{}, 8)
@@ -197,7 +197,7 @@ func TestDebouncedAndDroppedEventsStopHoldingThePosition(t *testing.T) {
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -208,8 +208,8 @@ reactor:
 	defer cancel()
 	r.start(ctx)
 
-	first := &eventbus.Event{Tag: "halite/beacon/w/x", Node: "w", Data: map[string]any{}}
-	second := &eventbus.Event{Tag: "halite/beacon/w/x", Node: "w", Data: map[string]any{}}
+	first := &eventbus.Event{Tag: "halostat/beacon/w/x", Node: "w", Data: map[string]any{}}
+	second := &eventbus.Event{Tag: "halostat/beacon/w/x", Node: "w", Data: map[string]any{}}
 	r.acks.track(first, "p0")
 	r.Offer(first)
 	r.acks.release(first)
@@ -230,7 +230,7 @@ func TestAnEventTheQueueDropsStopsHoldingThePosition(t *testing.T) {
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -243,7 +243,7 @@ reactor:
 	r.workers = []*reactorWorker{{reactor: r, queue: newBoundedQueue(1)}}
 
 	for i, before := range []string{"p0", "p1", "p2"} {
-		e := &eventbus.Event{Tag: "halite/beacon/w/x", Node: "w", Data: map[string]any{"i": int64(i)}}
+		e := &eventbus.Event{Tag: "halostat/beacon/w/x", Node: "w", Data: map[string]any{"i": int64(i)}}
 		r.acks.track(e, before)
 		r.Offer(e)
 		r.acks.release(e)

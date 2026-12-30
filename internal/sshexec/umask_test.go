@@ -19,7 +19,7 @@ import (
 // of PATH when it is not empty.
 func (h *harness) asTarget(umask, prefix string) {
 	h.t.Helper()
-	shell := os.Getenv("HALITE_TEST_TARGET_SH")
+	shell := os.Getenv("HALOSTAT_TEST_TARGET_SH")
 	if shell == "" {
 		shell = "/bin/sh"
 	}
@@ -38,7 +38,7 @@ func (h *harness) asTarget(umask, prefix string) {
 // 002 the parent was group-writable and every run refused it.
 func TestAThinDirUnderAMissingDirectoryIsMadePrivate(t *testing.T) {
 	parent := filepath.Join(privateTempDir(t), "missing")
-	h := newHarness(t, filepath.Join(parent, "halite-thin"))
+	h := newHarness(t, filepath.Join(parent, "halostat-thin"))
 	h.asTarget("002", "")
 	if r := h.run(); r.Err != nil {
 		t.Fatalf("a run under umask 002: %v", r.Err)
@@ -69,7 +69,7 @@ func TestTheThinDirIsPrivateBeforeItsChmod(t *testing.T) {
 		"ls -ldn \"$last\" >> '"+log+"'\n"+
 		"exec '"+real+"' \"$@\"\n")
 
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	h := newHarness(t, dir)
 	h.asTarget("002", shims)
 	if r := h.run(); r.Err != nil {

@@ -14,13 +14,13 @@ import (
 	"os"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // The files a CA rotation adds to the hub's PKI directory (SPEC 7.5).
 //
 // The rotation is held on disk, not in the running hub, because
-// `halite-hub keys rotate-ca` is a separate process from `serve`, as every
+// `halostat-hub keys rotate-ca` is a separate process from `serve`, as every
 // `keys` subcommand is. The running hub reads these files again on every
 // issuance and on its reconcile tick (keystore.Authority.CAs), so a phase
 // the command line completes is the hub's within seconds, and a hub

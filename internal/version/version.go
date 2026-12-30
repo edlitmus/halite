@@ -1,5 +1,5 @@
 // Package version carries the build identity that every binary reports and
-// that the `haliteversion` grain and template variable expose.
+// that the `halostatversion` grain and template variable expose.
 //
 // Values are set at link time with -X. The defaults are what a `go build`
 // without the Makefile produces, so a developer build is identifiable as
@@ -9,7 +9,7 @@ package version
 import (
 	"runtime/debug"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // Version is the release version, set at link time.

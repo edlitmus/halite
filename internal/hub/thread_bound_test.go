@@ -15,15 +15,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // threadStormEnv runs TestHubThreadsAreBoundedUnderAStorm's body in the
 // child it starts, rather than in the test binary that is running the
 // whole package.
-const threadStormEnv = "HALITE_HUB_THREAD_STORM_CHILD"
+const threadStormEnv = "HALOSTAT_HUB_THREAD_STORM_CHILD"
 
 // stormThreadLimit is the child's debug.SetMaxThreads. Go kills a process
 // that goes past it with `fatal error: thread exhaustion`, which no

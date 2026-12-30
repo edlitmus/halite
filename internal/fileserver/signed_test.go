@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // This node's own roots under `state_signature_local`: the same rules as

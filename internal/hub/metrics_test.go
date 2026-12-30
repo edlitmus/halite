@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // scrape reads /v1/metrics as an operator.
@@ -65,17 +65,17 @@ func TestTheExpositionCarriesWhatTheHubDid(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`halite_build_info{component="hub"`,
-		`halite_jobs_dispatched_total{fun="test.ping"} 1`,
-		`halite_authz_decisions_total{result="allowed"}`,
-		"halite_hub_nodes_connected 0",
-		"halite_hub_keys_accepted 1",
+		`halostat_build_info{component="hub"`,
+		`halostat_jobs_dispatched_total{fun="test.ping"} 1`,
+		`halostat_authz_decisions_total{result="allowed"}`,
+		"halostat_hub_nodes_connected 0",
+		"halostat_hub_keys_accepted 1",
 		// The rule of SPEC 26.2: a drop path with no counter is a
 		// backpressure design nobody can audit. An unlabelled one that
 		// has not fired reads as zero; a labelled one is declared, so a
 		// scraper can see it exists before anything has dropped.
-		"# TYPE halite_events_dropped_total counter",
-		"halite_reactor_dropped_total 0",
+		"# TYPE halostat_events_dropped_total counter",
+		"halostat_reactor_dropped_total 0",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the exposition is missing %q", want)
@@ -111,8 +111,8 @@ func TestARefusalIsCountedAsOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `halite_authz_decisions_total{result="denied"} 1`) {
-		t.Errorf("the denial was not counted:\n%s", section(out, "halite_authz_decisions_total"))
+	if !strings.Contains(out, `halostat_authz_decisions_total{result="denied"} 1`) {
+		t.Errorf("the denial was not counted:\n%s", section(out, "halostat_authz_decisions_total"))
 	}
 }
 

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The macOS assertions that have to go through the registry, and
@@ -57,9 +57,9 @@ func TestMacSoftwareUpdateRefusalsAreReachableAsATreeCallsThem(t *testing.T) {
 		{"list_ignored", value.NewMap(0), "removed from macOS"},
 		{"reset_ignored", value.NewMap(0), "removed from macOS"},
 		{"update", value.MapOf("name", "macOS Sequoia 15.6.1-24G90", "restart", true),
-			"halite does not install"},
+			"halostat does not install"},
 		{"update_all", value.MapOf("recommended", true, "restart", true),
-			"halite does not install"},
+			"halostat does not install"},
 	}
 
 	for _, tc := range cases {
@@ -111,8 +111,8 @@ func TestMacSoftwareUpdateInstallRefusesAndSaysWhose(t *testing.T) {
 			t.Fatalf("%s did not refuse", name)
 		}
 		for _, want := range []string{
-			"halite does not install",
-			"halite's decision, not a",
+			"halostat does not install",
+			"halostat's decision, not a",
 			"download",
 		} {
 			if !strings.Contains(err.Error(), want) {
@@ -170,7 +170,7 @@ const securityNoDefaultKeychain = "security: SecKeychainCopyDefault: A default k
 
 // An account with no default keychain gets an answer, not an error.
 //
-// root is such an account on a stock Mac, and root is what halite-node
+// root is such an account on a stock Mac, and root is what halostat-node
 // runs as, so this is the path every real node takes.
 func TestMacKeychainDefaultKeychainIsEmptyForAnAccountWithoutOne(t *testing.T) {
 	r := New()
@@ -181,7 +181,7 @@ func TestMacKeychainDefaultKeychainIsEmptyForAnAccountWithoutOne(t *testing.T) {
 	got, err := r.Exec.Call(c, "mac_keychain.default_keychain", value.NewMap(0))
 	if err != nil {
 		t.Fatalf("default_keychain on an account with none was an error, which is what "+
-			"every halite node running as root would get: %v", err)
+			"every halostat node running as root would get: %v", err)
 	}
 	if got != "" {
 		t.Errorf("default_keychain returned %#v, want the empty string", got)

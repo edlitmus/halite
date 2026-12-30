@@ -4,9 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 const fanoutJID = "20261202T120000000000"

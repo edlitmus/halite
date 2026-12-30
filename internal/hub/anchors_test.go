@@ -13,10 +13,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/nodeevidence"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/nodeevidence"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 const (
@@ -170,7 +170,7 @@ func TestAContradictingHeadIsAConflict(t *testing.T) {
 	}
 
 	events, _, err := l.server.Events.Read(eventbus.Earliest,
-		[]string{"halite/node/web1.example/evidence/conflict"}, 10)
+		[]string{"halostat/node/web1.example/evidence/conflict"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -191,7 +191,7 @@ func TestAContradictingHeadIsAConflict(t *testing.T) {
 	if err := l.server.Metrics.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `halite_hub_evidence_anchors_total{result="conflict"} 3`) {
+	if !strings.Contains(out.String(), `halostat_hub_evidence_anchors_total{result="conflict"} 3`) {
 		t.Errorf("the conflicts are not counted:\n%s", out.String())
 	}
 }
@@ -417,7 +417,7 @@ func TestANodeOverItsAnchorRateIsRefusedAndNothingIsWritten(t *testing.T) {
 	if err := l.server.Metrics.Write(&out); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out.String(), `halite_hub_evidence_anchors_total{result="rate_limited"} 1`) {
+	if !strings.Contains(out.String(), `halostat_hub_evidence_anchors_total{result="rate_limited"} 1`) {
 		t.Errorf("the refusal is not counted:\n%s", out.String())
 	}
 }
@@ -593,7 +593,7 @@ func TestEveryAnchorResultIsExportedAtZeroBeforeAnyReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, result := range []string{"accepted", "conflict", "rate_limited", "failed"} {
-		want := `halite_hub_evidence_anchors_total{result="` + result + `"} 0`
+		want := `halostat_hub_evidence_anchors_total{result="` + result + `"} 0`
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %s before the first report:\n%s", want, out.String())
 		}
@@ -609,7 +609,7 @@ func TestEveryAnchorResultIsExportedAtZeroBeforeAnyReport(t *testing.T) {
 //
 // A family with no equality matcher in the rule is checked only for
 // having some series, because the test cannot know what values the
-// alert means to cover: `halite_events_dropped_total` is the one on a
+// alert means to cover: `halostat_events_dropped_total` is the one on a
 // hub, and its reasons are named in setupMetrics. Families that are not
 // on a hub's exposition at all -- the node's and the API's -- are
 // skipped; their rules are not this package's.
@@ -631,9 +631,9 @@ func TestEveryAlertedHubSeriesStartsAtZero(t *testing.T) {
 	// named in advance. Each is a gap the alert's comment in
 	// docs/metrics.md has to say out loud.
 	notPreCreatable := map[string]string{
-		"halite_beacon_dropped_total": "one series per beacon name, which a pillar chooses",
+		"halostat_beacon_dropped_total": "one series per beacon name, which a pillar chooses",
 	}
-	rule := regexp.MustCompile(`increase\((halite_\w+)(?:\{([^}]*)\})?\[`)
+	rule := regexp.MustCompile(`increase\((halostat_\w+)(?:\{([^}]*)\})?\[`)
 	matcher := regexp.MustCompile(`(\w+)="([^"]*)"`)
 	checked := 0
 	for _, m := range rule.FindAllStringSubmatch(string(doc), -1) {

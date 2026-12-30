@@ -6,7 +6,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // Evidence is what has actually been demonstrated about a module's
@@ -100,8 +100,8 @@ func (e Evidence) Caveat(module string) string {
 		note = "nothing has checked this module against the program it drives"
 	}
 	return fmt.Sprintf(
-		"\n  note: halite's `%s` module has not been demonstrated against the tool it "+
-			"drives, so this may be a defect in halite rather than in the node. %s "+
+		"\n  note: halostat's `%s` module has not been demonstrated against the tool it "+
+			"drives, so this may be a defect in halostat rather than in the node. %s "+
 			"docs/DIVERGENCE.md records what is assumed.",
 		module, strings.TrimRight(note, "."))
 }

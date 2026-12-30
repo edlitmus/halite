@@ -33,6 +33,6 @@ func applyCredential(c *exec.Cmd, cmd Command) error {
 	}
 	return fmt.Errorf(
 		"runas %q: running as another account on Windows needs that account's "+
-			"credentials, which halite does not hold; run the node service as "+
+			"credentials, which halostat does not hold; run the node service as "+
 			"that account, or use a scheduled task", cmd.RunAs)
 }

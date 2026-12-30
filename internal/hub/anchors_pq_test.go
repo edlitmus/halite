@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/nodeevidence"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/nodeevidence"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **A hub holding the ML-DSA-87 CA signs every receipt with both keys**
@@ -29,7 +29,7 @@ func TestAHubWithTheMLDSACASignsReceiptsWithBoth(t *testing.T) {
 	l := newLabWith(t, func(s *Server) {
 		files := pki.Files{Dir: filepath.Dir(s.Authority.Store.Dir())}
 		var err error
-		if pq, _, err = files.EnsurePQCA("halite enrollment CA (ML-DSA-87)", time.Hour); err != nil {
+		if pq, _, err = files.EnsurePQCA("halostat enrollment CA (ML-DSA-87)", time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		s.Authority.CAFiles = &files
@@ -70,7 +70,7 @@ func TestAHubWithTheMLDSACASignsReceiptsWithBoth(t *testing.T) {
 func TestAHubSignsThePQHalfOnlyForANodeThatReadsIt(t *testing.T) {
 	l := newLabWith(t, func(s *Server) {
 		files := pki.Files{Dir: filepath.Dir(s.Authority.Store.Dir())}
-		if _, _, err := files.EnsurePQCA("halite enrollment CA (ML-DSA-87)", time.Hour); err != nil {
+		if _, _, err := files.EnsurePQCA("halostat enrollment CA (ML-DSA-87)", time.Hour); err != nil {
 			t.Fatal(err)
 		}
 		s.Authority.CAFiles = &files

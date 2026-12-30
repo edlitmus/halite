@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A node posts an event whose data names another node as `id`, and a
@@ -27,7 +27,7 @@ restart_it:
 `,
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/restart.sls
     principal: 'cert:CN=ed'

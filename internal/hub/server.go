@@ -17,19 +17,19 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/log"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/ratelimit"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/log"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/ratelimit"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // Server holds what the endpoints need.
@@ -229,7 +229,7 @@ type Server struct {
 	metrics   *hubMetrics
 	metricsMu sync.Mutex
 	// owed is, per job this process dispatched, who it has not yet
-	// heard from: what `halite_jobs_missing_returns` is the sum of.
+	// heard from: what `halostat_jobs_missing_returns` is the sum of.
 	// See owedReturns.
 	owed owedReturns
 
@@ -397,7 +397,7 @@ func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
 // address" is otherwise a question that needs a login.
 func (s *Server) health(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-	fmt.Fprintf(w, "halite-hub %s ok\n", version.String())
+	fmt.Fprintf(w, "halostat-hub %s ok\n", version.String())
 }
 
 // whoami answers an operator with its principal. It needs no grant:
@@ -634,7 +634,7 @@ func (s *Server) enroll(w http.ResponseWriter, r *http.Request) {
 		// it. The node is told that it was refused.
 		s.countEnrollment("refused")
 		s.warn("enrollment refused", "from", r.RemoteAddr, "error", err.Error())
-		s.emit("halite/error/enrollment", "", map[string]any{
+		s.emit("halostat/error/enrollment", "", map[string]any{
 			"from": r.RemoteAddr, "error": err.Error(),
 		})
 		transport.WriteError(w, http.StatusForbidden, transport.CodeRefused,

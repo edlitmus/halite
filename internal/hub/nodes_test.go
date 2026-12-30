@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
 )
 
 // MkdirAll is satisfied by a directory that already exists, whoever owns

@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // outageServer is a hub with one directly accepted node and one relay with

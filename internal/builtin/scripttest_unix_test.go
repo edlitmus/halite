@@ -11,7 +11,7 @@ import (
 // The cmd tests have to run a real script, and a script is written in
 // the platform's own language. These wrote `#!/bin/sh` and named
 // /bin/sh, so on Windows they failed on the shebang line rather than on
-// anything halite does.
+// anything halostat does.
 
 // writeEchoScript writes a script that prints "hello " and its first
 // argument.

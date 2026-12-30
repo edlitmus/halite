@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // A target that reads only node IDs is resolved without waiting on any

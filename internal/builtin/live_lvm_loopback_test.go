@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `lvm`, driven for real against loopback block devices.
@@ -31,7 +31,7 @@ import (
 //
 // # It is gated, and it is meant to be
 //
-// `HALITE_SYSTEM_LIVE=1` and root, the same gate as `quota`'s loopback
+// `HALOSTAT_SYSTEM_LIVE=1` and root, the same gate as `quota`'s loopback
 // leg. Attaching a loop device and writing LVM metadata are not things
 // to do because somebody typed `go test ./...`, and the loop driver and
 // device-mapper are shared with the rest of the machine.
@@ -77,8 +77,8 @@ func liveLVMSetup(t *testing.T) liveLVMRig {
 	if runtime.GOOS != "linux" {
 		t.Skipf("LVM and the loop driver are Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this attach loop devices and write LVM metadata")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this attach loop devices and write LVM metadata")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("attaching a loop device and writing an LVM label both need root")

@@ -57,10 +57,10 @@ The compiled pillar is all the files that matched, merged. Look at it
 for a given node:
 
 ```sh
-halite-node pillar items            # on an enrolled node: asks the hub
-halite-node pillar items --local --pillar-root /srv/halite/pillar
-halite-node pillar get webserver:port
-halite-hub run web1.example.com pillar.items
+halostat-node pillar items            # on an enrolled node: asks the hub
+halostat-node pillar items --local --pillar-root /srv/halostat/pillar
+halostat-node pillar get webserver:port
+halostat-hub run web1.example.com pillar.items
 ```
 
 ```
@@ -93,7 +93,7 @@ In a state or a template, `pillar` is a dictionary:
 
 `pillar.get('webserver:port', 8080)` reads nested keys with colons and
 returns the fallback if any link is missing. It is the safe form for an
-optional value, because halite makes a missing key in `pillar[...]` an
+optional value, because halostat makes a missing key in `pillar[...]` an
 error ([chapter 7](07-templates.md)).
 
 Inside a file that `file.managed` renders, pillar is also in scope. To
@@ -181,7 +181,7 @@ base:
 
 ## Merging
 
-When several matched files define the same key, halite must combine them.
+When several matched files define the same key, halostat must combine them.
 The strategy is `pillar_source_merging_strategy` in `hub.yaml`; `smart`
 is the default. Given these two files, matched in this order:
 
@@ -230,7 +230,7 @@ then scrubs it from every log line, event, error message and command
 output:
 
 ```sh
-halite-node pillar items
+halostat-node pillar items
 ```
 
 ```
@@ -265,7 +265,7 @@ good copy on disk, encrypted at rest, for a hub outage. Set
 ### Encrypting values with GPG
 
 For secrets that live in the tree alongside everything else, encrypt the
-value, so the tree can sit in git. halite decrypts on the **hub**, at
+value, so the tree can sit in git. halostat decrypts on the **hub**, at
 compile time, with the system `gpg` binary, so the private key never
 goes to a node.
 
@@ -301,7 +301,7 @@ service account's environment is rarely the one you tested in) and keep
 
 ```yaml
 # hub.yaml
-gpg_home: /usr/local/etc/halite/gpgkeys
+gpg_home: /usr/local/etc/halostat/gpgkeys
 gpg_timeout: 30s
 ```
 
@@ -312,8 +312,8 @@ Every encrypted value is one `gpg` run, and every run asks the key ring's
 one `gpg-agent`. The agent holds keys in a secure-memory pool of fixed
 size, and with enough decryptions at once it refuses some with `Cannot
 allocate memory`; the node whose pillar it was gets none until the next
-compile. A halite program runs at most four decryptions at once, but the
-hub, `halite-hub ssh` and a lint are separate programs sharing one
+compile. A halostat program runs at most four decryptions at once, but the
+hub, `halostat-hub ssh` and a lint are separate programs sharing one
 agent, so let the pool grow as well. Put this in `gpg-agent.conf` in the
 `gpg_home` directory, and restart the agent, which reads it only at start:
 
@@ -326,7 +326,7 @@ nine decryptions at once, an RSA-4096 key from six. With it, none failed
 at forty-eight (DIVERGENCE 5.856).
 
 > **Not built:** the native `crypt` renderer of SPEC 12.5 and the
-> `halite-hub pillar encrypt|decrypt|rekey|recipients|migrate-gpg`
+> `halostat-hub pillar encrypt|decrypt|rekey|recipients|migrate-gpg`
 > commands. `#!yaml|crypt` fails with `the crypt renderer runs as a bridged
 > extension, which is not available in this build`. Encrypted pillar is GPG
 > for now, or a secrets manager (next).
@@ -381,7 +381,7 @@ sees the change. To push new pillar into the node's running memory
 (for beacons, the scheduler, the mine) run:
 
 ```sh
-halite-hub run 'web*' saltutil.refresh_pillar
+halostat-hub run 'web*' saltutil.refresh_pillar
 ```
 
 If the hub cannot be reached, the node uses the **last known good pillar**:
@@ -429,8 +429,8 @@ order (`base` first, then the rest sorted) wins; better not to rely on it.
 grants access by accident, encrypted or in the secrets manager, and put
 the encrypted files' recipients under change control.
 
-**Test a node's pillar before you apply.** `halite-node pillar items`, or
-`halite-hub run <node> pillar.items` (with the permission), shows exactly
+**Test a node's pillar before you apply.** `halostat-node pillar items`, or
+`halostat-hub run <node> pillar.items` (with the permission), shows exactly
 what a node will be given.
 
 ## Key ideas

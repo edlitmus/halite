@@ -6,17 +6,17 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
-// PFAnchor is the anchor halite loads its rules into.
+// PFAnchor is the anchor halostat loads its rules into.
 //
 // A variable so a test can point it elsewhere, and a single name rather
 // than one per rule because pf loads an anchor's rules as one ruleset.
 // It does not evaluate them as a set: they are evaluated in the order
 // they were loaded, which is why Apply keeps that order (DIVERGENCE
 // 5.315).
-var PFAnchor = "halite"
+var PFAnchor = "halostat"
 
 // PFConfPath is the ruleset an operator maintains, read only to check
 // that it references the anchor.
@@ -36,8 +36,8 @@ var PFConfPath = "/etc/pf.conf"
 // another tool put there, and would silently discard them on the first
 // run.
 //
-// So halite loads into an **anchor**: `pfctl -a halite -f -` replaces
-// the rules inside `anchor "halite"` and touches nothing else. The
+// So halostat loads into an **anchor**: `pfctl -a halostat -f -` replaces
+// the rules inside `anchor "halostat"` and touches nothing else. The
 // operator keeps pf.conf and decides where in the evaluation order the
 // managed rules sit, which is a decision only they can make — pf is
 // last-match-wins, so where the anchor is placed changes what it does.
@@ -175,12 +175,12 @@ func (pfProvider) SetEnabled(c *exec.Context, on bool) error {
 // The refusal names what to do instead. A default policy in pf is the
 // last matching rule of the operator's own ruleset — `block all` at the
 // top of pf.conf is how it is nearly always written — and that is a line
-// in a file halite deliberately does not own.
+// in a file halostat deliberately does not own.
 func (pfProvider) SetDefault(c *exec.Context, direction, policy string) error {
 	return fmt.Errorf(
 		"pf has no default policy per direction: what happens to traffic no rule matched "+
 			"is decided by the last matching rule of the ruleset, which is %s and which "+
-			"halite does not own. Write it there — `block all` near the top of %s is the "+
+			"halostat does not own. Write it there — `block all` near the top of %s is the "+
 			"usual spelling — and keep the per-rule permissions here. "+
 			"(asked for %s %s)",
 		PFConfPath, PFConfPath, policy, direction)
@@ -311,9 +311,9 @@ func (pfProvider) loadAnchor(c *exec.Context, rules []string) error {
 
 // checkAnchorIsReferenced refuses to load rules pf will never evaluate.
 //
-// This is the failure worth spending a file read on. `pfctl -a halite -f
-// -` succeeds whether or not pf.conf contains `anchor "halite"`; without
-// it the rules are loaded, `pfctl -a halite -s rules` lists them back,
+// This is the failure worth spending a file read on. `pfctl -a halostat -f
+// -` succeeds whether or not pf.conf contains `anchor "halostat"`; without
+// it the rules are loaded, `pfctl -a halostat -s rules` lists them back,
 // and no packet is ever matched against them. Everything reports
 // correctly and the firewall does nothing — which is the exact shape of
 // defect this project keeps finding, and the one place here it can be
@@ -342,8 +342,8 @@ func (pfProvider) checkAnchorIsReferenced(c *exec.Context) error {
 // pfConfReferencesAnchor looks for the anchor being loaded, ignoring
 // comments.
 //
-// `anchor "halite"` and `anchor halite` are both accepted by pf, and a
-// nested path such as `anchor "halite/*"` references it too. A commented
+// `anchor "halostat"` and `anchor halostat` are both accepted by pf, and a
+// nested path such as `anchor "halostat/*"` references it too. A commented
 // line does not, which is the case worth getting right: an operator who
 // commented the anchor out to debug something would otherwise be told
 // everything is fine.
@@ -370,7 +370,7 @@ func pfConfReferencesAnchor(conf, anchor string) bool {
 //
 // `pfctl -f /etc/pf.conf` rather than the anchor, because reloading is
 // what an operator means after editing that file, and reloading only the
-// anchor would re-apply what halite already knows and change nothing.
+// anchor would re-apply what halostat already knows and change nothing.
 // States are not dropped: pf keeps its state table across a ruleset
 // load, which is the whole reason this is safe to run on a machine
 // somebody is connected to.
@@ -454,7 +454,7 @@ func pfRule(r firewallRule) (string, error) {
 // normalizePFRule folds a rule into the one spelling both sides of the
 // comparison in Apply can be written in.
 //
-// `pfRule` renders what to load; `pfctl -a halite -s rules` prints what
+// `pfRule` renders what to load; `pfctl -a halostat -s rules` prints what
 // is loaded, and pf does not print back the text it was given. It
 // reprints from its own parsed form, which adds the spellings this
 // undoes. Comparing the two raw was this provider's first defect found

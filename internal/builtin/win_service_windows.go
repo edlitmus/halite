@@ -3,8 +3,8 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winsvc"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winsvc"
 )
 
 // The Windows half of win_service. internal/winsvc holds the service

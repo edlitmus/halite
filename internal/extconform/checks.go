@@ -5,14 +5,14 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // The rules that need a call, a shutdown, or a session that begins
 // wrongly.
 
 // noSuchFunction is a name no extension can plausibly provide.
-const noSuchFunction = "__halite_conformance_no_such_function__"
+const noSuchFunction = "__halostat_conformance_no_such_function__"
 
 // checkCalls exercises the call path.
 func checkCalls(s *session, opts Options, hello *looseFrame) []Result {

@@ -135,9 +135,9 @@ To avoid exporting it every session, put it in a file **outside the
 worktree** and `make` will load it when the environment has none:
 
 ```sh
-mkdir -p ~/.config/halite && chmod 700 ~/.config/halite
-printf 'VULTR_API_KEY=...\n' > ~/.config/halite/lab.env
-chmod 600 ~/.config/halite/lab.env
+mkdir -p ~/.config/halostat && chmod 700 ~/.config/halostat
+printf 'VULTR_API_KEY=...\n' > ~/.config/halostat/lab.env
+chmod 600 ~/.config/halostat/lab.env
 ```
 
 `LAB_ENV` in the Makefile points there and can be overridden. The
@@ -281,7 +281,7 @@ else in the estate runs.
 The SPEC 30 harness rows measured on UFS ran on AWS's FreeBSD UFS image,
 and issue 1054 lists the UFS rows nothing has run since. This row is
 `freebsd15` with a 40 GB block volume. The bootstrap formats it with
-soft updates (`newfs -U`) and mounts it at `/var/db/halite`, the hub's
+soft updates (`newfs -U`) and mounts it at `/var/db/halostat`, the hub's
 state directory, so a hub's job cache and node files are on UFS on a
 volume of their own, as they were on AWS. A row with `ufs_journal =
 true` adds soft-update journaling (`-j`). The bootstrap waits up to 15
@@ -336,7 +336,7 @@ facts were read out of the provider's own source rather than assumed.
 Rocky 9. The lists were written from documentation by somebody who had
 logged into two of these seven distributions, so the bootstrap installs
 packages **one at a time** and records any name that does not resolve as
-`packages_missing` in `/var/lib/halite-lab/facts` rather than aborting
+`packages_missing` in `/var/lib/halostat-lab/facts` rather than aborting
 the boot. `make lab-facts` prints it. A wrong guess costs a line in a
 report instead of a machine.
 
@@ -353,7 +353,7 @@ whose catalogue entry is an unversioned "AlmaLinux x64" listed beside
 The entry is still unversioned and can be repointed without its name
 changing, so the check earns its keep.
 
-**A half-provisioned host is refused.** `/var/lib/halite-lab/ready` is
+**A half-provisioned host is refused.** `/var/lib/halostat-lab/ready` is
 written last and only on success. `lab.sh` will not ship a tree to a host
 that lacks it, because a test result from a machine with a partial
 package set and no Go is worse than no result at all. A failed Go
@@ -390,7 +390,7 @@ What it leaves behind is worth understanding, because it is not obvious:
 
 `make lab-repair` is the recovery: it untaints, then applies to converge
 and write the outputs. Untainting wholesale is safe here because taint is
-not what this lab trusts for health — `/var/lib/halite-lab/ready` is, and
+not what this lab trusts for health — `/var/lib/halostat-lab/ready` is, and
 `wait` and `test` both refuse a host that lacks it, so a genuinely broken
 instance still fails loudly at the point it would have been tested.
 
@@ -400,10 +400,10 @@ If an instance really is broken, `make lab-down` and start again.
 
 Per host, in order: `go build ./...`, then `go test ./...`, then the live
 suite as root -- `go test -run TestLive ./internal/builtin/` with
-`HALITE_SYSTEM_LIVE=1` and `HALITE_CONFORMANCE_LIVE=1`. It keeps going after a host
+`HALOSTAT_SYSTEM_LIVE=1` and `HALOSTAT_CONFORMANCE_LIVE=1`. It keeps going after a host
 fails and names which ones did.
 
-`HALITE_REBOOT_LIVE` is deliberately **not** set. That gate schedules a
+`HALOSTAT_REBOOT_LIVE` is deliberately **not** set. That gate schedules a
 real reboot, and a machine that reboots mid-run takes its results with
 it. A disposable lab instance is the right place to run it eventually —
 it is disposable in a way beastie is not, which beastie demonstrated —

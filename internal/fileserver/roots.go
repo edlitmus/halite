@@ -1,4 +1,4 @@
-// Package fileserver resolves halite:// and salt:// paths against
+// Package fileserver resolves halostat:// and salt:// paths against
 // configured roots.
 //
 // Path containment is the security property this package exists to
@@ -22,9 +22,9 @@ import (
 	"sync"
 	"unicode"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
+	"github.com/halostat/halostat/internal/fnmatch"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
 )
 
 // ErrOutsideRoot is returned when a requested path resolves outside every
@@ -215,7 +215,7 @@ func within(root, p string) bool {
 //
 // A glob is matched with Salt's fnmatch, against the path relative to
 // the root -- which is what Salt's roots backend matches when it lists
-// -- and, as halite always has, against the base name, so `*.swp`
+// -- and, as halostat always has, against the base name, so `*.swp`
 // written by somebody thinking of a name rather than a path still hides
 // a nested one. DIVERGENCE 5.295.
 //
@@ -420,14 +420,14 @@ func templateCandidates(name string) []string {
 	return out
 }
 
-// StripScheme removes a halite:// or salt:// prefix and any ?env= query.
+// StripScheme removes a halostat:// or salt:// prefix and any ?env= query.
 //
 // salt:// is accepted permanently rather than deprecated, because it
 // appears in tens of thousands of lines of existing SLS and there is no
 // value in churning it. SPEC section 13.1.
 func StripScheme(uri string) string {
 	s := uri
-	for _, scheme := range []string{"halite://", "salt://"} {
+	for _, scheme := range []string{"halostat://", "salt://"} {
 		if strings.HasPrefix(s, scheme) {
 			s = s[len(scheme):]
 			break
@@ -439,7 +439,7 @@ func StripScheme(uri string) string {
 	return s
 }
 
-// EnvFromURI reads the environment out of a halite:// or salt:// query
+// EnvFromURI reads the environment out of a halostat:// or salt:// query
 // string. Both `env` and `saltenv` are accepted.
 func EnvFromURI(uri, def string) string {
 	i := strings.IndexByte(uri, '?')
@@ -461,7 +461,7 @@ func EnvFromURI(uri, def string) string {
 // IsManagedURI reports whether a source string names a file this server
 // serves, as opposed to an http:// or a local path.
 func IsManagedURI(uri string) bool {
-	return strings.HasPrefix(uri, "halite://") || strings.HasPrefix(uri, "salt://")
+	return strings.HasPrefix(uri, "halostat://") || strings.HasPrefix(uri, "salt://")
 }
 
 // List walks an environment's roots and returns every file path, relative

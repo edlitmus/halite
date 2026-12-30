@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // The CA is public, so an attacker can put the real one in the chain
@@ -17,11 +17,11 @@ import (
 // therefore not enough: without verifying the leaf against it, the node
 // pins the right CA and is still talking to the wrong hub.
 func TestAForeignLeafBesideTheRealCAIsRefused(t *testing.T) {
-	real, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	real, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	rogue, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	rogue, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,11 +131,11 @@ func TestFetchingACAWithoutAFingerprintIsRefused(t *testing.T) {
 // A hub presenting a chain with no certificate matching the pin is the
 // ordinary man-in-the-middle case.
 func TestAChainWithoutThePinnedCAIsRefused(t *testing.T) {
-	rogue, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	rogue, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	real, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	real, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +189,7 @@ func TestAChainWithoutThePinnedCAIsRefused(t *testing.T) {
 // to check it against the hub, which told them nothing because nothing
 // was wrong with it.
 func TestAHubThatServesNoCASaysSoRatherThanBlamingTheFingerprint(t *testing.T) {
-	ca, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", 24*time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", 24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

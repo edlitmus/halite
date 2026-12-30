@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // Two entries with the same tag each get the event.
@@ -24,11 +24,11 @@ func TestTwoEntriesWithTheSameTagAreEachReactedTo(t *testing.T) {
 		"b.sls": "ping_b:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/a.sls']
     principal: 'cert:CN=ed'
     dedupe_window: 1h
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/b.sls']
     principal: 'cert:CN=ed'
     dedupe_window: 1h
@@ -42,7 +42,7 @@ reactor:
 	r.start(ctx)
 
 	r.Offer(&eventbus.Event{
-		Tag: "halite/beacon/web1.example/inotify/etc/thing", Node: "web1.example",
+		Tag: "halostat/beacon/web1.example/inotify/etc/thing", Node: "web1.example",
 		Data: map[string]any{},
 	})
 
@@ -69,11 +69,11 @@ func TestTwoDebouncedEntriesWithTheSameTagAreEachReactedTo(t *testing.T) {
 		"b.sls": "ping_b:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/a.sls']
     principal: 'cert:CN=ed'
     debounce: 200ms
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/b.sls']
     principal: 'cert:CN=ed'
     debounce: 200ms
@@ -87,7 +87,7 @@ reactor:
 	r.start(ctx)
 
 	r.Offer(&eventbus.Event{
-		Tag: "halite/beacon/web1.example/inotify/etc/thing", Node: "web1.example",
+		Tag: "halostat/beacon/web1.example/inotify/etc/thing", Node: "web1.example",
 		Data: map[string]any{},
 	})
 

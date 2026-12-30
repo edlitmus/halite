@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The compiler hands its redactor's set to the render, so that a YAML

@@ -14,7 +14,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SPEC 10.1 specifies this parser's dialect as the one PyYAML reads,
@@ -31,9 +31,9 @@ import (
 // pass quietly for that reason:
 //
 //	python3 -m venv /tmp/pyyaml && /tmp/pyyaml/bin/pip install PyYAML
-//	HALITE_PYYAML_PYTHON=/tmp/pyyaml/bin/python go test ./internal/yaml/
+//	HALOSTAT_PYYAML_PYTHON=/tmp/pyyaml/bin/python go test ./internal/yaml/
 //
-// Set HALITE_YAML_DIFF_REGEN=1 to print the deviation table.
+// Set HALOSTAT_YAML_DIFF_REGEN=1 to print the deviation table.
 
 type diffCase struct {
 	name string
@@ -214,18 +214,18 @@ type pyResult struct {
 // pyyaml runs the corpus through PyYAML, or reports why it could not.
 func pyyaml(t *testing.T, cases []diffCase) []pyResult {
 	t.Helper()
-	python := os.Getenv("HALITE_PYYAML_PYTHON")
+	python := os.Getenv("HALOSTAT_PYYAML_PYTHON")
 	if python == "" {
 		python = "python3"
 	}
 	path, err := exec.LookPath(python)
 	if err != nil {
 		t.Skipf("PyYAML differential skipped: %s not found. "+
-			"Set HALITE_PYYAML_PYTHON to an interpreter with PyYAML installed.", python)
+			"Set HALOSTAT_PYYAML_PYTHON to an interpreter with PyYAML installed.", python)
 	}
 	if out, err := exec.Command(path, "-c", "import yaml").CombinedOutput(); err != nil {
 		t.Skipf("PyYAML differential skipped: %s has no PyYAML (%s). "+
-			"Set HALITE_PYYAML_PYTHON to an interpreter that does.", path, strings.TrimSpace(string(out)))
+			"Set HALOSTAT_PYYAML_PYTHON to an interpreter that does.", path, strings.TrimSpace(string(out)))
 	}
 
 	docs := make([]string, len(cases))
@@ -299,7 +299,7 @@ func TestPyYAMLDifferential(t *testing.T) {
 		differed++
 		delete(stale, c.name)
 		if _, ok := recorded[c.name]; !ok {
-			unrecorded = append(unrecorded, fmt.Sprintf("%s\n  document: %q\n  halite:   %s\n  PyYAML:   %s",
+			unrecorded = append(unrecorded, fmt.Sprintf("%s\n  document: %q\n  halostat:   %s\n  PyYAML:   %s",
 				c.name, c.src, ours, them))
 		}
 	}
@@ -311,10 +311,10 @@ func TestPyYAMLDifferential(t *testing.T) {
 	}
 
 	t.Logf("PyYAML differential: %d of %d agree, %d differ", agreed, len(cases), differed)
-	if os.Getenv("HALITE_YAML_DIFF_REGEN") != "" {
+	if os.Getenv("HALOSTAT_YAML_DIFF_REGEN") != "" {
 		regenDiffTable(t, cases, theirs)
 	}
-	if os.Getenv("HALITE_YAML_CHOMP_REGEN") != "" {
+	if os.Getenv("HALOSTAT_YAML_CHOMP_REGEN") != "" {
 		regenChompTable(t, cases, theirs)
 	}
 }
@@ -335,7 +335,7 @@ func regenDiffTable(t *testing.T, cases []diffCase, theirs []pyResult) {
 		if ours == them {
 			continue
 		}
-		fmt.Fprintf(&b, "\t{%q, %s}, // halite %s, PyYAML %s\n", c.name, "diffGapValue", ours, them)
+		fmt.Fprintf(&b, "\t{%q, %s}, // halostat %s, PyYAML %s\n", c.name, "diffGapValue", ours, them)
 	}
 	b.WriteString("}\n")
 	t.Log("\n" + b.String())

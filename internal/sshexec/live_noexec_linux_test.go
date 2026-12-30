@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // The staging directory refused by a filesystem that really is mounted
@@ -57,7 +57,7 @@ import (
 // only when the process is already inside the namespace.
 func mountnsReexec(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HALITE_MOUNTNS_INNER") == "1" {
+	if os.Getenv("HALOSTAT_MOUNTNS_INNER") == "1" {
 		return // already inside; run the body
 	}
 	unshare, err := exec.LookPath("unshare")
@@ -70,7 +70,7 @@ func mountnsReexec(t *testing.T) {
 	}
 	cmd := exec.Command(unshare, "--mount", "--map-root-user", "--",
 		self, "-test.run", "^"+t.Name()+"$", "-test.v", "-test.count=1")
-	cmd.Env = append(os.Environ(), "HALITE_MOUNTNS_INNER=1")
+	cmd.Env = append(os.Environ(), "HALOSTAT_MOUNTNS_INNER=1")
 	out, err := cmd.CombinedOutput()
 	text := string(out)
 
@@ -112,7 +112,7 @@ func mountTmpfs(t *testing.T, dir, opts string) {
 func TestANoexecStagingDirectoryIsRefusedByTheProbe(t *testing.T) {
 	mountnsReexec(t)
 
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("making the mount point: %v", err)
 	}
@@ -153,7 +153,7 @@ func TestANoexecStagingDirectoryIsRefusedByTheProbe(t *testing.T) {
 func TestTheSameDirectoryWithoutNoexecIsAccepted(t *testing.T) {
 	mountnsReexec(t)
 
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("making the mount point: %v", err)
 	}
@@ -185,7 +185,7 @@ func localSH(t *testing.T) string {
 func TestPrepareNamesNoexecOnARealMount(t *testing.T) {
 	mountnsReexec(t)
 
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		t.Fatalf("making the mount point: %v", err)
 	}

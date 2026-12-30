@@ -21,8 +21,8 @@ import (
 // the reason. The unit test beside it stands in a user attribute and shows
 // the copy; this shows that it is the right attribute and the right value.
 func TestLiveWriteConfigFileKeepsSELinuxContext(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this rewrite a file under /etc")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this rewrite a file under /etc")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("needs root to set a SELinux context")

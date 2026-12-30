@@ -9,7 +9,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // The key store's restrictions, asserted rather than read out of the source.

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `apparmor`, driven against a running AppArmor.
@@ -73,7 +73,7 @@ const liveAppArmorBody = `profile halite-live-probe {
 // what this machine is missing.
 //
 // It fails rather than skips, for the reason the other live helpers do:
-// `HALITE_SYSTEM_LIVE=1` is a statement that this machine is available,
+// `HALOSTAT_SYSTEM_LIVE=1` is a statement that this machine is available,
 // and a test that quietly passed by finding no AppArmor would be the
 // third instance of the defect this file exists to prevent.
 func apparmorLive(t *testing.T) *exec.Context {
@@ -146,7 +146,7 @@ func requireModeChanges(t *testing.T, c *exec.Context) {
 	if usable, why := apparmorToolsUsable(c); !usable {
 		t.Skipf("%s\n"+
 			"That is a fault in this node's profile tree or in apparmor-utils rather "+
-			"than in halite or in the profile asked about. DIVERGENCE 5.37 and 5.133 "+
+			"than in halostat or in the profile asked about. DIVERGENCE 5.37 and 5.133 "+
 			"record what was found. On the fleet leg this cannot happen quietly: the "+
 			"workflow step that prepares the tree runs the same probe and fails the job "+
 			"if the tools still cannot read it.", why)
@@ -466,7 +466,7 @@ func TestLiveAppArmorStatusSeesATreeTheToolsCannotRead(t *testing.T) {
 	var files []string
 	for _, name := range []string{"halite-live-dup-a", "halite-live-dup-b"} {
 		path := filepath.Join(liveAppArmorDir, name)
-		body := "profile " + name + " /halite/live/dup/target {\n  file,\n}\n"
+		body := "profile " + name + " /halostat/live/dup/target {\n  file,\n}\n"
 		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 			t.Fatalf("writing %s: %v", path, err)
 		}

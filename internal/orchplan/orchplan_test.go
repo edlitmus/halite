@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 func samplePlan() *Plan {

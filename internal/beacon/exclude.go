@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // pathExcludes is the `exclude` list of a file-notification beacon, in

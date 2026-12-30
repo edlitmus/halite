@@ -106,8 +106,8 @@ func run(o options) ([]string, error) {
 	// into the binaries inside them, so it is the bare number: a tag
 	// is `v0.1.0`, the version is `0.1.0`. A `v` reaching here means
 	// the Makefile did not drop it, and the archives would be named
-	// `halite-v0.1.0-...` beside release notes and a README that fetch
-	// `halite-0.1.0-...`, which is every download link of the release
+	// `halostat-v0.1.0-...` beside release notes and a README that fetch
+	// `halostat-0.1.0-...`, which is every download link of the release
 	// broken. Refused rather than trimmed here: trimming would make the
 	// archive disagree with the stamp in the binaries it holds.
 	// DIVERGENCE 5.199.
@@ -130,8 +130,8 @@ func run(o options) ([]string, error) {
 	}
 
 	// An archive is a platform and a variant. The ordinary one carries
-	// bin/halite-hub; the FIPS one (SPEC 27.4, Linux only) is a separate
-	// archive whose bin/ holds halite-hub-fips, the name `make install-fips`
+	// bin/halostat-hub; the FIPS one (SPEC 27.4, Linux only) is a separate
+	// archive whose bin/ holds halostat-hub-fips, the name `make install-fips`
 	// and the service drop-ins expect. It is not folded into the ordinary
 	// archive: the whole point of the -fips set is that nobody gets one by
 	// accident, and a binary beside its non-FIPS twin is one `cp` from that.
@@ -153,7 +153,7 @@ func run(o options) ([]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("target %q is not GOOS/GOARCH", t)
 		}
-		top := fmt.Sprintf("halite-%s-%s-%s%s", o.version, goos, goarch, v.suffix)
+		top := fmt.Sprintf("halostat-%s-%s-%s%s", o.version, goos, goarch, v.suffix)
 		entries := append([]entry(nil), shared...)
 		for _, b := range binaries {
 			ext := ""
@@ -291,7 +291,7 @@ func sharedEntries(o options) ([]entry, error) {
 		return nil, err
 	}
 	// The manual pages are filed by the section their suffix names, which
-	// is where man(1) looks: halite-hub.8 under man8, a file format under
+	// is where man(1) looks: halostat-hub.8 under man8, a file format under
 	// man5, an overview under man7. A suffix that is none of those is
 	// refused, because a page in the wrong directory is one nobody finds.
 	pages, err := os.ReadDir(man)

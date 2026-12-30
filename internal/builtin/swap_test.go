@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TestSwapOnArgvIsCheckedFromAnyHost is the `quotaSetArgv` pattern: every
@@ -137,7 +137,7 @@ func swapTestCtx(responses map[string]exec.Result) *exec.Context {
 // the "already active" branch is never accidentally taken by a real
 // /proc/swaps or a real swapctl -l this test cannot script -- see the
 // doc comment on `swapPathActive`.
-const swapTestPath = "/halite/test/no-such-swap-device-3f8e9c1"
+const swapTestPath = "/halostat/test/no-such-swap-device-3f8e9c1"
 
 func TestSwapOnRunsThePlatformCommandAndReportsChange(t *testing.T) {
 	goos := runtime.GOOS

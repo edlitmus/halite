@@ -8,13 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // The `fun` label is the hub's own record of the function, not a node's text.
 //
-// `halite_job_duration_seconds` was labelled with the function name in the
+// `halostat_job_duration_seconds` was labelled with the function name in the
 // *return*, which a node writes: an enrolled node, or one that was broken,
 // could post returns naming a different function each time, and after
 // `metrics.MaxSeries` of them every real function's series would be counted
@@ -48,10 +48,10 @@ func TestTheDurationLabelIsTheJobsFunctionNotTheNodes(t *testing.T) {
 	}
 	out := buf.String()
 	if strings.Contains(out, `junk.fn`) {
-		t.Errorf("a function name a node wrote became a label:\n%s", grepLines(out, "halite_job_duration_seconds_count"))
+		t.Errorf("a function name a node wrote became a label:\n%s", grepLines(out, "halostat_job_duration_seconds_count"))
 	}
-	if !strings.Contains(out, `halite_job_duration_seconds_count{fun="test.ping"}`) {
-		t.Errorf("the job's own function is not the label:\n%s", grepLines(out, "halite_job_duration_seconds_count"))
+	if !strings.Contains(out, `halostat_job_duration_seconds_count{fun="test.ping"}`) {
+		t.Errorf("the job's own function is not the label:\n%s", grepLines(out, "halostat_job_duration_seconds_count"))
 	}
 }
 

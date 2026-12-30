@@ -23,7 +23,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Placeholder replaces a secret. It is the same string Salt uses, so an
@@ -94,7 +94,7 @@ type Set struct {
 	// short holds the secrets too short to scrub from text, for Holds
 	// alone. A five-character password cannot be replaced wherever it
 	// appears in a message without replacing every word that resembles
-	// it, but `halite-node pillar items` printing it in full when it is
+	// it, but `halostat-node pillar items` printing it in full when it is
 	// a whole pillar value is a different thing, and it is still a
 	// secret there.
 	short map[string]bool

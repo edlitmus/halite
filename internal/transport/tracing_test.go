@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/tracing"
+	"github.com/halostat/halostat/internal/tracing"
 )
 
 // The `traceparent` header goes on every request this client makes, and

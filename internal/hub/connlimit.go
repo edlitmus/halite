@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // DefaultMaxNodeConnections is SPEC 6.5's "maximum node connections per

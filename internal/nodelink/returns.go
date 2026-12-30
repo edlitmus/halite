@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Poster is the one method of transport.Client that PostReturn uses, so
@@ -40,7 +40,7 @@ var retryDelay = func(attempt int) time.Duration {
 // log.
 //
 // It waits after the last failure as after the others, before giving up.
-// That is what halite-node did when this was its own code, and this is
+// That is what halostat-node did when this was its own code, and this is
 // the node's behaviour moved, not changed.
 func PostReturn(ctx context.Context, c Poster, ret any, failed func(err error)) error {
 	var last error

@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // A connection the client gives up ends in a FIN, not an RST (issue 757).

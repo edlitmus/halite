@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The arguments are copied from the estate's own shared/salt/api.sls,
-// which is salt-api's TLS certificate -- the same job halite-api has.
+// which is salt-api's TLS certificate -- the same job halostat-api has.
 //
 // The expectations are not this build's opinion. A real Salt on this host
 // was given exactly these arguments and the certificate it produced read:
@@ -36,11 +36,11 @@ import (
 //	X509v3 Subject Key Identifier:
 //	    85:1E:E7:5D:...            (SHA-1 of the subjectPublicKey bits)
 //
-// That identifier is Salt's, and halite's is no longer the same: since
+// That identifier is Salt's, and halostat's is no longer the same: since
 // DIVERGENCE 5.798 it is the truncated SHA-256 of the same bits, as Go
 // writes. The rest of the certificate is unchanged, and so is the key
 // size the capture was made with in spirit -- 2048 was Salt's default
-// and is now below halite's floor, so the key here is 3072.
+// and is now below halostat's floor, so the key here is 3072.
 //
 //	X509v3 Subject Alternative Name:
 //	    DNS:localhost, IP Address:127.0.0.1

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `service` module's **launchd** provider, driven against the real
@@ -53,12 +53,12 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root, the gate the rest of the macOS row
+// `HALOSTAT_SYSTEM_LIVE=1` and root, the gate the rest of the macOS row
 // shares. Loading a system-wide LaunchDaemon and writing launchd's
 // disable store is not something to do because somebody typed
 // `go test ./...`. Run it:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacService -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacService -v ./internal/builtin/
 
 const liveLaunchdLabel = "org.halite.live-probe"
 
@@ -93,14 +93,14 @@ const liveLaunchdPlist = `<?xml version="1.0" encoding="UTF-8"?>
 // would make every assertion below a test of some other code.
 func launchdLive(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a Mac you can throw away; this loads a system LaunchDaemon")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a Mac you can throw away; this loads a system LaunchDaemon")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("launchd is macOS's, and this is %s", runtime.GOOS)
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set on a Mac and this is not root; bootstrapping a system daemon needs it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set on a Mac and this is not root; bootstrapping a system daemon needs it")
 	}
 	c := realCtx(t)
 	if c.Which("launchctl") == "" {

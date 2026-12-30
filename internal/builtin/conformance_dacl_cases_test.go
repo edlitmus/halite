@@ -5,9 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The four `win_dacl` states, in the in-process list rather than the live one.
@@ -196,7 +196,7 @@ func winDACLCases() []conformanceCase {
 	//
 	// `winsec.SetOwner` appends a hint when it could not enable the privilege
 	// an owner change needs, and no hint appeared in either failure. Why is
-	// not known: the leg reports `running as halite-ci (not an
+	// not known: the leg reports `running as halostat-ci (not an
 	// administrator)`, so the privilege should have been absent, and
 	// `enablePrivilege` already guards the trap that would explain a false
 	// positive — it returns `GetLastError() != ERROR_NOT_ALL_ASSIGNED`.

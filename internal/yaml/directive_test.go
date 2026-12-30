@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A `%` in column zero is read as PyYAML reads it: a directive, wherever
@@ -13,7 +13,7 @@ import (
 //
 // Each expectation is what PyYAML 6.0.3's SafeLoader, the base of Salt's
 // loader, returned for the same input, as JSON documents; "" is a
-// refusal. halite read the directive as a plain scalar, so MUS6/01 came
+// refusal. halostat read the directive as a plain scalar, so MUS6/01 came
 // out as the string "%YAML 1.2" rather than two null documents, and the
 // suite table cannot see that -- it records only whether a document was
 // accepted. DIVERGENCE 5.226.

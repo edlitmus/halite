@@ -8,7 +8,7 @@ The small packages everything else leans on: argument parsing and output
 formats shared by the three programs, logging with a redactor at the sink, the
 metrics exposition written by hand, tracing, diagnostics, FIPS reporting, atomic
 file replacement, the profiling socket and file permissions, and the direct implementations of the
-Linux and Windows interfaces halite talks to (D-Bus, Varlink, the Windows service
+Linux and Windows interfaces halostat talks to (D-Bus, Varlink, the Windows service
 manager, registry and task scheduler), written so that no vendor library is linked.
 
 Each entry below is the package's own documentation comment, unedited, followed by
@@ -17,7 +17,7 @@ purpose: they say why, and why the obvious alternative is wrong.
 
 ## `internal/cli`
 
-Import path `github.com/edlitmus/halite/internal/cli`.
+Import path `github.com/halostat/halostat/internal/cli`.
 
 Package cli holds what the three binaries share: argument parsing in Salt's conventions, output formatting, and the local execution context.
 
@@ -47,7 +47,7 @@ Package cli holds what the three binaries share: argument parsing in Salt's conv
 
 ## `internal/log`
 
-Import path `github.com/edlitmus/halite/internal/log`.
+Import path `github.com/halostat/halostat/internal/log`.
 
 Package log is the structured logging of SPEC section 26.1.
 
@@ -67,11 +67,11 @@ The value-based redactor of 26.1 is applied here, at the sink, so a value cannot
 - `Options` (type): Options configure a logger.
 - `Overrides` (type): Overrides are the command line's say over the configuration file: the values of `--log-level` and `--log-fmt`, empty when they were not given.
 - `ParseFormat` (func)
-- `ParseLevel` (func): ParseLevel reads a level name, including the three Salt spells that have no halite equivalent.
+- `ParseLevel` (func): ParseLevel reads a level name, including the three Salt spells that have no halostat equivalent.
 
 ## `internal/redact`
 
-Import path `github.com/edlitmus/halite/internal/redact`.
+Import path `github.com/halostat/halostat/internal/redact`.
 
 Package redact scrubs known secret values out of text.
 
@@ -91,7 +91,7 @@ The line this draws is between a diagnostic and requested data. A log record, a 
 
 ## `internal/metrics`
 
-Import path `github.com/edlitmus/halite/internal/metrics`.
+Import path `github.com/halostat/halostat/internal/metrics`.
 
 Package metrics writes Prometheus text exposition directly.
 
@@ -112,7 +112,7 @@ A nil \*Registry is usable. Every constructor answers with a nil metric and ever
 
 ## `internal/tracing`
 
-Import path `github.com/edlitmus/halite/internal/tracing`.
+Import path `github.com/halostat/halostat/internal/tracing`.
 
 Package tracing is SPEC 26.3: W3C Trace Context propagation, a span per job, per state and per file transfer, and OTLP over HTTP with JSON encoding.
 
@@ -158,9 +158,9 @@ A build with tracing off does no work: no goroutine, no buffer, no allocation pe
 
 ## `internal/doctor`
 
-Import path `github.com/edlitmus/halite/internal/doctor`.
+Import path `github.com/halostat/halostat/internal/doctor`.
 
-Package doctor is SPEC 26.4's diagnostics: the checks \`halite-node doctor\` and \`halite-hub doctor\` run, each with a pass or fail and a remediation line.
+Package doctor is SPEC 26.4's diagnostics: the checks \`halostat-node doctor\` and \`halostat-hub doctor\` run, each with a pass or fail and a remediation line.
 
 SPEC's argument for it is worth repeating because it is the design: "most operational tickets on a Salt estate are one of these checks, and making them a single command is worth more than it appears." The facts these checks report are almost all reported somewhere already — in a grain, in a log line, in a metric, in an error at the moment something failed. What did not exist is anything that puts the question to the node and answers it now, before something fails.
 
@@ -218,9 +218,9 @@ A check that says "certificate expires in 3 days" and stops has moved the proble
 
 ## `internal/fips`
 
-Import path `github.com/edlitmus/halite/internal/fips`.
+Import path `github.com/halostat/halostat/internal/fips`.
 
-Package fips reports what the Go Cryptographic Module is doing in this process, and decides where halite applies the restrictions SPEC 27.4 names.
+Package fips reports what the Go Cryptographic Module is doing in this process, and decides where halostat applies the restrictions SPEC 27.4 names.
 
 The facts come from crypto/fips140 at runtime rather than from a link time -X flag. A flag records what the builder meant; this records what the process is actually doing, and the two are exactly the pair an assessment needs to not have to trust.
 
@@ -230,22 +230,22 @@ The facts come from crypto/fips140 at runtime rather than from a link time -X fl
 
 - `ApprovedGroups` (func): ApprovedGroups is the key exchange list for FIPS mode: the groups whose every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 and P-384 (SPEC 27.4, DIVERGENCE 5.783).
 - `Artifact` (func): Artifact reports whether this binary was built against a certified module — that is, whether it is one of the `-fips` artifacts.
-- `Client` (func): Client holds a configuration for an outbound connection to a server halite does not run -- an LDAP directory, an identity provider, a mail or syslog relay, a webhook, a remote source for file.managed, AWS -- to the approved groups when this process is in FIPS mode, and leaves it alone otherwise.
+- `Client` (func): Client holds a configuration for an outbound connection to a server halostat does not run -- an LDAP directory, an identity provider, a mail or syslog relay, a webhook, a remote source for file.managed, AWS -- to the approved groups when this process is in FIPS mode, and leaves it alone otherwise.
 - `Enabled` (func): Enabled reports whether the module is in FIPS mode.
 - `Enforced` (func): Enforced reports whether the module rejects non-approved algorithms outright, which is GODEBUG=fips140=only rather than =on.
 - `KernelMode` (func): KernelMode reports the host kernel's FIPS state, and whether the platform has one at all.
 - `LegacyDigest` (func): LegacyDigest refuses MD5 and SHA-1 in FIPS mode, naming the use that asked for one; outside FIPS mode it allows both.
 - `Module` (func): Module is the version of the Go Cryptographic Module in use, or an empty string when this process is not using a certified one — or when the toolchain that built it cannot say.
 - `Reportable` (func): Reportable tells whether this toolchain can name the module at all.
-- `Restricted` (func): Restricted reports whether halite applies its own FIPS restrictions: TLS key exchange only on groups whose every part is approved (SecP384r1MLKEM1024, ML-KEM-1024, P-384), on its own ports and, since DIVERGENCE 5.796, on every connection it makes (Client, Transport); AWS at its -fips hosts (internal/awsauth); no MD5 or SHA-1 where an operator chooses the digest (LegacyDigest); and no TOTP, which needs HMAC-SHA-1.
+- `Restricted` (func): Restricted reports whether halostat applies its own FIPS restrictions: TLS key exchange only on groups whose every part is approved (SecP384r1MLKEM1024, ML-KEM-1024, P-384), on its own ports and, since DIVERGENCE 5.796, on every connection it makes (Client, Transport); AWS at its -fips hosts (internal/awsauth); no MD5 or SHA-1 where an operator chooses the digest (LegacyDigest); and no TOTP, which needs HMAC-SHA-1.
 - `Status` (func): Status is the one-line summary `<binary> version` prints.
 - `Transport` (func): Transport is the round tripper for an http.Client that would otherwise have used http.DefaultTransport: DefaultTransport itself outside FIPS mode, and in FIPS mode one shared clone of it whose TLS configuration went through Client.
 
 ## `internal/version`
 
-Import path `github.com/edlitmus/halite/internal/version`.
+Import path `github.com/halostat/halostat/internal/version`.
 
-Package version carries the build identity that every binary reports and that the \`haliteversion\` grain and template variable expose.
+Package version carries the build identity that every binary reports and that the \`halostatversion\` grain and template variable expose.
 
 Values are set at link time with -X. The defaults are what a \`go build\` without the Makefile produces, so a developer build is identifiable as one rather than claiming to be a release.
 
@@ -259,7 +259,7 @@ Values are set at link time with -X. The defaults are what a \`go build\` withou
 
 ## `internal/atomicfile`
 
-Import path `github.com/edlitmus/halite/internal/atomicfile`.
+Import path `github.com/halostat/halostat/internal/atomicfile`.
 
 Package atomicfile replaces a file's contents in one step, and reads a file that something else may be replacing at that moment.
 
@@ -287,7 +287,7 @@ which are the two sides of one race. MoveFileEx has to open the destination for 
 
 ## `internal/debugsock`
 
-Import path `github.com/edlitmus/halite/internal/debugsock`.
+Import path `github.com/halostat/halostat/internal/debugsock`.
 
 Package debugsock is the opt-in profiling endpoint of the hub and of the node agent (SPEC 26.5). Both binaries open it the same way, so the one implementation lives here rather than being copied into each.
 
@@ -300,13 +300,13 @@ Package debugsock is the opt-in profiling endpoint of the hub and of the node ag
 
 ## `internal/fileperm`
 
-Import path `github.com/edlitmus/halite/internal/fileperm`.
+Import path `github.com/halostat/halostat/internal/fileperm`.
 
 Package fileperm says who may read a file, in the terms the platform uses.
 
 A POSIX mode is the whole answer on unix and no answer at all on Windows, where os.Stat synthesises one from the read-only attribute: 0666 for anything writable, 0444 for anything not. Every check of the form \`mode&0o077 != 0\` therefore answered "the world can read it" and every chmod to 0600 did nothing.
 
-That is not cosmetic. halite writes a shared signing secret, an enrollment key, a job cache, a return log carrying whatever a job returned, and a temporary script carrying whatever a state passed to it. On unix each is kept from other accounts by its mode. On Windows each was kept from nobody, and the one check that would have said so — the refusal in ReadSecretFile — instead refused every secret file on the platform and told the operator to run a chmod that changes nothing.
+That is not cosmetic. halostat writes a shared signing secret, an enrollment key, a job cache, a return log carrying whatever a job returned, and a temporary script carrying whatever a state passed to it. On unix each is kept from other accounts by its mode. On Windows each was kept from nobody, and the one check that would have said so — the refusal in ReadSecretFile — instead refused every secret file on the platform and told the operator to run a chmod that changes nothing.
 
 Apply carries out what a mode asks for. Others answers the question the mode was being read for, and names the accounts rather than a number, because on one of these platforms the number means nothing.
 
@@ -328,7 +328,7 @@ Apply carries out what a mode asks for. Others answers the question the mode was
 
 ## `internal/fileperm/permtest`
 
-Import path `github.com/edlitmus/halite/internal/fileperm/permtest`.
+Import path `github.com/halostat/halostat/internal/fileperm/permtest`.
 
 Package permtest opens and closes a file's permissions the way the running platform does, for tests about who can read what.
 
@@ -351,7 +351,7 @@ Nothing outside a test imports this. Granting a file to Everyone is not an opera
 
 ## `internal/repotree`
 
-Import path `github.com/edlitmus/halite/internal/repotree`.
+Import path `github.com/halostat/halostat/internal/repotree`.
 
 Package repotree answers one question for the audits that walk this repository: is a directory part of the tree being audited, or a different checkout that happens to sit inside it?
 
@@ -369,7 +369,7 @@ The rule is git's own: a directory below the root with a \`.git\` entry of its o
 
 ## `internal/dbus`
 
-Import path `github.com/edlitmus/halite/internal/dbus`.
+Import path `github.com/halostat/halostat/internal/dbus`.
 
 Package dbus is a direct implementation of the D-Bus wire protocol, enough of it to talk to systemd over the system bus.
 
@@ -390,7 +390,7 @@ It is not a general D-Bus library. It marshals the handful of types a systemd \`
 
 ## `internal/varlink`
 
-Import path `github.com/edlitmus/halite/internal/varlink`.
+Import path `github.com/halostat/halostat/internal/varlink`.
 
 Package varlink is a direct implementation of the client half of the Varlink wire protocol, enough of it to call systemd's varlink services over a unix socket.
 
@@ -407,7 +407,7 @@ The protocol is small enough to implement rather than depend on: a request is on
 
 ## `internal/winreg`
 
-Import path `github.com/edlitmus/halite/internal/winreg`.
+Import path `github.com/halostat/halostat/internal/winreg`.
 
 Package winreg is the Windows registry, for the win\_registry module of SPEC section 15.3.
 
@@ -419,11 +419,11 @@ Two things a caller has to be able to say, because a real estate depends on both
 
 ## `internal/winsec`
 
-Import path `github.com/edlitmus/halite/internal/winsec`.
+Import path `github.com/halostat/halostat/internal/winsec`.
 
 Package winsec is the Windows half of "this file is private".
 
-A POSIX mode does not exist on Windows. os.Stat synthesises one from the read-only attribute — 0666, or 0444 — so every check of the form \`mode&0o077 != 0\` is answered "yes, the world can read it" and every chmod to 0600 does nothing. That is not a cosmetic difference: halite writes a shared signing secret, a private key, a return log and a temporary script holding whatever a state passed to it, and each is kept from other accounts by a mode on unix and by nothing at all here.
+A POSIX mode does not exist on Windows. os.Stat synthesises one from the read-only attribute — 0666, or 0444 — so every check of the form \`mode&0o077 != 0\` is answered "yes, the world can read it" and every chmod to 0600 does nothing. That is not a cosmetic difference: halostat writes a shared signing secret, a private key, a return log and a temporary script holding whatever a state passed to it, and each is kept from other accounts by a mode on unix and by nothing at all here.
 
 The equivalent control is the discretionary access control list. A file that grants access only to its owner, to SYSTEM and to the local Administrators group, with inheritance from the parent blocked, is as private as mode 0600 — and, unlike a mode, it says so in the terms an administrator on this platform reads.
 
@@ -431,7 +431,7 @@ The equivalent control is the discretionary access control list. A file that gra
 
 ## `internal/winjob`
 
-Import path `github.com/edlitmus/halite/internal/winjob`.
+Import path `github.com/halostat/halostat/internal/winjob`.
 
 Package winjob is the part of putting a Windows process in a job object that os/exec does not do: holding the process still until it is in the job.
 
@@ -443,7 +443,7 @@ It is used by internal/exec, for commands, and by internal/bridge, for extension
 
 ## `internal/winsvc`
 
-Import path `github.com/edlitmus/halite/internal/winsvc`.
+Import path `github.com/halostat/halostat/internal/winsvc`.
 
 Package winsvc is the Windows service control manager: what \`service.running\` reaches on this platform, and what the win\_service module of SPEC section 15.3 is built on.
 
@@ -455,7 +455,7 @@ It speaks to the manager through its own API rather than by running sc.exe and p
 
 ## `internal/wintask`
 
-Import path `github.com/edlitmus/halite/internal/wintask`.
+Import path `github.com/halostat/halostat/internal/wintask`.
 
 Package wintask is the Windows task scheduler, for the win\_task module of SPEC sections 15.3 and 15.5.
 

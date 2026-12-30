@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These drive the inotify beacon against the real kernel in a temporary
@@ -374,7 +374,7 @@ func TestAnInotifyQueueOverflowIsReportedAsAGap(t *testing.T) {
 // namespace, where /proc/sys/user/max_inotify_watches is its own and
 // nothing outside it is affected; no root is needed.
 func TestAnInotifyWatchTheKernelRefusesIsReported(t *testing.T) {
-	if dir := os.Getenv("HALITE_INOTIFY_LIMIT_DIR"); dir != "" {
+	if dir := os.Getenv("HALOSTAT_INOTIFY_LIMIT_DIR"); dir != "" {
 		inotifyLimitChild(dir)
 		return
 	}
@@ -385,7 +385,7 @@ func TestAnInotifyWatchTheKernelRefusesIsReported(t *testing.T) {
 		}
 	}
 	cmd := osexec.Command(os.Args[0], "-test.run=^TestAnInotifyWatchTheKernelRefusesIsReported$")
-	cmd.Env = append(os.Environ(), "HALITE_INOTIFY_LIMIT_DIR="+dir)
+	cmd.Env = append(os.Environ(), "HALOSTAT_INOTIFY_LIMIT_DIR="+dir)
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Cloneflags:  syscall.CLONE_NEWUSER,
 		UidMappings: []syscall.SysProcIDMap{{ContainerID: 0, HostID: os.Getuid(), Size: 1}},

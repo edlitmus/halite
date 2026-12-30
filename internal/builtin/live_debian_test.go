@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The Debian row's modules, driven against the real tools.
@@ -32,7 +32,7 @@ import (
 //
 // # Why they skip everywhere else
 //
-// `HALITE_FLEET_LIVE=1` is set by `contrib/docker/fleet/run.sh` and by
+// `HALOSTAT_FLEET_LIVE=1` is set by `contrib/docker/fleet/run.sh` and by
 // nothing else. A test that holds a package and relinks the system clock
 // is not one to run by accident on the machine somebody works on, and
 // making it opt-in is what lets it be destructive enough to be worth
@@ -46,15 +46,15 @@ import (
 // live reports whether this is the image, and skips otherwise.
 func live(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_FLEET_LIVE") != "1" {
-		t.Skip("set HALITE_FLEET_LIVE=1 to drive the real tools; `make fleetcheck` does")
+	if os.Getenv("HALOSTAT_FLEET_LIVE") != "1" {
+		t.Skip("set HALOSTAT_FLEET_LIVE=1 to drive the real tools; `make fleetcheck` does")
 	}
 	c := realCtx(t)
 	if c.Which("dpkg-query") == "" {
-		t.Fatal("HALITE_FLEET_LIVE is set and there is no dpkg-query; this is not the image")
+		t.Fatal("HALOSTAT_FLEET_LIVE is set and there is no dpkg-query; this is not the image")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_FLEET_LIVE is set and this is not root; every module here needs it")
+		t.Fatal("HALOSTAT_FLEET_LIVE is set and this is not root; every module here needs it")
 	}
 	return c
 }
@@ -62,9 +62,9 @@ func live(t *testing.T) *exec.Context {
 // pkgDir is where the image put a real .deb and the local repository.
 func pkgDir(t *testing.T) string {
 	t.Helper()
-	dir := os.Getenv("HALITE_FLEET_PKGDIR")
+	dir := os.Getenv("HALOSTAT_FLEET_PKGDIR")
 	if dir == "" {
-		t.Skip("HALITE_FLEET_PKGDIR is unset")
+		t.Skip("HALOSTAT_FLEET_PKGDIR is unset")
 	}
 	return dir
 }
@@ -363,11 +363,11 @@ func TestLiveDpkgHoldsAnArchQualifiedPackageByItsPlainName(t *testing.T) {
 func TestLiveDebconfSetsAnAnswerAndDebconfAgrees(t *testing.T) {
 	c := live(t)
 	r := New()
-	const pkg = "halite-fleet-probe"
+	const pkg = "halostat-fleet-probe"
 
 	_, err := r.Exec.Call(c, "debconf.set", value.MapOf(
 		"package", pkg,
-		"question", "halite/probe",
+		"question", "halostat/probe",
 		"type", "boolean",
 		"value", "true",
 	))
@@ -385,7 +385,7 @@ func TestLiveDebconfSetsAnAnswerAndDebconfAgrees(t *testing.T) {
 	}
 	// Keyed "<package> <question>", which is how the selections format
 	// addresses an answer.
-	entry, ok := sels.Get(pkg + " halite/probe")
+	entry, ok := sels.Get(pkg + " halostat/probe")
 	if !ok {
 		t.Fatalf("the question this test just answered is not in the database: %v", firstKeys(sels, 8))
 	}
@@ -406,7 +406,7 @@ func TestLiveDebconfSetsAnAnswerAndDebconfAgrees(t *testing.T) {
 		t.Fatal(err)
 	}
 	answers, _ := shown.(*value.Map)
-	got, ok := answers.Get("halite/probe")
+	got, ok := answers.Get("halostat/probe")
 	if !ok {
 		t.Fatalf("debconf.show does not report the question: %v", answers)
 	}
@@ -423,7 +423,7 @@ func TestLiveDebconfSetsAnAnswerAndDebconfAgrees(t *testing.T) {
 		Argv:           []string{"debconf-get-selections"},
 		IgnoreExitCode: true,
 	})
-	if err == nil && res.Code == 0 && !strings.Contains(res.Stdout, "halite/probe") {
+	if err == nil && res.Code == 0 && !strings.Contains(res.Stdout, "halostat/probe") {
 		t.Errorf("debconf-get-selections does not show the answer this test set")
 	}
 }
@@ -465,16 +465,16 @@ func TestLiveDebconfShowOnAnUnknownPackageIsEmptyRatherThanAnError(t *testing.T)
 func TestLiveRepoIsWrittenAndAptReadsIt(t *testing.T) {
 	c := live(t)
 	r := New()
-	const name = "halite-fleet-local"
+	const name = "halostat-fleet-local"
 	dir := pkgDir(t)
 
 	t.Cleanup(func() {
 		_, _ = r.Exec.Call(c, "pkgrepo.del_repo", value.MapOf("name", name))
 	})
 
-	keyring := os.Getenv("HALITE_FLEET_KEYRING")
+	keyring := os.Getenv("HALOSTAT_FLEET_KEYRING")
 	if keyring == "" {
-		t.Skip("HALITE_FLEET_KEYRING is unset")
+		t.Skip("HALOSTAT_FLEET_KEYRING is unset")
 	}
 
 	out, err := r.Exec.Call(c, "pkgrepo.mod_repo", value.MapOf(

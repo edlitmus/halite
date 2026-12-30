@@ -1,20 +1,20 @@
 # Agentless mode
 
-<!-- abstract: Managing machines that run no halite agent, over SSH: the roster, what is pushed, what works, and what cannot. -->
+<!-- abstract: Managing machines that run no halostat agent, over SSH: the roster, what is pushed, what works, and what cannot. -->
 <!-- kind: guide -->
-<!-- index: agentless; halite-hub ssh; roster; thin directory; ssh_config; ProxyJump; ansible inventory; sshconfig roster; --clean; ssh-concurrency; bootstrap -->
+<!-- index: agentless; halostat-hub ssh; roster; thin directory; ssh_config; ProxyJump; ansible inventory; sshconfig roster; --clean; ssh-concurrency; bootstrap -->
 
 Not every machine can, or should, run an agent: an appliance you may not
 install software on, a machine you are about to retire, a fresh server you
-will use `halite-node` to enrol, a network segment where you cannot open
+will use `halostat-node` to enrol, a network segment where you cannot open
 a port to the hub. **Agentless mode** configures such a machine over SSH,
 using a single static binary that is pushed, run once and (if you wish)
 removed.
 
 ```sh
-halite-hub ssh '*' test.ping
-halite-hub ssh -G 'role:edge' state.apply --test
-halite-hub ssh web1.example cmd.run 'uname -a'
+halostat-hub ssh '*' test.ping
+halostat-hub ssh -G 'role:edge' state.apply --test
+halostat-hub ssh web1.example cmd.run 'uname -a'
 ```
 
 The commands and functions are the ones you already know; only the way
@@ -26,13 +26,13 @@ they reach the machine differs.
    and any grains to attach.
 2. It connects with the system `ssh` binary. Your `ssh_config`,
    `ProxyJump`, `ProxyCommand`, certificate authentication, agent policy
-   and `known_hosts` all apply, because halite uses the program you already
+   and `known_hosts` all apply, because halostat uses the program you already
    trust to speak SSH rather than reimplementing it.
-3. It pushes a static `halite-node` for the target's platform and checks
+3. It pushes a static `halostat-node` for the target's platform and checks
    its digest **after** the transfer. The binary is cached on the target
-   under a directory named by its digest (`/var/tmp/halite-thin/<digest>`),
+   under a directory named by its digest (`/var/tmp/halostat-thin/<digest>`),
    so the next run skips the transfer. A cached binary is run only if
-   nobody but root and the account halite connects as could have written
+   nobody but root and the account halostat connects as could have written
    it (see "When the cache is refused", below).
 4. It sends the job on standard input and reads the answer from standard
    output, in a framed form that separates it from any other output.
@@ -99,17 +99,17 @@ A lab session, with two roster names resolving to the host this handbook
 was written on:
 
 ```
-$ halite-hub ssh '*' test.ping --roster-file roster
+$ halostat-hub ssh '*' test.ping --roster-file roster
 local1.example: True
 ```
 
 ```
-$ halite-hub ssh -G 'role:edge' grains.get role --roster-file roster
+$ halostat-hub ssh -G 'role:edge' grains.get role --roster-file roster
 local1.example: edge
 ```
 
 ```
-$ halite-hub ssh local1.example cmd.run 'hostname; id -un' --clean
+$ halostat-hub ssh local1.example cmd.run 'hostname; id -un' --clean
 local1.example: |
         system76-pc
         ed
@@ -121,18 +121,18 @@ Flags:
 |---|---|
 | `--roster <backend>` | `flat`, `sshconfig`, `cache` or `ansible`. |
 | `--roster-file <path>` | The roster. |
-| `--thin <path>` | The `halite-node` binary to push. |
+| `--thin <path>` | The `halostat-node` binary to push. |
 | `--clean` | Remove the cached binary before and after. |
 | `--ssh-concurrency <n>` | How many targets at once (default 8). |
 
 Applying a tree:
 
 ```
-$ halite-hub ssh local1.example state.apply --test
+$ halostat-hub ssh local1.example state.apply --test
 local1.example:
-    file_|-playground_dir_|-/tmp/halite-lab/local1.example_|-directory:
-        name: /tmp/halite-lab/local1.example
-        comment: The directory /tmp/halite-lab/local1.example would be created.
+    file_|-playground_dir_|-/tmp/halostat-lab/local1.example_|-directory:
+        name: /tmp/halostat-lab/local1.example
+        comment: The directory /tmp/halostat-lab/local1.example would be created.
     …
 ```
 
@@ -165,15 +165,15 @@ duplicate is still the thing to remove.
 The cached binary runs as root when the roster says `sudo: true`, and the
 default `thin_dir` is under `/var/tmp`, where every account on the machine
 may create files. So before it runs the cached binary, or copies a new one,
-halite checks that only root and the account it connects as could have
+halostat checks that only root and the account it connects as could have
 written to the binary, to `thin_dir`, or to any directory above it. A
 directory above it may be writable by others only if it is sticky, as
-`/var/tmp` is. If a check fails, halite stops and says which path failed and
+`/var/tmp` is. If a check fails, halostat stops and says which path failed and
 why:
 
 ```
-web1.example: /var/tmp/halite-thin cannot be trusted to hold a binary that
-this run executes: halite: refusing /var/tmp/halite-thin: it belongs to uid
+web1.example: /var/tmp/halostat-thin cannot be trusted to hold a binary that
+this run executes: halostat: refusing /var/tmp/halostat-thin: it belongs to uid
 1003, and only root or the connecting account (uid 0) may own it. …
 ```
 
@@ -181,7 +181,7 @@ Do not just delete the directory. If another account made it, find out why
 first. Then remove it as root, or set `thin_dir` in the roster to a
 directory that passes the check. `thin_dir` must be an absolute path.
 
-halite makes `thin_dir`, and any directory above it that does not exist
+halostat makes `thin_dir`, and any directory above it that does not exist
 yet, private to the connecting account, whatever that login's umask is. A
 directory above it that already exists keeps its mode. A home directory
 that is group-writable is refused like any other.
@@ -220,7 +220,7 @@ build:
   machine.** Nothing on the machine can start anything. A reactor can act
   on an agentless target but cannot be triggered by one.
 - **No drift repair between your runs.** You must run it. A cron job or
-  CI schedule on the hub host running `halite-hub ssh '*' state.apply`
+  CI schedule on the hub host running `halostat-hub ssh '*' state.apply`
   gives a pull-like loop.
 - **A tree larger than 4 MiB is refused**, rather than being sent on every
   run to every machine. (The reverse tunnel that would avoid this is not
@@ -229,37 +229,37 @@ build:
 ## A natural use: preparing a machine for enrolment
 
 Agentless mode can put the agent on a machine: a state that places the
-`halite-node` binary and a `node.yaml` naming the hub and its fingerprint
+`halostat-node` binary and a `node.yaml` naming the hub and its fingerprint
 (`file.managed` with `mode: '0755'` and `makedirs: True`), pushed with
-`halite-hub ssh`. Enrolment itself still needs the fingerprint comparison
+`halostat-hub ssh`. Enrolment itself still needs the fingerprint comparison
 and an operator's approval ([chapter 31](31-install-nodes.md)); after that
 the node is connected and self-managing and its roster entry can go.
 
 > **What has and has not been run.** The whole bootstrap was run as one
-> procedure on a FreeBSD 15.1-RELEASE-p6 host that had nothing of halite on it
+> procedure on a FreeBSD 15.1-RELEASE-p6 host that had nothing of halostat on it
 > (its binaries, configuration and keys removed first), from a hub on Ubuntu
-> 26.04: `halite-hub ssh` to the bare host, a state that wrote `node.yaml` and
-> the rc script, the binary, `halite-node enroll`, `keys accept`, and the rc
+> 26.04: `halostat-hub ssh` to the bare host, a state that wrote `node.yaml` and
+> the rc script, the binary, `halostat-node enroll`, `keys accept`, and the rc
 > script; the node came up and answered `test.ping`. It did **not** work as
 > this section first described it, in two ways:
 >
 > - **The binary cannot be placed by `file.managed` from the tree.** A tree
->   that holds the 17 MB `halite-node` is over agentless mode's 4 MiB limit,
+>   that holds the 17 MB `halostat-node` is over agentless mode's 4 MiB limit,
 >   and the run said so: `the base tree is larger than 4194304 bytes, which is
 >   more than agentless mode sends inline`. Keep the binary out of the tree.
 > - **`--thin` already puts the binary on the target**, in `thin_dir`, under
 >   the name of its SHA-256. The bootstrap installs it from there
->   (`halite-hub ssh host cmd.run 'install -m 0755 <thin_dir>/<hash>
->   /usr/local/bin/halite-node'`), which is what was run.
+>   (`halostat-hub ssh host cmd.run 'install -m 0755 <thin_dir>/<hash>
+>   /usr/local/bin/halostat-node'`), which is what was run.
 >
 > The two hosts could not reach each other (the lab opens only SSH to the
 > operator), so the ssh to the target and the node's connection to the hub both
 > went through tunnels from the operator's machine. **On Linux** (DIVERGENCE
 > 5.708, `main` at `33dc8e21`): the hub on one Vultr instance (Ubuntu 26.04.1)
-> ran `halite-hub ssh` to a bare Debian 13 instance over the network, with no
+> ran `halostat-hub ssh` to a bare Debian 13 instance over the network, with no
 > tunnel. `test.ping` and `grains.item` worked, and then one state placed the
 > binary from `thin_dir`, wrote `node.yaml`, a token file and the systemd unit,
-> ran `halite-node enroll --token-file`, and started the agent. The node came
+> ran `halostat-node enroll --token-file`, and started the agent. The node came
 > `up` and answered `test.ping`. **The job's return showed the token**, in the
 > token file's diff. Set `show_changes: False` on a state that writes a secret
 > (not tried in that run). Not run: `ProxyJump`, and a target without root
@@ -267,7 +267,7 @@ the node is connected and self-managing and its roster entry can go.
 
 ## Key ideas
 
-- `halite-hub ssh` runs the same commands over SSH, pushing one static
+- `halostat-hub ssh` runs the same commands over SSH, pushing one static
   binary that is digest-checked and cached.
 - It uses the **system `ssh`**, so your SSH configuration applies.
 - The **roster** (flat, `sshconfig`, `cache`, `ansible`) names machines and

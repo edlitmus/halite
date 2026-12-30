@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TestSubnetAgreesWithSalt holds `-S` to what Salt 3008.3's own ipcidr
@@ -40,7 +40,7 @@ func TestSubnetAgreesWithSalt(t *testing.T) {
 	}
 
 	// Salt parses a network strictly and refuses one with host bits set;
-	// halite masks it. A difference kept on purpose, recorded in
+	// halostat masks it. A difference kept on purpose, recorded in
 	// DIVERGENCE 5.614, and named here so that it is the
 	// only one.
 	masked := map[string]string{"10.0.0.1/24": "10.0.0.0/24", "fe80::1/10": "fe80::/10"}
@@ -61,7 +61,7 @@ func TestSubnetAgreesWithSalt(t *testing.T) {
 		switch want := r.Match.(type) {
 		case bool:
 			if err != nil {
-				t.Errorf("%s: Salt answered %v for %q, halite refused it: %v", r.Node, want, r.Expr, err)
+				t.Errorf("%s: Salt answered %v for %q, halostat refused it: %v", r.Node, want, r.Expr, err)
 				continue
 			}
 			if got := m.Match(n); got != want {
@@ -81,11 +81,11 @@ func TestSubnetAgreesWithSalt(t *testing.T) {
 				}
 				continue
 			}
-			// Salt logs and matches nothing; halite refuses to compile
+			// Salt logs and matches nothing; halostat refuses to compile
 			// it, so a job never goes out on a target that cannot mean
 			// what was typed.
 			if err == nil {
-				t.Errorf("%s: Salt could not parse %q, halite compiled it", r.Node, r.Expr)
+				t.Errorf("%s: Salt could not parse %q, halostat compiled it", r.Node, r.Expr)
 			}
 		default:
 			t.Fatalf("unexpected capture value %v", r.Match)

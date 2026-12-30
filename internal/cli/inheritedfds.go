@@ -26,7 +26,7 @@ import (
 // closefrom(3): that would also close the poller's own descriptor, which
 // by now may exist.
 //
-// halite accepts no descriptor from its parent (there is no LISTEN_FDS
+// halostat accepts no descriptor from its parent (there is no LISTEN_FDS
 // handling), so there is nothing to keep. A service that grows one must
 // read it before it calls this.
 func CloseInheritedDescriptors() int {

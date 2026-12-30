@@ -1,5 +1,5 @@
 #!/bin/sh
-# First boot for a halite lab instance: ${distro} (${family}).
+# First boot for a halostat lab instance: ${distro} (${family}).
 #
 # Closes: ${closes}
 #
@@ -37,16 +37,16 @@
 
 set -eu
 
-FACTS=/var/lib/halite-lab/facts
-READY=/var/lib/halite-lab/ready
-LOG=/var/log/halite-lab-bootstrap.log
+FACTS=/var/lib/halostat-lab/facts
+READY=/var/lib/halostat-lab/ready
+LOG=/var/log/halostat-lab-bootstrap.log
 
 # /var/lib is not a FreeBSD path, and it is used anyway: lab.sh reads
 # this file by absolute path on every row, and one lab-wide location is
 # worth more than each row being idiomatic on its own.
-mkdir -p /var/lib/halite-lab
+mkdir -p /var/lib/halostat-lab
 exec >>"$LOG" 2>&1
-echo "=== halite lab bootstrap: ${distro} at $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+echo "=== halostat lab bootstrap: ${distro} at $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 
 : >"$FACTS"
 fact() { printf '%s=%s\n' "$1" "$2" >>"$FACTS"; }
@@ -194,7 +194,7 @@ if [ -s /root/.ssh/authorized_keys ]; then
     echo "--- disabling password authentication"
     if [ -d /etc/ssh/sshd_config.d ]; then
         printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' \
-            >/etc/ssh/sshd_config.d/99-halite-lab.conf
+            >/etc/ssh/sshd_config.d/99-halostat-lab.conf
     else
         # BSD sed: -i takes a mandatory suffix, and '' means no backup.
         sed -i '' 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config
@@ -219,7 +219,7 @@ fi
 # is present. The candidate is a disk in kern.disks that is not a CD and
 # has no partition table; the root disk has one. Exactly one, or
 # nothing is formatted.
-UFS_MOUNT=/var/db/halite
+UFS_MOUNT=/var/db/halostat
 ufs_disk=""
 waited=0
 while [ "$waited" -lt 900 ]; do

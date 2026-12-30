@@ -5,7 +5,7 @@ import "testing"
 // A private path owned by an account that is not SYSTEM, Administrators
 // or this one is taken over by Restrict, and named by Others. An owner
 // may always rewrite the list, so a standard user who created
-// %PROGRAMDATA%\Halite before the first run kept full control of it
+// %PROGRAMDATA%\Halostat before the first run kept full control of it
 // (finding 93 of the 2026-12-10 audit, DIVERGENCE 5.968).
 func TestASquattedOwnerIsNamedAndTakenOver(t *testing.T) {
 	path := privateFile(t)
@@ -30,7 +30,7 @@ func TestASquattedOwnerIsNamedAndTakenOver(t *testing.T) {
 	}
 }
 
-// RestrictDir, which guards %PROGRAMDATA%\Halite itself, takes over a
+// RestrictDir, which guards %PROGRAMDATA%\Halostat itself, takes over a
 // squatted directory as Restrict takes over a file.
 func TestASquattedDirectoryIsTakenOver(t *testing.T) {
 	dir := t.TempDir()

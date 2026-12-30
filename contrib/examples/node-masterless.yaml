@@ -1,13 +1,13 @@
-# halite-node, running its own tree with no hub.
+# halostat-node, running its own tree with no hub.
 #
-# This is Salt's masterless mode and everything halite ships today works
+# This is Salt's masterless mode and everything halostat ships today works
 # in it. Install as node.yaml in the configuration root:
 #
-#   FreeBSD and the other BSDs   /usr/local/etc/halite/node.yaml
-#   Linux                        /etc/halite/node.yaml
+#   FreeBSD and the other BSDs   /usr/local/etc/halostat/node.yaml
+#   Linux                        /etc/halostat/node.yaml
 #
 # Every setting below has a default; a file that sets none of them is
-# valid. A key halite does not recognise is reported at startup rather
+# valid. A key halostat does not recognise is reported at startup rather
 # than quietly doing nothing, so a typo is found immediately:
 #
 #   configuration key "pillar_rots" is not recognised and was ignored
@@ -17,10 +17,10 @@
 # file needs no roots at all.
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
 
 # A pillar top file may target on a grain only if the grain is named
 # here. A node controls its own grains, so trusting one is a decision
@@ -28,7 +28,7 @@ pillar_roots:
 pillar_trusted_grains:
   - nodename
 
-# An existing `#!yaml|gpg` pillar keeps working. halite drives the system
+# An existing `#!yaml|gpg` pillar keeps working. halostat drives the system
 # gpg binary and links no OpenPGP library; the ciphertext goes to it on
 # standard input and never on a command line. Salt's `gpg_keydir` is read
 # as this setting through the compatibility shim.
@@ -48,9 +48,9 @@ undefined: strict
 #
 # exec_path: /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-# Salt reads `cmd.run`'s name as a shell line; halite reads it as a
+# Salt reads `cmd.run`'s name as a shell line; halostat reads it as a
 # program name with `args` beside it. Turn this on to keep Salt's
-# reading while a tree is converted. `halite-hub migrate` lists every
+# reading while a tree is converted. `halostat-hub migrate` lists every
 # state that needs it.
 cmd_default_shell: false
 

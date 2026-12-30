@@ -13,10 +13,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The x509 states of SPEC section 15.5.
@@ -104,7 +104,7 @@ func privateKeyManaged(c *exec.Context, args *value.Map) (states.Result, error) 
 	case os.IsNotExist(err):
 		reason, exists = "it does not exist", false
 	case err != nil:
-		reason = "the existing file is not a private key halite reads"
+		reason = "the existing file is not a private key halostat reads"
 	case states.Bool(args, "new", false):
 		reason = "new was requested"
 	default:
@@ -192,7 +192,7 @@ func certificateManaged(c *exec.Context, args *value.Map) (states.Result, error)
 	case os.IsNotExist(err):
 		reason, exists = "it does not exist", false
 	case err != nil:
-		reason = "the existing file is not a certificate halite reads"
+		reason = "the existing file is not a certificate halostat reads"
 	default:
 		old = existing.NotAfter.UTC().Format(time.RFC3339)
 		switch {

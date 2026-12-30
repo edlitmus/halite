@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Options controls a parse. The zero value is not usable; use
@@ -113,7 +113,7 @@ func parseStream(src []byte, opts Options) ([]any, []Warning, error) {
 	if !utf8.Valid(src) {
 		return nil, nil, &Error{
 			Pos: value.Pos{File: opts.File},
-			Msg: "input is not valid UTF-8; halite parses UTF-8 only",
+			Msg: "input is not valid UTF-8; halostat parses UTF-8 only",
 		}
 	}
 	src = normalizeNewlines(src)
@@ -289,7 +289,7 @@ func (p *parser) skipDirectives(afterDocEnd bool) error {
 			}
 			if v != "1.1" && v != "1.2" {
 				p.warn(WarnDirective, pos,
-					"%%YAML directive names version %q; halite implements the 1.1 subset of SPEC section 10.1 and ignored it", v)
+					"%%YAML directive names version %q; halostat implements the 1.1 subset of SPEC section 10.1 and ignored it", v)
 			}
 		case "TAG":
 			// The handle is consumed. Nothing can come of defining one,
@@ -297,7 +297,7 @@ func (p *parser) skipDirectives(afterDocEnd bool) error {
 			// and a document using the handle fails there with a message
 			// naming the tag.
 			p.warn(WarnDirective, pos,
-				"%%TAG directive %q ignored; halite admits only the tags of the nine types in SPEC section 10.1.1",
+				"%%TAG directive %q ignored; halostat admits only the tags of the nine types in SPEC section 10.1.1",
 				strings.Join(args, " "))
 		default:
 			p.warn(WarnDirective, pos, "unknown directive %q ignored", line)
@@ -414,7 +414,7 @@ func (p *parser) skipSpaces() {
 // indicator and what it introduces, and refuses a tab in it.
 //
 // The reference implementations disagree about this and SPEC 10.1
-// settles which one halite follows. The YAML test suite accepts a tab
+// settles which one halostat follows. The YAML test suite accepts a tab
 // after `-` when a scalar follows (`-\t-1`) and refuses it when a
 // collection does (`-\t-`), on the reasoning that the second is
 // indentation. PyYAML refuses both, and every other tab outside a
@@ -544,7 +544,7 @@ func (p *parser) skipInlineTrailer() error {
 // -- but a block collection's indentation is the column it starts at,
 // and on the marker line there is none to give it. PyYAML refuses it:
 // "mapping values are not allowed here" for `--- a: b`, "sequence
-// entries are not allowed here" for `--- - a`. halite read both as the
+// entries are not allowed here" for `--- - a`. halostat read both as the
 // collection, so a document Salt will not load loaded here (9KBC,
 // CXX2). An anchor or a tag on the marker line, with the collection on
 // the lines after it, is still a collection that starts on its own line,
@@ -560,7 +560,7 @@ func (p *parser) blockOnMarkerLine(what string) error {
 // directive wherever a token can start -- inside a document as well as
 // between two -- and which ends the document it is in, as `...` would.
 //
-// halite read it as an ordinary plain scalar inside a document, so
+// halostat read it as an ordinary plain scalar inside a document, so
 // `%YAML 1.2` after an empty document became the string "%YAML 1.2"
 // where PyYAML 6.0.3 reads two null documents (MUS6/01), and
 // `key: value` then `%foo: bar` became a two-key mapping where PyYAML

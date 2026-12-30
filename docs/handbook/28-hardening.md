@@ -2,7 +2,7 @@
 
 <!-- abstract: The controls that limit what a compromised part can do: signed jobs, the render sandbox, unprivileged accounts, signed trees, the node's evidence chain, FIPS, and a checklist. -->
 <!-- kind: guide -->
-<!-- index: hardening; security model; threat model; job signing; require_job_signature; job_signer_keys; keys signer create; --sign-key; --sign-extension; render sandbox; evidence; verify-evidence; evidence anchors; hash chain; FIPS; gitfs_verify_signatures; least privilege; file modes; exec_path; clean environment; secrets in logs; redaction; checklist; signed state content; require_state_signature; state_signer_keys; state_manifest_max_age; state_signature_local; halite-hub tree; _halite; tree manifest; high-water mark; tlsauth; no256ecc; GODEBUG=tlsauth -->
+<!-- index: hardening; security model; threat model; job signing; require_job_signature; job_signer_keys; keys signer create; --sign-key; --sign-extension; render sandbox; evidence; verify-evidence; evidence anchors; hash chain; FIPS; gitfs_verify_signatures; least privilege; file modes; exec_path; clean environment; secrets in logs; redaction; checklist; signed state content; require_state_signature; state_signer_keys; state_manifest_max_age; state_signature_local; halostat-hub tree; _halite; tree manifest; high-water mark; tlsauth; no256ecc; GODEBUG=tlsauth -->
 
 Part V so far has been the model that keeps strangers out and keeps
 authorized people inside their limits. This chapter is about the controls
@@ -35,7 +35,7 @@ dispatch nothing that node will act on.
 
 ```sh
 # on a machine that is NOT the hub
-halite-hub keys signer create ops --out signer/ops
+halostat-hub keys signer create ops --out signer/ops
 ```
 
 ```
@@ -51,7 +51,7 @@ only once every signer the node trusts signs with a key made like this one:
   ops MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEJ7p2Xn64/XiNCX684oVbPsu2o4qxoQcE6obijJV1y8u…
   ops MIIKMjALBglghkgBZQMEAxMDggohANitEBwEnk60MsvRTWjCmqmuF6KKNdkiMrpVTnSnHullf8x…
 
-Sign with `halite-hub run --sign-key signer/ops.key`, and keep the private
+Sign with `halostat-hub run --sign-key signer/ops.key`, and keep the private
 half off the hub: a signature the hub can produce protects nobody from a hub.
 ```
 
@@ -69,15 +69,15 @@ job_signer_keys:
 Run in the lab, against a node that requires signatures:
 
 ```
-$ halite-hub run db1.lab test.ping
+$ halostat-hub run db1.lab test.ping
 db1.lab:
 refused: this node requires a signature for test.ping (every job): the job carries no signature
 
-$ halite-hub run db1.lab test.ping --sign-key signer/ops.key
+$ halostat-hub run db1.lab test.ping --sign-key signer/ops.key
 db1.lab:
 True
 
-$ halite-hub run db1.lab test.ping --sign-key signer/ops2.key       # a key the node does not trust
+$ halostat-hub run db1.lab test.ping --sign-key signer/ops2.key       # a key the node does not trust
 db1.lab:
 refused: this node requires a signature for test.ping (every job): the signature does not verify
 against any of this node's 1 trusted signer key(s)
@@ -101,7 +101,7 @@ The signature is ECDSA P-384 over a SHA-384 digest of a defined byte string,
 and ML-DSA-87 over the same string. Any signer can produce one: a CI job, a
 hardware token, a KMS. The `--sign-extension` flag asks a **signer
 extension** for the signature instead of reading a key file.
-`halite-ext-signer-kms` does it with keys that never leave AWS KMS: one
+`halostat-ext-signer-kms` does it with keys that never leave AWS KMS: one
 P-384 key, and an `ML_DSA_87` key for the second half. Neither the hub nor
 the machine running the command holds anything that can sign, and every
 signature is a cloud audit record.
@@ -122,7 +122,7 @@ Two limits to know:
 - **An orchestration needs a plan.** Its steps are jobs the hub sends, so
   on a node that requires signatures they run only from a plan signed off
   the hub: see [Signing an orchestration](#signing-an-orchestration).
-- **Agentless mode does not check a signature.** `halite-hub ssh` runs the
+- **Agentless mode does not check a signature.** `halostat-hub ssh` runs the
   binary over SSH, so the caller already has a shell there; a signature
   check would establish nothing.
 
@@ -130,7 +130,7 @@ Two limits to know:
 
 An orchestration's steps are jobs the hub makes as it runs, and a hub that
 signed them would be a hub that can sign anything. So you sign them before
-the run: `halite-hub orch plan` compiles the orchestration on your machine,
+the run: `halostat-hub orch plan` compiles the orchestration on your machine,
 from your checkout, with the hub's compiler, and signs every step that
 sends a job with the same key or KMS signer `run` uses. The hub checks the
 plan against its own compile and sends the signed jobs. Nodes need nothing
@@ -172,18 +172,18 @@ configuration (`opts`): the plan tool has none to give it.
 ### Runbook: an orchestration on nodes that require signatures
 
 1. **Check out the tree the hub serves**, at the revision it serves. If
-   the tree is signed, `halite-hub tree verify <dir> --env base --keys
+   the tree is signed, `halostat-hub tree verify <dir> --env base --keys
    <file>` first.
 2. **Plan and sign it** on a machine that is not the hub:
 
    ```sh
-   halite-hub orch plan deploy.web --tree ~/estate/state --pillar '{"version":"1.4.2"}' \
-       --ttl 45m --sign-extension ./halite-ext-signer-kms --out deploy.plan.json
+   halostat-hub orch plan deploy.web --tree ~/estate/state --pillar '{"version":"1.4.2"}' \
+       --ttl 45m --sign-extension ./halostat-ext-signer-kms --out deploy.plan.json
    ```
 
    A refusal here names the step: a template that reads `opts`, a nodegroup
    target, `retry` on a step, or a `--ttl` over `--max-ttl`.
-3. **Read it**: `halite-hub orch plan show deploy.plan.json` prints every
+3. **Read it**: `halostat-hub orch plan show deploy.plan.json` prints every
    signed job, its target, arguments and expiry, and the hub steps.
 4. **Rehearse it**, if you want a dry run on the nodes: plan again with
    `--test` and run that plan with `orch run --test`. A test plan does not
@@ -191,22 +191,22 @@ configuration (`opts`): the plan tool has none to give it.
 5. **Run it** with the same SLS, environment and `--pillar`:
 
    ```sh
-   halite-hub orch run deploy.web --pillar '{"version":"1.4.2"}' --plan deploy.plan.json
+   halostat-hub orch run deploy.web --pillar '{"version":"1.4.2"}' --plan deploy.plan.json
    ```
 
    "refused before it started: step X is signed for target ... and compiles
    to ..." means the hub's tree or your arguments moved after you planned.
    Pull, plan again and sign again; nothing was sent. "the plan expired at"
    means the same. The hub logs the refusal at warn with the step and the
-   field, and counts it in `halite_orch_runs_total{result="plan_refused"}`.
+   field, and counts it in `halostat_orch_runs_total{result="plan_refused"}`.
 6. **If a step fails**, fix the cause and plan the resume: a resume always
    needs a new plan.
 
    ```sh
-   halite-hub orch plan deploy.web --tree ~/estate/state --pillar '{"version":"1.4.2"}' \
+   halostat-hub orch plan deploy.web --tree ~/estate/state --pillar '{"version":"1.4.2"}' \
        --resume-of 20261122T181000123456 --from verify_web \
-       --sign-extension ./halite-ext-signer-kms --out resume.plan.json
-   halite-hub orch resume 20261122T181000123456 --from verify_web \
+       --sign-extension ./halostat-ext-signer-kms --out resume.plan.json
+   halostat-hub orch resume 20261122T181000123456 --from verify_web \
        --pillar '{"version":"1.4.2"}' --plan resume.plan.json
    ```
 
@@ -242,7 +242,7 @@ To make it a requirement rather than a hope, list the controls in
 
 ```yaml
 render_sandbox: true
-render_sandbox_user: halite-render      # render_sandbox_group sets the group; default is the account's own
+render_sandbox_user: halostat-render      # render_sandbox_group sets the group; default is the account's own
 render_sandbox_require: [identity, network]   # on FreeBSD: [identity]
 ```
 
@@ -250,7 +250,7 @@ Each is checked against what the child reports about itself once it has
 started, not against the settings. A requirement that does not hold refuses
 **every render** with the reason; the node still starts and takes jobs, so
 it can be fixed from the hub. It says so at startup, at error, and
-`halite-node doctor` reports the child's effective uid, the interfaces it
+`halostat-node doctor` reports the child's effective uid, the interfaces it
 can see and the filesystem restriction under **render isolation**.
 
 Related limits are enforced on every render regardless of sandbox:
@@ -324,7 +324,7 @@ state_signer_keys:
 ```
 
 `warn` checks everything and refuses nothing. It logs each refusal that
-`true` would make and counts it in `halite_node_tree_refusals_total`. When
+`true` would make and counts it in `halostat_node_tree_refusals_total`. When
 that count stays at zero over a week of real highstates, set `true`. A value
 the node cannot parse stops it at startup. An empty `state_signer_keys` does
 not: the node starts and refuses every state run, and says why.
@@ -334,9 +334,9 @@ for CI and for rotating the key.
 The signing commands run off the hub, against the tree as the hub serves it:
 
 ```sh
-halite-hub tree manifest "$TREE" --env base --source "commit $COMMIT"
-halite-hub tree sign "$TREE" --sign-key tree-ci.key   # or --sign-extension ./halite-ext-signer-kms
-halite-hub tree verify "$TREE" --env base --keys trusted-tree-keys
+halostat-hub tree manifest "$TREE" --env base --source "commit $COMMIT"
+halostat-hub tree sign "$TREE" --sign-key tree-ci.key   # or --sign-extension ./halostat-ext-signer-kms
+halostat-hub tree verify "$TREE" --env base --keys trusted-tree-keys
 ```
 
 Run in the lab, with a node that requires signatures, a hub that changes a
@@ -374,9 +374,9 @@ What it does not cover, and you should not infer:
   again at least that often. The same bound means that **a hub outage longer
   than thirty days stops state runs** on every node that requires
   signatures. The node logs that the manifest is too old and names the
-  setting, and `halite-node doctor` fails its `state signatures` check. Set
+  setting, and `halostat-node doctor` fails its `state signatures` check. Set
   `0` where a long outage matters more than a freeze.
-- **Agentless mode.** `halite-hub ssh` builds its tree from what the caller
+- **Agentless mode.** `halostat-hub ssh` builds its tree from what the caller
   sent, for the reason it does not check job signatures.
 
 Each environment has its own manifest and its own high-water mark, and a
@@ -403,11 +403,11 @@ Each record carries the hash of the one before it:
 Check it on the node:
 
 ```sh
-halite-node verify-evidence
+halostat-node verify-evidence
 ```
 
 ```
-halite-node verify-evidence — db1.lab
+halostat-node verify-evidence — db1.lab
 
 directory: …/db1/state/evidence
 segments:  1
@@ -438,11 +438,11 @@ node's identity, the head and the time. A hub that has an ML-DSA-87 CA signs
 with that too, and a node that has been sent that CA requires both
 signatures. The node files the receipt in its own chain. A head that contradicts the hub's record (the same number with a
 different hash, or a number below the highest) is answered `409` with no
-receipt, counted, and raised as `halite/node/<id>/evidence/conflict`.
+receipt, counted, and raised as `halostat/node/<id>/evidence/conflict`.
 
 ```sh
-halite-hub evidence anchors db1.lab > anchors.json
-halite-node verify-evidence --anchors anchors.json
+halostat-hub evidence anchors db1.lab > anchors.json
+halostat-node verify-evidence --anchors anchors.json
 ```
 
 ```
@@ -463,7 +463,7 @@ records written after the last report the hub accepted, and it does not
 cover a node and hub compromised together. The conflict check at the hub is a
 prompt and not the guarantee; the guarantee is the comparison
 `verify-evidence --anchors` makes. Run it as part of an investigation, and
-on a schedule if your obligations require it. `halite-node doctor` runs the
+on a schedule if your obligations require it. `halostat-node doctor` runs the
 chain check too.
 
 ## FIPS builds
@@ -472,7 +472,7 @@ For estates under FIPS 140-3, a parallel set of artifacts, suffixed
 `-fips`, is built so that all cryptography routes through the Go
 Cryptographic Module, and runs with FIPS mode enforced. In that mode TLS is
 restricted to approved suites and to SecP384r1MLKEM1024, ML-KEM-1024 or
-P-384 key exchange, on halite's own ports and on every connection it makes
+P-384 key exchange, on halostat's own ports and on every connection it makes
 to another service (LDAP, OIDC, SMTP, syslog, webhooks, remote sources,
 OTLP, AWS). AWS is reached at its `-fips` endpoints; in a region with none
 for a service the request fails and says so, and
@@ -481,7 +481,7 @@ SHA-1 are refused as a `source_hash`, by `hashutil.md5` and `hashutil.sha1`,
 and by the `md5` and `sha1` template filters, and the TOTP second factor
 (which needs SHA-1) is disabled (DIVERGENCE 5.796). Ed25519 is available: FIPS
 186-5 approves it and the module certifies it (DIVERGENCE 5.723).
-`halite-node version` on a FIPS build reports the module and self-test
+`halostat-node version` on a FIPS build reports the module and self-test
 status. The `fips_mode` grain is the host kernel's state alone;
 `fips_build`, `fips_enabled` and `fips_module` describe the binary. A mismatch
 between the two is a `doctor` warning. The FIPS set is Linux only
@@ -491,7 +491,7 @@ separately because they change what a unit runs.
 
 ### The CNSA profile and `hash_type`
 
-halite's crypto profile is CNSA 1.0 with post-quantum hybrids beside it
+halostat's crypto profile is CNSA 1.0 with post-quantum hybrids beside it
 (DIVERGENCE 5.783). One setting in that profile is left to the operator.
 `hash_type`, the digest the file server publishes with each file and the
 one a node checks a transfer against, defaults to `sha256`, as Salt's
@@ -503,7 +503,7 @@ hash_type: sha384
 
 in `hub.yaml` and in every node's `node.yaml`. That brings the file
 server closer to the profile. It does not make an estate CNSA-compliant
-by itself, and nothing in halite says that it does.
+by itself, and nothing in halostat says that it does.
 
 Change the hub and the nodes together. A node checks each file against
 the algorithm the hub names with it, not against its own setting, so a
@@ -511,7 +511,7 @@ node that has not changed yet still receives and checks every file. But
 it asks "do I already have this?" with a digest in its own algorithm,
 the hub never matches it, and the node is sent every file in full on
 every run until the two agree. A signed tree keeps the `hash_type` it
-was signed with (`halite-hub tree manifest --hash-type`, which defaults
+was signed with (`halostat-hub tree manifest --hash-type`, which defaults
 to the hub's), and a node checks each file against that, so a tree
 signed under `sha256` still verifies after the change. Its node asks
 with a `sha256` digest, though, so it too is sent every file until the
@@ -528,13 +528,13 @@ a `source_hash` (read from the digest itself) or of `file.get_hash`
 > about signed trees is read from the code, not observed.
 
 Each release publishes the set as its own archives,
-`halite-<version>-linux-amd64-fips.tar.gz` and `…-linux-arm64-fips.tar.gz`,
+`halostat-<version>-linux-amd64-fips.tar.gz` and `…-linux-arm64-fips.tar.gz`,
 for releases after v0.1.0 (which has none). Inside, `bin/` holds
-`halite-hub-fips`, `halite-node-fips` and `halite-api-fips`, and
+`halostat-hub-fips`, `halostat-node-fips` and `halostat-api-fips`, and
 `service/systemd/fips/` holds the drop-ins. They are separate archives and not
 extra files in the ordinary ones so that nobody gets a FIPS binary by copying
 the wrong file. Ask the binary, not its name:
-`halite-node-fips version` must report the module and `self-tests passed`.
+`halostat-node-fips version` must report the module and `self-tests passed`.
 
 > **What has and has not been run.** The three binaries from the published
 > v0.1.1 `linux-amd64-fips` archive were run on Rocky Linux 9.8 (kernel
@@ -543,7 +543,7 @@ the wrong file. Ask the binary, not its name:
 > and a reboot. Each reported `fips mode on, module v1.0.0, self-tests passed`;
 > `fips_mode` read `False` before the reboot and `True` after; `doctor` on the
 > hub and on the node passed its FIPS row (`the kernel is in FIPS mode and this
-> is a FIPS build`); and the ordinary `halite-node` on the same host got `warn
+> is a FIPS build`); and the ordinary `halostat-node` on the same host got `warn
 > ... the kernel is in FIPS mode and this is not a FIPS build`. A hub and a node
 > ran under the shipped base units and `service/systemd/fips/` drop-ins (the
 > processes' environment held `GODEBUG=fips140=on` and their executables were the
@@ -566,7 +566,7 @@ the wrong file. Ask the binary, not its name:
 > account and ran `test.ping` through to the node. `doctor` showed all three
 > branches of its FIPS row: pass for a FIPS build, warn for an ordinary build
 > on a FIPS kernel, and warn for a FIPS build run with `GODEBUG=fips140=off`.
-> **Not run in that pass:** `halite-hub-fips` and `halite-api-fips` on arm64
+> **Not run in that pass:** `halostat-hub-fips` and `halostat-api-fips` on arm64
 > (`version` only), the ordinary and `-fips` builds on a kernel that was not in
 > FIPS mode (so `fips_mode: False` was not seen), Ubuntu Pro's certified `fips`
 > kernel, a second node, token enrolment, TOTP, an upgrade, and any release
@@ -628,11 +628,11 @@ the wrong file. Ask the binary, not its name:
 >
 > On a third arm64 host, already in FIPS mode, a node from the v0.2.0 archive
 > was **upgraded by a state** to main. The node was under a main hub. A
-> `file.managed` of `/usr/local/bin/halite-node-fips` from the hub's tree and
+> `file.managed` of `/usr/local/bin/halostat-node-fips` from the hub's tree and
 > a `systemd-run --on-active=30` restart (as in [chapter 36](36-upgrades.md))
 > returned `changed=2` at once. The agent restarted on the new binary 69
 > seconds later, and `manage.versions` showed nothing mismatched. Then the
-> host was **moved out of FIPS mode** with halite running (`fips=0`, a
+> host was **moved out of FIPS mode** with halostat running (`fips=0`, a
 > reboot). The units came back on their `-fips` binaries, which still report
 > their own FIPS mode. `fips_mode` changed from True to False, and each
 > `doctor` changed from pass to warn. `pro status` reported `fips-updates` as
@@ -646,11 +646,11 @@ the wrong file. Ask the binary, not its name:
 
 ## Which certificates the hub and the API accept
 
-`halite-hub` and `halite-api` refuse **P-256 and Ed25519 certificates** on
-every TLS connection, halite's own and every other: Go's `tlsauth=no256ecc`,
+`halostat-hub` and `halostat-api` refuse **P-256 and Ed25519 certificates** on
+every TLS connection, halostat's own and every other: Go's `tlsauth=no256ecc`,
 the default built into those two binaries (DIVERGENCE 5.804.10).
-`halite-node` does not, because the servers a node fetches from are not
-yours to choose, and GitHub's has only a P-256 certificate. Every halite
+`halostat-node` does not, because the servers a node fetches from are not
+yours to choose, and GitHub's has only a P-256 certificate. Every halostat
 chain is P-384 or ML-DSA-87, so a current estate notices nothing.
 
 An older estate does notice:
@@ -662,13 +662,13 @@ An older estate does notice:
 
 The way through is the same for both: `GODEBUG=tlsauth=all` in the process's
 environment (the service unit, or `rc.conf`) until the CA is rotated (`keys
-rotate-ca`) or the node renewed (`halite-node renew --force`). Then take the
+rotate-ca`) or the node renewed (`halostat-node renew --force`). Then take the
 setting out again. The same setting lets the hub or the API reach an LDAP
 directory, OIDC issuer or webhook whose only certificate is P-256.
 
 **`GODEBUG=tlsauth=pq`** goes further: ML-DSA only. A hub can run that way
 once every node, operator, relay and the API holds its ML-DSA-87 pair. It
-then reaches no server outside halite, since none tried had an ML-DSA
+then reaches no server outside halostat, since none tried had an ML-DSA
 certificate (AWS, package mirrors, GitHub), and a `-fips` binary built
 before 2026-12-08 panics at start under it. The operations guide has the
 order of the steps
@@ -685,7 +685,7 @@ order of the steps
 - **Not in command lines or child environments.** Passwords are read from
   standard input or files, never arguments; children get a clean environment.
 - **Not in the process table, not on disk by accident.** The file mode of
-  everything halite writes is explicit and never taken from the umask;
+  everything halostat writes is explicit and never taken from the umask;
   private keys are `0600`.
 
 ## A checklist
@@ -715,10 +715,10 @@ Before a deployment is trusted with production:
 - [ ] Hub and API run as unprivileged accounts; the hub's `state_dir` is not under a file root.
 - [ ] `require_job_signature` is set for `arbitrary_code` and `state` on sensitive nodes, with signing keys off the hub.
 - [ ] Extensions are signed and pinned ([chapter 29](29-extensions.md)).
-- [ ] `require_state_signature: true` on sensitive nodes, with the tree signed in CI by a key off the hub, re-signed well inside `state_manifest_max_age`, and an alert on `halite_node_tree_revision_issued_timestamp_seconds`.
+- [ ] `require_state_signature: true` on sensitive nodes, with the tree signed in CI by a key off the hub, re-signed well inside `state_manifest_max_age`, and an alert on `halostat_node_tree_revision_issued_timestamp_seconds`.
 
 **Observation**
-- [ ] `halite-hub event listen --tag 'halite/key/**,halite/reactor/**,halite/auth*'` (or an event returner) feeds your alerting.
+- [ ] `halostat-hub event listen --tag 'halostat/key/**,halostat/reactor/**,halostat/auth*'` (or an event returner) feeds your alerting.
 - [ ] `doctor` runs from monitoring on every host.
 - [ ] Metrics are scraped and the alerts of [chapter 34](34-monitoring.md) exist.
 - [ ] `verify-evidence --anchors` is part of your investigation procedure.

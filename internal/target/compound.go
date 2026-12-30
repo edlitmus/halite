@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
+	"github.com/halostat/halostat/internal/fnmatch"
 )
 
 // The compound grammar of SPEC section 8.2, written out rather than left

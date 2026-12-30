@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // crlNumberName is the file holding the last CRL number issued. It is not

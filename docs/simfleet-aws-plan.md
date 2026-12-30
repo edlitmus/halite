@@ -18,7 +18,7 @@ resource was created before step 1; steps 1 to 3 raised their hosts with
 C was rebooted once to recover it, after the first run (§11). The AWS
 facts in §2 and §3 come from read-only calls made on 2026-11-08 in a
 test account. The
-claims about halite come from the code at `bde5719b` and `1bd9a6c8`.
+claims about halostat come from the code at `bde5719b` and `1bd9a6c8`.
 Where this page states what a run *will* show, it is a hypothesis, and
 it is marked as one.
 
@@ -44,7 +44,7 @@ with two subcommands:
   95% of returns in 10 s) and one `state.apply` dispatch (SPEC 30: full
   dispatch in 30 s) to `P-*`.
 
-What is real: the hub (`halite-hub serve`), its key store, CA, policy,
+What is real: the hub (`halostat-hub serve`), its key store, CA, policy,
 dispatch, fleet and job cache; each node's TLS identity and stream. What
 is simulated: the work. A node answers `test.ping` with `true` and
 anything else with `{}`, at once.
@@ -58,14 +58,14 @@ worked around before the step that depends on it.
 |---|---|---|---|
 | L1 | **Fixed (DIVERGENCE 5.640):** `run -no-submit`, `submit`, `merge`. **One process submits and measures its own nodes.** `run` submits to `P-*` and times only the sims in its own process. Several driver hosts give several separate jobs, not one job to the whole fleet. | `measure` | Every step above one driver |
 | L2 | **Fixed (5.640):** times are kept per jid. **Only one measured job may be in flight.** Any job that arrives during the window is timed as the measured one (DIVERGENCE 5.279). | `answer`, `measure` | Return-volume step |
-| L3 | **Fixed (5.643):** both use `internal/nodelink`'s pacer. **Reconnect pacing does not match the node.** A sim waits a fixed 1 s and retries. `halite-node` uses exponential backoff from 1 s to 60 s with ±20% jitter (`internal/nodelink/reconnect.go`, moved from `cmd/halite-node`; #597). A reconnect storm from simfleet is harsher and more synchronised than a real fleet. | `connect` | Reconnect storm |
-| L4 | **Fixed (5.643):** both use `nodelink.PostReturn`. **Return retry does not match the node.** A sim counts a failed return and gives up. `postReturns` in `halite-node` tries 5 times with a growing delay. Under overload, a real fleet adds load and simfleet removes it. | `answer` | Every step near saturation |
+| L3 | **Fixed (5.643):** both use `internal/nodelink`'s pacer. **Reconnect pacing does not match the node.** A sim waits a fixed 1 s and retries. `halostat-node` uses exponential backoff from 1 s to 60 s with ±20% jitter (`internal/nodelink/reconnect.go`, moved from `cmd/halostat-node`; #597). A reconnect storm from simfleet is harsher and more synchronised than a real fleet. | `connect` | Reconnect storm |
+| L4 | **Fixed (5.643):** both use `nodelink.PostReturn`. **Return retry does not match the node.** A sim counts a failed return and gives up. `postReturns` in `halostat-node` tries 5 times with a growing delay. Under overload, a real fleet adds load and simfleet removes it. | `answer` | Every step near saturation |
 | L5 | **Fixed (5.650):** `-batch`, `-batch-wait`, `-batch-timeout`. **No batch.** `run` sends no `Batch` field, although `transport.SubmitRequest` has `Batch`, `BatchWaitSeconds`, `BatchSafeLimit` and `BatchTimeoutSecs`. | `measure` | Batch step |
 | L6 | **Fixed (5.652):** `simfleet enroll-storm`. **No enrolment over the wire.** `setup` bypasses `/v1/enroll`. That path is what an enrolment storm stresses, with its per-source limit (32 at once, then one every 10 s) and `DefaultMaxPending` = 1,024 (`internal/keystore/authority.go`). | `setupCmd` | Enrolment storm |
 | L7 | **Hub memory only on the same host.** `-hub-pid` reads `ps -o rss=` locally. The hub registered no process or Go runtime metrics (no resident memory, goroutines or file descriptors in `/v1/metrics`), so a hub on another host had to be sampled there. **Since DIVERGENCE 5.675 it does** (`process_resident_memory_bytes`, `process_open_fds`, `go_threads` and others, on Linux and FreeBSD), but no scale run has used them yet, so H6 stays. | `rss`, `internal/hub/metrics.go` | Every step |
 | L8 | **Fixed (5.640):** `-connect-timeout`. **Connect wait is fixed at 5 minutes.** Below 1,000/s per driver it is too short for large fleets. | `runCmd` | Steps ≥ 20k |
 | L9 | **Fixed (5.640):** `-json`, and the drivers' files. **Output is prose only.** No machine-readable result to archive or merge across drivers. | `measure` | Every step |
-| L10 | **Fixed (5.641):** `halite-node` did the same, so the defect was the node's; both now keep one returns client per node. **One client per job, never closed.** Each job makes a new `transport.Client` (unless `-reuse-client`). The old one's idle connection stays open until `IdleConnTimeout` (90 s). Whether `halite-node`'s `hubClient` does the same has **not** been checked. That is a pair that must agree. | `connect` | Return volume, FDs |
+| L10 | **Fixed (5.641):** `halostat-node` did the same, so the defect was the node's; both now keep one returns client per node. **One client per job, never closed.** Each job makes a new `transport.Client` (unless `-reuse-client`). The old one's idle connection stays open until `IdleConnTimeout` (90 s). Whether `halostat-node`'s `hubClient` does the same has **not** been checked. That is a pair that must agree. | `connect` | Return volume, FDs |
 
 ### 1.2 Limits on the hub side, found by reading the code
 
@@ -77,7 +77,7 @@ worked around before the step that depends on it.
   code in `internal/hub` or `internal/transport` counts connections.
   The handbook claims a limit that does not exist. That is a defect in
   the prose (or a missing feature), separate from this plan. See §9.
-- **File descriptors.** `contrib/systemd/halite-hub.service` sets
+- **File descriptors.** `contrib/systemd/halostat-hub.service` sets
   `LimitNOFILE=65536`. With 25,000 streams, plus one connection per
   return that can stay idle for 90 s (L10), the hub could need more than
   50,000 descriptors during one `test.ping`. This is arithmetic, not a
@@ -204,7 +204,7 @@ pinned in `versions.tf`, lock file committed, state local and ignored
   optional placement group. **No security group, no IAM, no network
   resources.** Root volumes are gp3 with `delete_on_termination = true`:
   hub 50 GiB, drivers 20 GiB.
-- Tags on everything: `Name=simfleet-<role>-<n>`, `Project=halite-simfleet`,
+- Tags on everything: `Name=simfleet-<role>-<n>`, `Project=halostat-simfleet`,
   `Environment=<environment>`, `Owner=<owner>`, `ExpiresAt=<RFC 3339>`.
   Whether an account's tag policy needs more tags depends on the
   account.
@@ -232,15 +232,15 @@ through `tail`), the Prometheus data directory, and the hub-host samplers.
 | **2. SPEC 30's dispatch rows** | 10,000 | Hub + 2 drivers | `test.ping` to 10,000: 95% of returns ≤ 10 s. `state.apply` dispatch to 10,000: all received ≤ 30 s. Needs H1. |
 | **3. Nodes per hub, hub memory** | 20,000 | Hub + 4 drivers (+1 spare) | 20,000 connected and held for 30 min. Hub RSS < 4 GiB. Both dispatch rows again at 20k (beyond SPEC, as information). Reconnect storm. Batch. Return volume. |
 | **4. The hard limit** | 25,000, then 26,000 | Hub + 6 drivers | SPEC 6.5's 25,000 cap. **Expected to fail today**, because nothing enforces it (§1.2). The test records what happens instead: whether the 25,001st node connects, and at what FD and memory cost. |
-| **5. 50,000 through relays** (optional) | 50,000 | Hub + 2 relays (c7g.4xlarge) + 10 drivers | SPEC 30's "100,000 per estate with relays" at half scale, two relays of 25,000 each. One hub cannot take 50,000 inside SPEC, so a 50,000 run against one hub only finds where it breaks. That is a different question, and it is worth asking only after step 4. `simfleet setup-relays -relays 2 -n 25000` lays the topology out (DIVERGENCE 5.773); drivers run `-root DIR/relayk -prefix rk` against relay k, and the observer submits `-target 'r*'` to the upstream. Checked on one machine with two relays of 100, after 5.771 and 5.772 fixed what the first run through a relay found. First run at scale 2026-12-02 (RL1): all 50,000 connected, and every ping matched 0 nodes, because no relay could tell the upstream about 25,000 nodes (5.777). Rerun 2026-12-03 (RL2) with that fix: once the upstream knew every node, about four minutes after first contact, all 50,000 received and returned every ping, at p95 10.5 to 11.7 s, over the row; the relay read each job's record per return (5.777.1, 5.778). **Met 2026-12-03 (RL3) with 5.778:** the upstream knew all 50,000 3 min 14 s after first contact, and four pings each reached and returned from all 50,000 at p95 1.0 to 2.1 s (5.778.1). Wait for the upstream's `halite_hub_nodes_connected` to reach 50,002 before the first ping. |
-| **6. 100,000 through two tiers** (optional) | 100,000 | Hub + 2 middle relays + 4 leaf relays (c7g.4xlarge each) + 21 drivers | The row itself: SPEC 30's "100,000 per estate with relays", two relay tiers. Each leaf relay holds 25,000, the load a relay was measured at in step 5; each middle relay holds two streams and routes for 50,000. Only if step 5 passed, which it did. `simfleet setup-relays -tiers 2 -relays 2 -fanout 2 -n 25000` lays the topology out (5.779), and the lab raises it with `relay_count = 2`, `leaf_relay_count = 4` and `driver_count = 21`; `tofu output leaf_relays` says which middle relay each leaf is behind, which is `-mid-upstreams`. Since 5.780 a relay knows its depth. Wait for the upstream's `halite_hub_nodes_connected` to reach 100,006 before the first ping: the 100,000 nodes, the two middle relays, and the four leaf relays, which each middle relay reports upstream as nodes of its own and setup-relays' `relay_subordinates` globs admit. **Met 2026-12-04 (RL6, 5.779.1):** the upstream knew all 100,006 by 6 min 29 s after the drivers started, and three pings each reached and returned from all 100,000 at p95 0.74 to 2.56 s; after the run, middle relay 1 accepted its two leaf relays at depth 2. Each leaf relay peaked at 2.9 to 3.3 GiB and each middle relay at under 500 MiB, so the middle relays' size, a guess from the hub's, is several times what they used. Two leaf relays went over the instance's packet-rate allowance without losing a return (5.779.1). It needs 196 vCPUs; on 2026-12-03 the lab account's on-demand standard quota in the lab's region was 26,356, with about 1,011 in use. |
+| **5. 50,000 through relays** (optional) | 50,000 | Hub + 2 relays (c7g.4xlarge) + 10 drivers | SPEC 30's "100,000 per estate with relays" at half scale, two relays of 25,000 each. One hub cannot take 50,000 inside SPEC, so a 50,000 run against one hub only finds where it breaks. That is a different question, and it is worth asking only after step 4. `simfleet setup-relays -relays 2 -n 25000` lays the topology out (DIVERGENCE 5.773); drivers run `-root DIR/relayk -prefix rk` against relay k, and the observer submits `-target 'r*'` to the upstream. Checked on one machine with two relays of 100, after 5.771 and 5.772 fixed what the first run through a relay found. First run at scale 2026-12-02 (RL1): all 50,000 connected, and every ping matched 0 nodes, because no relay could tell the upstream about 25,000 nodes (5.777). Rerun 2026-12-03 (RL2) with that fix: once the upstream knew every node, about four minutes after first contact, all 50,000 received and returned every ping, at p95 10.5 to 11.7 s, over the row; the relay read each job's record per return (5.777.1, 5.778). **Met 2026-12-03 (RL3) with 5.778:** the upstream knew all 50,000 3 min 14 s after first contact, and four pings each reached and returned from all 50,000 at p95 1.0 to 2.1 s (5.778.1). Wait for the upstream's `halostat_hub_nodes_connected` to reach 50,002 before the first ping. |
+| **6. 100,000 through two tiers** (optional) | 100,000 | Hub + 2 middle relays + 4 leaf relays (c7g.4xlarge each) + 21 drivers | The row itself: SPEC 30's "100,000 per estate with relays", two relay tiers. Each leaf relay holds 25,000, the load a relay was measured at in step 5; each middle relay holds two streams and routes for 50,000. Only if step 5 passed, which it did. `simfleet setup-relays -tiers 2 -relays 2 -fanout 2 -n 25000` lays the topology out (5.779), and the lab raises it with `relay_count = 2`, `leaf_relay_count = 4` and `driver_count = 21`; `tofu output leaf_relays` says which middle relay each leaf is behind, which is `-mid-upstreams`. Since 5.780 a relay knows its depth. Wait for the upstream's `halostat_hub_nodes_connected` to reach 100,006 before the first ping: the 100,000 nodes, the two middle relays, and the four leaf relays, which each middle relay reports upstream as nodes of its own and setup-relays' `relay_subordinates` globs admit. **Met 2026-12-04 (RL6, 5.779.1):** the upstream knew all 100,006 by 6 min 29 s after the drivers started, and three pings each reached and returned from all 100,000 at p95 0.74 to 2.56 s; after the run, middle relay 1 accepted its two leaf relays at depth 2. Each leaf relay peaked at 2.9 to 3.3 GiB and each middle relay at under 500 MiB, so the middle relays' size, a guess from the hub's, is several times what they used. Two leaf relays went over the instance's packet-rate allowance without losing a return (5.779.1). It needs 196 vCPUs; on 2026-12-03 the lab account's on-demand standard quota in the lab's region was 26,356, with about 1,011 in use. |
 | **3F. FreeBSD hub** | 20,000 | Step 3 with a FreeBSD 14 arm64 hub | FreeBSD is SPEC 27.1 tier 1 and about 80% of production. **No SPEC 30 row should be called met for this estate on a Linux hub alone.** ~~Whether this account can launch the official FreeBSD AMIs has **not** been checked.~~ It can; the step ran 2026-11-12 on FreeBSD 15.1, not 14 (§11.5). FreeBSD tuning differs (`kern.maxfiles`, `kern.ipc.somaxconn`, `net.inet.ip.portrange.*`). |
 
 ### 4.1 The scenarios inside a step
 
 - **Connect ramp:** ramp total connects/s across drivers (for example 500,
   then 2,000, then unthrottled). Measure time to all connected,
-  `halite_hub_node_connect_total`, and hub CPU.
+  `halostat_hub_node_connect_total`, and hub CPU.
 - **Dispatch and return:** `-ping` and `-apply`, one job at a time (L2),
   with at least 120 s between jobs, so that idle connections (L10) and
   TIME_WAIT from one job do not count against the next.
@@ -248,7 +248,7 @@ through `tail`), the Prometheus data directory, and the hub-host samplers.
   with `-reuse-client` and with `-client-per-return`. This puts a number
   on the per-return connection cost that 5.279 left open: the default is
   a node since 5.641, and `-client-per-return` is one built before it. Watch hub FDs, `ss -s`, and
-  `halite_hub_request_duration_seconds{route="/v1/return"}`.
+  `halostat_hub_request_duration_seconds{route="/v1/return"}`.
 - **Batch:** `state.apply` with `batch: 10%` and then `batch: 500`
   (H4, done). Check that no more than one batch is in flight, and
   measure the time from batch to batch: the result reports both. The
@@ -263,7 +263,7 @@ through `tail`), the Prometheus data directory, and the hub-host samplers.
 - **Enrolment storm:** 2,000 enrolments over the wire from the drivers
   (H5, done: `enroll-storm`, and `setup -enrollment token` for the
   second run). First run in `manual` mode: the limiter refuses most of
-  them, `halite_hub_enrollments_total{result="rate_limited"}` climbs,
+  them, `halostat_hub_enrollments_total{result="rate_limited"}` climbs,
   pending stays ≤ 1,024, and the hub's other routes keep their latency.
   Each driver is one address, and the limiter admits 32 from each, so
   with a few drivers pending stays far below 1,024; reaching that bound
@@ -280,14 +280,14 @@ listed in the order the steps need them.
 | # | Change | Needed by |
 |---|---|---|
 | H1 | **Done (5.640)**, except the chrony offsets, which belong to the run kit. Split submit from measure. `run -no-submit` records, for each sim, the jid and the arrival and return times, as JSON. A new `simfleet submit` sends one job to the whole fleet. A `simfleet merge` reads the drivers' files and computes p50, p95 and last against the submit time. Clocks: Amazon Time Sync through chrony on every host, with `chronyc tracking` offsets recorded before and after each run. Sub-millisecond offset is **assumed**, and that assumption is checked by the recorded offset. | 2+ |
-| H2 | **Done (5.643):** `internal/nodelink`. Use the node's reconnect pacing. Move `reconnect` out of `cmd/halite-node` into a shared internal package, so that the two cannot drift. | Reconnect storm |
+| H2 | **Done (5.643):** `internal/nodelink`. Use the node's reconnect pacing. Move `reconnect` out of `cmd/halostat-node` into a shared internal package, so that the two cannot drift. | Reconnect storm |
 | H3 | **Done (5.643):** `nodelink.PostReturn`. Retry returns as `postReturns` does. Same reason. | 3+ |
 | H4 | **Done (5.650):** on `run` and `submit`, with `-batch-timeout`; the result reports the most nodes in flight and the gap between slices. Pass through `-batch`, `-batch-wait`. | Batch |
 | H5 | **Done (5.652):** with `setup -enrollment token` to mint the token. `simfleet enroll-storm`: real `/v1/enroll` calls, with optional token. | Enrolment storm |
-| H6 | **Done:** `contrib/tofu/aws-simfleet/kit/sampler.sh`, run on host B. A hub-host sampler (a script in the run kit, not in the binary): every 5 s, write the `halite-hub` RSS (`ps -o rss=`), FD count (`/proc/PID/fd`), threads, `ss -s`, and the ENA counters (`ethtool -S`: `conntrack_allowance_available`, `conntrack_allowance_exceeded`, `pps_allowance_exceeded`, `bw_in_allowance_exceeded`, `bw_out_allowance_exceeded`). | All |
+| H6 | **Done:** `contrib/tofu/aws-simfleet/kit/sampler.sh`, run on host B. A hub-host sampler (a script in the run kit, not in the binary): every 5 s, write the `halostat-hub` RSS (`ps -o rss=`), FD count (`/proc/PID/fd`), threads, `ss -s`, and the ENA counters (`ethtool -S`: `conntrack_allowance_available`, `conntrack_allowance_exceeded`, `pps_allowance_exceeded`, `bw_in_allowance_exceeded`, `bw_out_allowance_exceeded`). | All |
 | H7 | **Done (5.640):** `-connect-timeout`. A flag for the connect deadline. | 3+ |
 | H8 | **Done (5.640):** `-json`. `-json` output for each measurement. | All |
-| H9 | **Done (5.641):** the node did the same, and was fixed with it. Check L10 against `halite-node`, and make simfleet do what the node does. | Return volume |
+| H9 | **Done (5.641):** the node did the same, and was fixed with it. Check L10 against `halostat-node`, and make simfleet do what the node does. | Return volume |
 
 Also worth doing, but not this plan: process and Go runtime metrics on
 the hub (`process_resident_memory_bytes`, `go_goroutines`,
@@ -301,7 +301,7 @@ Process family; H6 stays until a run has read them against it.
 | Source | What | How |
 |---|---|---|
 | **simfleet** | Connected count and time; received and returned p50, p95 and last; return errors; SPEC 30 MET or NOT MET | stdout written with `tee` to `/root/simfleet/runs/<step>/<host>.txt`, and `-json` once H8 exists. Copied back over `<port>` or SSM. |
-| **Hub `/v1/metrics`** | `halite_hub_nodes_connected`, `halite_hub_node_connect_total`, `halite_hub_node_disconnect_total{reason}`, `halite_jobs_dispatched_total`, `halite_job_returns_total`, `halite_jobs_missing_returns`, `halite_hub_request_duration_seconds{route}`, `halite_hub_requests_total{route,code}`, `halite_hub_enrollments_total{result}`, `halite_events_dropped_total`, `halite_event_subscriber_lag_seconds` | ~~Prometheus scrapes it directly.~~ **It cannot.** The hub refuses any TLS client that does not offer the `halite/1` ALPN (`transport.requireProtocol`), and step 0's curl was refused that way. Use `halite-hub metrics --hub <ip>:<port> --cert operator.crt --key operator.key --server-name <ip>` in a loop on the observer, writing exposition files. A Prometheus that needs live data would need a small ALPN-speaking proxy. That loop has **not** been run. |
+| **Hub `/v1/metrics`** | `halostat_hub_nodes_connected`, `halostat_hub_node_connect_total`, `halostat_hub_node_disconnect_total{reason}`, `halostat_jobs_dispatched_total`, `halostat_job_returns_total`, `halostat_jobs_missing_returns`, `halostat_hub_request_duration_seconds{route}`, `halostat_hub_requests_total{route,code}`, `halostat_hub_enrollments_total{result}`, `halostat_events_dropped_total`, `halostat_event_subscriber_lag_seconds` | ~~Prometheus scrapes it directly.~~ **It cannot.** The hub refuses any TLS client that does not offer the `halite/1` ALPN (`transport.requireProtocol`), and step 0's curl was refused that way. Use `halostat-hub metrics --hub <ip>:<port> --cert operator.crt --key operator.key --server-name <ip>` in a loop on the observer, writing exposition files. A Prometheus that needs live data would need a small ALPN-speaking proxy. That loop has **not** been run. |
 | **Grafana** | The panels in `contrib/examples/grafana-dashboard.json`: nodes connected, connects and disconnects, missing returns, dispatched, returns, enrolments, request duration by route | Only if the scrape above feeds a Prometheus. The dashboard had **no** hub-process panel, because the hub exported no such metric until 5.675. Since 5.676 a "Process: hub and API" row draws resident memory, descriptors, goroutines, threads and the Go heap. |
 | **Hub host** | RSS, FDs, threads, sockets, ENA allowance counters | H6 sampler, to `/root/simfleet/runs/<step>/hub-samples.tsv` |
 | **CloudWatch** | `CPUUtilization`, `NetworkIn`, `NetworkOut`, `NetworkPacketsIn` for the hub and drivers | Basic monitoring (5-minute, free) as an independent check of CPU and of the network. Detailed monitoring (1-minute) costs a few cents a run, and is worth turning on for step 3. Memory needs the CloudWatch agent. The plan does not install it, and gets memory from H6 instead. |
@@ -318,7 +318,7 @@ recorded the same way.
 |---|---|---|
 | 0 | All N connected; ping and apply reach N of N; zero return errors; RSS line printed; the `setup` revert fails and the fix passes | Anything else. Also records sims per driver: driver RSS ÷ N and peak CPU during the ramp. |
 | 1 | 5,000 of 5,000 connected; zero disconnects while idle for 10 min; hub CPU idle < 10% | Disconnects while idle, or not all connected in the deadline |
-| 2 | **SPEC 30:** ping p95 ≤ 10 s with 10,000 of 10,000 returned; apply last-received ≤ 30 s with 10,000 of 10,000; `halite_jobs_missing_returns` back to 0 | Either SPEC condition; any 5xx on `/v1/return`; any missing return that persists |
+| 2 | **SPEC 30:** ping p95 ≤ 10 s with 10,000 of 10,000 returned; apply last-received ≤ 30 s with 10,000 of 10,000; `halostat_jobs_missing_returns` back to 0 | Either SPEC condition; any 5xx on `/v1/return`; any missing return that persists |
 | 3 | **SPEC 30:** 20,000 connected and held 30 min with zero unexplained disconnects; **hub RSS < 4 GiB** at the highest sample; the step 2 rows at 20,000 (information only); reconnect storm (node pacing) back to 20,000 within 5 min, with hub RSS still < 4 GiB (**our criterion**, not SPEC's); batch never has more than one batch in flight; return volume shows no FD growth across 10 pings | Any SPEC condition; FDs reaching `LimitNOFILE`; any `conntrack_allowance_exceeded` greater than 0 (that is a property of AWS, recorded as such, not as a hub defect) |
 | 4 | The hub refuses connection 25,001 with a clear error, and the 25,000 already connected stay healthy | **Expected today:** it accepts. Recorded as a defect against SPEC 6.5, with the FD and memory cost of 26,000. |
 | 5 | 50,000 reached through two relays; a ping submitted upstream returns from 50,000 | Either |
@@ -354,9 +354,9 @@ In this order, in the same session that raised the instances:
 2. `tofu destroy` in `contrib/tofu/aws-simfleet/`.
 3. **Check with read-only calls, not with tofu's word for it**, in
    us-east-1:
-   - `DescribeInstances`, filter `tag:Project=halite-simfleet`, state
+   - `DescribeInstances`, filter `tag:Project=halostat-simfleet`, state
      not `terminated`: **must be empty**.
-   - `DescribeVolumes`, filter `tag:Project=halite-simfleet`: **must be
+   - `DescribeVolumes`, filter `tag:Project=halostat-simfleet`: **must be
      empty** (root volumes are delete-on-terminate. Check anyway).
    - `DescribePlacementGroups` by name: **must be empty**.
    - `DescribeNetworkInterfaces`, filter description or tag: **must be
@@ -380,7 +380,7 @@ In this order, in the same session that raised the instances:
   If anything else in the VPC speaks that service's protocol to these
   addresses, it reaches the hub's TLS listener and fails the
   handshake. That is harmless to both, but it adds noise to
-  `halite_hub_requests_total`.
+  `halostat_hub_requests_total`.
 - **AWS connection tracking.** The security group's ingress rule is by
   CIDR, so every connection is tracked. The tracked-connection allowance
   of a c7g.4xlarge is not published. At 25,000 streams, plus returns,
@@ -414,7 +414,7 @@ In this order, in the same session that raised the instances:
   of §11. That is not yet proven by a profile.
 - ~~How long `simfleet setup` takes at 20,000.~~ 305 s, after #688
   (§11.3). The straight line §11 drew no longer holds.
-- ~~Whether `halite-node` also leaves one idle connection per return
+- ~~Whether `halostat-node` also leaves one idle connection per return
   (L10, H9).~~ It did, and no longer does (5.641).
 - ~~Whether relays can be fed by simfleet without changes (step 5).~~
   They could not, and the relays could not take the load: a job reached
@@ -436,7 +436,7 @@ this plan:
    25,000. Nothing enforces it.** Either the limit is built (SPEC 6.5
    says "configured"), or the handbook says it is not enforced.
 2. **simfleet's reconnect and return-retry pacing differ from
-   `halite-node`'s** (L3, L4). These are two paths that must agree, and
+   `halostat-node`'s** (L3, L4). These are two paths that must agree, and
    today nothing holds them together.
 
 ## 10. Order of work, and what needs approval
@@ -525,8 +525,8 @@ never reached. The full numbers are in DIVERGENCE 5.279.
   throughout. Before the fix it took 283 s and slowed as it went.
 - The hub logged no TLS handshake errors. The ENA allowance counters
   stayed at 0.
-- `halite-hub metrics`, run from the driver, worked every time.
-  `halite_job_returns_total{result="succeeded"}` read 22,000, which
+- `halostat-hub metrics`, run from the driver, worked every time.
+  `halostat_job_returns_total{result="succeeded"}` read 22,000, which
   matches the harness's count exactly.
 - The driver peaked at 1.27 GB for 5,000 sims, the same as before.
 - With the submit now taking under a second, L11 no longer changes a

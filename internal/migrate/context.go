@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // reactionKinds are the four prefixes a reactor SLS declares a reaction
@@ -39,7 +39,7 @@ func classifyNonState(rep *Report, opts Options, rel string, id, name string, po
 			Subject: name,
 			Msg: fmt.Sprintf("%s is an orchestration step, not a node state (SPEC section %s). "+
 				"This build ships it", name, sectionOf(sig)),
-			Action: "Correct in an orchestration SLS run by `halite-hub orch`. " +
+			Action: "Correct in an orchestration SLS run by `halostat-hub orch`. " +
 				"In a state file applied on a node it is an error: nothing there can " +
 				"dispatch a job to other nodes.",
 		})

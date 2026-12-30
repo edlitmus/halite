@@ -122,7 +122,7 @@ func TestAGeneratedSkeletonParsesAsGo(t *testing.T) {
 		skeleton.Source, parser.AllErrors); err != nil {
 		t.Fatalf("the generated skeleton does not parse: %v\n%s", err, skeleton.Source)
 	}
-	if skeleton.Path != "halite-ext-nginxinfo/main.go" {
+	if skeleton.Path != "halostat-ext-nginxinfo/main.go" {
 		t.Errorf("it goes to %s", skeleton.Path)
 	}
 
@@ -195,11 +195,11 @@ func TestOnlyRealExtensionPointsGetASkeleton(t *testing.T) {
 // A module name that is not a usable directory name still produces one.
 func TestTheCommandNameIsAlwaysUsable(t *testing.T) {
 	cases := map[string]string{
-		"nginxinfo":  "halite-ext-nginxinfo",
-		"my.module":  "halite-ext-my-module",
-		"Weird Name": "halite-ext-weird-name",
-		"":           "halite-ext-extension",
-		"---":        "halite-ext-extension",
+		"nginxinfo":  "halostat-ext-nginxinfo",
+		"my.module":  "halostat-ext-my-module",
+		"Weird Name": "halostat-ext-weird-name",
+		"":           "halostat-ext-extension",
+		"---":        "halostat-ext-extension",
 	}
 	for in, want := range cases {
 		if got := bridgeCommandName(in); got != want {

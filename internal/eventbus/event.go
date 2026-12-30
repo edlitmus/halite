@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Schema is the version of the event shape.
@@ -42,7 +42,7 @@ type Event struct {
 
 // ValidTag reports whether a tag is one the bus will accept.
 //
-// Tags are `/`-delimited and rooted at `halite`, and a tag that is a
+// Tags are `/`-delimited and rooted at `halostat`, and a tag that is a
 // path traversal or a control character is refused: a tag reaches a
 // log, a glob comparison, and an operator's terminal.
 func ValidTag(tag string) error {
@@ -65,8 +65,8 @@ func ValidTag(tag string) error {
 
 // MatchTag reports whether a tag matches a glob.
 //
-// `/` is a separator, as in a path, so `halite/job/*/new` matches one
-// segment and `halite/job/**` matches the rest. The `**` form is not
+// `/` is a separator, as in a path, so `halostat/job/*/new` matches one
+// segment and `halostat/job/**` matches the rest. The `**` form is not
 // path.Match's, so it is handled here: without it a subscriber has to
 // know how deep a tag goes, and the tags in SPEC 17.1 vary.
 func MatchTag(pattern, tag string) bool {
@@ -85,7 +85,7 @@ func MatchTag(pattern, tag string) bool {
 //
 // Segment by segment, rather than the prefix comparison this used to
 // be. That took everything before the `**` and compared it as a plain
-// string, so a pattern mixing the two forms -- `halite/node/*/deploy/**`
+// string, so a pattern mixing the two forms -- `halostat/node/*/deploy/**`
 // -- looked for a node literally called `*` and quietly matched
 // nothing. A subscriber that matches nothing and says nothing is the
 // worst shape a filter can have.
@@ -196,7 +196,7 @@ func (e *Event) UnmarshalJSON(raw []byte) error {
 	return nil
 }
 
-// SaltTag is the `salt/...` spelling of a halite tag, for
+// SaltTag is the `salt/...` spelling of a halostat tag, for
 // `event_tag_compat` — a transition period where an existing consumer
 // cannot be changed at the same time as the estate.
 //
@@ -206,7 +206,7 @@ func (e *Event) UnmarshalJSON(raw []byte) error {
 // than being dropped, because a consumer that is watching a glob would
 // rather see a tag it does not recognise than miss an event.
 func SaltTag(tag string) string {
-	const root = "halite/"
+	const root = "halostat/"
 	if !strings.HasPrefix(tag, root) {
 		return ""
 	}

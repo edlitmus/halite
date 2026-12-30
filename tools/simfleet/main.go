@@ -7,11 +7,11 @@
 //
 // What is real and what is simulated:
 //
-//   - The hub is the real `halite-hub serve`, with its real key store,
+//   - The hub is the real `halostat-hub serve`, with its real key store,
 //     enrollment CA, policy, dispatch, fleet and job cache.
 //   - Each simulated node holds a real identity: a P-384 key and a
 //     certificate the hub's own CA issued through keystore.Authority's
-//     Enroll and Accept -- what `halite-node enroll` and `keys accept`
+//     Enroll and Accept -- what `halostat-node enroll` and `keys accept`
 //     do, in process, because 20,000 interactive enrolments measure an
 //     operator rather than a hub, and enrolment rate is not a SPEC 30 row.
 //   - Each holds its own mutual-TLS stream to the hub, through
@@ -38,7 +38,7 @@
 // it.
 //
 //	simfleet setup -root DIR -n 20000
-//	halite-hub serve --root DIR --config DIR/hub.yaml --listen 127.0.0.1:4510 --names localhost,127.0.0.1
+//	halostat-hub serve --root DIR --config DIR/hub.yaml --listen 127.0.0.1:4510 --names localhost,127.0.0.1
 //	simfleet run -root DIR -hub 127.0.0.1:4510 -n 20000 -hub-pid <pid> -ping -apply
 //
 // A number from one machine running both the hub and the fleet is
@@ -66,7 +66,7 @@
 // by something else; it exits 1 if the count is not reached.
 //
 // -batch, -batch-wait and -batch-timeout, on run or submit, send the job
-// a slice at a time as `halite-hub run --batch` does. A batched result has
+// a slice at a time as `halostat-hub run --batch` does. A batched result has
 // no SPEC 30 verdict, and reports instead the most nodes that had the job
 // at once and the time from one slice's last return to the next slice's
 // first arrival.
@@ -120,13 +120,13 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/nodelink"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/nodelink"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 const operatorName = "simfleet"
@@ -313,7 +313,7 @@ func setupCmd(args []string) error {
 	return nil
 }
 
-// issueNode does what `halite-node enroll` and `keys accept` do: a key, a
+// issueNode does what `halostat-node enroll` and `keys accept` do: a key, a
 // request the hub records as pending, an accept that issues, and the
 // certificate collected by enrolling again.
 func issueNode(auth *keystore.Authority, dir, id string) error {
@@ -558,7 +558,7 @@ func countTrue(bs ...bool) int {
 // connect holds one node's stream open, reconnecting as a node does.
 func (f *fleet) connect(ctx context.Context, s *sim) {
 	stream := f.client(s)
-	// The separate returns client, as halite-node's postReturns keeps
+	// The separate returns client, as halostat-node's postReturns keeps
 	// it: one, built once. Across a reconnect it is kept too, because what
 	// a node compares (the hub, the CA, its certificate) is the same for a
 	// simulated node for the whole run. By default it is only the

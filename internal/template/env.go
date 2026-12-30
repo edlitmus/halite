@@ -10,7 +10,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // UndefinedMode selects what happens when a name does not resolve.
@@ -318,7 +318,7 @@ func recoverInto(err *error, name, doing string) {
 	}
 	*err = &Error{
 		Pos: Pos{File: name},
-		Msg: fmt.Sprintf("internal error %s the template (a halite defect, please report it): %v", doing, p),
+		Msg: fmt.Sprintf("internal error %s the template (a halostat defect, please report it): %v", doing, p),
 	}
 }
 

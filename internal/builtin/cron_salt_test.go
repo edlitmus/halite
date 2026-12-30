@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // saltCrontab is `crontab -l` after Salt 3008.3's cron.present and
@@ -23,7 +23,7 @@ func saltCrontab(t *testing.T) string {
 }
 
 // The jobs Salt wrote are read as managed entries with Salt's
-// identifiers and comments, not as lines halite did not write.
+// identifiers and comments, not as lines halostat did not write.
 func TestASaltCrontabIsReadAsManaged(t *testing.T) {
 	byID := map[string]cronEntry{}
 	for _, e := range parseCrontab(saltCrontab(t)) {
@@ -76,7 +76,7 @@ func TestTheSameJobsDeclaredInATreeChangeNothing(t *testing.T) {
 	}
 }
 
-// A change rewrites the adopted entries in halite's spelling, once, and
+// A change rewrites the adopted entries in halostat's spelling, once, and
 // keeps the rest of the file.
 func TestAChangeRewritesSaltsEntriesInHalitesSpelling(t *testing.T) {
 	rec := &exec.RecordingRunner{Responses: map[string]exec.Result{
@@ -150,8 +150,8 @@ func TestTheWorkstationsSaltJobChangesNothing(t *testing.T) {
 	}
 }
 
-// Changing the job's schedule leaves one entry in halite's spelling, and
-// none of Salt's lines behind as stale comments. halite writes no
+// Changing the job's schedule leaves one entry in halostat's spelling, and
+// none of Salt's lines behind as stale comments. halostat writes no
 // identifier line for a job whose identifier is its command, so the
 // entry is the bare cron line.
 func TestReschedulingTheWorkstationsJobLeavesNoSaltLines(t *testing.T) {

@@ -10,7 +10,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // newHash is the one list of digests the file server publishes and a

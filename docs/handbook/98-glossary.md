@@ -17,7 +17,7 @@ that does not offer it is refused. See [chapter 12](12-hub-and-nodes.md).
 after each job. The hub answers with a signed receipt, or with a conflict when the
 head contradicts its record. See [chapter 28](28-hardening.md).
 
-**API.** `halite-api`: the HTTP interface, a client of the hub with its own
+**API.** `halostat-api`: the HTTP interface, a client of the hub with its own
 certificate. See [chapter 27](27-http-api.md).
 
 **Argument vector.** A program and its arguments as a list, run without a shell, so
@@ -62,7 +62,7 @@ converged when nothing changed. See [chapter 4](04-idempotency.md).
 **Dedupe window.** A reactor control: the first event with a key fires, later ones
 in the window are dropped. See [chapter 20](20-reactors.md).
 
-**Doctor.** `halite-* doctor`: the diagnostic that checks a program and says what
+**Doctor.** `halostat-* doctor`: the diagnostic that checks a program and says what
 to fix. See [chapter 12](12-hub-and-nodes.md).
 
 **Drift.** Any difference between a machine and its description that appeared after
@@ -84,7 +84,7 @@ configuration. See [chapter 33](33-configuration.md).
 [chapter 28](28-hardening.md) and [chapter 59](59-testing-and-evidence.md).
 
 **Execution function.** A function run now, with a result you read:
-`halite-hub run web1 service.restart nginx`. See [chapter 11](11-modules.md).
+`halostat-hub run web1 service.restart nginx`. See [chapter 11](11-modules.md).
 
 **Extension.** A signed, separate program that adds a module, pillar source, grain
 provider, returner or signer. See [chapter 29](29-extensions.md).
@@ -120,7 +120,7 @@ a real system. See [chapter 59](59-testing-and-evidence.md).
 **Highstate.** Everything the top file assigns to a node, applied. See
 [chapter 2](02-concepts.md).
 
-**Hub.** `halite-hub`: the central server. See [chapter 12](12-hub-and-nodes.md).
+**Hub.** `halostat-hub`: the central server. See [chapter 12](12-hub-and-nodes.md).
 
 **ID (state ID).** The unique name of a state declaration. See
 [chapter 5](05-states.md).
@@ -150,7 +150,7 @@ what was assumed, and of what is not built.
 **Module.** A group of functions compiled into the node (`file`, `pkg`, …). See
 [chapter 11](11-modules.md).
 
-**Node.** A managed machine running `halite-node`. See
+**Node.** A managed machine running `halostat-node`. See
 [chapter 2](02-concepts.md).
 
 **Node ID.** The permanent name of a node. See [chapter 8](08-grains.md).
@@ -171,7 +171,7 @@ certificate. See [chapter 26](26-authorization.md).
 [chapter 21](21-orchestration.md).
 
 **Pending** (key state). A node whose enrolment request waits for an operator.
-`halite-node enroll` exits with `2` while the request is pending. See
+`halostat-node enroll` exits with `2` while the request is pending. See
 [chapter 25](25-trust-and-identity.md) and [chapter 46](46-returns-and-exit-codes.md).
 
 **Pillar.** Data you provide for nodes, compiled per node on the hub. See
@@ -181,7 +181,7 @@ certificate. See [chapter 26](26-authorization.md).
 [chapter 26](26-authorization.md).
 
 **Presence.** The set of nodes that are connected to the hub now. The event
-`halite/presence/change` reports each change. See
+`halostat/presence/change` reports each change. See
 [chapter 45](45-event-reference.md).
 
 **Principal.** A named identity that makes a request: `cert:CN=ed`,
@@ -267,4 +267,4 @@ real hub, to measure scale. See [chapter 38](38-scaling.md) and
 (`pkg`, `service`). See [chapter 11](11-modules.md).
 
 **Webhook.** An HTTP delivery to the API under `/v1/hook/`. The API turns it into an
-event with a `halite/hook/` tag. See [chapter 27](27-http-api.md).
+event with a `halostat/hook/` tag. See [chapter 27](27-http-api.md).

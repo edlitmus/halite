@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A runner that panics is a failed run, not a record that stays running.
@@ -53,7 +53,7 @@ func TestAPanickingRunnerIsAFailedRunAndItsJobIsClosed(t *testing.T) {
 	if jobs[0].State == job.Dispatched {
 		t.Errorf("the job of a runner that panicked is still %q", jobs[0].State)
 	}
-	events := readEvents(t, op, []string{"halite/run/*/ret"})
+	events := readEvents(t, op, []string{"halostat/run/*/ret"})
 	if len(events) != 1 || events[0].Data["success"] != false {
 		t.Errorf("the `ret` event of the panicked run: %v", events)
 	}

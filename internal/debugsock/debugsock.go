@@ -16,7 +16,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // Socket is the opt-in profiling endpoint (SPEC 26.5): Go's runtime
@@ -86,7 +86,7 @@ func Open(path string, mutexFraction, blockRate int64) (*Socket, error) {
 		return nil, fmt.Errorf("debug_socket: %w", err)
 	}
 
-	private, err := os.MkdirTemp(filepath.Dir(path), ".halite-debug-")
+	private, err := os.MkdirTemp(filepath.Dir(path), ".halostat-debug-")
 	if err != nil {
 		return nil, fmt.Errorf("debug_socket: making a private directory beside %s: %w", path, err)
 	}

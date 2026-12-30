@@ -22,7 +22,7 @@ order within a file, and files in the order the top file lists them, with
 included files running before the file that includes them.
 
 Requisites then adjust that. The final order is a **stable topological
-sort**: halite builds the graph of dependencies, and where two states
+sort**: halostat builds the graph of dependencies, and where two states
 have no constraint between them, they keep their written order. Two
 consequences worth knowing:
 
@@ -30,7 +30,7 @@ consequences worth knowing:
 - An explicit `order` option is honoured before the tie-break: `order: 1`
   runs first, `order: last` runs last.
 
-`halite-node state show_states` prints the final order, and
+`halostat-node state show_states` prints the final order, and
 `show_lowstate` prints each state with its requisites resolved. Look there
 first when something ran in an order you did not expect.
 
@@ -252,7 +252,7 @@ drain:
       - file: nginx_conf
 ```
 
-To know whether `nginx_conf` would change, halite runs it in test mode
+To know whether `nginx_conf` would change, halostat runs it in test mode
 first. That works when the target's test mode is honest, and is why
 `prereq` on `cmd.run` is flagged:
 
@@ -274,13 +274,13 @@ one, except those this one sets itself:
 ```yaml
 defaults_holder:
   file.managed:
-    - name: /tmp/halite-use-a
+    - name: /tmp/halostat-use-a
     - mode: '0600'
     - contents: a
 
 inherits:
   file.managed:
-    - name: /tmp/halite-use-b
+    - name: /tmp/halostat-use-b
     - contents: b
     - use:
       - file: defaults_holder
@@ -383,7 +383,7 @@ The exit status is `1` for any run in which a state failed.
 
 ## Mistakes the compiler catches
 
-**A cycle.** If `a` requires `b` and `b` requires `a`, halite refuses to
+**A cycle.** If `a` requires `b` and `b` requires `a`, halostat refuses to
 run and prints the loop as a path:
 
 ```
@@ -400,7 +400,7 @@ together, so you are not fixing one per run.
 The things it does *not* catch are your logic: a `watch` on a state with
 no reaction, or a `require` that points at the wrong ID. Read the
 `show_lowstate` output for the state in question: its `__requisites__`
-lists exactly what halite believes.
+lists exactly what halostat believes.
 
 ## A worked example
 

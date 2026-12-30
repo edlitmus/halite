@@ -1,4 +1,4 @@
-// Package value is halite's data model: the nine types the YAML parser is
+// Package value is halostat's data model: the nine types the YAML parser is
 // allowed to construct, an ordered mapping, and the source positions that
 // make a diagnostic point at the line an operator wrote.
 //

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // The retired-CA check (5.863) asks whether a client's certificate chains
@@ -24,7 +24,7 @@ import (
 // 5.804.4).
 func TestAnMLDSA87CertificateIsServedThroughAP384Rotation(t *testing.T) {
 	l := newLabCAs(t, nil, true)
-	pqCA, _, err := l.files.EnsurePQCA("halite enrollment CA (ML-DSA-87)", time.Hour)
+	pqCA, _, err := l.files.EnsurePQCA("halostat enrollment CA (ML-DSA-87)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -3,10 +3,10 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // win_task, SPEC sections 15.3 and 15.5.
@@ -38,7 +38,7 @@ import (
 
 func registerWinTask(r *Registries) {
 	taskName := req("name", signature.String,
-		`The task, including its folder: \halite\nightly.`)
+		`The task, including its folder: \halostat\nightly.`)
 
 	r.Exec.Add(
 		exec.Module{

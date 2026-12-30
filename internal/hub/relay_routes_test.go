@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
+	"github.com/halostat/halostat/internal/keystore"
 )
 
 // routesServer is a hub with one directly accepted node that keeps its

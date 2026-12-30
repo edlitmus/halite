@@ -1,7 +1,7 @@
 // Package extsigner connects SPEC 25.6's optional detached job signing
 // to the extension model of SPEC 24: the bridged `signer` extension
 // that section 25.6 names as an alternative to a key held directly on
-// the machine invoking `halite-hub run`.
+// the machine invoking `halostat-hub run`.
 //
 // # Why signing needs a kind of its own
 //
@@ -27,8 +27,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/edlitmus/halite/ext"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/ext"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // Caller is the part of a loaded extension this needs.
@@ -187,7 +187,7 @@ func (b *Bridged) PublicKeys(ctx context.Context) (*Keys, error) {
 // SignMu asks the extension to sign μ with its ML-DSA-87 key and returns
 // the raw signature. **It is not verified here**: Go verifies ML-DSA over
 // the message, which this does not have; the caller that computed μ from
-// the message verifies (cmd/halite-hub's signWithExtension), and must.
+// the message verifies (cmd/halostat-hub's signWithExtension), and must.
 func (b *Bridged) SignMu(ctx context.Context, mu []byte) ([]byte, error) {
 	if b.Ext == nil {
 		return nil, fmt.Errorf("the %q signer extension is not loaded", b.Name)

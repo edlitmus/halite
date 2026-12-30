@@ -223,7 +223,7 @@ func (ca *CA) IssueOperatorPQ(key crypto.Signer, name string, lifetime time.Dura
 // together, and anyone holding a copy of a node's P-384 request (the
 // key store keeps one) could send it with an ML-DSA-87 request of their
 // own and have the operator's acceptance certify that key as the node.
-// A URI rather than an extension because halite has no OID of its own,
+// A URI rather than an extension because halostat has no OID of its own,
 // and the request's URIs are already signed by its key and never copied
 // into a certificate (IssueNode). NodeIDFromCSR reads only host "node".
 func PQKeyURI(pub crypto.PublicKey) (*url.URL, error) {

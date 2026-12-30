@@ -2,7 +2,7 @@ package cli
 
 import "testing"
 
-const sampleUsage = `halite-hub policy — the RBAC of SPEC section 23.5
+const sampleUsage = `halostat-hub policy — the RBAC of SPEC section 23.5
 
   policy test <principal> <target> <function> [args...]
 

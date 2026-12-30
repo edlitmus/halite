@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A corpus of Jinja templates with expected output, required by SPEC
@@ -29,8 +29,8 @@ import (
 // loudly as one that starts.
 
 const (
-	jinjaCorpusFile  = "testdata/jinja-corpus/cases.json"
-	haliteCorpusFile = "testdata/jinja-corpus/halite.json"
+	jinjaCorpusFile    = "testdata/jinja-corpus/cases.json"
+	halostatCorpusFile = "testdata/jinja-corpus/halostat.json"
 )
 
 // corpusCase is one template, its context, and what it should render to.
@@ -43,7 +43,7 @@ type corpusCase struct {
 	// carrying it asserts a refusal rather than an output.
 	Error string
 	// Permissive runs the case with the undefined mode of Salt rather than
-	// halite's strict default.
+	// halostat's strict default.
 	Permissive bool
 	// Options are the environment settings the case was written against.
 	// A Jinja test that builds its own Environment carries them, and
@@ -52,7 +52,7 @@ type corpusCase struct {
 	Options map[string]any
 }
 
-// loadCorpus reads a corpus through halite's own JSON decoder, which keeps
+// loadCorpus reads a corpus through halostat's own JSON decoder, which keeps
 // an integer an integer. encoding/json turns every number into a float64,
 // and a template rendering 42 as "42.0" would look like a defect in the
 // engine when it is one in the corpus.
@@ -122,7 +122,7 @@ func loadCorpus(t *testing.T, path string) []corpusCase {
 }
 
 // reason explains a class of disagreement. bySpec marks the ones where
-// halite deliberately is not Jinja.
+// halostat deliberately is not Jinja.
 type corpusReason struct {
 	bySpec bool
 	text   string
@@ -141,7 +141,7 @@ var corpusReasons = map[string]corpusReason{
 			"case renders correctly under `undefined: permissive`, which is the transition " +
 			"Salt trees migrate through."},
 	specPythonMethod: {true,
-		"the template calls a Python string or dict method. halite has filters, not the " +
+		"the template calls a Python string or dict method. halostat has filters, not the " +
 			"Python object model, and no code path that reaches an arbitrary method."},
 
 	gapTestArgument: {false,
@@ -239,7 +239,7 @@ func renderCase(c corpusCase, undef UndefinedMode) (out string, err error) {
 }
 
 // applyCorpusOptions maps the environment settings a case carries onto
-// halite's own. A Jinja option halite does not have is dropped by the
+// halostat's own. A Jinja option halostat does not have is dropped by the
 // extractor, so anything arriving here is one it does.
 func applyCorpusOptions(opts *Options, set map[string]any) {
 	boolOpt := func(name string, dst *bool) {
@@ -269,7 +269,7 @@ func applyCorpusOptions(opts *Options, set map[string]any) {
 type corpusOutcome struct {
 	agrees bool
 	// undefinedOnly marks a case that renders correctly under the
-	// permissive undefined of Salt and not under halite's strict default,
+	// permissive undefined of Salt and not under halostat's strict default,
 	// which is exactly the divergence SPEC 10.2.6 declares.
 	undefinedOnly bool
 	detail        string
@@ -313,11 +313,11 @@ func TestJinjaCorpus(t *testing.T) {
 
 	// Fixing a gap moves many rows at once, so the table can be rebuilt:
 	//
-	//	HALITE_JINJA_CORPUS_REGEN=1 go test ./internal/template/ -run TestJinjaCorpus
+	//	HALOSTAT_JINJA_CORPUS_REGEN=1 go test ./internal/template/ -run TestJinjaCorpus
 	//
 	// It carries forward the reason already recorded and marks a newly
 	// deviating case for a person to classify, then fails deliberately.
-	if os.Getenv("HALITE_JINJA_CORPUS_REGEN") != "" {
+	if os.Getenv("HALOSTAT_JINJA_CORPUS_REGEN") != "" {
 		regenerateCorpusTable(t, cases, index)
 		return
 	}
@@ -363,8 +363,8 @@ func TestJinjaCorpus(t *testing.T) {
 // the refusals the subset owes an operator. Every case is expected to
 // pass; there is no deviation table, because a case that does not pass is
 // a case this project got wrong.
-func TestHaliteTemplateCorpus(t *testing.T) {
-	for _, c := range loadCorpus(t, haliteCorpusFile) {
+func TestHalostatTemplateCorpus(t *testing.T) {
+	for _, c := range loadCorpus(t, halostatCorpusFile) {
 		c := c
 		// In FIPS mode the md5 and sha1 filters refuse (DIVERGENCE
 		// 5.796), so their cases expect the refusal there. Named here
@@ -400,7 +400,7 @@ func TestJinjaCorpusSummary(t *testing.T) {
 	t.Logf("  agree:                           %d (%.1f%%)", agree, corpusPct(agree, len(cases)))
 	t.Logf("  outside the subset, per SPEC 10.2: %d", bySpec)
 	t.Logf("  gaps:                            %d", gaps)
-	t.Logf("  conformance where halite claims to conform: %.1f%%",
+	t.Logf("  conformance where halostat claims to conform: %.1f%%",
 		corpusPct(agree, len(cases)-bySpec))
 
 	names := make([]string, 0, len(byReason))
@@ -428,7 +428,7 @@ func TestJinjaCorpusSummary(t *testing.T) {
 		}
 	}
 
-	t.Logf("halite's own corpus: %d cases", len(loadCorpus(t, haliteCorpusFile)))
+	t.Logf("halostat's own corpus: %d cases", len(loadCorpus(t, halostatCorpusFile)))
 }
 
 func regenerateCorpusTable(t *testing.T, cases []corpusCase, index map[string]corpusDeviation) {

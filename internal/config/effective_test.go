@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/repotree"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Effective answers for a key the file does not set with the value the

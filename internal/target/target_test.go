@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func web1() Node {
@@ -309,7 +309,7 @@ func TestKindFromFlag(t *testing.T) {
 			t.Errorf("flag %q = %v (%v), want %v", flag, got, ok, want)
 		}
 	}
-	// SECO range is the one target type Salt has that halite does not.
+	// SECO range is the one target type Salt has that halostat does not.
 	if _, ok := KindFromFlag("R"); ok {
 		t.Error("range targeting is not supported and must not resolve")
 	}

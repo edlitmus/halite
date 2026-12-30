@@ -31,7 +31,7 @@ func TestTheHubsEventTimeIsTheRunsShareOfItsHistogram(t *testing.T) {
 func TestAMissingHubEventSeriesIsAnError(t *testing.T) {
 	r := eventsResult{Accepted: 1}
 	err := r.hubEventTime(map[string]float64{}, map[string]float64{})
-	if err == nil || !strings.Contains(err.Error(), "halite_hub_request_duration_seconds_count") {
+	if err == nil || !strings.Contains(err.Error(), "halostat_hub_request_duration_seconds_count") {
 		t.Fatalf("err %v; want one naming the missing series", err)
 	}
 	if err := (&eventsResult{}).hubEventTime(map[string]float64{}, map[string]float64{}); err != nil {

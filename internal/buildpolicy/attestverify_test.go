@@ -11,7 +11,7 @@ import (
 // Every instruction to verify a release's provenance names the signer
 // workflow and the source ref.
 //
-// `gh attestation verify <file> --repo edlitmus/halite` accepts an
+// `gh attestation verify <file> --repo halostat/halostat` accepts an
 // attestation made by any workflow, from any ref, in the repository, and
 // release.yml can be dispatched from any branch and attests what it
 // builds. So the bare command, which the release notes, the README and

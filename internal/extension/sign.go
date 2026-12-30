@@ -12,15 +12,15 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // Signing a bundle, for whoever publishes an extension.
 //
 // It was only `go run ./tools/extbundle`, which needs a checkout of this
 // repository and a Go toolchain on the machine that signs -- so signing
-// could not be a job an estate ran for itself. `halite-hub extensions
+// could not be a job an estate ran for itself. `halostat-hub extensions
 // sign` and extbundle are both this, so they cannot sign differently.
 // DIVERGENCE 5.260.
 
@@ -110,7 +110,7 @@ func LoadSigningKey(path string) (*jobsign.PrivateKey, error) {
 		if decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw))); err == nil &&
 			len(decoded) == ed25519.PrivateKeySize {
 			return nil, fmt.Errorf("%s is an Ed25519 signing key, which extensions are no longer signed "+
-				"with: make a P-384 one with `halite-hub extensions key create`, trust it on every node, "+
+				"with: make a P-384 one with `halostat-hub extensions key create`, trust it on every node, "+
 				"and sign each bundle again (DIVERGENCE 5.791)", path)
 		}
 		return nil, fmt.Errorf("%s is not a signing key: it holds no PEM block", path)

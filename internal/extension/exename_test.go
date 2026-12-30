@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // exeName is what a test binary must be called for this platform to run
@@ -13,7 +13,7 @@ import (
 //
 // Windows decides what a file is by its extension: CreateProcess will
 // not start `echoext`, and Go reports that as `executable file not found
-// in %PATH%` naming an absolute path — which reads as a bug in halite
+// in %PATH%` naming an absolute path — which reads as a bug in halostat
 // rather than as a file that was named wrong. A manifest naming such a
 // file is now refused when the bundle is built, so these fixtures have
 // to name one the platform can start.

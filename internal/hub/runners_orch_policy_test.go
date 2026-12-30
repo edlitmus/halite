@@ -6,16 +6,16 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // allow_mods has to judge the orchestration the runner will compile,
 // not the positional arguments the request happened to carry. The
 // runner binds `sls` by keyword as readily as by position, and splits
 // it on commas, so a policy that read only the positional arguments
-// allowed `halite-hub orch run teardown.everything` -- which sends the
+// allowed `halostat-hub orch run teardown.everything` -- which sends the
 // name as a keyword -- to a role limited to `deploy.*`, and allowed
 // `deploy.web,teardown.everything` as one positional argument because
 // `deploy.*` matches the whole string. DIVERGENCE 5.321.
@@ -61,13 +61,13 @@ bindings:
 		wantAllow bool
 	}{
 		{"an allowed name by position", []string{"deploy.web"}, nil, true},
-		// What `halite-hub orch run deploy.web` sends.
+		// What `halostat-hub orch run deploy.web` sends.
 		{"an allowed name by keyword", nil, map[string]any{"sls": "deploy.web"}, true},
 		{"a refused name by position", []string{"teardown.everything"}, nil, false},
-		// What `halite-hub orch run teardown.everything` sends.
+		// What `halostat-hub orch run teardown.everything` sends.
 		{"a refused name by keyword", nil, map[string]any{"sls": "teardown.everything"}, false},
 		{"a refused name in a comma list by position", []string{"deploy.web,teardown.everything"}, nil, false},
-		// What `halite-hub orch run deploy.web teardown.everything` sends.
+		// What `halostat-hub orch run deploy.web teardown.everything` sends.
 		{"a refused name in a comma list by keyword", nil, map[string]any{"sls": "deploy.web,teardown.everything"}, false},
 		{"a refused name behind a space in a comma list", nil, map[string]any{"sls": "deploy.web, teardown.everything"}, false},
 		{"no name at all", nil, map[string]any{"sls": " , "}, false},

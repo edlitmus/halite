@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 	"time"
 )
 
@@ -31,7 +31,7 @@ var (
 func echoBinary(t *testing.T) string {
 	t.Helper()
 	extOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "halite-ext-*")
+		dir, err := os.MkdirTemp("", "halostat-ext-*")
 		if err != nil {
 			extErr = err
 			return
@@ -164,7 +164,7 @@ func TestASignedExtensionIsLoadedAndCalled(t *testing.T) {
 // RBAC policy never grants one: SPEC 23.5's rule applied to the thing it
 // most obviously covers. This is the node's half. The hub cannot see the
 // flag, and refuses an extension to a wildcard because it is not a name
-// the build ships: cmd/halite-hub
+// the build ships: cmd/halostat-hub
 // TestAWildcardOnTheHubGrantsWhatTheNodeShipsAndNoExtension, DIVERGENCE
 // 5.564.
 func TestAnExtensionFunctionIsMarkedAsArbitraryCode(t *testing.T) {

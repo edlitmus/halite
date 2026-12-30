@@ -10,20 +10,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/orchplan"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/treesign"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/orchplan"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/treesign"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Issue 765: a plan of pre-signed jobs. These tests sign plans with the
-// same code `halite-hub orch plan` uses (NewPlan), run them on the hub's
+// same code `halostat-hub orch plan` uses (NewPlan), run them on the hub's
 // real compiler and dispatcher, and read what reached the node. The node
 // here is a stand-in that checks each signature the way a node does, from
-// the message; the real node is cmd/halite-node's orch plan binary test.
+// the message; the real node is cmd/halostat-node's orch plan binary test.
 
 const planDeploy = `
 drain:
@@ -49,7 +49,7 @@ deploy_web:
 announce:
   salt.runner:
     - name: event.send
-    - arg: [halite/audit/deployed]
+    - arg: [halostat/audit/deployed]
     - require:
       - salt: deploy_web
 `
@@ -111,7 +111,7 @@ func (p *planSigner) plan(t *testing.T, loader *fileserver.Roots, opts PlanOptio
 
 // signingNode records every job that reaches it, and whether the job's
 // signature verifies, rebuilt from the message the way a node rebuilds it
-// (cmd/halite-node acceptJob).
+// (cmd/halostat-node acceptJob).
 type signingNode struct {
 	mu       sync.Mutex
 	keys     []jobsign.SignerKey
@@ -499,7 +499,7 @@ func TestAStepNoNodeCouldAcceptSignedIsRefusedAtPlanTime(t *testing.T) {
 // `run_parallel` is outside the signature (SPEC 9.6, issue 765 question
 // 4): a plan never carries it, the step's signed payload is the same with
 // or without it, and the hub still sends the flag, which a node ignores on
-// a signed job (cmd/halite-node TestAJobsSchedulingFollowsTheFunction...,
+// a signed job (cmd/halostat-node TestAJobsSchedulingFollowsTheFunction...,
 // "--parallel on a signed job is ignored").
 func TestRunParallelIsOutsideAPlansSignature(t *testing.T) {
 	without := "warm:\n  salt.function:\n    - name: test.ping\n    - tgt: '*'\n"

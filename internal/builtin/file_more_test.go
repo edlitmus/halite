@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func fileCall(t *testing.T, r *Registries, fn string, args *value.Map) any {

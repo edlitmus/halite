@@ -5,7 +5,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // Salt's blackout, and where it reads it.
@@ -18,7 +18,7 @@ import (
 // configuration file, except that the file's own `grains:` mapping is
 // one way of setting a static grain.
 //
-// A halite node reads `quiesce` from its configuration and from its
+// A halostat node reads `quiesce` from its configuration and from its
 // pillar, and in pillar it reads Salt's two keys as well (SPEC 9.6,
 // DIVERGENCE 5.694 and 5.703, issue 780): a pillar tree is the one thing an estate
 // brings across unchanged, so a blackout set there carries over. Each
@@ -39,14 +39,14 @@ func isBlackoutKey(name string) bool {
 }
 
 // blackoutAction is what to do about a blackout set as a grain.
-const blackoutAction = "halite does not read this from grains, so these nodes will not be " +
+const blackoutAction = "halostat does not read this from grains, so these nodes will not be " +
 	"quiesced after migration. Set `quiesce: true` (and `quiesce_allowlist`) in the configuration of " +
 	"each node this applies to; SPEC 9.6, DIVERGENCE 5.694 and issue 780."
 
 // pillarBlackoutAction is what to do about one set in pillar: nothing,
 // and the two ways it still differs from Salt.
 const pillarBlackoutAction = "Nothing to do: the node reads this from its pillar and is quiesced by it, as " +
-	"Salt's was. A pillar cannot lift a quiesce set in a node's configuration, and halite does not need " +
+	"Salt's was. A pillar cannot lift a quiesce set in a node's configuration, and halostat does not need " +
 	"Salt's always-allowed saltutil.refresh_pillar, because a node reads its pillar again before " +
 	"refusing a job for it; SPEC 9.6, DIVERGENCE 5.703 and issue 780."
 
@@ -108,7 +108,7 @@ func auditConfigBlackout(rep *Report, path string, cfg *config.Config) {
 }
 
 // blackoutTranslationNote is added to the shim's finding for the
-// top-level key, because "halite calls it quiesce" reads as though the
+// top-level key, because "halostat calls it quiesce" reads as though the
 // node was blacked out in Salt and will be quiesced here. Only the
 // second half is true.
 func blackoutTranslationNote(salt string) string {

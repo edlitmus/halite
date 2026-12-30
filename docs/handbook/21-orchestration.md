@@ -10,13 +10,13 @@ upgrading it, then checking it, then putting it back, in that order, a few
 at a time, stopping if two fail, with a way back, is a **procedure**. It
 spans machines and has an order and an end.
 
-**Orchestration** is how halite runs procedures. It runs on the **hub**,
+**Orchestration** is how halostat runs procedures. It runs on the **hub**,
 and it is written in the same declarative language as everything else:
 the same SLS files, the same IDs, the same requisites, with a few special
 states that act on the fleet rather than on a machine.
 
 ```sh
-halite-hub orch run rolling-update --pillar '{"version": "1.2"}'
+halostat-hub orch run rolling-update --pillar '{"version": "1.2"}'
 ```
 
 ## A first orchestration
@@ -30,8 +30,8 @@ was linted, rehearsed and run against a three-node lab:
 # Roll a new version of the web tier, a node at a time, and record a
 # rollback if a step fails.
 #
-# Rehearse:  halite-hub orch run rolling-update --test --pillar '{"version": "1.2"}'
-# Run:       halite-hub orch run rolling-update --pillar '{"version": "1.2"}'
+# Rehearse:  halostat-hub orch run rolling-update --test --pillar '{"version": "1.2"}'
+# Run:       halostat-hub orch run rolling-update --pillar '{"version": "1.2"}'
 #
 # An orchestration sees the `pillar` the caller passed and nothing else:
 # the hub is not a node and has no pillar of its own.
@@ -41,7 +41,7 @@ announce_start:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/rollout_started
+        tag: halostat/audit/rollout_started
         data:
           version: "{{ version }}"
 
@@ -74,7 +74,7 @@ roll_back:
     - name: cmd.run
     - tgt: 'web*'
     - arg:
-      - echo "rolling back {{ version }}" >> /tmp/halite-rollback.log
+      - echo "rolling back {{ version }}" >> /tmp/halostat-rollback.log
     - onfail:
       - salt: apply_web
       - salt: verify_web
@@ -83,7 +83,7 @@ announce_done:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/rollout_finished
+        tag: halostat/audit/rollout_finished
         data:
           version: "{{ version }}"
     - require:
@@ -98,8 +98,8 @@ succeeded; `roll_back` runs **only if** a step it names failed; and
 `announce_done` runs only at the end of a good run.
 
 ```
-$ halite-hub orch run rolling-update --pillar '{"version":"1.2"}'
-orchestration 20261011T190632153119 is running on the hub; stopping this command does not stop it, and `halite-hub orch show 20261011T190632153119` has its timeline
+$ halostat-hub orch run rolling-update --pillar '{"version":"1.2"}'
+orchestration 20261011T190632153119 is running on the hub; stopping this command does not stop it, and `halostat-hub orch show 20261011T190632153119` has its timeline
 20261011T190632153119  complete
   ok   announce_start     salt.runner     job 20261011T190632163629
        event.send ran on the hub.
@@ -156,7 +156,7 @@ Options common to `salt.state`, `salt.sls`, `salt.highstate` and
 | `pillarenv` | The pillar environment the step's run compiles its pillar from (state steps): that environment alone, for that run only, as Salt does, with any `pillar` merged over it. It is not the node's pillar for quiesce: the node still reads quiesce from its own pillar, so the named environment can neither quiesce a node nor lift a quiesce. A node refuses an environment its `env_allowlist` or `env_denylist` excludes, a value that is not a string, and any `pillarenv` in agentless mode. |
 | `timeout` | Seconds before the step is given up on (a state option available on every step). |
 | `queue` | Hold the step on the hub's durable queue. **Not built**; refused by name. |
-| `run_parallel` | `salt.function` only: the job may run beside other jobs on each node, as `halite-hub run --parallel` does ([chapter 12](12-hub-and-nodes.md)). Without it the job waits its turn. `true` on a state step, or on a `salt.function` step that names a `state.*` function, is refused when the orchestration compiles: a state run always runs alone on a node. |
+| `run_parallel` | `salt.function` only: the job may run beside other jobs on each node, as `halostat-hub run --parallel` does ([chapter 12](12-hub-and-nodes.md)). Without it the job waits its turn. `true` on a state step, or on a `salt.function` step that names a `state.*` function, is refused when the orchestration compiles: a state run always runs alone on a node. |
 
 `run_parallel` is not the per-state option `parallel` (SPEC section 11.7).
 That one asks the hub to run steps at the same time; `run_parallel` asks how
@@ -177,11 +177,11 @@ orchestration is not permission to run whatever it happens to name.
 
 | Command | Does |
 |---|---|
-| `halite-hub orch lint <sls> [--pillar '<json>']` | Compile the file and list its steps without running anything. |
-| `halite-hub orch run <sls> [--pillar '<json>'] [--test]` | Run it. |
-| `halite-hub orch show <jid>` | The timeline of a run: each step, its status, the job it made. |
-| `halite-hub orch list [--limit N]` | Recent runs. |
-| `halite-hub orch resume <jid> --from <step>` | Restart a failed run from a named step. |
+| `halostat-hub orch lint <sls> [--pillar '<json>']` | Compile the file and list its steps without running anything. |
+| `halostat-hub orch run <sls> [--pillar '<json>'] [--test]` | Run it. |
+| `halostat-hub orch show <jid>` | The timeline of a run: each step, its status, the job it made. |
+| `halostat-hub orch list [--limit N]` | Recent runs. |
+| `halostat-hub orch resume <jid> --from <step>` | Restart a failed run from a named step. |
 
 `orch lint` catches syntax and unknown step parameters, one error per
 problem:
@@ -201,7 +201,7 @@ report what they would change, because a state honours test mode by contract
 dispatched at all** in a test run; they say what they would have done:
 
 ```
-$ halite-hub orch run rolling-update --test --pillar '{"version":"1.2"}'
+$ halostat-hub orch run rolling-update --test --pillar '{"version":"1.2"}'
 20261011T190627625174  complete
   ok   announce_start     salt.runner
        Would call the runner event.send.
@@ -240,10 +240,10 @@ says so and exits `3`, which means "the outcome is not known". It is not
 `1`, because nothing failed:
 
 ```
-$ halite-hub orch run migrate-db
-orchestration 20261123T145606730063 is running on the hub; stopping this command does not stop it, and `halite-hub orch show 20261123T145606730063` has its timeline
+$ halostat-hub orch run migrate-db
+orchestration 20261123T145606730063 is running on the hub; stopping this command does not stop it, and `halostat-hub orch show 20261123T145606730063` has its timeline
 ^C
-stopped waiting; orchestration 20261123T145606730063 is still running on the hub, and `halite-hub orch show 20261123T145606730063` has its timeline
+stopped waiting; orchestration 20261123T145606730063 is still running on the hub, and `halostat-hub orch show 20261123T145606730063` has its timeline
 ```
 
 `orch show <jid>` then shows how far the run has got, and its outcome when
@@ -261,7 +261,7 @@ command waited on the one request that started the run, and an operator
 request has 30 seconds: a longer run failed in the terminal with `context
 deadline exceeded` while it carried on on the hub.
 
-`halite-hub runner state.orchestrate`, `state.orch` and `state.orch_resume`
+`halostat-hub runner state.orchestrate`, `state.orch` and `state.orch_resume`
 wait the same way, and exit the same way, `3` included. They print the
 runner's answer, not a timeline, as `runner` always has. Name `async=true`
 yourself and the command prints the started run, with its JID, and does
@@ -275,8 +275,8 @@ Make the verification step fail (here by checking for a file that does not
 exist) and run it:
 
 ```
-$ halite-hub orch run rolling-fail --pillar '{"version":"1.3"}'
-orchestration 20261011T190639505610 is running on the hub; stopping this command does not stop it, and `halite-hub orch show 20261011T190639505610` has its timeline
+$ halostat-hub orch run rolling-fail --pillar '{"version":"1.3"}'
+orchestration 20261011T190639505610 is running on the hub; stopping this command does not stop it, and `halostat-hub orch show 20261011T190639505610` has its timeline
 20261011T190639505610  failed
   ok   announce_start     salt.runner
   ok   rehearse_web       salt.state      job … on 2 node(s)
@@ -300,7 +300,7 @@ Now you fix the cause (in the lab, create the file the check wanted), and
 rather than starting over, **resume from the failed step**:
 
 ```
-$ halite-hub orch resume 20261011T190639505610 --from verify_web --pillar '{"version":"1.3"}'
+$ halostat-hub orch resume 20261011T190639505610 --from verify_web --pillar '{"version":"1.3"}'
 20261011T190640964052  complete
 resumed 20261011T190639505610 from step verify_web
   skip announce_start     salt.runner
@@ -325,7 +325,7 @@ happened), and so is a resume whose `--pillar` is not the override the run
 was started with (the carried-forward steps were made under different data).
 
 Every run is a first-class record: `orch list` shows them, `orch show <jid>`
-the timeline, and the job each step started is in `halite-hub jobs`.
+the timeline, and the job each step started is in `halostat-hub jobs`.
 
 ### When the hub stops mid-run
 
@@ -335,7 +335,7 @@ it got. `orch show` of such a run lists the steps that finished, and the
 step that was out on the fleet as `wait`:
 
 ```
-$ halite-hub orch show 20261123T022725922865
+$ halostat-hub orch show 20261123T022725922865
 20261123T022725922865  interrupted
   ok   step1                        salt.function        job 20261123T022725926329 on 1 node(s)
        cmd.run ran on 1 node(s).
@@ -357,7 +357,7 @@ never sent again. For the step that was out, choose:
   for about ten seconds, so a hub back within that gets it. If every node
   has answered, the step is carried
   forward with the outcome those returns make. If a node has not, the
-  resume is refused and names the job: read `halite-hub jobs show <jid>`,
+  resume is refused and names the job: read `halostat-hub jobs show <jid>`,
   then wait and resume again, or resume `--from step3`.
 
 If the hub stopped in the instant between deciding to send a step's job
@@ -383,18 +383,18 @@ system. This one, `approval-gate.sls`, pauses until someone says go:
 # seconds. Whoever approves -- a person, a chat bot, a ticketing system
 # through the API's webhook -- sends the event:
 #
-#     halite-hub runner event.send tag=halite/audit/approved data='{"by":"ed"}'
+#     halostat-hub runner event.send tag=halostat/audit/approved data='{"by":"ed"}'
 request_approval:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/approval_requested
+        tag: halostat/audit/approval_requested
         data:
           change: "widen the connection pool"
 
 wait_for_approval:
   salt.wait_for_event:
-    - name: halite/audit/approved
+    - name: halostat/audit/approved
     - timeout: 120
     - require:
       - salt: request_approval
@@ -416,7 +416,7 @@ Run in the lab, with an approval sent four seconds after it started:
   ok   request_approval    salt.runner     job 20261011T190654262810
        event.send ran on the hub.
   ok   wait_for_approval   salt.wait_for_event
-       An event matching "halite/audit/approved" arrived: halite/audit/approved.
+       An event matching "halostat/audit/approved" arrived: halostat/audit/approved.
   ok   proceed             salt.function   job 20261011T190658256828 on 2 node(s)
        test.echo ran on 2 node(s).
 ```
@@ -427,17 +427,17 @@ and with nobody approving and a 3-second timeout:
 20261011T190703308229  failed
   ok   request_approval    salt.runner
   FAIL wait_for_approval   salt.wait_for_event
-       No event matching "halite/audit/approved" arrived within the timeout.
+       No event matching "halostat/audit/approved" arrived within the timeout.
   skip proceed             salt.function
        This state was skipped because wait_for_approval (salt.wait_for_event) failed.
 ```
 
 The wait counts only events that arrive *after* it begins, so history cannot
-satisfy it. The approver can be a person with `halite-hub runner
+satisfy it. The approver can be a person with `halostat-hub runner
 event.send`, a chat integration, or an external system posting to the API's
 webhook ([chapter 27](27-http-api.md)). The same step can wait for a node
-to report back after a reboot (`halite/node/<id>/start`), or for a
-deployment to announce `halite/node/*/deploy/finished`.
+to report back after a reboot (`halostat/node/<id>/start`), or for a
+deployment to announce `halostat/node/*/deploy/finished`.
 
 ## Starting orchestrations automatically
 
@@ -467,10 +467,10 @@ your own machine, from your own checkout, and sign every step that sends a
 job. The hub never holds the key.
 
 ```sh
-halite-hub orch plan rolling-update --tree ~/estate/state --pillar '{"version":"1.2"}' \
+halostat-hub orch plan rolling-update --tree ~/estate/state --pillar '{"version":"1.2"}' \
     --sign-key signer/ops.key --out rolling-update.plan.json
-halite-hub orch plan show rolling-update.plan.json
-halite-hub orch run rolling-update --pillar '{"version":"1.2"}' --plan rolling-update.plan.json
+halostat-hub orch plan show rolling-update.plan.json
+halostat-hub orch run rolling-update --pillar '{"version":"1.2"}' --plan rolling-update.plan.json
 ```
 
 `orch plan` takes `--sign-key <path>` or `--sign-extension <path>`, not both.
@@ -520,7 +520,7 @@ change and the rollback `onfail`-ing it.
 before the apply.
 
 **Fan-in.** A reboot or a long task started on many nodes, followed by a
-wait for each node's `halite/node/<id>/start` event.
+wait for each node's `halostat/node/<id>/start` event.
 
 **Keep orchestrations small.** One procedure, one file. Share common steps
 the way you share states: with `include` and templates. Pass differences

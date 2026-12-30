@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Every fixture below is firewall-cmd's real output, captured on
@@ -37,7 +37,7 @@ const firewalldSourcesSample = "192.0.2.0/24 198.51.100.7/24 2001:db8::/32\n"
 // unquoted. It comes back with every value quoted -- the whole reason
 // membership is asked of `--query-rich-rule` (both hosts, same bytes).
 const firewalldRichRulesSample = `rule family="ipv4" source address="192.0.2.0/24" service name="ssh" accept
-rule family="ipv4" source address="192.0.2.0/24" port port="8443" protocol="tcp" log prefix="halite test" level="info" limit value="3/m" accept
+rule family="ipv4" source address="192.0.2.0/24" port port="8443" protocol="tcp" log prefix="halostat test" level="info" limit value="3/m" accept
 `
 
 const firewalldRichRuleAsGiven = "rule family=ipv4 source address=192.0.2.0/24 service name=ssh accept"
@@ -131,7 +131,7 @@ func TestFirewalldListingsSplitTheWayFirewallCmdPrintsThem(t *testing.T) {
 	if len(rules) != 2 {
 		t.Fatalf("rich rules split into %d, want 2 (one per line, not per word): %q", len(rules), rules)
 	}
-	if !strings.Contains(rules[1], `log prefix="halite test"`) {
+	if !strings.Contains(rules[1], `log prefix="halostat test"`) {
 		t.Errorf("the second rule lost its quoted, space-bearing prefix: %q", rules[1])
 	}
 	if got := firewalldLines(firewalldEmptySample); len(got) != 0 {
@@ -288,7 +288,7 @@ func TestFirewalldRefusesAZoneNameFirewallCmdWouldTurnIntoAPath(t *testing.T) {
 			t.Errorf("new_zone(%q) ran %q before refusing", bad, runner.RanCommands())
 		}
 	}
-	for _, good := range []string{"halite-test", "nm-shared", "public", "a_b"} {
+	for _, good := range []string{"halostat-test", "nm-shared", "public", "a_b"} {
 		if err := firewalldZoneName(good); err != nil {
 			t.Errorf("%q refused: %v", good, err)
 		}
@@ -298,16 +298,16 @@ func TestFirewalldRefusesAZoneNameFirewallCmdWouldTurnIntoAPath(t *testing.T) {
 func TestFirewalldNewZoneReloadsUnlessToldNot(t *testing.T) {
 	zones := firewalldArgv("--permanent", "--get-zones")
 	c, runner := firewalldCtx(false, map[string]exec.Result{zones: {Stdout: firewalldZonesSample}})
-	if _, err := firewalldCall(c, "new_zone", value.MapOf("zone", "halite-t")); err != nil {
+	if _, err := firewalldCall(c, "new_zone", value.MapOf("zone", "halostat-t")); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{zones, firewalldArgv("--permanent", "--new-zone=halite-t"), firewalldArgv("--reload")}
+	want := []string{zones, firewalldArgv("--permanent", "--new-zone=halostat-t"), firewalldArgv("--reload")}
 	if got := runner.RanCommands(); strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Errorf("ran %q, want %q", got, want)
 	}
 
 	c, runner = firewalldCtx(false, map[string]exec.Result{zones: {Stdout: firewalldZonesSample}})
-	if _, err := firewalldCall(c, "new_zone", value.MapOf("zone", "halite-t", "restart", false)); err != nil {
+	if _, err := firewalldCall(c, "new_zone", value.MapOf("zone", "halostat-t", "restart", false)); err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(strings.Join(runner.RanCommands(), "\n"), "--reload") {
@@ -367,7 +367,7 @@ func TestFirewalldPresentFindsARichRuleFirewalldRespelled(t *testing.T) {
 }
 
 func TestFirewalldPresentCreatesAZoneAndPredictsItFirst(t *testing.T) {
-	z := "halite-t"
+	z := "halostat-t"
 	responses := map[string]exec.Result{
 		firewalldArgv("--permanent", "--get-zones"): {Stdout: firewalldZonesSample},
 	}
@@ -419,7 +419,7 @@ func TestFirewalldPresentCreatesAZoneAndPredictsItFirst(t *testing.T) {
 // captured on both hosts. Pruning removes the range, so a pruning state
 // that believed the query would remove the range and never add the port.
 func TestFirewalldPruneDoesNotTrustARangeThatCoversThePort(t *testing.T) {
-	z := "halite-t"
+	z := "halostat-t"
 	c, runner := firewalldCtx(false, map[string]exec.Result{
 		firewalldArgv("--permanent", "--get-zones"):                        {Stdout: "public " + z + "\n"},
 		firewalldArgv("--permanent", "--zone="+z, "--list-ports"):          {Stdout: firewalldPortsSample},
@@ -460,7 +460,7 @@ func TestFirewalldPresentChecksTheDefaultZoneAndNeverSetsIt(t *testing.T) {
 func TestFirewalldPresentRefusesWhatItDoesNotManage(t *testing.T) {
 	for _, param := range []string{"masquerade", "interfaces", "prune_rich_rules", "port_fwd", "block_icmp"} {
 		c, runner := firewalldCtx(false, nil)
-		res, err := firewalldApply(c, value.MapOf("name", "halite-t", param, true))
+		res, err := firewalldApply(c, value.MapOf("name", "halostat-t", param, true))
 		if err == nil && !res.Failed() {
 			t.Errorf("%s was accepted and silently ignored", param)
 		}
@@ -475,7 +475,7 @@ func TestFirewalldPresentRefusesWhatItDoesNotManage(t *testing.T) {
 // ask would read every absent member as a failure on a real host while
 // passing here. DIVERGENCE 5.114.
 func TestFirewalldCallsAskForTheirExitCode(t *testing.T) {
-	z := "halite-t"
+	z := "halostat-t"
 	c, runner := firewalldCtx(false, map[string]exec.Result{
 		firewalldArgv("--permanent", "--get-zones"):                       {Stdout: "public " + z + "\n"},
 		firewalldArgv("--permanent", "--zone="+z, "--query-service=http"): firewalldNo,

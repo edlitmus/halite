@@ -4,8 +4,8 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
 )
 
 func init() {

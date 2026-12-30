@@ -14,4 +14,4 @@ import "os"
 // the network was denied — the one part of the sandbox that needs no
 // kernel mechanism at all, silently absent on the platform with the
 // least of the rest.
-func NetworkDenied() bool { return os.Getenv("HALITE_EXT_NETWORK") == "deny" }
+func NetworkDenied() bool { return os.Getenv("HALOSTAT_EXT_NETWORK") == "deny" }

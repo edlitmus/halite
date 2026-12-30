@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // Values that would put something other than one address, one port or
@@ -70,13 +70,13 @@ func TestFirewallValidateRefusesValuesThatAreNotValues(t *testing.T) {
 // not even the read, because a rule that cannot be rendered has no
 // business looking at the anchor.
 func TestPFRefusesValuesThatAreNotValuesBeforePfctlRuns(t *testing.T) {
-	pfConf(t, "anchor \"halite\"\n")
+	pfConf(t, "anchor \"halostat\"\n")
 	for _, tc := range firewallValuesThatAreNotValues {
 		if tc.rule.Comment != "" {
 			continue // pf does not write a comment; validate covers it
 		}
 		c, runner := pfFixture(t, map[string]exec.Result{
-			"pfctl -a halite -s rules": {Stdout: ""},
+			"pfctl -a halostat -s rules": {Stdout: ""},
 		})
 		if _, err := pfp.Apply(c, tc.rule, false, false); err == nil {
 			t.Errorf("%s: pf accepted it", tc.what)

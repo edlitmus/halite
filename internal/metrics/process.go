@@ -19,10 +19,10 @@ import (
 // The names are the ones every Prometheus client library uses, so an
 // existing dashboard or alert for a Go service works unchanged -- with
 // one difference. Each series carries a `component` label, because
-// halite-api merges the hub's exposition into its own (Merge), and two
+// halostat-api merges the hub's exposition into its own (Merge), and two
 // unlabelled `process_resident_memory_bytes` lines would be one series
 // written twice, which a scraper rejects whole. It is the same reason
-// halite_build_info has the label.
+// halostat_build_info has the label.
 //
 // A process family is registered only where this build can read it, and
 // that is decided by reading it once here. Registering it everywhere and
@@ -48,7 +48,7 @@ import (
 // The CPU and start-time families are what a soak is read from
 // (plan.md section 7, DIVERGENCE 5.993, 5.1005): idle CPU over days is
 // rate(process_cpu_seconds_total), and a restart inside one build is
-// process_start_time_seconds changing, which halite_build_info cannot
+// process_start_time_seconds changing, which halostat_build_info cannot
 // show. The start time is the kernel's own record on every platform
 // that has a reader, never the moment this package initialised.
 //
@@ -104,7 +104,7 @@ func (r *Registry) Process(component string) {
 		func() (float64, bool) { return float64(runtime.NumGoroutine()), true })
 	// Created, not live: the runtime does not count live threads, and
 	// it destroys a thread only when a goroutine exits locked to one,
-	// which halite does not do. So for this program the two are the same
+	// which halostat does not do. So for this program the two are the same
 	// number, and this is the one the runtime can give without asking
 	// the kernel. It is also what every Go client library exports under
 	// this name.

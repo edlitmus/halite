@@ -10,7 +10,7 @@ import (
 
 // Store is the extension cache: `<dir>/<name>/<version>`.
 //
-// SPEC 24.4 puts it at `/var/lib/halite/ext/<name>/<version>`, and the
+// SPEC 24.4 puts it at `/var/lib/halostat/ext/<name>/<version>`, and the
 // layout is the point rather than the path: an extension is identified
 // by name and version everywhere — in a pin, in the cache, and in
 // `sys.list_extensions` — so the three cannot disagree about which

@@ -12,16 +12,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fnmatch"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/orchplan"
-	"github.com/edlitmus/halite/internal/runner"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fnmatch"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/orchplan"
+	"github.com/halostat/halostat/internal/runner"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // OrchRequest is one orchestration to run.
@@ -484,7 +484,7 @@ func (s *Server) resumeSeed(req OrchRequest, compiled *state.Compiled, run *Orch
 func (s *Server) inFlightOutcome(orch *orchRunner, of job.ID, ch *state.Chunk, step *OrchStep) (states.Result, error) {
 	unknown := func(why string) error {
 		return fmt.Errorf("step %q of %s was in flight when its hub stopped, as job %s, and %s; "+
-			"`halite-hub jobs show %s` says what the nodes returned. Resume --from %s to run it again, "+
+			"`halostat-hub jobs show %s` says what the nodes returned. Resume --from %s to run it again, "+
 			"or wait for the job and resume again", ch.ID, of, step.JID, why, step.JID, ch.ID)
 	}
 	if step.JID == "" {
@@ -492,7 +492,7 @@ func (s *Server) inFlightOutcome(orch *orchRunner, of job.ID, ch *state.Chunk, s
 		// learning the jid: the job may have gone or not, and nothing
 		// links it to this step to look it up by.
 		return states.Result{}, fmt.Errorf("step %q of %s was being dispatched when its hub stopped, so "+
-			"whether its job reached a node is not recorded; `halite-hub jobs list` shows the jobs sent "+
+			"whether its job reached a node is not recorded; `halostat-hub jobs list` shows the jobs sent "+
 			"around %s. Resume --from %s to run it again", ch.ID, of,
 			step.Started.UTC().Format(time.RFC3339), ch.ID)
 	}

@@ -4,14 +4,14 @@ import (
 	"fmt"
 	"strconv"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // failClosedBooleans are the boolean keys whose reader takes a value it
 // cannot read as true rather than as the default, because the default is
 // the unsafe side. Only `quiesce` is one: a node that was asked to stop
 // automation and could not read the request must not run everything
-// (cmd/halite-node/quiesce.go). The loader's warning has to say what the
+// (cmd/halostat-node/quiesce.go). The loader's warning has to say what the
 // reader does, so the two are listed together here.
 var failClosedBooleans = map[string]bool{"quiesce": true}
 

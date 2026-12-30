@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
+	"github.com/halostat/halostat/internal/account"
 )
 
 // accountsOnDisk gives the lab an account file on disk, read the way
@@ -189,7 +189,7 @@ func TestADisabledAccountsEventStreamEnds(t *testing.T) {
 	write := accountsOnDisk(t, l, accountsYAML(t, "ed"))
 	out := l.login(t, "ed", "hunter2")
 	lines, ended := openSSE(t, l, out.Token)
-	awaitLine(t, lines, "event: halite/job/")
+	awaitLine(t, lines, "event: halostat/job/")
 
 	write(accountsYAML(t, "ed disabled: true"))
 	awaitEnd(t, ended, 3*time.Second, "its account was disabled")
@@ -221,7 +221,7 @@ func TestAnAccountFileReadMidWriteRevokesNothing(t *testing.T) {
 	full := accountsYAML(t, "ed")
 	for name, torn := range map[string]string{
 		"empty":               "",
-		"the comment header":  "# /etc/halite/accounts.yaml   mode 0600\n#\n",
+		"the comment header":  "# /etc/halostat/accounts.yaml   mode 0600\n#\n",
 		"the first line":      "accounts:\n",
 		"the first line, cut": "accounts:",
 	} {
@@ -254,7 +254,7 @@ func TestAStreamThatReadsAnAccountFileMidWriteRevokesNothing(t *testing.T) {
 	write := accountsOnDisk(t, l, full)
 	out := l.login(t, "ed", "hunter2")
 	lines, ended := openSSE(t, l, out.Token)
-	awaitLine(t, lines, "event: halite/job/")
+	awaitLine(t, lines, "event: halostat/job/")
 
 	write("")
 	awaitEnd(t, ended, 3*time.Second, "its account file was read mid-write")

@@ -3,8 +3,8 @@ package log
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/config"
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/config"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 // Overrides are the command line's say over the configuration file: the

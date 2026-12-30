@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 func relayBoundServer(t *testing.T, globs map[string][]string) *Server {

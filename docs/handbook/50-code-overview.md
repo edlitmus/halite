@@ -5,14 +5,14 @@
 <!-- index: source code; repository layout; cmd; internal; ext; tools; contrib; vendor; dependency allowlist; golang.org/x/sys; reproducible build; Makefile; make check; BSD make; build flags; trimpath; CGO_ENABLED; no cgo; comments; DIVERGENCE; SPEC; where to start -->
 
 This part of the handbook is for someone who wants to read, audit, change or
-extend halite itself. It assumes you know what halite does (Parts I to VII) and
+extend halostat itself. It assumes you know what halostat does (Parts I to VII) and
 tells you where each thing lives. The package-by-package reference, generated
 from the source, follows the three walkthroughs in this part.
 
 ## What is here
 
 ```
-cmd/             the programs: halite-node, halite-hub, halite-api, and three reference extensions
+cmd/             the programs: halostat-node, halostat-hub, halostat-api, and three reference extensions
 ext/             the public package an extension author imports (the only non-internal package)
 internal/        everything else: some eighty packages
 tools/           release and documentation machinery that ships in no binary
@@ -89,7 +89,7 @@ separate shells. On macOS `/usr/bin/make` is GNU make 3.81, which ignores `!=`
 silently, so the build and install targets refuse to run under it
 (`bmake` or `gmake`).
 
-Live tests are named `TestLive*`, are gated on `HALITE_SYSTEM_LIVE=1` and
+Live tests are named `TestLive*`, are gated on `HALOSTAT_SYSTEM_LIVE=1` and
 usually root, and skip with a message saying why: a test that skips is not a
 test that ran. CI (`.github/workflows/ci.yml`) runs unit, race, formatting,
 policy, cross-builds, reproducibility, the Salt differential and FIPS on

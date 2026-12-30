@@ -2,7 +2,7 @@
 
 <!-- abstract: Running a tree against a whole fleet: how changes flow from git to machines, scheduling, drift reports, rollouts, promotion and failure handling. -->
 <!-- kind: guide -->
-<!-- index: configuration management; gitops; change workflow; continuous convergence; scheduled highstate; schedule; cron; splay; startup_states; drift report; compliance; canary; rollout; promotion; staging; failure triage; check-tree; halite.node -->
+<!-- index: configuration management; gitops; change workflow; continuous convergence; scheduled highstate; schedule; cron; splay; startup_states; drift report; compliance; canary; rollout; promotion; staging; failure triage; check-tree; halostat.node -->
 
 The earlier chapters taught the parts: a tree, the hub that serves it,
 the command that applies it. This chapter is how they combine into an
@@ -15,7 +15,7 @@ changes, and what you do when it goes wrong.
 | | Pull | Push |
 |---|---|---|
 | Who starts it | The **node**, on its own schedule | An **operator**, or a reactor, from the hub |
-| Command | `schedule:` in `node.yaml`, or a timer calling `halite-node state apply` | `halite-hub run <target> state.apply` |
+| Command | `schedule:` in `node.yaml`, or a timer calling `halostat-node state apply` | `halostat-hub run <target> state.apply` |
 | Good for | Continuous convergence; drift repair; machines that must keep working with the hub down | Deliberate changes; urgent fixes; rollouts with batches and safe limits |
 | Cost | Every node runs the same schedule; spread it with `splay` | You decide when; you must remember to |
 
@@ -83,7 +83,7 @@ for platform in Debian:Linux:Debian RedHat:Linux:RedHat FreeBSD:FreeBSD:FreeBSD;
         "$kernel" "$os_family" "$os" > "$cfg"
 
     for id in web1.example.com db1.example.com; do
-        if halite-node state show_lowstate --local \
+        if halostat-node state show_lowstate --local \
             --file-root "$states" --pillar-root "$pillar" \
             --root "$tmp" --config "$cfg" --id "$id" --out quiet 2> "$tmp/err"; then
             echo "ok    $os_family $id"
@@ -114,7 +114,7 @@ that receive that state and names the file and line:
 
 ```
 FAIL  Debian web1.example.com
-      halite: state compilation failed with 1 error(s):
+      halostat: state compilation failed with 1 error(s):
         …/webserver/nginx.sls:4:3 [nginx]: the pkg state module has no function
         "instaled"; it provides installed, latest, purged, removed
 ok    Debian db1.example.com
@@ -167,13 +167,13 @@ For a convergence loop you may prefer every 30 minutes:
 
 The machine's own scheduler does the job equally well, and there is an
 argument for leaving it there: one less thing in the agent, and every
-operator can read a crontab. `contrib/systemd/halite-highstate.timer`
-runs `halite-node state apply --local` with `RandomizedDelaySec`, and the
+operator can read a crontab. `contrib/systemd/halostat-highstate.timer`
+runs `halostat-node state apply --local` with `RandomizedDelaySec`, and the
 service carries `SuccessExitStatus=0 2` so a converged run is not a failed
-unit; on FreeBSD, `contrib/rc.d/halite_highstate` and a cron line do the
+unit; on FreeBSD, `contrib/rc.d/halostat_highstate` and a cron line do the
 same. On OpenRC and sysvinit nothing ships, because a cron line alone is
-the whole of it: `halite-node state apply --local --config
-/etc/halite/node.yaml`, with exit status 2 (converged) counted as success. Use the built-in scheduler when you want the schedule to travel with
+the whole of it: `halostat-node state apply --local --config
+/etc/halostat/node.yaml`, with exit status 2 (converged) counted as success. Use the built-in scheduler when you want the schedule to travel with
 the node, to change without a restart, or to catch up after an outage.
 
 ### Converging at boot
@@ -188,7 +188,7 @@ at 3 a.m.
 The hub's view of "is everything as described?" is one command:
 
 ```sh
-halite-hub run '*' state.apply --test --out json | drift-report.sh
+halostat-hub run '*' state.apply --test --out json | drift-report.sh
 ```
 
 Here `drift-report.sh` is a ten-line filter, also in the examples:
@@ -204,12 +204,12 @@ Here `drift-report.sh` is a ten-line filter, also in the examples:
 #     node <TAB> state ID <TAB> what it would do
 #
 # Usage:
-#     halite-hub run '*' state.apply --test --out json | drift-report.sh
+#     halostat-hub run '*' state.apply --test --out json | drift-report.sh
 #
 # In test mode a state's result is null exactly when a real run would change
 # it, so the report is empty on a converged fleet. A node that failed to
 # compile or did not answer has no per-state entries and is not listed here:
-# check halite-hub's exit status as well (1 is a failure, 3 is no answer).
+# check halostat-hub's exit status as well (1 is a failure, 3 is no answer).
 exec jq -r '
     to_entries[]
     | .key as $node
@@ -224,10 +224,10 @@ Run on the lab after one machine's file was edited by hand and another's
 directory was deleted:
 
 ```
-db1.lab   playground_dir        The directory /tmp/halite-lab/db1.lab would be created.
-db1.lab   playground_motd       /tmp/halite-lab/db1.lab/motd would be created: its contents, its mode.
+db1.lab   playground_dir        The directory /tmp/halostat-lab/db1.lab would be created.
+db1.lab   playground_motd       /tmp/halostat-lab/db1.lab/motd would be created: its contents, its mode.
 db1.lab   playground_changelog  The command "echo …" would be run.
-web1.lab  playground_motd       /tmp/halite-lab/web1.lab/motd would be updated: its contents.
+web1.lab  playground_motd       /tmp/halostat-lab/web1.lab/motd would be updated: its contents.
 web1.lab  playground_changelog  The command "echo …" would be run.
 ```
 
@@ -236,7 +236,7 @@ is a converged fleet. Run it on a timer, and alert when it is not empty for
 longer than your convergence interval; that is a *compliance* check that
 needs no agent beyond the one you already have.
 
-The exit status of the `halite-hub run` in the pipeline still tells you
+The exit status of the `halostat-hub run` in the pipeline still tells you
 about nodes that did not answer (`3`) or failed (`1`). Check it too; an
 empty report from a node that never answered is not a clean bill of
 health.
@@ -248,19 +248,19 @@ tree change:
 
 ```sh
 # 1. What would change, everywhere?
-halite-hub run '*' state.apply --test --out json | drift-report.sh
+halostat-hub run '*' state.apply --test --out json | drift-report.sh
 
 # 2. One random web server.
-halite-hub run 'web*' state.apply --subset 1
+halostat-hub run 'web*' state.apply --subset 1
 
 # 3. Check it, the way you would check it by hand.
-halite-hub run 'web*' cmd.run 'curl -fsS localhost/healthz' --subset 1
+halostat-hub run 'web*' cmd.run 'curl -fsS localhost/healthz' --subset 1
 
 # 4. The rest, a quarter at a time, stopping at two failures.
-halite-hub run 'web*' state.apply --batch 25% --batch-wait 30s --batch-safe-limit 2
+halostat-hub run 'web*' state.apply --batch 25% --batch-wait 30s --batch-safe-limit 2
 
 # 5. Confirm convergence.
-halite-hub run '*' state.apply --test --out json | drift-report.sh
+halostat-hub run '*' state.apply --test --out json | drift-report.sh
 ```
 
 When one step needs to wait for a health check before the next batch
@@ -274,7 +274,7 @@ and records every step.
 Two common ways to separate "being tried" from "production":
 
 **Environments.** Give `staging` its own roots (or its own git branch) and
-select it for a run: `halite-hub run 'web*' state.apply --env staging
+select it for a run: `halostat-hub run 'web*' state.apply --env staging
 --test`. Staging roots can fall through to the production ones, holding only
 what differs ([chapter 10](10-top-and-files.md)). Promotion is merging the
 branch.
@@ -294,15 +294,15 @@ A run across many nodes fails in a small number of ways. Work from the
 outside in.
 
 **1. Did every node answer?** Exit `3`, or `dispatched, N outstanding` in
-`halite-hub jobs list`, means some did not. `halite-hub jobs missing <jid>`
-names them. They are off, disconnected or wedged; `halite-hub runner
+`halostat-hub jobs list`, means some did not. `halostat-hub jobs missing <jid>`
+names them. They are off, disconnected or wedged; `halostat-hub runner
 manage.status` says which nodes are connected.
 
 **2. Did every node that answered, succeed?** Exit `1`. The output marks
 failures; for a quick list:
 
 ```sh
-halite-hub run 'web*' state.apply --out json |
+halostat-hub run 'web*' state.apply --out json |
   jq -r 'to_entries[] | .key as $n | .value | to_entries[]
          | select(.value.result == false) | [$n, .value.__id__, .value.comment] | @tsv'
 ```
@@ -311,8 +311,8 @@ halite-hub run 'web*' state.apply --out json |
 node itself, which shows the same thing with full diagnostics:
 
 ```sh
-halite-node doctor
-halite-node state apply --test --log-level debug --log-fmt console
+halostat-node doctor
+halostat-node state apply --test --log-level debug --log-fmt console
 ```
 
 **4. Is it the change or the machine?** If the same state fails on every
@@ -327,7 +327,7 @@ configuration. What a revert cannot undo are actions with side effects in
 the world, such as a database migration run by a `cmd.run`. Guard those
 and think about them before the change, not after.
 
-## Managing halite itself with halite
+## Managing halostat itself with halostat
 
 The agent's own configuration is a file like any other. The example tree
 (`contrib/examples/tree`) manages `node.yaml` (including its schedule),
@@ -336,8 +336,8 @@ extension publishing from pillar, restarting the agent a little after a
 change so it does not stop the very job that is changing it. It compiles
 for FreeBSD and Linux on every change to the project. Its README says
 what has and has not been run. The deferred restart of the node was run on
-FreeBSD, with this tree's `halite/node.sls`, and on Alpine and Debian with a
-similar state. `halite/node.sls` was not applied on Linux. The hub and API
+FreeBSD, with this tree's `halostat/node.sls`, and on Alpine and Debian with a
+similar state. `halostat/node.sls` was not applied on Linux. The hub and API
 restarts, the renewed certificates and the signer's push are compiled, not
 yet exercised. Copy the tree as a starting point and read that README first.
 

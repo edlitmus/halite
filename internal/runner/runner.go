@@ -14,12 +14,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // StateResult is one chunk's outcome.
@@ -492,10 +492,10 @@ func (r *Runner) execute(ch *state.Chunk, react reaction) states.Result {
 	// is the duration an operator is looking for.
 	span := r.Tracer.StartSpan(tracing.ParentFrom(r.Ctx.Ctx), "state "+ch.Func(), tracing.KindInternal)
 	defer span.End()
-	span.SetAttr("halite.state.id", ch.ID)
-	span.SetAttr("halite.state.fun", ch.Func())
+	span.SetAttr("halostat.state.id", ch.ID)
+	span.SetAttr("halostat.state.fun", ch.Func())
 	if ch.Name != "" {
-		span.SetAttr("halite.state.name", ch.Name)
+		span.SetAttr("halostat.state.name", ch.Name)
 	}
 
 	// The chunk's own runas and umask apply to every command the state
@@ -560,7 +560,7 @@ func (r *Runner) execute(ch *state.Chunk, react reaction) states.Result {
 	// something" is the question a highstate trace is opened to answer,
 	// and a run in which everything converged is a run of spans that all
 	// look the same without it.
-	span.SetAttr("halite.state.changed", res.Changes != nil && res.Changes.Len() > 0)
+	span.SetAttr("halostat.state.changed", res.Changes != nil && res.Changes.Len() > 0)
 	if res.Failed() {
 		span.SetStatus(tracing.StatusError, firstLine(res.Comment))
 	} else {

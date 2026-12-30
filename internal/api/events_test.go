@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // The node an event is about is read from the tag as well as from the
@@ -20,17 +20,17 @@ import (
 // and the envelope carries it only when the hub set one.
 func TestTheNodeIsReadOutOfTheTag(t *testing.T) {
 	cases := map[string]string{
-		"halite/node/web1.example/start":            "web1.example",
-		"halite/beacon/web1.example/diskusage/var":  "web1.example",
-		"halite/key/web1.example/accept":            "web1.example",
-		"halite/job/20260824T1/ret/web1.example":    "web1.example",
-		"halite/job/20260824T1/prog/web1.example/2": "web1.example",
-		"halite/state/20260824T1/web1.example/ok":   "web1.example",
-		"halite/mine/web1.example/update":           "web1.example",
-		"halite/job/20260824T1/new":                 "",
-		"halite/reactor/error":                      "",
-		"halite/presence/change":                    "",
-		"not-a-halite-tag":                          "",
+		"halostat/node/web1.example/start":            "web1.example",
+		"halostat/beacon/web1.example/diskusage/var":  "web1.example",
+		"halostat/key/web1.example/accept":            "web1.example",
+		"halostat/job/20260824T1/ret/web1.example":    "web1.example",
+		"halostat/job/20260824T1/prog/web1.example/2": "web1.example",
+		"halostat/state/20260824T1/web1.example/ok":   "web1.example",
+		"halostat/mine/web1.example/update":           "web1.example",
+		"halostat/job/20260824T1/new":                 "",
+		"halostat/reactor/error":                      "",
+		"halostat/presence/change":                    "",
+		"not-a-halostat-tag":                          "",
 	}
 	for tag, want := range cases {
 		if got := eventbus.NodeOf(&eventbus.Event{Tag: tag}); got != want {
@@ -72,18 +72,18 @@ bindings:
 		web, bot  bool
 	}{
 		// Inside the grant, named in the tag and in the envelope.
-		{"halite/node/web1.example/start", "", true, false},
-		{"halite/beacon/web1.example/diskusage/var", "web1.example", true, false},
+		{"halostat/node/web1.example/start", "", true, false},
+		{"halostat/beacon/web1.example/diskusage/var", "web1.example", true, false},
 		// Outside it.
-		{"halite/node/db1.example/start", "", false, false},
-		{"halite/state/20260824T1/db1.example/ok", "", false, false},
+		{"halostat/node/db1.example/start", "", false, false},
+		{"halostat/state/20260824T1/db1.example/ok", "", false, false},
 		// Not about a node: anyone the policy grants anything sees it.
-		{"halite/reactor/error", "", true, true},
+		{"halostat/reactor/error", "", true, true},
 		// A job's creation is about the nodes it reached, and this one
 		// carries none this reader can place, so it is shown to nobody
 		// short of a target of `*` (issue 886; the stream test next door
 		// reads real payloads).
-		{"halite/job/20260824T1/new", "", false, false},
+		{"halostat/job/20260824T1/new", "", false, false},
 	}
 	for _, c := range cases {
 		e := &eventbus.Event{Tag: c.tag, Node: c.node}
@@ -150,7 +150,7 @@ bindings:
 	}
 	s := &Server{Policy: loaded}
 	token := &apitoken.Token{Principal: "local:delegate", Roles: []string{"delegate"}}
-	for _, tag := range []string{"halite/job/20260824T1/new", "halite/reactor/error"} {
+	for _, tag := range []string{"halostat/job/20260824T1/new", "halostat/reactor/error"} {
 		if s.visible(token, &eventbus.Event{Tag: tag}) {
 			t.Errorf("an act_for-only token sees %q", tag)
 		}
@@ -176,7 +176,7 @@ bindings:
   - principal: 'local:ed'
     roles: ['operator']
 `)
-	hub.eventLines = []string{`{"_tag":"halite/job/20260824T1/new","_offset":"1:1"}`}
+	hub.eventLines = []string{`{"_tag":"halostat/job/20260824T1/new","_offset":"1:1"}`}
 	token := l.login(t, "ed", "hunter2").Token
 
 	conn, err := net.Dial("tcp", strings.TrimPrefix(l.http.URL, "http://"))
@@ -225,7 +225,7 @@ bindings:
 	if _, err := io.ReadFull(reader, payload); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(payload), "halite/job/20260824T1/new") {
+	if !strings.Contains(string(payload), "halostat/job/20260824T1/new") {
 		t.Errorf("the frame carries %s", payload)
 	}
 }

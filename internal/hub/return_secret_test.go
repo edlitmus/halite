@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
-	"github.com/edlitmus/halite/internal/api"
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/account"
+	"github.com/halostat/halostat/internal/api"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Issue 659, and the subsection under DIVERGENCE 5.598: the hub masks
@@ -51,7 +51,7 @@ func (secretSource) Pillar(context.Context, pillar.ExtRequest) (*value.Map, erro
 }
 
 // returnSecretPolicy is read by the hub and by the API. `ed` is the
-// lab's operator; `cert:CN=api` is halite-api, acting for `local:carol`,
+// lab's operator; `cert:CN=api` is halostat-api, acting for `local:carol`,
 // who may run cmd.run and read jobs.
 const returnSecretPolicy = `
 roles:
@@ -124,7 +124,7 @@ func newReturnSecretLab(t *testing.T) *returnSecretLab {
 	catalogued(p)
 	l.server.Policy = p
 
-	// Wired as cmd/halite-hub/pillaropts.go wires it: one set, taught by
+	// Wired as cmd/halostat-hub/pillaropts.go wires it: one set, taught by
 	// OnSecret and read through Secrets.
 	set := redact.New()
 	l.server.Pillar.Ext = []pillar.ExtSource{secretSource{}}

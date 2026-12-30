@@ -7,7 +7,7 @@ import (
 	"sort"
 	"strconv"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Digest is a stable fingerprint of a configuration mapping.
@@ -121,7 +121,7 @@ func writeValue(h sink, v any) {
 // It digests what it is given. The node gives it the arguments after its
 // redactor has run, so for a job whose arguments held a registered secret
 // the digest is not one the hub can compute from its copy; see
-// maxEvidenceField in cmd/halite-node for why that is the right way round.
+// maxEvidenceField in cmd/halostat-node for why that is the right way round.
 // DIVERGENCE 5.592.
 func DigestString(s string) string {
 	sum := sha256.Sum256([]byte(s))

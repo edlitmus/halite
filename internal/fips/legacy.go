@@ -10,13 +10,13 @@ import (
 //
 // SPEC 27.4 said SHA-1 was unavailable in FIPS mode, and it was not:
 // the service runs GODEBUG=fips140=on, which leaves non-approved
-// algorithms reachable (DIVERGENCE 1.10), and halite added no check of
+// algorithms reachable (DIVERGENCE 1.10), and halostat added no check of
 // its own, so `source_hash: md5=…`, `hashutil.md5` and the `md5` and
 // `sha1` template filters all worked on a FIPS host (DIVERGENCE 5.796).
 //
 // What this covers is the uses where an operator chose the digest. The
 // two uses of SHA-1 a standard fixes are not refused, because nothing
-// halite could choose instead would interoperate and neither rests on
+// halostat could choose instead would interoperate and neither rests on
 // collision resistance: RFC 6455's WebSocket accept key and RFC 9562's
 // version 5 UUID (the `uuid` filter). Each names this function in a
 // comment where it is computed. The x509 module's subject key identifier

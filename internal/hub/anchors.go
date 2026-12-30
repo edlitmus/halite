@@ -14,12 +14,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/nodeevidence"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/ratelimit"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/nodeevidence"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/ratelimit"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // AnchorStore is the hub's record of the evidence heads its nodes have
@@ -33,7 +33,7 @@ import (
 // that is a copy of the head somewhere the node cannot write, and this is
 // that copy. Once the hub holds (seq, hash) for a node, a chain that no
 // longer has that hash at that number has been rewritten since, and
-// `halite-node verify-evidence --anchors` says so.
+// `halostat-node verify-evidence --anchors` says so.
 //
 // The receipt is the same idea pointed the other way. The hub signs what
 // it recorded with the enrollment CA's key and the node files the
@@ -57,7 +57,7 @@ import (
 //
 // One nodeevidence.Anchor per line, JSON, appended and never rewritten.
 // JSON lines rather than a record per file or a database because the
-// file is meant to be handed to somebody: `halite-hub evidence anchors`
+// file is meant to be handed to somebody: `halostat-hub evidence anchors`
 // prints it as stored, and an investigator copies it next to a node's
 // chain without anything in between that could reinterpret it.
 type AnchorStore struct {
@@ -72,7 +72,7 @@ type AnchorStore struct {
 	// Warn, when set, is told when a node's file is repaired on load:
 	// an incomplete last line dropped, or a complete one given the
 	// newline it was missing. Optional so that the store can be used
-	// without a logger, as `halite-hub evidence anchors` and the tests
+	// without a logger, as `halostat-hub evidence anchors` and the tests
 	// do; serve sets it.
 	Warn func(msg string, kv ...any)
 
@@ -171,7 +171,7 @@ func OpenAnchorStore(dir string) (*AnchorStore, error) {
 // AnchorPath is where one node's anchors are kept, refusing a name that
 // is not a node identity so that a name cannot become a path.
 //
-// Exported for `halite-hub evidence anchors`, which reads the file
+// Exported for `halostat-hub evidence anchors`, which reads the file
 // without a running hub and must find the one this store writes.
 func AnchorPath(dir, nodeID string) (string, error) {
 	if err := pki.ValidateNodeID(nodeID); err != nil {

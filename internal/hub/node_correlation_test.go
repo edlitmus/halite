@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A chain a node names lands under the node, as its tag does, so that a

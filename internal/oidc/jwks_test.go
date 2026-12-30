@@ -112,7 +112,7 @@ func TestAnUnknownKidCausesOneRefresh(t *testing.T) {
 
 	token := k.signer.token(t, "RS256", goodClaims(clock.Add(time.Hour)))
 	if _, err := Verify(token, set, VerifyOptions{
-		Issuer: "https://idp.example", Audience: "halite",
+		Issuer: "https://idp.example", Audience: "halostat",
 		Now: func() time.Time { return clock },
 	}); err != nil {
 		t.Fatalf("a token signed with a rotated key was refused: %v", err)
@@ -268,7 +268,7 @@ func TestAWithdrawnKeyIsRefusedOnceTheSetExpires(t *testing.T) {
 	k := newKeyServer(t, "k1")
 	clock := time.Now()
 	set := keySetFor(k, func() time.Time { return clock })
-	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halite", Now: func() time.Time { return clock }}
+	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halostat", Now: func() time.Time { return clock }}
 
 	withdrawn := k.signer
 	if _, err := Verify(withdrawn.token(t, "RS256", goodClaims(clock.Add(3*time.Hour))), set, opts); err != nil {
@@ -299,7 +299,7 @@ func TestAnExpiredSetIsKeptWhileTheProviderIsDown(t *testing.T) {
 	k := newKeyServer(t, "k1")
 	clock := time.Now()
 	set := keySetFor(k, func() time.Time { return clock })
-	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halite", Now: func() time.Time { return clock }}
+	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halostat", Now: func() time.Time { return clock }}
 	if err := set.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}
@@ -325,7 +325,7 @@ func TestATokenArrivingMidFetchWaitsForIt(t *testing.T) {
 	k := newKeyServer(t, "k1")
 	clock := time.Now()
 	set := keySetFor(k, func() time.Time { return clock })
-	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halite", Now: func() time.Time { return clock }}
+	opts := VerifyOptions{Issuer: "https://idp.example", Audience: "halostat", Now: func() time.Time { return clock }}
 	if err := set.Refresh(context.Background()); err != nil {
 		t.Fatal(err)
 	}

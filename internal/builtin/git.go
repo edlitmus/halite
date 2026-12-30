@@ -6,10 +6,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerGit installs the git module, driven through the system git
@@ -238,7 +238,7 @@ func gitLatest(c *exec.Context, args *value.Map) (states.Result, error) {
 		if entries, err := os.ReadDir(target); err == nil && len(entries) > 0 &&
 			!states.Bool(args, "force_clone", false) {
 			return states.False(fmt.Sprintf(
-				"%s already exists and is not a checkout; halite will not clone over a directory that has files in it. "+
+				"%s already exists and is not a checkout; halostat will not clone over a directory that has files in it. "+
 					"Set force_clone to do it anyway.", target)), nil
 		}
 		changes := value.MapOf(target, states.Change(nil, "cloned from "+url))

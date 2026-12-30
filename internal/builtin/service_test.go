@@ -3,7 +3,7 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // fakeBootProvider is the minimum serviceProvider bootStateNeedsChange

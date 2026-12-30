@@ -8,13 +8,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerFile installs the file module, which is the largest and the most
@@ -193,7 +193,7 @@ func fileStats(path string) (*value.Map, error) {
 func registerFileStates(r *Registries) {
 	managedParams := []signature.Param{
 		pathParam("The file to manage. Defaults to the state ID."),
-		opt("source", signature.String, "", "A halite:// or salt:// URI, an http(s) URL, or a local path."),
+		opt("source", signature.String, "", "A halostat:// or salt:// URI, an http(s) URL, or a local path."),
 		opt("source_hash", signature.String, "", "Expected digest of the source, as `algorithm=digest`. "+
 			"Required for an http(s) source unless skip_verify is set."),
 		opt("skip_verify", signature.Bool, false, "Skip the source_hash check. Only a source that cannot publish a digest justifies it."),

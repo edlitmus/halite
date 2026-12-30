@@ -192,7 +192,7 @@ func isShard(name string) bool {
 // than the shards failed on it, naming it, rather than reading the job as
 // having no returns. Its content is a JSON string, which is not a return;
 // returnFiles skips it.
-const shardMarker = "returns-are-in-shards-read-by-a-newer-halite.json"
+const shardMarker = "returns-are-in-shards-read-by-a-newer-halostat.json"
 
 // returnFiles lists the return files of a job an earlier build filed, as
 // paths relative to returns/, from both of the layouts before the log:

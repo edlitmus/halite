@@ -1,11 +1,11 @@
-# Local accounts for halite-api. SPEC section 23.2.
+# Local accounts for halostat-api. SPEC section 23.2.
 #
 # Install as accounts.yaml in the configuration root, or point the API's
 # `accounts` setting at it:
 #
-#   FreeBSD and the other BSDs   /usr/local/etc/halite/accounts.yaml
-#   Linux                        /etc/halite/accounts.yaml
-#   Windows                      %PROGRAMDATA%\Halite\accounts.yaml
+#   FreeBSD and the other BSDs   /usr/local/etc/halostat/accounts.yaml
+#   Linux                        /etc/halostat/accounts.yaml
+#   Windows                      %PROGRAMDATA%\Halostat\accounts.yaml
 #
 # These are for break-glass and for automation identities, not the
 # primary operator path. An estate with OIDC or LDAP should have very
@@ -23,8 +23,8 @@
 # 32 random bytes that were never recorded, so no password matches them.
 # They are here so the file parses, not so it works. Replace every one:
 #
-#   halite-api account hash            # prompts, echo off, prints only the hash
-#   halite-api account hash < secret   # or from a pipe, for provisioning
+#   halostat-api account hash            # prompts, echo off, prints only the hash
+#   halostat-api account hash < secret   # or from a pipe, for provisioning
 #
 # The password is read from standard input and never from an argument,
 # which would reach the process table and the shell history.
@@ -34,7 +34,7 @@ accounts:
 
   # An operator. `roles` names roles from policy.yaml; a role that does
   # not exist there grants nothing, silently, so check with
-  # `halite-hub policy show`.
+  # `halostat-hub policy show`.
   #
   # An account's roles are the union of this list and anything
   # policy.yaml binds to `local:<name>`. Either place works; using both
@@ -63,7 +63,7 @@ accounts:
   #
   # A FIPS build cannot check a TOTP code — RFC 6238 is HMAC-SHA-1 —
   # and refuses the login rather than accepting the password alone.
-  # `halite-api serve` names the accounts that locks out at startup.
+  # `halostat-api serve` names the accounts that locks out at startup.
   # SPEC 27.4, and DIVERGENCE 1.10.
   oncall:
     hash: 'pbkdf2-sha512$600000$8EuaDA0h4vm06rpSVMDSuw$XtENe+pZ6dVxCAe14Zu1u60P+Nr0+UCCVhRIB6wg6CIro0JCffIh1ne2WEm7ID5qgXLF5t1FmVToKQLv6e1zhg'

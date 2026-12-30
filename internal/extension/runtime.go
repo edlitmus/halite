@@ -10,10 +10,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/ext"
-	"github.com/edlitmus/halite/internal/bridge"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/ext"
+	"github.com/halostat/halostat/internal/bridge"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // Runtime holds the extensions a node has loaded and running.

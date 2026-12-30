@@ -15,8 +15,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // fakeS3 answers ListObjectsV2 and GET, and checks that every request

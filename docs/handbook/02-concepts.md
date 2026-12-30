@@ -4,7 +4,7 @@
 <!-- kind: concept -->
 <!-- index: glossary; node; hub; api; state; SLS; highstate; top file; grains; pillar; job; jid; return; event; beacon; reactor; orchestration; runner; mine; returner; environment; target; policy; enrollment; extension -->
 
-halite has about two dozen words that carry the whole system. Learn them
+halostat has about two dozen words that carry the whole system. Learn them
 once, here, and every later chapter reads easily. Each is defined briefly
 now and taken apart later; the chapter that does so is linked.
 
@@ -15,18 +15,18 @@ the [glossary](98-glossary.md).
 
 ## The machines
 
-**Node.** A machine halite manages. It runs `halite-node`. Every node has
+**Node.** A machine halostat manages. It runs `halostat-node`. Every node has
 an **ID**, a name that is unique in the fleet and, by default, its fully
 qualified domain name (`web1.example.com`). Targets, certificates, jobs
 and logs all refer to nodes by ID.
 
-**Hub.** The central server, running `halite-hub`. It holds the files and
+**Hub.** The central server, running `halostat-hub`. It holds the files and
 data every node needs, decides who may do what, sends jobs to nodes, and
 keeps the records. A small fleet has one hub. Larger ones add **relays**,
 hubs that sit between a group of nodes and the main hub
 ([chapter 38](38-scaling.md)).
 
-**API.** `halite-api` is a separate program that lets software — a CI
+**API.** `halostat-api` is a separate program that lets software — a CI
 pipeline, a dashboard, a chat bot — do what an operator does with the
 command line. It authenticates callers itself and holds no state
 ([chapter 27](27-http-api.md)).
@@ -65,7 +65,7 @@ SLS" means the states that deal with nginx. SLS names use dots for
 directories: `webserver.nginx` is `webserver/nginx.sls`, or
 `webserver/nginx/init.sls`.
 
-**Module and function.** halite ships a library of modules, each with
+**Module and function.** halostat ships a library of modules, each with
 functions. `file` is a module; `file.managed` is one of its state
 functions. The same module name appears in two places, because a thing
 can be *described* (a state: "make this so") or *asked* (an execution
@@ -124,7 +124,7 @@ thing you keep in version control and treat as the source of truth.
 **Execution function.** A function you ask a node to run *now*, with a
 result you read: `test.ping`, `cmd.run`, `service.restart`, `pkg.version`,
 `status.uptime`. The command line is
-`halite-hub run <target> <function> [arguments]`.
+`halostat-hub run <target> <function> [arguments]`.
 
 **Target.** The set of nodes a command is for. Written as a **glob**
 (`web*`), a list, a regular expression, a grain (`G@os:FreeBSD`), a pillar
@@ -152,7 +152,7 @@ changed, and each state reports what it *would* have changed
 
 ## The automation
 
-**Event.** A small message with a **tag** (`halite/node/web1/start`) and a
+**Event.** A small message with a **tag** (`halostat/node/web1/start`) and a
 body of data, put on the hub's event bus whenever something happens: a
 node connects, a job starts or ends, a key is accepted, a beacon fires.
 You can read the stream live, replay it from a point in the past, or react
@@ -199,7 +199,7 @@ configuration file on every web server.
  1. You edit  states/webserver/nginx.conf.jinja   in your tree, and commit.
  2. The hub serves the new tree (it reads git, or a directory).
  3. A node's schedule says "apply the highstate"  — or you run it:
-        halite-hub run 'web*' state.apply
+        halostat-hub run 'web*' state.apply
  4. The hub checks the policy: may you do this, to these nodes?
  5. The hub resolves 'web*' to the connected nodes that match, assigns a JID,
     records the job, and writes it to each node's open connection.
@@ -210,7 +210,7 @@ configuration file on every web server.
         no  → change it, record what changed
  8. If nginx.conf changed, a `watch` requisite restarts nginx.
  9. The node returns the result.  The hub records it, fires
-    halite/job/<jid>/ret/<node>, and shows you the summary.
+    halostat/job/<jid>/ret/<node>, and shows you the summary.
 10. A reactor listening for that event can start the next thing.
 ```
 
@@ -233,8 +233,8 @@ against missing secrets would report a convergence that never happened
 | `pki_dir` | Where certificates and keys live. |
 | `state_dir` | Durable state: keys on the hub, the evidence chain on a node. |
 | `cache_dir` | Disposable cache. |
-| `halite://`, `salt://` | URIs for files in the served tree. Both mean the same thing. |
-| `halite/...` | The root of every event tag. |
+| `halostat://`, `salt://` | URIs for files in the served tree. Both mean the same thing. |
+| `halostat/...` | The root of every event tag. |
 
 ## Key ideas
 

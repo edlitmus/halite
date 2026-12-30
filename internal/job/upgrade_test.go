@@ -34,7 +34,7 @@ func TestARecordFromBeforeTheSchemaFieldIsAcceptedAndStamped(t *testing.T) {
 	c := newCache(t)
 	j := dispatched(t, c, time.Now(), "web1.example")
 
-	// Strip the marker, as a record written by an older halite has it.
+	// Strip the marker, as a record written by an older halostat has it.
 	path := recordPath(t, c, j.JID)
 	strip(t, path, "schema")
 	if got := rawField(t, path, "schema"); got != nil {
@@ -59,19 +59,19 @@ func TestARecordFromBeforeTheSchemaFieldIsAcceptedAndStamped(t *testing.T) {
 	}
 }
 
-// A record written by a newer halite is readable and is not written
+// A record written by a newer halostat is readable and is not written
 // back.
 //
 // Readable, because `jobs list` on a rolled-back hub should keep
 // working and an operator looking at a job needs to see it. Not
 // writable, because writing it truncates it — and the truncation is
 // exactly what an operator would not find out about.
-func TestARecordFromANewerHaliteIsReadButNotWritten(t *testing.T) {
+func TestARecordFromANewerHalostatIsReadButNotWritten(t *testing.T) {
 	c := newCache(t)
 	j := dispatched(t, c, time.Now(), "web1.example")
 	path := recordPath(t, c, j.JID)
 
-	// What a newer halite left behind: a schema this build does not
+	// What a newer halostat left behind: a schema this build does not
 	// know, and two fields it has never heard of.
 	//
 	// `halite.job/3` rather than `/2`, because `/2` is now a schema this
@@ -126,7 +126,7 @@ func TestARecordFromANewerHaliteIsReadButNotWritten(t *testing.T) {
 
 // The refusal says which record, which schema, and what to do.
 //
-// "this record was written by a newer halite" without the version is an
+// "this record was written by a newer halostat" without the version is an
 // operator reading release notes to work out which one.
 func TestTheForeignRecordRefusalNamesEverythingNeeded(t *testing.T) {
 	c := newCache(t)
@@ -154,7 +154,7 @@ func TestTheForeignRecordRefusalNamesEverythingNeeded(t *testing.T) {
 // Without the marker, this is what happened. Kept as the reason the
 // marker exists.
 //
-// It writes a record the way a newer halite would, round-trips it
+// It writes a record the way a newer halostat would, round-trips it
 // through this build's struct without the schema check, and counts the
 // keys. If this ever stops losing them — because `Job` grew an
 // unknown-field remainder, say — this test is where to say so.

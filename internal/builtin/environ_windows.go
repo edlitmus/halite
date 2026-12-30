@@ -10,8 +10,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winreg"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winreg"
 )
 
 // The two keys Windows keeps the environment in. A session is built from

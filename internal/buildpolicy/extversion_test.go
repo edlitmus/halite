@@ -47,7 +47,7 @@ const extVersionRecord = "testdata/extension-versions.txt"
 //
 //   - The extension's own package and every package of this module it
 //     imports, transitively. The KMS signer's behaviour moved through
-//     internal/awsauth; a digest of cmd/halite-ext-signer-kms alone
+//     internal/awsauth; a digest of cmd/halostat-ext-signer-kms alone
 //     would have passed.
 //   - Every .go file that is not a test, on every platform. Imports are
 //     followed by parsing, not by `go list`, which answers for the
@@ -70,7 +70,7 @@ const extVersionRecord = "testdata/extension-versions.txt"
 //     oversight.
 func TestEveryShippedExtensionVersionMovesWithItsCode(t *testing.T) {
 	root := repoRoot(t)
-	commands, err := filepath.Glob(filepath.Join(root, "cmd", "halite-ext-*"))
+	commands, err := filepath.Glob(filepath.Join(root, "cmd", "halostat-ext-*"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func extensionVersion(t *testing.T, dir string) string {
 // extensionDigest is the digest described on the test.
 func extensionDigest(t *testing.T, root, dir string) string {
 	t.Helper()
-	const module = "github.com/edlitmus/halite"
+	const module = "github.com/halostat/halostat"
 	vendored := vendoredModules(t, root)
 
 	h := sha256.New()

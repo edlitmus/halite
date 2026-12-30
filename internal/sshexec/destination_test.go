@@ -9,14 +9,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // Issue 321, M-14. The destination went on ssh's command line with no
 // `--` in front of it and nothing checked it, and the cache roster takes
 // the host from the `fqdn`, `host` or `nodename` grain the node reports.
 // A node reporting `fqdn: -oProxyCommand=<cmd>` had an ssh older than
-// 9.6 run <cmd> on the hub when an operator ran `halite-hub ssh
+// 9.6 run <cmd> on the hub when an operator ran `halostat-hub ssh
 // --roster cache`. Reproduced with OpenSSH 9.5p1 on FreeBSD 15.1
 // (DIVERGENCE 5.396).
 
@@ -61,7 +61,7 @@ func TestOrdinaryDestinationsAreAccepted(t *testing.T) {
 		{ID: "web1", Host: "10.0.0.7", User: "root"},
 		{ID: "web1", Host: "2001:db8::7"},
 		{ID: "web1", Host: "web1", User: "ed@corp.example"},
-		{ID: "web1", Host: "web1", User: "svc-halite.ops"},
+		{ID: "web1", Host: "web1", User: "svc-halostat.ops"},
 		{ID: "web1", Host: "web1", ProxyJump: "bastion"},
 		{ID: "web1", Host: "web1", ProxyJump: "ed@bastion:2222,inner.example.com"},
 		{ID: "web1", Host: "web1", ProxyJump: "ssh://ed@bastion:2222"},
@@ -85,9 +85,9 @@ func TestTheDestinationFollowsTheEndOfOptions(t *testing.T) {
 		t.Errorf("ssh's command line is %q; want `--`, the destination, the command, at the end", args)
 	}
 
-	args = o.copyArgs(target, "/bin/halite-node", "/var/tmp/halite-thin/x")
-	i = slices.Index(args, "/bin/halite-node")
-	if i < 1 || args[i-1] != "--" || i != len(args)-2 || args[i+1] != "ed@n1.example.com:/var/tmp/halite-thin/x" {
+	args = o.copyArgs(target, "/bin/halostat-node", "/var/tmp/halostat-thin/x")
+	i = slices.Index(args, "/bin/halostat-node")
+	if i < 1 || args[i-1] != "--" || i != len(args)-2 || args[i+1] != "ed@n1.example.com:/var/tmp/halostat-thin/x" {
 		t.Errorf("scp's command line is %q; want `--`, the binary, the destination, at the end", args)
 	}
 }
@@ -104,14 +104,14 @@ func TestAHostileDestinationNeverReachesSSH(t *testing.T) {
 	if err := os.WriteFile(ssh, []byte("#!/bin/sh\ntouch '"+ran+"'\nexit 255\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	binary := filepath.Join(dir, "halite-node")
+	binary := filepath.Join(dir, "halostat-node")
 	if err := os.WriteFile(binary, []byte("binary"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	o := &Options{Binary: binary, SSH: ssh, SCP: ssh, Clean: true}
 	for _, c := range hostile {
 		target := c.target
-		target.ThinDir = "/var/tmp/halite-thin"
+		target.ThinDir = "/var/tmp/halostat-thin"
 		result := o.Run(context.Background(), target, nil)
 		if result.Err == nil || !strings.HasPrefix(result.Err.Error(), "n1: ") {
 			t.Errorf("%s: %v", c.name, result.Err)
@@ -123,7 +123,7 @@ func TestAHostileDestinationNeverReachesSSH(t *testing.T) {
 
 	// And the stand-in does run for a good one, or the above proves
 	// nothing.
-	o.Run(context.Background(), roster.Target{ID: "n1", Host: "n1", ThinDir: "/var/tmp/halite-thin"}, nil)
+	o.Run(context.Background(), roster.Target{ID: "n1", Host: "n1", ThinDir: "/var/tmp/halostat-thin"}, nil)
 	if _, err := os.Stat(ran); err != nil {
 		t.Fatalf("the stand-in ssh never ran for a good target either: %v", err)
 	}

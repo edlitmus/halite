@@ -22,9 +22,9 @@ def try_literal(node):
     except Exception:
         return False, None
 
-# The environment options a case may set, and which halite honours. A test
+# The environment options a case may set, and which halostat honours. A test
 # that sets anything else is dropped: the case would be measuring an
-# environment halite does not have.
+# environment halostat does not have.
 ENV_OPTIONS = {"trim_blocks", "lstrip_blocks", "keep_trailing_newline",
                "variable_start_string", "variable_end_string",
                "block_start_string", "block_end_string",
@@ -32,7 +32,7 @@ ENV_OPTIONS = {"trim_blocks", "lstrip_blocks", "keep_trailing_newline",
 
 def environment_options(node):
     """Environment(lstrip_blocks=True, ...) -> the options, or None if the
-    call sets something outside the set halite implements."""
+    call sets something outside the set halostat implements."""
     if not isinstance(node, ast.Call):
         return None
     f = node.func
@@ -41,7 +41,7 @@ def environment_options(node):
         return None
     # Jinja's Environment takes its delimiters positionally as well as by
     # keyword, and further along the same signature sit line_statement_prefix
-    # and line_comment_prefix, which halite does not have. Reading only the
+    # and line_comment_prefix, which halostat does not have. Reading only the
     # keywords captured the flags and silently dropped the delimiters, so a
     # case ran against the wrong syntax and its difference was recorded as a
     # defect. Any positional argument means the case is not ours to measure.

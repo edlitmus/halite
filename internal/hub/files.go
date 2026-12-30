@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // files serves SPEC 6.2's two file endpoints:
@@ -126,9 +126,9 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, nodeID, env, path 
 	if parent := tracing.Extract(r.Header); parent.IsValid() {
 		span = s.Tracer.StartSpan(parent, "file serve", tracing.KindServer)
 		defer span.End()
-		span.SetAttr("halite.file.env", env)
-		span.SetAttr("halite.file.uri", path)
-		span.SetAttr("halite.node", nodeID)
+		span.SetAttr("halostat.file.env", env)
+		span.SetAttr("halostat.file.uri", path)
+		span.SetAttr("halostat.node", nodeID)
 	}
 
 	resolved, err := s.Files.Resolve(env, path)
@@ -189,13 +189,13 @@ func (s *Server) file(w http.ResponseWriter, r *http.Request, nodeID, env, path 
 		return
 	}
 	w.Header().Set("ETag", `"`+algorithm+":"+digest+`"`)
-	w.Header().Set("X-Halite-Hash", algorithm+":"+digest)
+	w.Header().Set("X-Halostat-Hash", algorithm+":"+digest)
 	w.Header().Set("Content-Type", "application/octet-stream")
-	span.SetAttr("halite.file.bytes", info.Size())
+	span.SetAttr("halostat.file.bytes", info.Size())
 	// Whether the node already had it. This is the attribute the node's
 	// own span cannot carry -- it sits below that seam -- and it is the
 	// one that answers "is this tree being re-sent on every run".
-	span.SetAttr("halite.file.not_modified", matchesETag(r, algorithm, digest))
+	span.SetAttr("halostat.file.not_modified", matchesETag(r, algorithm, digest))
 	http.ServeContent(w, r, info.Name(), info.ModTime(), file)
 }
 

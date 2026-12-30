@@ -28,12 +28,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // Options configure a run.
 type Options struct {
-	// Binary is the static `halite-node` to push, for the target's
+	// Binary is the static `halostat-node` to push, for the target's
 	// platform.
 	Binary string
 	// BinaryFor answers with a binary for a target's platform, when an
@@ -123,7 +123,7 @@ func (o *Options) sshArgs(t roster.Target) []string {
 // It goes on the command line after `--`, and only after checkTarget
 // has passed it. Both are needed. Without `--`, a host of
 // `-oProxyCommand=touch /tmp/x` is an option to an ssh older than 9.6,
-// which runs the command on the hub as whoever ran `halite-hub ssh`; the
+// which runs the command on the hub as whoever ran `halostat-hub ssh`; the
 // cache roster takes the host from a grain the node reports, so the node
 // chooses it (issue 321, M-14). `--` ends that, and checkTarget ends the
 // half `--` cannot reach: an estate whose ssh config says `ProxyCommand
@@ -313,7 +313,7 @@ func (o *Options) binaryFor(t roster.Target) (string, error) {
 		return o.BinaryFor(t)
 	}
 	if o.Binary == "" {
-		return "", fmt.Errorf("agentless mode needs a halite-node binary to push")
+		return "", fmt.Errorf("agentless mode needs a halostat-node binary to push")
 	}
 	return o.Binary, nil
 }
@@ -328,8 +328,8 @@ func (o *Options) binaryFor(t roster.Target) (string, error) {
 // The default `thin_dir` is under `/var/tmp`, which every local account
 // may write to, and the digest is the SHA-256 of a published,
 // reproducible build, so the name is known to anybody who can read the
-// release page. Any account on a target could make `/var/tmp/halite-thin`
-// before halite ever ran there, put an executable in it under the next
+// release page. Any account on a target could make `/var/tmp/halostat-thin`
+// before halostat ever ran there, put an executable in it under the next
 // release's digest, and have the next agentless run execute it as root.
 // `mkdir -p` and `chmod 700`, which were the only preparation, both
 // succeed for root on a directory somebody else made, and leave them its
@@ -350,7 +350,7 @@ func (o *Options) binaryFor(t roster.Target) (string, error) {
 //     account and is not writable by group or others unless it is
 //     sticky, which is what makes `/var/tmp` itself acceptable: in a
 //     sticky directory only an entry's owner may rename or remove it, so
-//     another account cannot swap `halite-thin` for its own;
+//     another account cannot swap `halostat-thin` for its own;
 //   - all of that holds for the path as written *and* for the physical
 //     path a `cd -P` reaches, so a symbolic link anywhere along it is
 //     followed to where it really goes and that is checked too. (FreeBSD's
@@ -395,53 +395,53 @@ func (o *Options) binaryFor(t roster.Target) (string, error) {
 // extended attributes) are not refused. `mktemp` is not POSIX, and is on
 // Linux, FreeBSD and macOS. The tests run these scripts through the
 // test machine's /bin/sh, and through dash, ksh and `bash --posix` when
-// HALITE_TEST_TARGET_SH names them; zsh, which does not split words,
+// HALOSTAT_TEST_TARGET_SH names them; zsh, which does not split words,
 // fails closed.
 const trustFunctions = `set -f
-halite_refuse() {
-	echo "halite: refusing $1: $2" >&2
+halostat_refuse() {
+	echo "halostat: refusing $1: $2" >&2
 	exit 3
 }
-halite_me=$(id -u) || halite_refuse "the cache" "id -u did not say which account this is"
-halite_stat() {
-	halite_line=$(ls -ldn "$1" 2>/dev/null) || return 1
-	set -- $halite_line
-	halite_mode=$1
-	halite_uid=$3
+halostat_me=$(id -u) || halostat_refuse "the cache" "id -u did not say which account this is"
+halostat_stat() {
+	halostat_line=$(ls -ldn "$1" 2>/dev/null) || return 1
+	set -- $halostat_line
+	halostat_mode=$1
+	halostat_uid=$3
 }
-halite_owner() {
-	halite_stat "$1" || halite_refuse "$1" "it cannot be examined"
-	[ "$halite_uid" = 0 ] || [ "$halite_uid" = "$halite_me" ] ||
-		halite_refuse "$1" "it belongs to uid $halite_uid, and only root or the connecting account (uid $halite_me) may own it"
+halostat_owner() {
+	halostat_stat "$1" || halostat_refuse "$1" "it cannot be examined"
+	[ "$halostat_uid" = 0 ] || [ "$halostat_uid" = "$halostat_me" ] ||
+		halostat_refuse "$1" "it belongs to uid $halostat_uid, and only root or the connecting account (uid $halostat_me) may own it"
 }
-halite_private() {
-	case $halite_mode in
-	?????w*|????????w*) halite_refuse "$1" "accounts other than its owner may write to it ($halite_mode)" ;;
-	??????????+*) halite_refuse "$1" "it has an access control list ($halite_mode), which this cannot read" ;;
+halostat_private() {
+	case $halostat_mode in
+	?????w*|????????w*) halostat_refuse "$1" "accounts other than its owner may write to it ($halostat_mode)" ;;
+	??????????+*) halostat_refuse "$1" "it has an access control list ($halostat_mode), which this cannot read" ;;
 	esac
 }
-halite_above() {
-	halite_p=$1
-	while [ "$halite_p" != / ]; do
-		halite_p=$(dirname "$halite_p")
-		halite_owner "$halite_p"
-		case $halite_mode in
+halostat_above() {
+	halostat_p=$1
+	while [ "$halostat_p" != / ]; do
+		halostat_p=$(dirname "$halostat_p")
+		halostat_owner "$halostat_p"
+		case $halostat_mode in
 		l*) ;;
 		?????????[tT]*) ;;
-		*) halite_private "$halite_p" ;;
+		*) halostat_private "$halostat_p" ;;
 		esac
 	done
 }
-halite_trust_dir() {
-	case $1 in /*) ;; *) halite_refuse "$1" "it is not an absolute path" ;; esac
-	halite_above "$1"
-	halite_owner "$1"
-	halite_phys=$(cd -P "$1" 2>/dev/null && pwd -P) ||
-		halite_refuse "$1" "it is not a directory this account can enter"
-	halite_above "$halite_phys"
-	halite_owner "$halite_phys"
-	case $halite_mode in d*) ;; *) halite_refuse "$1" "it is not a directory" ;; esac
-	[ "$2" = owner ] || halite_private "$halite_phys"
+halostat_trust_dir() {
+	case $1 in /*) ;; *) halostat_refuse "$1" "it is not an absolute path" ;; esac
+	halostat_above "$1"
+	halostat_owner "$1"
+	halostat_phys=$(cd -P "$1" 2>/dev/null && pwd -P) ||
+		halostat_refuse "$1" "it is not a directory this account can enter"
+	halostat_above "$halostat_phys"
+	halostat_owner "$halostat_phys"
+	case $halostat_mode in d*) ;; *) halostat_refuse "$1" "it is not a directory" ;; esac
+	[ "$2" = owner ] || halostat_private "$halostat_phys"
 }
 `
 
@@ -471,16 +471,16 @@ func digestCommand(quoted string) string {
 // replaces it.
 func checkScript(dir, remote string) string {
 	return trustFunctions +
-		"halite_dir=" + shellQuote(dir) + "\n" +
-		"halite_bin=" + shellQuote(remote) + "\n" +
-		`if [ ! -e "$halite_dir" ] && [ ! -h "$halite_dir" ]; then echo absent; exit 0; fi
-halite_trust_dir "$halite_dir"
-halite_stat "$halite_bin" || { echo absent; exit 0; }
-case $halite_mode in -*) ;; *) halite_refuse "$halite_bin" "it is not a regular file ($halite_mode)" ;; esac
-halite_owner "$halite_bin"
-halite_private "$halite_bin"
-case $halite_mode in ???x*) ;; *) echo absent; exit 0 ;; esac
-echo present $(` + digestCommand(`"$halite_bin"`) + `)
+		"halostat_dir=" + shellQuote(dir) + "\n" +
+		"halostat_bin=" + shellQuote(remote) + "\n" +
+		`if [ ! -e "$halostat_dir" ] && [ ! -h "$halostat_dir" ]; then echo absent; exit 0; fi
+halostat_trust_dir "$halostat_dir"
+halostat_stat "$halostat_bin" || { echo absent; exit 0; }
+case $halostat_mode in -*) ;; *) halostat_refuse "$halostat_bin" "it is not a regular file ($halostat_mode)" ;; esac
+halostat_owner "$halostat_bin"
+halostat_private "$halostat_bin"
+case $halostat_mode in ???x*) ;; *) echo absent; exit 0 ;; esac
+echo present $(` + digestCommand(`"$halostat_bin"`) + `)
 `
 }
 
@@ -596,9 +596,9 @@ func prepareScript(dir string) string {
 	return trustFunctions +
 		"umask 077\n" +
 		"mkdir -p " + quoted + " || exit 1\n" +
-		"halite_trust_dir " + quoted + " owner\n" +
+		"halostat_trust_dir " + quoted + " owner\n" +
 		"chmod 700 " + quoted + " || exit 1\n" +
-		"halite_trust_dir " + quoted + "\n" +
+		"halostat_trust_dir " + quoted + "\n" +
 		probeScript(dir)
 }
 
@@ -614,24 +614,24 @@ func prepareScript(dir string) string {
 func probeScript(dir string) string {
 	// The probe is made by `mktemp` as well, for the same reason as the
 	// staging file: two runs against one machine used to share the name
-	// `.halite-probe`, and one removed it, or was writing it, while the
+	// `.halostat-probe`, and one removed it, or was writing it, while the
 	// other ran it. CI found that on its first run of the concurrent
 	// test, on Linux, FreeBSD and macOS alike: "chmod: cannot access
-	// '.../.halite-probe': No such file or directory" and, on Linux,
+	// '.../.halostat-probe': No such file or directory" and, on Linux,
 	// "Text file busy" (DIVERGENCE 5.306).
 	//
 	// Written as one script over stdin, because a target's login shell
 	// is not always POSIX and this is already how everything else here
 	// reaches it. `rm` runs whatever happened, so a refused probe does
 	// not leave a file behind.
-	return "halite_probe=$(mktemp " + shellQuote(dir+"/.probe.XXXXXXXX") + ") || exit 2\n" +
-		"printf '#!/bin/sh\\nexit 0\\n' > \"$halite_probe\" && chmod 700 \"$halite_probe\" || " +
-		"{ rm -f \"$halite_probe\"; exit 2; }\n" +
-		"\"$halite_probe\"; status=$?\n" +
-		"rm -f \"$halite_probe\"\n" +
+	return "halostat_probe=$(mktemp " + shellQuote(dir+"/.probe.XXXXXXXX") + ") || exit 2\n" +
+		"printf '#!/bin/sh\\nexit 0\\n' > \"$halostat_probe\" && chmod 700 \"$halostat_probe\" || " +
+		"{ rm -f \"$halostat_probe\"; exit 2; }\n" +
+		"\"$halostat_probe\"; status=$?\n" +
+		"rm -f \"$halostat_probe\"\n" +
 		"[ $status -eq 0 ] || exit $status\n" +
-		"halite_staging=$(mktemp " + shellQuote(dir+"/.partial.XXXXXXXX") + ") || exit 2\n" +
-		"echo staging $halite_staging\n"
+		"halostat_staging=$(mktemp " + shellQuote(dir+"/.partial.XXXXXXXX") + ") || exit 2\n" +
+		"echo staging $halostat_staging\n"
 }
 
 // prepare makes the staging directory, proves that nobody else could

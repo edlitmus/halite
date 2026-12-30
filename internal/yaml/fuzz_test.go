@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SPEC section 31 requires continuous fuzzing of the parser and calls a
@@ -57,7 +57,7 @@ func FuzzParse(f *testing.F) {
 			}
 		}
 		// Whatever came back must be one of the nine types, since the rest
-		// of halite type-switches on exactly those.
+		// of halostat type-switches on exactly those.
 		assertNineTypes(t, v, 0)
 
 		// Encoding it must not panic either, and the result must reparse.
@@ -118,7 +118,7 @@ func FuzzEncodeScalar(f *testing.F) {
 }
 
 // assertNineTypes walks a parsed document and fails on anything outside
-// the nine-type model of SPEC section 6.4. The rest of halite type-switches
+// the nine-type model of SPEC section 6.4. The rest of halostat type-switches
 // on exactly those, so a tenth type reaches a default branch somewhere and
 // is silently rendered with %v.
 func assertNineTypes(t *testing.T, v any, depth int) {

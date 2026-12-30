@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `git.latest` under `--test` writes nothing, and still predicts the move.
@@ -43,8 +43,8 @@ func TestGitLatestUnderTestModeWritesNothing(t *testing.T) {
 		// A committer identity and no global configuration, so the test
 		// does not depend on whose machine it is running on.
 		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=halite", "GIT_AUTHOR_EMAIL=halite@example",
-			"GIT_COMMITTER_NAME=halite", "GIT_COMMITTER_EMAIL=halite@example",
+			"GIT_AUTHOR_NAME=halostat", "GIT_AUTHOR_EMAIL=halostat@example",
+			"GIT_COMMITTER_NAME=halostat", "GIT_COMMITTER_EMAIL=halostat@example",
 			"GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null")
 		out, err := cmd.CombinedOutput()
 		if err != nil {

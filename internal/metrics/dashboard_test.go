@@ -73,7 +73,7 @@ func TestDashboardQueriesNameRegisteredMetrics(t *testing.T) {
 		t.Fatal("no queries were found in the dashboard; this check has stopped checking")
 	}
 
-	named := regexp.MustCompile(`\bhalite_[a-z0-9_]+`)
+	named := regexp.MustCompile(`\bhalostat_[a-z0-9_]+`)
 	checked := 0
 	for _, query := range queries {
 		for _, name := range named.FindAllString(query, -1) {
@@ -123,7 +123,7 @@ var notOnTheDashboard = map[string]string{}
 // test instead of something remembered.
 //
 // Registered families and not the rows of docs/metrics.md, because the
-// first version read the tables and missed halite_reactor_queue_depth,
+// first version read the tables and missed halostat_reactor_queue_depth,
 // which is documented in prose; TestEveryRegisteredMetricIsDocumented
 // already requires every registered family to be documented somewhere, so
 // this one does not need to find the documentation.
@@ -142,7 +142,7 @@ func TestEveryRegisteredFamilyIsOnTheDashboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	onDashboard := map[string]bool{}
-	named := regexp.MustCompile(`\bhalite_[a-z0-9_]+`)
+	named := regexp.MustCompile(`\bhalostat_[a-z0-9_]+`)
 	for _, query := range collectQueries(dash.Panels) {
 		for _, name := range named.FindAllString(query, -1) {
 			// A histogram is queried through the series Prometheus

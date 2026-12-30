@@ -19,7 +19,7 @@ import (
 //
 // It needs a real asymmetric key -- ECC_NIST_P384, SIGN_VERIFY -- that
 // the credentials in the environment may call GetPublicKey and Sign on,
-// named by HALITE_KMS_KEY (an id, an alias or an ARN) in AWS_REGION. Each
+// named by HALOSTAT_KMS_KEY (an id, an alias or an ARN) in AWS_REGION. Each
 // run makes one Sign call, which the account is billed for and
 // CloudTrail records. It is not in fleet.yml: the fleet runners carry
 // no AWS credentials, and a key an ephemeral runner could sign with is
@@ -32,12 +32,12 @@ import (
 // what the release notes will tell an operator to run, and a claim in a
 // release note is held to the same standard as one in code.
 func TestLiveKMSSignsADigestThisBuildVerifies(t *testing.T) {
-	if os.Getenv("HALITE_KMS_LIVE") != "1" {
-		t.Skip("set HALITE_KMS_LIVE=1, HALITE_KMS_KEY and AWS_REGION, with credentials that may Sign with that key; each run makes one billed KMS call")
+	if os.Getenv("HALOSTAT_KMS_LIVE") != "1" {
+		t.Skip("set HALOSTAT_KMS_LIVE=1, HALOSTAT_KMS_KEY and AWS_REGION, with credentials that may Sign with that key; each run makes one billed KMS call")
 	}
-	keyID, region := os.Getenv("HALITE_KMS_KEY"), os.Getenv("AWS_REGION")
+	keyID, region := os.Getenv("HALOSTAT_KMS_KEY"), os.Getenv("AWS_REGION")
 	if keyID == "" || region == "" {
-		t.Fatal("HALITE_KMS_LIVE=1 but HALITE_KMS_KEY or AWS_REGION is empty")
+		t.Fatal("HALOSTAT_KMS_LIVE=1 but HALOSTAT_KMS_KEY or AWS_REGION is empty")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

@@ -7,10 +7,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // pkgProvider is one package manager. `pkg` is a virtual module: the
@@ -66,7 +66,7 @@ func pickPkgProvider(c *exec.Context) (pkgProvider, error) {
 			return p, nil
 		}
 	}
-	return nil, fmt.Errorf("no package manager was found on this node (%s); halite ships providers for apt, zypper, dnf, yum, pkgng, apk, mac_brew_pkg, and chocolatey", runtime.GOOS)
+	return nil, fmt.Errorf("no package manager was found on this node (%s); halostat ships providers for apt, zypper, dnf, yum, pkgng, apk, mac_brew_pkg, and chocolatey", runtime.GOOS)
 }
 
 func registerPkg(r *Registries) {
@@ -215,7 +215,7 @@ func registerPkg(r *Registries) {
 		opt("pkgs", signature.List, nil, "Several packages, optionally with pinned versions."),
 		opt("version", signature.String, "", "A version to pin."),
 		opt("refresh", signature.Bool, false, "Refresh the package metadata before installing."),
-		opt("allow_updates", signature.Bool, false, "Treat a pinned version as a floor rather than an exact match, so a package updated outside halite is left alone."),
+		opt("allow_updates", signature.Bool, false, "Treat a pinned version as a floor rather than an exact match, so a package updated outside halostat is left alone."),
 	}
 
 	r.States.Add(
@@ -745,7 +745,7 @@ func pkgLatestSentence(installPhrase, upgradePhrase string, toInstall, toUpgrade
 //
 //   - The empty string: there is no package with no name, and an empty
 //     element is not something any caller meant.
-//   - A leading `-`: this is the defect. In the argv halite builds --
+//   - A leading `-`: this is the defect. In the argv halostat builds --
 //     options first, operands after, no `--` -- such an element is read
 //     by the tool's option parser before it could be read as a package,
 //     so a name spelled that way could never have been installed as a

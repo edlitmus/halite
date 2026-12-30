@@ -48,11 +48,13 @@ changes what `git describe` reports for everything after it.
 Before tagging, `make check` should be green and `main` should be what
 you are tagging. The version is read from the tag by `git describe`; the
 tag `v0.1.0` stamps the binaries `0.1.0` and names the archives
-`halite-0.1.0-<os>-<arch>`.
+`halostat-0.1.0-<os>-<arch>`.
 
 ## Checking a download
 
-Three things can be checked, each independent of the others.
+Three things can be checked, each independent of the others. Releases up to
+0.9.0 were made under the old name: their archives are `halite-*`, and the
+repository and workflow that attested them are `edlitmus/halite`.
 
 The digest, against the published manifest:
 
@@ -63,8 +65,8 @@ sha256sum --ignore-missing -c SHA256SUMS
 The provenance, which needs the network and Sigstore's trust root:
 
 ```sh
-gh attestation verify halite-0.1.0-linux-amd64.tar.gz --repo edlitmus/halite \
-    --signer-workflow edlitmus/halite/.github/workflows/release.yml \
+gh attestation verify halostat-0.1.0-linux-amd64.tar.gz --repo halostat/halostat \
+    --signer-workflow halostat/halostat/.github/workflows/release.yml \
     --source-ref refs/tags/v0.1.0
 ```
 
@@ -76,28 +78,28 @@ flags hold it to the release workflow, run for that tag.
 
 And, once a release carries them, the detached signatures, which need
 nothing but the public key and an `openssl`. The public key is
-[`contrib/keys/halite-release.pub`](../contrib/keys/halite-release.pub)
+[`contrib/keys/halostat-release.pub`](../contrib/keys/halostat-release.pub)
 in this repository, fingerprint
 `SHA256:cc909f72744db6db8d86b82912b1f6d8de565be67a31969b626b894407152150`
 (the SHA-256 of its DER form,
-`openssl pkey -pubin -in halite-release.pub -outform DER | sha256sum`).
+`openssl pkey -pubin -in halostat-release.pub -outform DER | sha256sum`).
 A signature is ECDSA P-384 over the file's SHA-384 (DIVERGENCE 5.789):
 
 ```sh
-openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
-openssl dgst -sha384 -verify halite-release.pub -signature halite-0.1.0-linux-amd64.tar.gz.sig halite-0.1.0-linux-amd64.tar.gz
+openssl dgst -sha384 -verify halostat-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha384 -verify halostat-release.pub -signature halostat-0.1.0-linux-amd64.tar.gz.sig halostat-0.1.0-linux-amd64.tar.gz
 ```
 
 **And ML-DSA-87, from the first release signed after DIVERGENCE 5.807.**
 Every `.sig` has a second half beside it, `<name>.mldsa87.sig`: pure
 ML-DSA-87 over the file itself, by a second key, whose public half is
-[`contrib/keys/halite-release-mldsa87.pub`](../contrib/keys/halite-release-mldsa87.pub),
+[`contrib/keys/halostat-release-mldsa87.pub`](../contrib/keys/halostat-release-mldsa87.pub),
 fingerprint
 `SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3`.
 It needs OpenSSL 3.5 or later; older ones do not know the algorithm:
 
 ```sh
-openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+openssl pkeyutl -verify -pubin -inkey halostat-release-mldsa87.pub -rawin \
     -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 ```
 
@@ -108,13 +110,13 @@ both verify for every file.
 
 **Releases signed before 5.789** -- v0.1.0 onwards, until the new key
 signs one -- are P-256 over SHA-256, by the key in
-[`contrib/keys/halite-release-p256.pub`](../contrib/keys/halite-release-p256.pub),
+[`contrib/keys/halostat-release-p256.pub`](../contrib/keys/halostat-release-p256.pub),
 fingerprint
 `SHA256:7d7ba7ce8588637565d3c76770e3ff3f51f106b029f1b901287b4c8c16000a2b`.
 Check those with `openssl dgst -sha256` and that key:
 
 ```sh
-openssl dgst -sha256 -verify halite-release-p256.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl dgst -sha256 -verify halostat-release-p256.pub -signature SHA256SUMS.sig SHA256SUMS
 ```
  `tools/relsign`
 refuses a P-256 key outright and no longer verifies them, and nor does
@@ -125,7 +127,7 @@ then running `sha256sum -c` checks every file; the per-file signatures
 are for a site that fetched one archive and not the manifest.
 
 What is inside an archive is in its SBOM,
-`halite-<version>-<os>-<arch>.cdx.json` (CycloneDX 1.5, SPEC 4.3). It is
+`halostat-<version>-<os>-<arch>.cdx.json` (CycloneDX 1.5, SPEC 4.3). It is
 taken from the shipped binaries rather than from the source tree -- the
 module list, toolchain and build settings `go version -m` prints for
 each of the archive's three binaries -- and it names the archive and
@@ -133,28 +135,28 @@ each binary by SHA-256. It is in `SHA256SUMS`, so the attestation and the
 signatures cover it like everything else:
 
 ```sh
-jq -r '.components[] | select(.type == "library") | .purl' halite-0.1.0-linux-amd64.cdx.json
+jq -r '.components[] | select(.type == "library") | .purl' halostat-0.1.0-linux-amd64.cdx.json
 ```
 
 ## Signing a release
 
 **v0.1.0 is the first signed release** (2026-10-10). This project's key
-is in AWS KMS as `alias/halite-release`, and its public half is committed
-as `contrib/keys/halite-release.pub`.
+is in AWS KMS as `alias/halostat-release`, and its public half is committed
+as `contrib/keys/halostat-release.pub`.
 
 **The key is P-384 since 2026-12-07** (DIVERGENCE 5.789.1):
 `arn:aws:kms:us-west-2:499819560179:key/10fa242f-c458-41bc-a8d8-833ada09abd6`,
 `ECC_NIST_P384`, made by the setup below with the old key's policy, and
-`alias/halite-release` moved to it. The P-256 key it replaced is
-`alias/halite-release-p256`, still enabled, and its public half is
-`contrib/keys/halite-release-p256.pub`. No release has been signed with
+`alias/halostat-release` moved to it. The P-256 key it replaced is
+`alias/halostat-release-p256`, still enabled, and its public half is
+`contrib/keys/halostat-release-p256.pub`. No release has been signed with
 the new key yet.
 
 **The ML-DSA-87 key since 2026-12-09** (DIVERGENCE 5.807):
-`alias/halite-release-mldsa87`,
+`alias/halostat-release-mldsa87`,
 `arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325`,
 `ML_DSA_87`, usage `SIGN_VERIFY`, public half
-`contrib/keys/halite-release-mldsa87.pub`. It signs the second half of
+`contrib/keys/halostat-release-mldsa87.pub`. It signs the second half of
 every signature, `<name>.mldsa87.sig`. No release has been signed with
 it yet. What has been shown of it is that it signs and that what it
 signs verifies: `TestLiveKMSSignsWithMLDSA`, on beastie, 2026-12-09
@@ -198,8 +200,8 @@ other curve.
 
 ```sh
 aws kms create-key --key-spec ECC_NIST_P384 --key-usage SIGN_VERIFY \
-    --description 'halite release signing' --tags TagKey=project,TagValue=halite
-aws kms create-alias --alias-name alias/halite-release --target-key-id <the KeyId it printed>
+    --description 'halostat release signing' --tags TagKey=project,TagValue=halostat
+aws kms create-alias --alias-name alias/halostat-release --target-key-id <the KeyId it printed>
 ```
 
 And the ML-DSA-87 key, `ML_DSA_87` with usage `SIGN_VERIFY`. KMS signs
@@ -211,8 +213,8 @@ signature over the whole file. Any other key spec is refused by name.
 
 ```sh
 aws kms create-key --key-spec ML_DSA_87 --key-usage SIGN_VERIFY \
-    --description 'halite release signing, ML-DSA-87' --tags TagKey=project,TagValue=halite
-aws kms create-alias --alias-name alias/halite-release-mldsa87 --target-key-id <the KeyId it printed>
+    --description 'halostat release signing, ML-DSA-87' --tags TagKey=project,TagValue=halostat
+aws kms create-alias --alias-name alias/halostat-release-mldsa87 --target-key-id <the KeyId it printed>
 ```
 
 The key policy should grant `kms:Sign` to the one principal that
@@ -225,8 +227,8 @@ Then the public half, committed so that every operator verifies against
 the same bytes:
 
 ```sh
-make release-pubkey > contrib/keys/halite-release.pub
-make release-pubkey-pq > contrib/keys/halite-release-mldsa87.pub
+make release-pubkey > contrib/keys/halostat-release.pub
+make release-pubkey-pq > contrib/keys/halostat-release-mldsa87.pub
 ```
 
 It prints the key's ARN and fingerprint on standard error. `release-sign`
@@ -241,7 +243,7 @@ the workflow built and attested for it. So the order is: tag, let
 `release.yml` publish, download what it built, sign that, upload the
 signatures. A `dist/` from a local `make dist` is not something to sign
 for upload: its names come from `git describe`, so on a commit with no
-tag of its own they read like `halite-0.12.0-827-g29e75b4f0153-...`,
+tag of its own they read like `halostat-0.12.0-827-g29e75b4f0153-...`,
 with `-dirty` added for a tree with uncommitted changes, and no release
 carries files with those names. Build locally only as the third builder
 described below, on the tagged commit, with a clean tree.
@@ -256,7 +258,7 @@ changelog with no `## <version> — <date>` heading or with entries still under
 `## Unreleased`, and on any other commit it skips and says so. Then push that one tag:
 
 ```sh
-git tag -a <tag> -m 'halite <version>'
+git tag -a <tag> -m 'halostat <version>'
 git push origin <tag>
 ```
 
@@ -270,9 +272,9 @@ on GitHub; `git describe` reads them, which is where a version like
 find the run and wait for all five jobs:
 
 ```sh
-gh run list --repo edlitmus/halite --workflow release.yml --limit 3
-gh run watch <run id> --repo edlitmus/halite
-gh release view <tag> --repo edlitmus/halite
+gh run list --repo halostat/halostat --workflow release.yml --limit 3
+gh run watch <run id> --repo halostat/halostat
+gh release view <tag> --repo halostat/halostat
 ```
 
 Until `gh release view` answers, there is no release to upload to, and
@@ -292,9 +294,9 @@ artifact:
 
 ```sh
 rm -rf dist
-gh run download <run id> --repo edlitmus/halite -n dist-ubuntu-24.04 -D dist
-gh attestation verify dist/halite-0.1.0-linux-amd64.tar.gz --repo edlitmus/halite \
-    --signer-workflow edlitmus/halite/.github/workflows/release.yml \
+gh run download <run id> --repo halostat/halostat -n dist-ubuntu-24.04 -D dist
+gh attestation verify dist/halostat-0.1.0-linux-amd64.tar.gz --repo halostat/halostat \
+    --signer-workflow halostat/halostat/.github/workflows/release.yml \
     --source-ref refs/heads/<the branch the run was dispatched from>
 ```
 
@@ -328,9 +330,9 @@ export AWS_REGION=<region>        # the key's region; KMS keys are regional
 make release-sign
 make release-verify
 gh release upload <tag> dist/SHA256SUMS.sig dist/*.tar.gz.sig dist/*.zip.sig \
-    dist/*.cdx.json.sig --repo edlitmus/halite
+    dist/*.cdx.json.sig --repo halostat/halostat
 gh release upload <tag> dist/SHA256SUMS.mldsa87.sig dist/*.tar.gz.mldsa87.sig \
-    dist/*.zip.mldsa87.sig dist/*.cdx.json.mldsa87.sig --repo edlitmus/halite
+    dist/*.zip.mldsa87.sig dist/*.cdx.json.mldsa87.sig --repo halostat/halostat
 ```
 
 The first upload's globs do not match the second's files -- `*.tar.gz.sig`
@@ -408,7 +410,7 @@ The owner chose option 1 on 2026-11-06. No repository setting changed.
 
 Two callers now run one script, `tools/verify-signatures.sh`. It
 downloads the published release and runs `relsign verify -published`
-against `contrib/keys/halite-release.pub`. `make release-publish` calls
+against `contrib/keys/halostat-release.pub`. `make release-publish` calls
 it before it makes the release public. The `signatures` job in
 `.github/workflows/verify-release.yml` calls it on `release: published`,
 and by dispatch with a tag. The job has no AWS credentials. It uses only
@@ -440,7 +442,7 @@ reference, which holds it to the documentation and not to the service.
 to `openssl`, with a real key:
 
 ```sh
-HALITE_KMS_LIVE=1 HALITE_KMS_KEY=<key id, alias or ARN> AWS_REGION=<region> \
+HALOSTAT_KMS_LIVE=1 HALOSTAT_KMS_KEY=<key id, alias or ARN> AWS_REGION=<region> \
     go test -count=1 -v -run TestLiveKMS ./internal/awskms
 ```
 
@@ -546,7 +548,7 @@ the published checks above passed on what it signed. The key is in an AWS
 account that the workstation used for this work cannot reach.
 
 Before that, less had been shown. `go run ./tools/relsign pubkey` uses the
-KMS client of halite (`internal/awskms`). It ran with temporary credentials
+KMS client of halostat (`internal/awskms`). It ran with temporary credentials
 from `aws configure export-credentials --format env`, so the environment
 held a session token. The request asked the real KMS service for the key of
 an alias that does not exist, in us-east-2. KMS answered

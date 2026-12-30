@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **A job a node cannot read is refused when it is submitted** (issue
@@ -115,13 +115,13 @@ func TestAnEventTooLongForTheStreamIsSentAsAStandIn(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	events := readEvents(t, l.operator(t, "ed"), []string{"halite/node/web1.example/*"})
+	events := readEvents(t, l.operator(t, "ed"), []string{"halostat/node/web1.example/*"})
 	var big, after *eventbus.Event
 	for i := range events {
 		switch events[i].Tag {
-		case "halite/node/web1.example/big":
+		case "halostat/node/web1.example/big":
 			big = &events[i]
-		case "halite/node/web1.example/after":
+		case "halostat/node/web1.example/after":
 			after = &events[i]
 		}
 	}
@@ -136,7 +136,7 @@ func TestAnEventTooLongForTheStreamIsSentAsAStandIn(t *testing.T) {
 	}
 
 	// The bus itself keeps the event whole: the stand-in is the stream's.
-	raw, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halite/node/web1.example/big"}, 10)
+	raw, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halostat/node/web1.example/big"}, 10)
 	if err != nil || len(raw) != 1 {
 		t.Fatalf("reading the bus: %v %d", err, len(raw))
 	}

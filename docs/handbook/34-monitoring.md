@@ -2,7 +2,7 @@
 
 <!-- abstract: What to watch and how: doctor for health, Prometheus metrics from the API and nodes, the numbers that answer most questions, alert rules, logs, the event stream and a dashboard. -->
 <!-- kind: runbook -->
-<!-- index: monitoring; alerting; metrics; Prometheus; /v1/metrics; metrics.show; metrics_listen; halite_hub_nodes_connected; halite_hub_keys_accepted; halite_hub_ca_expiry_seconds; halite_state_changes_total; Grafana dashboard; promtool; doctor; logging; log level; log format; redaction; tracing; OpenTelemetry; SLO; on-call -->
+<!-- index: monitoring; alerting; metrics; Prometheus; /v1/metrics; metrics.show; metrics_listen; halostat_hub_nodes_connected; halostat_hub_keys_accepted; halostat_hub_ca_expiry_seconds; halostat_state_changes_total; Grafana dashboard; promtool; doctor; logging; log level; log format; redaction; tracing; OpenTelemetry; SLO; on-call -->
 
 **Use this runbook to** know, before your users tell you, that the control plane
 is healthy, the fleet is connected, certificates are not about to lapse, and
@@ -34,9 +34,9 @@ Four sources, each with a different job:
 ### Health: `doctor`
 
 ```sh
-halite-hub doctor
-halite-node doctor
-halite-api doctor
+halostat-hub doctor
+halostat-node doctor
+halostat-api doctor
 ```
 
 Each runs the checks that apply to it, prints `pass`, `warn`, `fail` or `skip`
@@ -66,11 +66,11 @@ client:
 
    ```yaml
    scrape_configs:
-     - job_name: halite
+     - job_name: halostat
        scheme: https
        metrics_path: /v1/metrics
-       authorization: { type: Bearer, credentials_file: /etc/prometheus/halite.token }
-       tls_config: { ca_file: /etc/prometheus/halite-api-ca.crt }
+       authorization: { type: Bearer, credentials_file: /etc/prometheus/halostat.token }
+       tls_config: { ca_file: /etc/prometheus/halostat-api-ca.crt }
        static_configs: [{ targets: ['api.example.com:4511'] }]
    ```
 
@@ -78,12 +78,12 @@ The full walkthrough, including the exact grants, is [Metrics](../metrics.md)
 in this handbook. Check by reading the same data by hand:
 
 ```sh
-halite-hub metrics --filter halite_hub_nodes
+halostat-hub metrics --filter halostat_hub_nodes
 ```
 ```
-# HELP halite_hub_nodes_connected Nodes with a live subscribe stream.
-# TYPE halite_hub_nodes_connected gauge
-halite_hub_nodes_connected 3
+# HELP halostat_hub_nodes_connected Nodes with a live subscribe stream.
+# TYPE halostat_hub_nodes_connected gauge
+halostat_hub_nodes_connected 3
 ```
 
 ### 2. Scrape the nodes, if you want node-side metrics
@@ -102,22 +102,22 @@ In the order they usually help:
 
 | Metric | What it says | Alert? |
 |---|---|---|
-| `halite_hub_nodes_connected` vs `halite_hub_keys_accepted` | The gap is machines that should be talking and are not: **the single most useful number** | Yes: gap > N for 10 minutes |
-| `halite_hub_ca_expiry_seconds` | Seconds until the enrolment CA expires. Reaching zero takes the whole estate with it, and nothing renews it | Yes: < 90 days (page at 30) |
-| `halite_hub_keys_expiring` / `_expired` / `halite_hub_soonest_certificate_expiry_seconds` | Node certificates near the end | Yes: any `expired`; `expiring` that does not go to 0 |
-| `halite_hub_keys_pending` | Enrolment requests nobody decided | Ticket if > 0 for a day (manual mode) |
-| `halite_state_changes_total` | States that changed something. Flat on a converged estate; a slope = something re-applied every run | Yes: sustained rate outside a deployment |
-| `rate(halite_jobs_dispatched_total[5m])` by `fun` | What the estate is doing | Graph |
-| `histogram_quantile(0.95, …halite_job_duration_seconds_bucket…)` | Slow functions, and whether it is new | Graph |
-| `halite_jobs_missing_returns`, `halite_jobs_expired_total` | Jobs nodes did not answer | Yes if rising |
-| `halite_hub_evidence_anchors_total{result="conflict"}` | A node whose chain was rewritten, reset or rolled back | **Yes: page** |
-| `halite_pillar_failures_total`, `halite_pillar_ext_failures_total` | Nodes getting no pillar, or missing what a source held | Yes |
-| `halite_reactor_dropped_total`, `halite_reactor_failures_total` | The reactor overflowed or failed | Yes |
-| `halite_beacon_dropped_total` | A node's beacon queue overflowed | Ticket |
-| `halite_authz_decisions_total{result="denied"}` | Denials: someone's role is wrong, or someone is trying | Graph; alert on a sudden rise |
-| `halite_auth_attempts_total{result="throttled"}` | Sustained = somebody guessing at a name or spraying names from one address | Yes |
-| `halite_returns_foreign_schema_total` | A node newer than the hub | Non-zero during an upgrade, zero after |
-| `halite_api_hub_scrape_failures_total` | While this climbs, every `halite_hub_*` panel is empty because the API could not read the hub's half | Yes |
+| `halostat_hub_nodes_connected` vs `halostat_hub_keys_accepted` | The gap is machines that should be talking and are not: **the single most useful number** | Yes: gap > N for 10 minutes |
+| `halostat_hub_ca_expiry_seconds` | Seconds until the enrolment CA expires. Reaching zero takes the whole estate with it, and nothing renews it | Yes: < 90 days (page at 30) |
+| `halostat_hub_keys_expiring` / `_expired` / `halostat_hub_soonest_certificate_expiry_seconds` | Node certificates near the end | Yes: any `expired`; `expiring` that does not go to 0 |
+| `halostat_hub_keys_pending` | Enrolment requests nobody decided | Ticket if > 0 for a day (manual mode) |
+| `halostat_state_changes_total` | States that changed something. Flat on a converged estate; a slope = something re-applied every run | Yes: sustained rate outside a deployment |
+| `rate(halostat_jobs_dispatched_total[5m])` by `fun` | What the estate is doing | Graph |
+| `histogram_quantile(0.95, …halostat_job_duration_seconds_bucket…)` | Slow functions, and whether it is new | Graph |
+| `halostat_jobs_missing_returns`, `halostat_jobs_expired_total` | Jobs nodes did not answer | Yes if rising |
+| `halostat_hub_evidence_anchors_total{result="conflict"}` | A node whose chain was rewritten, reset or rolled back | **Yes: page** |
+| `halostat_pillar_failures_total`, `halostat_pillar_ext_failures_total` | Nodes getting no pillar, or missing what a source held | Yes |
+| `halostat_reactor_dropped_total`, `halostat_reactor_failures_total` | The reactor overflowed or failed | Yes |
+| `halostat_beacon_dropped_total` | A node's beacon queue overflowed | Ticket |
+| `halostat_authz_decisions_total{result="denied"}` | Denials: someone's role is wrong, or someone is trying | Graph; alert on a sudden rise |
+| `halostat_auth_attempts_total{result="throttled"}` | Sustained = somebody guessing at a name or spraying names from one address | Yes |
+| `halostat_returns_foreign_schema_total` | A node newer than the hub | Non-zero during an upgrade, zero after |
+| `halostat_api_hub_scrape_failures_total` | While this climbs, every `halostat_hub_*` panel is empty because the API could not read the hub's half | Yes |
 | `process_open_fds` against `process_max_fds` | A hub holds at least one descriptor for each connected node. A process at the limit cannot open new connections | Yes: ratio > 0.8 |
 | `up` | The scrape itself | Yes |
 
@@ -141,7 +141,7 @@ expiring, an evidence conflict, the hub or API unreachable, a large gap in
 connected nodes. Everything else is a ticket.
 
 ```sh
-promtool check rules halite.rules.yml
+promtool check rules halostat.rules.yml
 ```
 
 ### 5. Import the dashboard
@@ -164,8 +164,8 @@ error (the journal under systemd, a file under rc.d). Fields on every record:
 `jid`, `principal`, `correlation`, `sls`, `state_id`, `file`, `line`.
 
 ```sh
-halite-node connect --log-level debug --log-fmt console       # for a person
-halite-hub serve --log-level info --log-fmt json              # for a collector
+halostat-node connect --log-level debug --log-fmt console       # for a person
+halostat-hub serve --log-level info --log-fmt json              # for a collector
 ```
 
 Levels: `error`, `warn`, `info` (default), `debug`, `trace`. There is one
@@ -175,7 +175,7 @@ value, token and configured secret, and scrubs them from logs, events and error
 messages, so a value cannot escape through a path that forgot. A template that
 fails shows its source line (`debug` shows each file as it renders).
 
-Ship logs to your collector as you do everything else; make sure `halite/…`
+Ship logs to your collector as you do everything else; make sure `halostat/…`
 authorization decisions (they are `info` lines: `job authorized fun=… principal=…
 role=… rule=…`) are retained as long as your audit policy needs.
 
@@ -187,11 +187,11 @@ worth an alert in itself; send them through `event_return`
 
 | Tag | Means |
 |---|---|
-| `halite/reactor/error`, `halite/reactor/overflow`, `halite/reactor/loop` | A reaction failed, the queue overflowed, a causality chain was broken |
-| `halite/node/*/evidence/conflict` | A node's evidence head contradicts the hub's |
-| `halite/key/**` | Accepting, rejecting, revoking or deleting a key through the hub's runners (`key.accept` and the rest), and renewals: an audit trail of those. A `halite-hub keys` command run at a terminal publishes the same event, with `via: terminal` in its data (run on `main` at `f926c1fa` for `revoke` and `delete`) |
-| `halite/beacon/**` | Whatever your beacons were set to notice |
-| `halite/error/**` | A structured error worth reacting to |
+| `halostat/reactor/error`, `halostat/reactor/overflow`, `halostat/reactor/loop` | A reaction failed, the queue overflowed, a causality chain was broken |
+| `halostat/node/*/evidence/conflict` | A node's evidence head contradicts the hub's |
+| `halostat/key/**` | Accepting, rejecting, revoking or deleting a key through the hub's runners (`key.accept` and the rest), and renewals: an audit trail of those. A `halostat-hub keys` command run at a terminal publishes the same event, with `via: terminal` in its data (run on `main` at `f926c1fa` for `revoke` and `delete`) |
+| `halostat/beacon/**` | Whatever your beacons were set to notice |
+| `halostat/error/**` | A structured error worth reacting to |
 
 ### 8. Tracing (optional)
 
@@ -206,13 +206,13 @@ You are monitoring the estate when you can answer, in under a minute and from
 your own tools:
 
 1. **How many nodes are connected, and how many should be?**
-   (`halite_hub_nodes_connected`, `halite_hub_keys_accepted`.)
+   (`halostat_hub_nodes_connected`, `halostat_hub_keys_accepted`.)
 2. **When does the CA expire, and when does the soonest node certificate?**
-3. **Is anything not converging?** (`halite_state_changes_total`.)
+3. **Is anything not converging?** (`halostat_state_changes_total`.)
 4. **Did anyone do something unexpected in the last hour?** (the event stream,
-   `halite/key/**`, the job cache.)
+   `halostat/key/**`, the job cache.)
 5. And you have **proved an alert fires**: stop a lab node and watch
-   `halite_hub_nodes_connected` fall below `keys_accepted`; take a scrape
+   `halostat_hub_nodes_connected` fall below `keys_accepted`; take a scrape
    target down and see `up` alert. An alert nobody has seen fire is a hope.
 
 ## If it goes wrong
@@ -220,7 +220,7 @@ your own tools:
 | Symptom | Cause | Fix |
 |---|---|---|
 | The scrape is `401`/`403` | The token's role lacks `metrics.show`, or the token expired | Fix the role; use a long-lived token for the scraper |
-| Every `halite_hub_*` panel is empty | The API cannot read the hub's metrics (`halite_api_hub_scrape_failures_total` climbs) | `halite-api doctor`; the operator certificate to the hub |
+| Every `halostat_hub_*` panel is empty | The API cannot read the hub's metrics (`halostat_api_hub_scrape_failures_total` climbs) | `halostat-api doctor`; the operator certificate to the hub |
 | `curl` to the hub's port fails with a TLS alert | Correct: the hub is not scrapeable directly | Scrape the API |
 | No node metrics | `metrics_listen` is not set, or the serving certificate is wrong | The node logs "the metrics endpoint is not serving" once; read the log |
 | `__overflow__` appears | An unbounded label (usually `fun`) | The total is correct; the breakdown is not; reduce distinct values |
@@ -233,7 +233,7 @@ your own tools:
 - **Scrape the API**: it merges the hub's metrics with its own.
 - Alert on few things and page on fewer: **nodes connected vs accepted**, **CA
   expiry**, **evidence conflict**, **hub/API down**.
-- `halite_state_changes_total` should be flat on a converged estate.
+- `halostat_state_changes_total` should be flat on a converged estate.
 - Prove an alert fires before you rely on it.
 
 Next: [backup and recovery](35-backup-and-recovery.md).

@@ -8,7 +8,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/winjob"
+	"github.com/halostat/halostat/internal/winjob"
 )
 
 // Issue 608 item 1, for extensions. The extension was assigned to its

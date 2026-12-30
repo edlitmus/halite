@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A job's creation and a runner call's carry their arguments and have no node
@@ -26,12 +26,12 @@ func TestAReplayShowsAJobOrARunOnlyToACallerItFitsInside(t *testing.T) {
 	alice := l.operator(t, "alice")
 	ed := l.operator(t, "ed")
 
-	l.server.emit("halite/job/J1/new", "", map[string]any{
+	l.server.emit("halostat/job/J1/new", "", map[string]any{
 		"jid": "J1", "fun": "test.ping", "nodes": []string{"web1.example"}})
-	l.server.emit("halite/job/J2/new", "", map[string]any{
+	l.server.emit("halostat/job/J2/new", "", map[string]any{
 		"jid": "J2", "fun": "cmd.run", "arg": []string{"mysql -psecret"},
 		"nodes": []string{"web1.example", "db1.example"}})
-	l.server.emit("halite/job/J3/new", "", map[string]any{
+	l.server.emit("halostat/job/J3/new", "", map[string]any{
 		"jid": "J3", "fun": "cmd.run", "nodes": []string{"db1.example"}})
 	l.server.emit("salt/job/J2/new", "", map[string]any{
 		"jid": "J2", "fun": "cmd.run", "nodes": []string{"web1.example", "db1.example"}})
@@ -47,7 +47,7 @@ func TestAReplayShowsAJobOrARunOnlyToACallerItFitsInside(t *testing.T) {
 	tagsFor := func(who *transport.Client) []string {
 		res, err := who.Runner(context.Background(), transport.RunnerRequest{
 			Fun:   "event.replay",
-			Kwarg: map[string]any{"tag": "halite/job/**,salt/job/**,halite/run/**", "from": "earliest", "limit": 100},
+			Kwarg: map[string]any{"tag": "halostat/job/**,salt/job/**,halostat/run/**", "from": "earliest", "limit": 100},
 		})
 		if err != nil {
 			t.Fatal(err)
@@ -77,11 +77,11 @@ func TestAReplayShowsAJobOrARunOnlyToACallerItFitsInside(t *testing.T) {
 	var jobs, runs int
 	for _, tag := range tagsFor(alice) {
 		switch {
-		case tag == "halite/job/J1/new":
+		case tag == "halostat/job/J1/new":
 			jobs++
-		case strings.HasPrefix(tag, "halite/job/") || strings.HasPrefix(tag, "salt/job/"):
+		case strings.HasPrefix(tag, "halostat/job/") || strings.HasPrefix(tag, "salt/job/"):
 			t.Errorf("a caller scoped to web nodes was shown %s, a job that reached db1", tag)
-		case strings.HasPrefix(tag, "halite/run/"):
+		case strings.HasPrefix(tag, "halostat/run/"):
 			runs++
 		}
 	}

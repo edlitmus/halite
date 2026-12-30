@@ -14,7 +14,7 @@ import (
 	"golang.org/x/sys/unix"
 )
 
-const inheritedChildEnv = "HALITE_TEST_INHERITED_FDS_CHILD"
+const inheritedChildEnv = "HALOSTAT_TEST_INHERITED_FDS_CHILD"
 
 // extraInherited is what the parent hands the child on top of 0-2. Forty
 // is the number the daemon(8) measurement in #1303 used.

@@ -12,9 +12,9 @@ import (
 //
 // A client bounds each request (Client.Timeout), and that is a bound on a
 // request, not on the work a request asks for. An orchestration can take
-// an hour. `halite-hub orch run` waited for one on the request that
+// an hour. `halostat-hub orch run` waited for one on the request that
 // started it and gave up at thirty seconds while the run went on (issue
-// 815); `halite-hub runner state.orchestrate` and halite-api's runner
+// 815); `halostat-hub runner state.orchestrate` and halostat-api's runner
 // calls did the same after that was fixed (issue 822). So the runners
 // whose work can be long take `async`: the hub answers once the work has
 // started, and answers the call's own job when it ends. What is here is

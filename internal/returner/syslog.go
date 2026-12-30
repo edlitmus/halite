@@ -12,9 +12,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/job"
 )
 
 func init() {
@@ -58,7 +58,7 @@ func newSyslogReturner(opts Options) (*syslogReturner, error) {
 			name, strings.Join(facilityNames(), ", "))
 	}
 	if opts.SyslogTag == "" {
-		opts.SyslogTag = "halite"
+		opts.SyslogTag = "halostat"
 	}
 	if opts.SyslogTLS && opts.SyslogAddress == "" {
 		return nil, fmt.Errorf("syslog over TLS needs an address")

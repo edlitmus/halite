@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These tests hold measureValue (shape.go), the check made before every
@@ -301,7 +301,7 @@ func TestComparingDeepListsReportsOneElement(t *testing.T) {
 
 // ---- in a child, with a capped stack ----
 
-const valueHelperEnv = "HALITE_TEMPLATE_VALUE_HELPER"
+const valueHelperEnv = "HALOSTAT_TEMPLATE_VALUE_HELPER"
 
 // deepBuild makes ns.x a list nested 200,000 deep, and cycle makes d a
 // mapping that holds itself. Both are what a template can do with

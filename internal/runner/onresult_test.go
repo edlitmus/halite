@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/states"
+	"github.com/halostat/halostat/internal/states"
 )
 
 // OnResult hears every result, in order, as it is made: the one that ran,

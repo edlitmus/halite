@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/render"
+	"github.com/halostat/halostat/internal/render"
 )
 
 // **The child draws what the parent would, and is never given the key.**

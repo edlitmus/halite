@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/pki/pkitest"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/pki/pkitest"
 )
 
 // testCA is a P-256 CA, as an estate not yet rotated still has, and

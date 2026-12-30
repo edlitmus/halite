@@ -4,7 +4,7 @@
 
 <!-- kind: reference -->
 
-Three programs ship (`halite-node`, `halite-hub`, `halite-api`), plus three
+Three programs ship (`halostat-node`, `halostat-hub`, `halostat-api`), plus three
 reference extensions. Each program's `main` package is thin: it parses flags,
 builds the pieces above and runs them. The tools under `tools/` are the release
 and documentation machinery. They ship in no binary and have their own
@@ -14,31 +14,31 @@ Each entry below is the package's own documentation comment, unedited, followed 
 the files it is made of and what it exports. The comments in this codebase are long on
 purpose: they say why, and why the obvious alternative is wrong.
 
-## `cmd/halite-node`
+## `cmd/halostat-node`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-node`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-node`.
 
-Command halite-node is the endpoint agent and the local executor. It replaces three of Salt's entry points in one binary: the agent, the local caller, and the proxy. SPEC section 2.2.
+Command halostat-node is the endpoint agent and the local executor. It replaces three of Salt's entry points in one binary: the agent, the local caller, and the proxy. SPEC section 2.2.
 
 This build carries everything a node does about its own tree without a hub, and everything it does with one: enrollment, renewal, the subscribe stream, running the jobs that arrive on it, hub-compiled pillar, the file server as a source, beacons, the scheduler, and the mine.
 
 **Files:** `anchor.go`, `beacons.go`, `beaconspool.go`, `commands.go`, `debugsocket.go`, `doctor.go`, `enroll.go`, `event.go`, `evidence.go`, `execute.go`, `extensions.go`, `grainopts.go`, `hublink.go`, `jobqueue.go`, `jobsignature.go`, `main.go`, `metrics.go`, `mine.go`, `oneshot.go`, `pillarcache.go`, `pillarquiesce.go`, `pillarstore.go`, `pkilayout.go`, `quiesce.go`, `rendersandbox.go`, `renewal.go`, `returner.go`, `returnspool.go`, `runtimeconfig.go`, `schedule.go`, `statedir.go`, `statedir_unix.go`, `statedir_windows.go`, `statesignature.go`, `trace.go`, `undolayout.go`; with tests.
 
-## `cmd/halite-hub`
+## `cmd/halostat-hub`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-hub`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-hub`.
 
-Command halite-hub is the central service, the file server, the pillar compiler, and the full operator command line, in one binary. SPEC section 2.2.
+Command halostat-hub is the central service, the file server, the pillar compiler, and the full operator command line, in one binary. SPEC section 2.2.
 
 This build carries the control plane of SPEC section 6, the fleet commands of section 9, the runners of section 19.2, orchestration, reactors, the mine, metrics, and the tools that audit a tree before a hub exists. \`files\` and \`ssh\` are not built and say so rather than failing obscurely.
 
 **Files:** `doctor.go`, `event.go`, `evidence.go`, `extensioncmd.go`, `extensionrun.go`, `extensions.go`, `extensionverify.go`, `extpillar.go`, `extsign.go`, `gitfs.go`, `jobs.go`, `keys.go`, `main.go`, `metrics.go`, `operator_renew.go`, `orch.go`, `orchplan.go`, `pillaropts.go`, `pkilayout.go`, `policy.go`, `relay.go`, `rotateca.go`, `run.go`, `runner.go`, `s3fs.go`, `serve.go`, `ssh.go`, `startupbatches.go`, `trace.go`, `treecmd.go`, `undolayout.go`; with tests.
 
-## `cmd/halite-api`
+## `cmd/halostat-api`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-api`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-api`.
 
-Command halite-api is the HTTP API service. SPEC section 2.2.
+Command halostat-api is the HTTP API service. SPEC section 2.2.
 
 It is a separate binary running under a separate account, and it is a client of the hub rather than a component of it. In Salt the API process loads the central service's own configuration and calls into its internals, so an API flaw is a flaw in the central service. Here the API is a client with a scoped identity, and its worst case is bounded by its RBAC policy. SPEC section 5.2.
 
@@ -46,11 +46,11 @@ This build serves most of SPEC section 22: login, logout, token introspection, t
 
 **Files:** `account.go`, `doctor.go`, `ldap.go`, `main.go`, `oidc.go`, `pkilayout.go`, `serve.go`, `token.go`; with tests.
 
-## `cmd/halite-ext-aws-secrets`
+## `cmd/halostat-ext-aws-secrets`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-ext-aws-secrets`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-ext-aws-secrets`.
 
-Command halite-ext-aws-secrets is an external pillar source for AWS Secrets Manager, and the worked example of the extension model.
+Command halostat-ext-aws-secrets is an external pillar source for AWS Secrets Manager, and the worked example of the extension model.
 
 ### What this is
 
@@ -84,60 +84,60 @@ One operation is needed -- GetSecretValue -- which is a JSON 1.1 POST with a tar
 
 **Files:** `cache.go`, `config.go`, `main.go`, `secretsmanager.go`; with tests.
 
-## `cmd/halite-ext-signer-kms`
+## `cmd/halostat-ext-signer-kms`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-ext-signer-kms`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-ext-signer-kms`.
 
-Command halite-ext-signer-kms is a \`signer\`-kind extension (SPEC 24.2/25.6) that signs with an asymmetric key held in AWS KMS: the signer section 25.6 names, "a bridged \`signer\` extension backed by a KMS". The private key never leaves the service, so neither the hub nor the machine running \`halite-hub run\` holds anything that can sign a job; what an operator holds is permission to ask KMS for a signature, and every signature is a CloudTrail record.
+Command halostat-ext-signer-kms is a \`signer\`-kind extension (SPEC 24.2/25.6) that signs with an asymmetric key held in AWS KMS: the signer section 25.6 names, "a bridged \`signer\` extension backed by a KMS". The private key never leaves the service, so neither the hub nor the machine running \`halostat-hub run\` holds anything that can sign a job; what an operator holds is permission to ask KMS for a signature, and every signature is a CloudTrail record.
 
-It speaks the protocol \`halite-ext-signer-local\` does -- \`sign\` a base64 digest, \`public\_key\` as base64 DER -- so internal/extsigner and \`--sign-extension\` take it without change. The KMS half is internal/awskms, the client release signing uses, which verifies every signature against the key's own public half before it is returned.
+It speaks the protocol \`halostat-ext-signer-local\` does -- \`sign\` a base64 digest, \`public\_key\` as base64 DER -- so internal/extsigner and \`--sign-extension\` take it without change. The KMS half is internal/awskms, the client release signing uses, which verifies every signature against the key's own public half before it is returned.
 
 ### Configuration
 
-Environment variables, because this process is started directly by \`halite-hub run --sign-extension\`, which hands it the operator's own environment:
+Environment variables, because this process is started directly by \`halostat-hub run --sign-extension\`, which hands it the operator's own environment:
 
-	HALITE_EXT_SIGNER_KMS_KEY     the key: an id, alias/<name>, or an ARN
-	HALITE_EXT_SIGNER_KMS_PQ_KEY  optional: an ML_DSA_87 key, for the
+	HALOSTAT_EXT_SIGNER_KMS_KEY     the key: an id, alias/<name>, or an ARN
+	HALOSTAT_EXT_SIGNER_KMS_PQ_KEY  optional: an ML_DSA_87 key, for the
 	                              ML-DSA-87 half (DIVERGENCE 5.806)
 	AWS_REGION                 the key's region, unless the key is an ARN
 	AWS_ACCESS_KEY_ID, ...     credentials, as awsauth reads them: the
 	                           environment, a container's, or an instance role
 
-	HALITE_EXT_SIGNER_KMS_KEY=alias/halite-jobs AWS_REGION=us-west-2 \
-	    halite-hub run --sign-extension ./halite-ext-signer-kms 'web*' test.ping
+	HALOSTAT_EXT_SIGNER_KMS_KEY=alias/halostat-jobs AWS_REGION=us-west-2 \
+	    halostat-hub run --sign-extension ./halostat-ext-signer-kms 'web*' test.ping
 
 The key is ECC\_NIST\_P384 with usage SIGN\_VERIFY, and the digest it signs is SHA-384, 48 bytes: KMS pairs that curve with ECDSA\_SHA\_384 only, and the hub hands a bridged signer the digest pki.SignatureHash names for the key's curve (jobsign.Digest), which for P-384 is SHA-384. So the hub reads the curve from \`public\_key\`, hashes to match, and this answers. A P-256 key -- what this extension took until December 2026 -- is refused by name when the extension starts, with what to do about it; internal/awskms says why there is no transition.
 
 ### The ML-DSA-87 half
 
-With HALITE\_EXT\_SIGNER\_KMS\_PQ\_KEY naming an ML\_DSA\_87 SIGN\_VERIFY key, \`public\_key\` answers with that key as \`pq\_public\_key\` too, and \`sign\_mu\` signs μ -- the 64-byte message representative of FIPS 204, which the hub computes from the message -- with KMS's EXTERNAL\_MU, so the job never reaches the service. Two KMS keys rather than one because KMS keys are one algorithm each; the hub pairs them, and the operator gives the two \`job\_signer\_keys\` lines one name, as \`keys signer create\` does for a key file. Without the variable this signs the P-384 half alone, as 2.1.0 did, and a node that trusts any ML-DSA-87 key refuses that.
+With HALOSTAT\_EXT\_SIGNER\_KMS\_PQ\_KEY naming an ML\_DSA\_87 SIGN\_VERIFY key, \`public\_key\` answers with that key as \`pq\_public\_key\` too, and \`sign\_mu\` signs μ -- the 64-byte message representative of FIPS 204, which the hub computes from the message -- with KMS's EXTERNAL\_MU, so the job never reaches the service. Two KMS keys rather than one because KMS keys are one algorithm each; the hub pairs them, and the operator gives the two \`job\_signer\_keys\` lines one name, as \`keys signer create\` does for a key file. Without the variable this signs the P-384 half alone, as 2.1.0 did, and a node that trusts any ML-DSA-87 key refuses that.
 
 **Files:** `main.go`; with tests.
 
-## `cmd/halite-ext-signer-local`
+## `cmd/halostat-ext-signer-local`
 
-A command. Import path `github.com/edlitmus/halite/cmd/halite-ext-signer-local`.
+A command. Import path `github.com/halostat/halostat/cmd/halostat-ext-signer-local`.
 
-Command halite-ext-signer-local is a reference \`signer\`-kind extension (SPEC 24.2/25.6): it signs whatever digest it is handed with an ECDSA key held in a local PEM file, over the same JSON-over-stdio protocol \`halite-ext-aws-secrets\` uses for \`pillar\`.
+Command halostat-ext-signer-local is a reference \`signer\`-kind extension (SPEC 24.2/25.6): it signs whatever digest it is handed with an ECDSA key held in a local PEM file, over the same JSON-over-stdio protocol \`halostat-ext-aws-secrets\` uses for \`pillar\`.
 
 ### What this is, and is not
 
-SPEC 25.6 exists for estates "where hub compromise must not equal fleet compromise": the signing key must not be something the hub, or the machine invoking \`halite-hub run\`, holds directly. A file on disk next to the CLI is exactly the thing that property rules out, so this extension does not close that gap by itself -- it is the reference implementation of the \*bridge\*, the same role \`halite-ext-aws-secrets\` plays for external pillar, proving the protocol carries a real signature end to end. Backing it with a hardware token or a cloud KMS is a different \`handle\`, not a different protocol, and is left to whoever has one to write against.
+SPEC 25.6 exists for estates "where hub compromise must not equal fleet compromise": the signing key must not be something the hub, or the machine invoking \`halostat-hub run\`, holds directly. A file on disk next to the CLI is exactly the thing that property rules out, so this extension does not close that gap by itself -- it is the reference implementation of the \*bridge\*, the same role \`halostat-ext-aws-secrets\` plays for external pillar, proving the protocol carries a real signature end to end. Backing it with a hardware token or a cloud KMS is a different \`handle\`, not a different protocol, and is left to whoever has one to write against.
 
 ### Configuration
 
-One environment variable, because this process is started directly by \`halite-hub run --sign-extension\` rather than loaded from the fleet's signed \`\_ext/\` cache -- there is no \`ext\_pillar\`-shaped config block to read it from.
+One environment variable, because this process is started directly by \`halostat-hub run --sign-extension\` rather than loaded from the fleet's signed \`\_ext/\` cache -- there is no \`ext\_pillar\`-shaped config block to read it from.
 
-	HALITE_EXT_SIGNER_KEY_FILE=/path/to/signer.key halite-hub run \
-	    --sign-extension ./halite-ext-signer-local 'web*' test.ping
+	HALOSTAT_EXT_SIGNER_KEY_FILE=/path/to/signer.key halostat-hub run \
+	    --sign-extension ./halostat-ext-signer-local 'web*' test.ping
 
-The key is PKCS#8 or SEC 1 PEM, P-384 -- the same file \`halite-hub keys signer create\` writes and \`--sign-key\` reads. A P-256 key, which it took until 5.789, is refused at start, by the same decoder nodes use, so that it never signs a job every node would refuse.
+The key is PKCS#8 or SEC 1 PEM, P-384 -- the same file \`halostat-hub keys signer create\` writes and \`--sign-key\` reads. A P-256 key, which it took until 5.789, is refused at start, by the same decoder nodes use, so that it never signs a job every node would refuse.
 
 **Files:** `main.go`; with tests.
 
 ## `tools/gendocs`
 
-A command. Import path `github.com/edlitmus/halite/tools/gendocs`.
+A command. Import path `github.com/halostat/halostat/tools/gendocs`.
 
 gendocs writes the reference documentation that can be derived from the code, so that it cannot drift from it.
 
@@ -149,9 +149,9 @@ Usage: go run ./tools/gendocs \<docs-directory>
 
 ## `tools/handbook`
 
-A command. Import path `github.com/edlitmus/halite/tools/handbook`.
+A command. Import path `github.com/halostat/halostat/tools/handbook`.
 
-Command handbook builds, checks and generates the halite Handbook.
+Command handbook builds, checks and generates the halostat Handbook.
 
 	handbook check            hold docs/handbook to its rules
 	handbook gen              write the generated chapters and the contents
@@ -163,7 +163,7 @@ See internal/handbook for why it exists and what it refuses.
 
 ## `tools/ledger`
 
-A command. Import path `github.com/edlitmus/halite/tools/ledger`.
+A command. Import path `github.com/halostat/halostat/tools/ledger`.
 
 Command ledger allocates docs/DIVERGENCE.md section numbers, and renumbers a branch's own sections when main has taken them first.
 
@@ -191,7 +191,7 @@ A section is "this branch's" when its title is absent from origin/main's copy of
 
 ## `tools/disttar`
 
-A command. Import path `github.com/edlitmus/halite/tools/disttar`.
+A command. Import path `github.com/halostat/halostat/tools/disttar`.
 
 Command disttar assembles the release tarballs of SPEC 27.2: per platform, the static binaries, the example configuration and the manual pages, "for air-gapped and container use".
 
@@ -215,13 +215,13 @@ Unix platforms get a .tar.gz and Windows a .zip, because a .zip is what Windows 
 
 ## `tools/sbom`
 
-A command. Import path `github.com/edlitmus/halite/tools/sbom`.
+A command. Import path `github.com/halostat/halostat/tools/sbom`.
 
 Command sbom writes SPEC 4.3's software bill of materials for each release archive: CycloneDX, generated from the shipped binaries themselves rather than from the source tree -- "what linked, not what was declared".
 
 What linked is what \`go version -m\` prints, and that is debug/buildinfo: the module list, the toolchain and the build settings the linker embedded in the binary. This reads it from each bare binary \`make cross\` left in dist/, the same bytes disttar packs, so the SBOM describes exactly the binaries the archive carries. A go.mod or a vendor/modules.txt would describe what was asked for; a dependency that is required and never linked is not in a binary, and a binary is what runs.
 
-One document per archive, \`halite-\<version>-\<os>-\<arch>.cdx.json\` beside it: the archive is the published artifact, so it is what an SBOM is checked against, and the three binaries in it are its components, each with the modules linked into it. Written before \`make dist\` sums dist/, so SHA256SUMS lists them, the release's attestation covers them, and \`release-sign\` signs them.
+One document per archive, \`halostat-\<version>-\<os>-\<arch>.cdx.json\` beside it: the archive is the published artifact, so it is what an SBOM is checked against, and the three binaries in it are its components, each with the modules linked into it. Written before \`make dist\` sums dist/, so SHA256SUMS lists them, the release's attestation covers them, and \`release-sign\` signs them.
 
 Deterministic, because two builders must produce the same bytes or the release stops: the timestamp is SOURCE\_DATE\_EPOCH, the serial number is derived from the archive's digest, and every list is sorted.
 
@@ -229,23 +229,23 @@ Deterministic, because two builders must produce the same bytes or the release s
 
 ## `tools/relsign`
 
-A command. Import path `github.com/edlitmus/halite/tools/relsign`.
+A command. Import path `github.com/halostat/halostat/tools/relsign`.
 
 Command relsign writes, and checks, SPEC 4.3's detached signature per release artifact, with a key held in AWS KMS.
 
 It runs after \`make dist\` has written dist/SHA256SUMS and, in the release this is for, after the two builders in release.yml have held that manifest equal and the attestation has named it. It is driven by an operator from a workstation rather than by the workflow, because the one thing a detached signature can say that the keyless attestation does not is that a person with the key looked first. Three subcommands:
 
-	relsign pubkey -key alias/halite-release -region <region> > halite-release.pub
-	relsign pubkey -pq -key alias/halite-release-mldsa87 -region <region> > halite-release-mldsa87.pub
-	relsign sign   -dist dist -key alias/halite-release -pub halite-release.pub \
-	               -pq-key alias/halite-release-mldsa87 -pq-pub halite-release-mldsa87.pub
-	relsign verify -dist dist -pub halite-release.pub -pq-pub halite-release-mldsa87.pub
+	relsign pubkey -key alias/halostat-release -region <region> > halostat-release.pub
+	relsign pubkey -pq -key alias/halostat-release-mldsa87 -region <region> > halostat-release-mldsa87.pub
+	relsign sign   -dist dist -key alias/halostat-release -pub halostat-release.pub \
+	               -pq-key alias/halostat-release-mldsa87 -pq-pub halostat-release-mldsa87.pub
+	relsign verify -dist dist -pub halostat-release.pub -pq-pub halostat-release-mldsa87.pub
 
 ### What is signed
 
 Each artifact's SHA-384 digest, and the SHA-384 digest of the manifest itself. A signature goes beside its file as \`\<name>.sig\`, ASN.1 DER, which is the form a tool an operator already has reads:
 
-	openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+	openssl dgst -sha384 -verify halostat-release.pub -signature SHA256SUMS.sig SHA256SUMS
 
 KMS signs the digest and never sees the artifact, and openssl hashes the artifact and checks the digest, so the two agree by construction -- which is why \`verify\` here is for the operator and the tests, and an air-gapped site needs nothing from this repository but the public key. TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts runs that openssl command over what \`sign\` wrote, wherever an openssl is on the path, because a command in a release note is a claim.
 
@@ -259,9 +259,9 @@ The signatures are not listed in the manifest -- they are made after it, over it
 
 ### The ML-DSA-87 half
 
-Since DIVERGENCE 5.807 a release is signed twice: the P-384 \`.sig\` above, and \`\<name>.mldsa87.sig\` beside it, ML-DSA-87 by a second KMS key (\`ML\_DSA\_87\`, \`alias/halite-release-mldsa87\`), over the same files and the manifest. It is pure ML-DSA with an empty context over the file itself -- not over a digest -- which is the form OpenSSL 3.5 and later check with nothing from this repository:
+Since DIVERGENCE 5.807 a release is signed twice: the P-384 \`.sig\` above, and \`\<name>.mldsa87.sig\` beside it, ML-DSA-87 by a second KMS key (\`ML\_DSA\_87\`, \`alias/halostat-release-mldsa87\`), over the same files and the manifest. It is pure ML-DSA with an empty context over the file itself -- not over a digest -- which is the form OpenSSL 3.5 and later check with nothing from this repository:
 
-	openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+	openssl pkeyutl -verify -pubin -inkey halostat-release-mldsa87.pub -rawin \
 	    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 
 KMS takes at most 4 KB of message, and an archive is megabytes, so the file never goes to KMS: relsign computes μ, FIPS 204's 64-byte message representative, and KMS signs that with MessageType EXTERNAL\_MU, which makes the signature RAW would have made over the whole file (internal/pki.MLDSAMu says how). μ is taken in the same read as the file's SHA-256 and SHA-384, so the bytes checked against the manifest are the bytes the ML-DSA half covers, as they are for the P-384 half. KMS's answer to a μ cannot be checked over μ -- Go verifies ML-DSA over a message -- so the file is read again and the signature checked over it before it is written; a file that changed between the two reads is a signature that does not verify, and is refused, not written.
@@ -272,24 +272,24 @@ Both halves are separate files, rather than one file holding both, because each 
 
 ## `tools/extbundle`
 
-A command. Import path `github.com/edlitmus/halite/tools/extbundle`.
+A command. Import path `github.com/halostat/halostat/tools/extbundle`.
 
 Command extbundle signs an extension bundle.
 
-For the lab and for whoever publishes an extension: it digests a directory, writes the manifest, and signs the Merkle root. It is a thin front on extension.SignBundle, which \`halite-hub extensions sign\` uses too; unlike that command it generates the key the first time.
+For the lab and for whoever publishes an extension: it digests a directory, writes the manifest, and signs the Merkle root. It is a thin front on extension.SignBundle, which \`halostat-hub extensions sign\` uses too; unlike that command it generates the key the first time.
 
 **Files:** `main.go`; with tests.
 
 ## `tools/simfleet`
 
-A command. Import path `github.com/edlitmus/halite/tools/simfleet`.
+A command. Import path `github.com/halostat/halostat/tools/simfleet`.
 
 Command simfleet is the simulated node harness SPEC 30 names as the method for most of its targets: thousands of nodes connected to one real hub, over the real transport, answering real jobs, so that the rows a benchmark cannot measure -- nodes per hub, hub memory, a \`test.ping\` to 10,000 nodes, a \`state.apply\` dispatch to 10,000 -- are measured rather than asserted.
 
 What is real and what is simulated:
 
-  - The hub is the real \`halite-hub serve\`, with its real key store, enrollment CA, policy, dispatch, fleet and job cache.
-  - Each simulated node holds a real identity: a P-384 key and a certificate the hub's own CA issued through keystore.Authority's Enroll and Accept -- what \`halite-node enroll\` and \`keys accept\` do, in process, because 20,000 interactive enrolments measure an operator rather than a hub, and enrolment rate is not a SPEC 30 row.
+  - The hub is the real \`halostat-hub serve\`, with its real key store, enrollment CA, policy, dispatch, fleet and job cache.
+  - Each simulated node holds a real identity: a P-384 key and a certificate the hub's own CA issued through keystore.Authority's Enroll and Accept -- what \`halostat-node enroll\` and \`keys accept\` do, in process, because 20,000 interactive enrolments measure an operator rather than a hub, and enrolment rate is not a SPEC 30 row.
   - Each holds its own mutual-TLS stream to the hub, through transport.Client, as a node does.
   - What is simulated is the work: a node answers \`test.ping\` with \`true\` and any other function with an empty, successful result, at once. The rows measured here are the hub's, not a node's.
 
@@ -298,7 +298,7 @@ A real node posts its returns on its stream's own connection, and on a separate 
 A simulated node reconnects at the node's pace and retries a return as the node does, through the same code (internal/nodelink), so that a reconnect storm or a hub near saturation sees what a fleet would give it.
 
 	simfleet setup -root DIR -n 20000
-	halite-hub serve --root DIR --config DIR/hub.yaml --listen 127.0.0.1:4510 --names localhost,127.0.0.1
+	halostat-hub serve --root DIR --config DIR/hub.yaml --listen 127.0.0.1:4510 --names localhost,127.0.0.1
 	simfleet run -root DIR -hub 127.0.0.1:4510 -n 20000 -hub-pid <pid> -ping -apply
 
 A number from one machine running both the hub and the fleet is indicative, not SPEC 30's verdict: the table names "one 16-core hub", and a fleet on the same machine takes CPU from it. -hub and -root make the fleet runnable from another machine than the hub, given a copy of DIR.
@@ -312,7 +312,7 @@ A fleet larger than one machine can hold is several drivers, each running its ow
 
 \-admitted holds the submit until the hub's own count of attached nodes reaches N, and the result says what it saw. Without it the job goes at once, and a first job sent when the hub host's sockets are ESTABLISHED is timed against admission still under way (DIVERGENCE 5.770.1). \`simfleet wait -n N\` is the same wait on its own, for a first job sent by something else; it exits 1 if the count is not reached.
 
-\-batch, -batch-wait and -batch-timeout, on run or submit, send the job a slice at a time as \`halite-hub run --batch\` does. A batched result has no SPEC 30 verdict, and reports instead the most nodes that had the job at once and the time from one slice's last return to the next slice's first arrival.
+\-batch, -batch-wait and -batch-timeout, on run or submit, send the job a slice at a time as \`halostat-hub run --batch\` does. A batched result has no SPEC 30 verdict, and reports instead the most nodes that had the job at once and the time from one slice's last return to the next slice's first arrival.
 
 \`simfleet enroll-storm\` is the one command that enrols over the wire: many machines asking for an identity at once, against the hub's per-source limiter and its bound on pending requests.
 
@@ -337,7 +337,7 @@ files -timeline FILE writes the payload of each 100 ms with its wall-clock time,
 
 ## `tools/fipssnapshot`
 
-A command. Import path `github.com/edlitmus/halite/tools/fipssnapshot`.
+A command. Import path `github.com/halostat/halostat/tools/fipssnapshot`.
 
 Command fipssnapshot refuses a \`-fips\` artifact that was not built from the certified snapshot of the Go Cryptographic Module (SPEC 27.4).
 

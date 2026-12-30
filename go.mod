@@ -1,4 +1,4 @@
-module github.com/edlitmus/halite
+module github.com/halostat/halostat
 
 go 1.27.0
 

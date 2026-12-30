@@ -8,8 +8,8 @@ import (
 
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `modprobe`, read against the real kernel module table on the machine
@@ -63,8 +63,8 @@ func TestLiveModprobeLoadsAndPersists(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this load and unload a real kernel module")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this load and unload a real kernel module")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("loading a kernel module needs root")

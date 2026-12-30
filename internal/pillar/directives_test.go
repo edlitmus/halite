@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `__replace__`, `__overwrite__` and `__aggregate__` are ordinary keys,
@@ -25,7 +25,7 @@ import (
 //
 // `aggregate` is captured but not compared. Salt's is yamlex
 // aggregation, which merges the top level and, below it, only values
-// tagged `!aggregate`; halite's deep merges and concatenates. That is a
+// tagged `!aggregate`; halostat's deep merges and concatenates. That is a
 // divergence of its own, recorded in the same entry and not changed.
 func TestMergeDirectivesAreKeysAsInSalt(t *testing.T) {
 	dir := filepath.Join("testdata", "salt-merge-directives")
@@ -72,7 +72,7 @@ func TestMergeDirectivesAreKeysAsInSalt(t *testing.T) {
 			g, _ := json.Marshal(got)
 			w, _ := json.Marshal(want)
 			if string(g) != string(w) {
-				t.Errorf("halite compiled\n  %s\nSalt compiled (%s)\n  %s", g, fixture.Captured, w)
+				t.Errorf("halostat compiled\n  %s\nSalt compiled (%s)\n  %s", g, fixture.Captured, w)
 			}
 		})
 	}

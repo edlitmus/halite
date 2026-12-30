@@ -8,8 +8,8 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // watchdirs is the first beacon here told of a change by the kernel

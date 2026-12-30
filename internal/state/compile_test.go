@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mapLoader serves SLS files from memory, keyed by "env|sls".
@@ -1131,7 +1131,7 @@ func withSLS(name, src string) map[string]string {
 
 // `require: [sls: 'g*']` depends on every state of every sls the glob
 // matches. Salt ran g1a, g2a, then x, and failed x with g2's failure;
-// halite refused the glob as an sls not in the run. One matching nothing
+// halostat refused the glob as an sls not in the run. One matching nothing
 // is refused, as 3006.28 failed it; 3008.3 ran x as if the requisite
 // were not there. DIVERGENCE 5.475.
 func TestAnSLSRequisiteGlobResolvesAsSaltDoes(t *testing.T) {
@@ -1153,7 +1153,7 @@ func TestAnSLSRequisiteGlobResolvesAsSaltDoes(t *testing.T) {
 }
 
 // `require_in: [sls: g1]` makes every state of g1 require the declaring
-// state. Salt ran a, then g1a (failed by a's failure), then o1. halite
+// state. Salt ran a, then g1a (failed by a's failure), then o1. halostat
 // refused an sls in an `_in` requisite. A glob, or an sls not in the
 // run, is refused: Salt accepted each and attached nothing, so the
 // states ran and passed although a had failed. The bare glob is refused
@@ -1162,10 +1162,10 @@ func TestAnSLSRequisiteGlobResolvesAsSaltDoes(t *testing.T) {
 func TestAnSLSInRequisiteAttachesToEveryStateOfIt(t *testing.T) {
 	out := mustCompile(t, withSLS("c_in_sls",
 		"a:\n  test.nop:\n    - require_in:\n      - sls: g1\ninclude:\n  - g1\n  - other\n"), "c_in_sls")
-	// Salt ran a g1a o1; halite runs o1 a g1a. The edge is the same, and
+	// Salt ran a g1a o1; halostat runs o1 a g1a. The edge is the same, and
 	// the difference is SPEC 11.4's ordering, not this requisite: Salt
 	// runs a state's requisites just before it, walking in declaration
-	// order, and halite takes the earliest-declared state that is ready,
+	// order, and halostat takes the earliest-declared state that is ready,
 	// which is o1. Recorded in DIVERGENCE 5.476, not changed here.
 	if got := strings.Join(runOrder(out), " "); got != "o1 a g1a" {
 		t.Errorf("ran %s; want o1 a g1a (Salt: a g1a o1)", got)
@@ -1195,7 +1195,7 @@ func TestAnSLSInRequisiteAttachesToEveryStateOfIt(t *testing.T) {
 
 // use copies arguments and orders nothing. Salt ran `u1a`, which a
 // `use_in` made use `a`, before `a` (captured, 3006.28 and 3008.3);
-// halite ordered it after, as if use were require. A state using itself
+// halostat ordered it after, as if use were require. A state using itself
 // is not a cycle. DIVERGENCE 5.478.
 func TestUseConstrainsNoOrder(t *testing.T) {
 	files := withSLS("i_use", "a:\n  test.nop:\n    - use_in:\n      - sls: u1\ninclude:\n  - u1\n  - other\n")
@@ -1217,7 +1217,7 @@ func TestUseConstrainsNoOrder(t *testing.T) {
 // listen takes no sls. Salt reads `sls: g1` as a state of module `sls`
 // and fails the run, "Referenced state sls: g1 does not exist"; captured
 // for listen_in, read from salt/state.py for listen, whose lookup is the
-// same. halite attached a reaction to every state of g1. DIVERGENCE 5.478.
+// same. halostat attached a reaction to every state of g1. DIVERGENCE 5.478.
 func TestListenNamingAnSLSIsRefused(t *testing.T) {
 	for _, src := range []string{
 		"a:\n  test.nop:\n    - listen_in:\n      - sls: g1\ninclude:\n  - g1\n",
@@ -1231,7 +1231,7 @@ func TestListenNamingAnSLSIsRefused(t *testing.T) {
 }
 
 // Salt has no `_any_in` and no `onfail_all_in`; it passes the keyword to
-// the function and attaches nothing. halite read the four `_any_in`
+// the function and attaches nothing. halostat read the four `_any_in`
 // forms as requisites. DIVERGENCE 5.478.
 func TestAnyInRequisitesAreRefused(t *testing.T) {
 	for _, kw := range []string{"require_any_in", "watch_any_in", "onchanges_any_in", "onfail_any_in", "onfail_all_in"} {

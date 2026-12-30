@@ -7,28 +7,28 @@
 The three programs, as they describe themselves. Everything below is the output of
 `<program> help`, taken from the source when this chapter was generated, so a command
 or flag that exists is listed here and one that does not is not. For the manual pages
-that ship in every release, `man 8 halite-node`, `man 8 halite-hub` and `man 8 halite-api`
-have the same commands with their prose, and `man 7 halite` is the overview.
+that ship in every release, `man 8 halostat-node`, `man 8 halostat-hub` and `man 8 halostat-api`
+have the same commands with their prose, and `man 7 halostat` is the overview.
 
-## halite-node
+## halostat-node
 
 ```
-halite-node — the managed endpoint agent and local executor
+halostat-node — the managed endpoint agent and local executor
 
 Usage:
-  halite-node call <module.function> [args...]   run one module function
-  halite-node state <subcommand> [args...]       compile or apply state
-  halite-node grains <items|item|get|ls> [key]   read this node's grains
-  halite-node pillar <items|item|get> [key]      read this node's pillar
-  halite-node lint <path>                        render and parse without executing
-  halite-node version                            print the build identity
-  halite-node enroll                             ask a hub for a certificate
-  halite-node renew                              replace this node's certificate
-  halite-node connect                            hold the stream open to the hub
-  halite-node event send <tag> [json]            put an event on the hub's bus
-  halite-node doctor                             check this node and say what to fix
-  halite-node verify-evidence                    check this node's local job record
-  halite-node undo-pki-layout                    move the key directory back for an older binary
+  halostat-node call <module.function> [args...]   run one module function
+  halostat-node state <subcommand> [args...]       compile or apply state
+  halostat-node grains <items|item|get|ls> [key]   read this node's grains
+  halostat-node pillar <items|item|get> [key]      read this node's pillar
+  halostat-node lint <path>                        render and parse without executing
+  halostat-node version                            print the build identity
+  halostat-node enroll                             ask a hub for a certificate
+  halostat-node renew                              replace this node's certificate
+  halostat-node connect                            hold the stream open to the hub
+  halostat-node event send <tag> [json]            put an event on the hub's bus
+  halostat-node doctor                             check this node and say what to fix
+  halostat-node verify-evidence                    check this node's local job record
+  halostat-node undo-pki-layout                    move the key directory back for an older binary
 
 enroll and connect flags:
   --hub <address>      the hub to dial, default from the hub setting
@@ -39,7 +39,7 @@ enroll and connect flags:
   --token-file <path>  read the bootstrap token from a file; unlike --token it is
                        not in the process table
   --wait               keep asking until an operator accepts the request
-  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+  --pki-dir <dir>      root of the key material, default /etc/halostat/pki;
                        this node keeps its files in <dir>/node
   --force              enrol again from a new key, moving the old one aside
   --key-algorithm <a>  ecdsa-p384, the only one (P-256 is no longer issued)
@@ -48,17 +48,17 @@ enroll and connect flags:
 
 verify-evidence flags:
   --anchors <file>     also check the chain against the heads the hub
-                       recorded, as `halite-hub evidence anchors <node>` prints them
+                       recorded, as `halostat-hub evidence anchors <node>` prints them
   --ca-file <path>     the CA certificate receipts are checked against,
                        default hub_ca_file or <pki-dir>/node/ca.crt
-  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+  --pki-dir <dir>      root of the key material, default /etc/halostat/pki;
                        ca.crt is read from <dir>/node
 
 Common flags:
   --help               describe the program without running a command
   --local              work from local roots rather than through a hub
   --config <path>      configuration file, default <root>/node.yaml
-  --root <dir>         configuration root, default /etc/halite
+  --root <dir>         configuration root, default /etc/halostat
                        state_dir and the other /var paths do not follow it
   --file-root <dir>    a state root, repeatable; implies --local, except
                        on connect, where it is the fallback tree
@@ -103,30 +103,30 @@ hub/ or node/ stops it with nothing moved. On a host that runs both roles it
 handles both, and the hub's ca.crt is the one left at the top level.
 ```
 
-## halite-hub
+## halostat-hub
 
 ```
-halite-hub — the central service and the operator command line
+halostat-hub — the central service and the operator command line
 
 Usage:
-  halite-hub serve               run the control plane
-  halite-hub keys <subcommand>   enrollment and the key lifecycle
-  halite-hub run <target> <fun>  run a function across the fleet
-  halite-hub runner <fun>        run a function on the hub itself
-  halite-hub orch <subcommand>   orchestration, which runs on the hub
-  halite-hub jobs <subcommand>   the job cache
-  halite-hub policy <show|test>  the RBAC policy, and what it decides
-  halite-hub event <listen|tags> the event bus
-  halite-hub evidence anchors <node>  the evidence heads a node reported
-  halite-hub metrics             the Prometheus exposition
-  halite-hub ssh <target> <fun>  run on a machine with no agent
-  halite-hub doctor              check this hub and say what to fix
-  halite-hub extensions <sub>    the signed extensions this hub runs
-  halite-hub tree <sub> <dir>    sign a state tree for nodes that require it
-  halite-hub undo-pki-layout     move the key directory back for an older binary
-  halite-hub migrate <tree>      audit an existing Salt tree and report
-  halite-hub lint <path>...      render and parse a file without executing
-  halite-hub version             print the build identity
+  halostat-hub serve               run the control plane
+  halostat-hub keys <subcommand>   enrollment and the key lifecycle
+  halostat-hub run <target> <fun>  run a function across the fleet
+  halostat-hub runner <fun>        run a function on the hub itself
+  halostat-hub orch <subcommand>   orchestration, which runs on the hub
+  halostat-hub jobs <subcommand>   the job cache
+  halostat-hub policy <show|test>  the RBAC policy, and what it decides
+  halostat-hub event <listen|tags> the event bus
+  halostat-hub evidence anchors <node>  the evidence heads a node reported
+  halostat-hub metrics             the Prometheus exposition
+  halostat-hub ssh <target> <fun>  run on a machine with no agent
+  halostat-hub doctor              check this hub and say what to fix
+  halostat-hub extensions <sub>    the signed extensions this hub runs
+  halostat-hub tree <sub> <dir>    sign a state tree for nodes that require it
+  halostat-hub undo-pki-layout     move the key directory back for an older binary
+  halostat-hub migrate <tree>      audit an existing Salt tree and report
+  halostat-hub lint <path>...      render and parse a file without executing
+  halostat-hub version             print the build identity
 
 Still to come (SPEC section 32):
   files, the push in the other direction from salt-cp
@@ -134,7 +134,7 @@ Still to come (SPEC section 32):
 Common flags:
   --help               describe the program without running a command
   --config <path>      configuration file, default <root>/hub.yaml
-  --root <dir>         configuration root, default /etc/halite
+  --root <dir>         configuration root, default /etc/halostat
                        state_dir and the other /var paths do not follow it
   --out <format>       summary (default), nested, json, yaml, txt, or quiet
 
@@ -146,7 +146,7 @@ serve flags:
   --upstream-cert <path>    its certificate, instead of --upstream-pki-dir
   --upstream-key <path>     its key
   --upstream-server-name <name>  the name to verify in the upstream's certificate
-  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+  --pki-dir <dir>      root of the key material, default /etc/halostat/pki;
                        this program keeps its files in <dir>/hub
   --names <a,b>        names to issue the hub's certificate for
   --log-level <level>  error, warn, info (default), debug, or trace
@@ -205,7 +205,7 @@ policy flags:
 ssh flags:
   --roster <backend>   flat (default), sshconfig, cache, or ansible
   --roster-file <path> the roster file
-  --thin <path>        the halite-node binary to push
+  --thin <path>        the halostat-node binary to push
   --clean              remove the cached binary before and after
   --ssh-concurrency <n>  how many targets at once, default 8
 
@@ -237,22 +237,22 @@ migrate flags:
                        module found, one command per module (SPEC 24.6)
 ```
 
-## halite-api
+## halostat-api
 
 ```
-halite-api — the HTTP API service
+halostat-api — the HTTP API service
 
 Usage:
-  halite-api serve              run the HTTP API
-  halite-api token <subcommand> issued tokens: list, show, revoke, prune
-  halite-api account <sub>      local accounts: hash, list
-  halite-api doctor             check this service and say what to fix
-  halite-api version            print the build identity
+  halostat-api serve              run the HTTP API
+  halostat-api token <subcommand> issued tokens: list, show, revoke, prune
+  halostat-api account <sub>      local accounts: hash, list
+  halostat-api doctor             check this service and say what to fix
+  halostat-api version            print the build identity
 
 Common flags:
   --help               describe the program without running a command
   --config <path>      configuration file, default <root>/api.yaml
-  --root <dir>         configuration root, default /etc/halite
+  --root <dir>         configuration root, default /etc/halostat
                        state_dir and the other /var paths do not follow it
   --out <format>       nested (default), json, yaml, or txt
 
@@ -261,7 +261,7 @@ serve flags:
   --tls-cert <path>    the certificate this service presents
   --tls-key <path>     its key
   --hub <address>      the hub this service is a client of
-  --pki-dir <dir>      root of the key material, default /etc/halite/pki;
+  --pki-dir <dir>      root of the key material, default /etc/halostat/pki;
                        this program keeps its files in <dir>/hub
   --as <name>          which operator certificate to present to the hub
   --cert <path>        an operator certificate, instead of --as

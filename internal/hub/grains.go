@@ -4,7 +4,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // grainsPush is PUT /v1/grains, SPEC 6.2's grain refresh.
@@ -41,6 +41,6 @@ func (s *Server) grainsPush(w http.ResponseWriter, r *http.Request, nodeID strin
 		return
 	}
 	s.info("grains refreshed", "node_id", nodeID, "grains_bytes", len(req.Grains))
-	s.emit("halite/node/"+nodeID+"/grains", nodeID, map[string]any{"bytes": len(req.Grains)})
+	s.emit("halostat/node/"+nodeID+"/grains", nodeID, map[string]any{"bytes": len(req.Grains)})
 	w.WriteHeader(http.StatusNoContent)
 }

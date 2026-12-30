@@ -129,11 +129,11 @@ func TrustsPQ(keys []SignerKey) bool {
 // otherwise one of pq verifying over message against an ML-DSA-87 key
 // named name.
 func CheckPQ(keys []SignerKey, name string, message []byte, pq [][]byte) error {
-	return CheckPQRemedy(keys, name, message, pq, "`halite-hub keys signer create`")
+	return CheckPQRemedy(keys, name, message, pq, "`halostat-hub keys signer create`")
 }
 
 // CheckPQRemedy is CheckPQ for a signature made with some other command's
-// key: an extension bundle's, from `halite-hub extensions key create`
+// key: an extension bundle's, from `halostat-hub extensions key create`
 // (DIVERGENCE 5.802). The rule is the one rule, so that a node cannot
 // hold extensions to a weaker one than jobs; only the command a refusal
 // sends the operator to differs.

@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
+	"github.com/halostat/halostat/internal/account"
 )
 
 // accountSettle is how long the account file must have held a removal,

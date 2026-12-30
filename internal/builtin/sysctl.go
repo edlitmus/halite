@@ -7,10 +7,10 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SysctlConfPath is where a persisted sysctl setting is written. It is a
@@ -26,7 +26,7 @@ var SysctlConfPath = sysctlConfFor(runtime.GOOS)
 // already works this way — `RootFor`, `VarPathFor`, `RunPathFor` — and
 // it does because a Windows path layout that was never checked from
 // another host put a node's configuration and enrollment key in
-// `\etc\halite` off the root of whichever drive it started in.
+// `\etc\halostat` off the root of whichever drive it started in.
 //
 // Linux has a drop-in directory and the rest do not. Writing into
 // /etc/sysctl.conf on a systemd node works but puts an estate's setting
@@ -34,7 +34,7 @@ var SysctlConfPath = sysctlConfFor(runtime.GOOS)
 // argues with.
 func sysctlConfFor(goos string) string {
 	if goos == "linux" {
-		return "/etc/sysctl.d/99-halite.conf"
+		return "/etc/sysctl.d/99-halostat.conf"
 	}
 	return "/etc/sysctl.conf"
 }

@@ -94,11 +94,11 @@ sideways, as part of phase 5's observability rather than as phase 6 work.
 |---|---|
 | 0. Foundations | Done. |
 | 1. Local state and pillar | Done, within a module inventory that is about half of what SPEC 15 names. |
-| 2. Hub, transport, enrollment | Done. Outstanding: `halite-hub files`, return chunking, the event-bus indexes. External pillar ships (DIVERGENCE 5.78, 5.79). |
+| 2. Hub, transport, enrollment | Done. Outstanding: `halostat-hub files`, return chunking, the event-bus indexes. External pillar ships (DIVERGENCE 5.78, 5.79). |
 | 3. The automation loop | Done. Outstanding: `salt.parallel`, the queue runner, live pause/resume, beacons and schedules through pillar, the node-side bus. |
-| 4. API and integration | Done, including the bridge protocol and sandbox. Outstanding: SPEC 20.3's reference returners, `postgres` and `sqs`, are not built. `halite-ext-aws-secrets` (a pillar source) and `halite-ext-signer-local` (a signer) ship as worked examples of the extension model. |
+| 4. API and integration | Done, including the bridge protocol and sandbox. Outstanding: SPEC 20.3's reference returners, `postgres` and `sqs`, are not built. `halostat-ext-aws-secrets` (a pillar source) and `halostat-ext-signer-local` (a signer) ship as worked examples of the extension model. |
 | 5. Breadth | gitfs, s3fs, agentless mode, relays and the FIPS artifact set are built. Windows parity is largely done and verified on a real host; the FreeBSD, Common Linux and SUSE rows of SPEC 15.3 ship entirely, and macOS lacks only `mac_assistive`, which is out of the build on purpose. **17 of SPEC 15.3's 65 platform modules, 3 of SPEC 15.2's core execution modules (one of them `state`, struck rather than missing) and 2 of SPEC 15.5's core state modules (`pro` and `win_wua`) remain.** Re-measured on 2026-10-02 from `TestPendingPlatformModulesMatchTheSpec` ("65 modules, 17 pending") and the ledger's audited 2.1 and 2.2 preambles (53 of 56, 44 of 46). The row had said 23, 6 and 7 from 2026-09-15, and 32, 18 and 14 before that, while §2.2 said 9 and 10 -- the same drift, twice. |
-| 6. Hardening to 1.0 | Started. Metrics are nearly complete, tracing and `doctor` ship (§3.2); CI runs every leg of `make check` on four platforms; the chaos suite and upgrade testing are built (§3.4); the two SPEC 30 rows that a benchmark can measure are measured and met (§3.1). Node evidence and detached job signing are built (§7 item 9). Outstanding: the scale harness the other eleven performance rows need; native packages, where the tarballs, manual pages, SBOMs, provenance and detached release signatures are built (§3.6; v0.1.0 is the first signed release); orchestration signing, which needs a design decision before code (the KMS job signer, `halite-ext-signer-kms`, ships: DIVERGENCE 5.276); the render sandbox ships (§3.3) and the seccomp allowlist on the parent does not. |
+| 6. Hardening to 1.0 | Started. Metrics are nearly complete, tracing and `doctor` ship (§3.2); CI runs every leg of `make check` on four platforms; the chaos suite and upgrade testing are built (§3.4); the two SPEC 30 rows that a benchmark can measure are measured and met (§3.1). Node evidence and detached job signing are built (§7 item 9). Outstanding: the scale harness the other eleven performance rows need; native packages, where the tarballs, manual pages, SBOMs, provenance and detached release signatures are built (§3.6; v0.1.0 is the first signed release); orchestration signing, which needs a design decision before code (the KMS job signer, `halostat-ext-signer-kms`, ships: DIVERGENCE 5.276); the render sandbox ships (§3.3) and the seccomp allowlist on the parent does not. |
 
 ### 0.1 What the previous revision listed and what has closed
 
@@ -217,7 +217,7 @@ would have made the counter lie slightly in exchange for an assertion
 that holds on every clock, and a metric that lies to satisfy a test is
 the wrong trade for an observability feature.
 
-Note what this does *not* fix: `halite_ext_duration_seconds` on Windows
+Note what this does *not* fix: `halostat_ext_duration_seconds` on Windows
 cannot distinguish a 10 µs call from a 400 µs one. That is the
 platform's clock rather than this build's, and it is worth knowing
 before somebody writes an alert on the low buckets.
@@ -338,7 +338,7 @@ decides for, so with four platforms every branch but one is unreachable
 from any given host. `internal/config` solved this before —
 `RootFor(goos)`, `VarPathFor(goos, kind)` take the platform as an
 argument, after a layout that was never checked from another host put a
-node's configuration and enrollment key in `\etc\halite` off whichever
+node's configuration and enrollment key in `\etc\halostat` off whichever
 drive it started on. The modules had not followed it.
 
 What changed:
@@ -463,14 +463,14 @@ This is the largest block of work left, and it is the one that decides
 whether the estate can migrate. The registries answer:
 
 ```
-halite-node call sys.list_modules        # 98
-halite-node call sys.list_state_modules  # 55
+halostat-node call sys.list_modules        # 98
+halostat-node call sys.list_state_modules  # 55
 ```
 
 against SPEC 15.2's 56 core execution modules, 15.5's 46 core state
 modules, and 15.3's 65 platform modules.
 
-Re-measured on 2026-10-02 on darwin/arm64, with `halite-node call --local`;
+Re-measured on 2026-10-02 on darwin/arm64, with `halostat-node call --local`;
 the ledger's totals, which `TestLedgerTotalsMatchTheBuild` holds to the build,
 say the same. On 2026-09-15, on Linux, they had been 88 and 47, and before
 that 50 and 32 with a state denominator of 47, all three wrong. The platform rows differ
@@ -542,7 +542,7 @@ shipped together as the block this fleet's own FreeBSD host can
 each assertion confirmed by breaking the code (DIVERGENCE 5.72).
 
 **And `state` was never missing**, which is the last of them. `state.apply` and
-its seven neighbours are intercepted in `cmd/halite-node` before the
+its seven neighbours are intercepted in `cmd/halostat-node` before the
 execution registry is consulted and routed to the compiler, so they are
 already reachable three ways. Registering a module for them would be a
 second, thinner copy of the pipeline the node actually runs. The row is
@@ -576,7 +576,7 @@ a core one.
 
 Ranked by what the fleet's own tree reaches for. Not by "what a
 migration is blocked on", which is how this list was ordered until
-2026-09-06: the fleet is entirely on halite and there is no migration
+2026-09-06: the fleet is entirely on halostat and there is no migration
 to block. §7 has the consequences.
 
 1. ~~**`hostname`**, exec and state~~ — **done.** Four execution
@@ -758,7 +758,7 @@ covers. `service` has 16 of 18, `cmd` 12 of 13.
 - The `scan`, `cloud` and `terraform` **rosters** (21.2), each refused by
   name.
 - **`minionfs`/`nodefs`** (13.2), a warning rather than a refusal:
-  `cmd/halite-hub/serve.go` logs "this build serves the roots, git, and
+  `cmd/halostat-hub/serve.go` logs "this build serves the roots, git, and
   s3 backends" and carries on.
 - **No reference bridge ships.** SPEC 20.3 promises in-tree `postgres`
   and `sqs` as worked examples. The protocol, the sandbox, the adapter
@@ -797,7 +797,7 @@ being measured.
 
 `tools/simfleet` is the harness those eleven rows wait on. It was first
 run at **200 nodes on a development workstation**, against a real
-`halite-hub serve` on loopback, and since then at 1,000 to 25,000 on AWS
+`halostat-hub serve` on loopback, and since then at 1,000 to 25,000 on AWS
 and on development hosts (below, and DIVERGENCE 5.279). The first run
 showed only that the mechanism works: all 200 connected in 522 ms, a
 `test.ping` returned from 200 of 200 (p95 225 ms) and a `state.apply`
@@ -919,12 +919,12 @@ What was not verified:
 - Anything above 200 nodes. Connection ramp, hub resident memory, file
   descriptor and ephemeral-port limits are all untested.
 - Hub memory. The 200-node run was given the wrong hub PID, so no
-  resident-memory line was printed. `-hub-pid` must be the `halite-hub`
+  resident-memory line was printed. `-hub-pid` must be the `halostat-hub`
   process, not a `pgrep -f` match, which also matches the shell that ran it.
 - The jid attribution in `measure`. Any job arriving during the window is
   timed as the measured one, because a node can answer before `Submit`
   returns the jid. That is sound only while one job is in flight.
-- The default of a new TLS connection per return (as `halite-node` does)
+- The default of a new TLS connection per return (as `halostat-node` does)
   against `-reuse-client`; the cost difference has not been measured.
   (Since 5.641 neither does that by default: the node and simfleet keep
   one returns connection per node, and `-client-per-return` is the old
@@ -943,7 +943,7 @@ can drive it from elsewhere):
 2. `simfleet setup -root DIR -n 20000` on one host (identity issue is
    2.4 s per 200 on a workstation; expect minutes), copy `DIR` to the
    fleet host, start the hub with `--names` covering the address the
-   fleet will dial, and pass the real `halite-hub` PID as `-hub-pid` when
+   fleet will dial, and pass the real `halostat-hub` PID as `-hub-pid` when
    the hub is on the same machine as the harness. When it is not, read
    hub RSS on the hub host by hand and say so.
 3. Step the fleet up (2,000, 5,000, 10,000, 20,000) rather than going
@@ -967,8 +967,8 @@ This section has moved further than any other since the last revision.
 
 - **31 of SPEC 26.2's 32 metric families are registered**, held in both
   directions by `TestLedgerMetricGapMatchesTheBuild`. The one that is
-  not is `halite_pillar_cache_hits_total`, which waits on a pillar cache
-  that does not exist; `halite_pillar_ext_failures_total` is registered
+  not is `halostat_pillar_cache_hits_total`, which waits on a pillar cache
+  that does not exist; `halostat_pillar_ext_failures_total` is registered
   now that external pillar exists (DIVERGENCE 5.23, 5.78). **It waits on
   a feature, not on a counter**, so no metrics work remains that is only
   metrics work.
@@ -978,7 +978,7 @@ This section has moved further than any other since the last revision.
   extension counters and the beacon queue's drop paths. It is DIVERGENCE
   1.11 — a listener on a machine SPEC 6.1 says has none — and it is the
   right trade, but it is a divergence and should stay named as one.
-  **It needs a hub.** The listener is started only by `halite-node
+  **It needs a hub.** The listener is started only by `halostat-node
   connect`, which will not run until the node is enrolled, so a masterless
   node (`state apply --local` from cron) has no endpoint at all and
   `metrics_listen` there does nothing; the serving certificate is one the
@@ -988,8 +988,8 @@ This section has moved further than any other since the last revision.
   supply it"), or write the exposition for a textfile collector (a
   one-shot's counters start at zero, so it says little).
 - ~~**One trap survives and is worth repeating.**~~ **Closed with
-  external pillar.** `halite_pillar_failures_total` is still a
-  *different* metric from the spec's `halite_pillar_ext_failures_total{source}`,
+  external pillar.** `halostat_pillar_failures_total` is still a
+  *different* metric from the spec's `halostat_pillar_ext_failures_total{source}`,
   but both are registered now (`internal/hub/metrics.go`), so an alert
   written from SPEC 26.2's table against the latter matches something.
   It used to match nothing, silently, which is what it would also have
@@ -1026,7 +1026,7 @@ This section has moved further than any other since the last revision.
   **Not done:** no rule has been seen to fire on live data; that
   Prometheus has **no Alertmanager**, so a firing rule notifies nobody;
   beastie's node metrics certificate expires on 2027-01-05 and nothing
-  renews it; and `HaliteNodeEvidenceStopped` reads two counters that start
+  renews it; and `HalostatNodeEvidenceStopped` reads two counters that start
   at 0 now (DIVERGENCE 5.239), but only a node built from that change has
   them, and no node on the LAN is yet.
 
@@ -1056,14 +1056,14 @@ other bullets stand as they were last verified.
   *extensions*, and it is built.
 - ~~**Node-side evidence (25.7) does not exist.**~~ **Built** (DIVERGENCE
   5.127): `internal/nodeevidence` keeps the hash-chained record and
-  `halite-node verify-evidence` checks it. It is the control that gives an
+  `halostat-node verify-evidence` checks it. It is the control that gives an
   investigator a record a compromised hub cannot rewrite. Its head hash
   has been anchored off the node since 5.229: the hub records each
   reported head and signs a receipt the node files in its own chain, so a
   node that rewrites what it had reported contradicts the hub's file
   (§7 item 9).
 - ~~**Detached job signing (25.6) does not exist.**~~ **Built** (DIVERGENCE
-  5.128): `internal/jobsign`, `halite-hub run --sign-key`, and
+  5.128): `internal/jobsign`, `halostat-hub run --sign-key`, and
   `require_job_signature` by function class, with a bridged `signer`
   extension since (5.170). Nothing has signed through a hardware token or
   a KMS. Orchestration steps are signed as a plan made off the hub since
@@ -1122,7 +1122,7 @@ other bullets stand as they were last verified.
 - ~~**Upgrade testing**~~ — **built.** All three clauses of SPEC 31's
   Upgrade row have tests, and `internal/specaudit` holds the row to them
   in both directions so a fourth clause cannot sit there uncovered. What
-  it establishes is the tolerance and the refusal; no two halite
+  it establishes is the tolerance and the refusal; no two halostat
   versions have ever actually run against each other, because there has
   never been a second version. DIVERGENCE 4.13.
 - **Integration testing** across the tier 1 matrix does not exist. The
@@ -1443,7 +1443,7 @@ unblocks rather than by how hard it is.
 - ~~**Where the signing key lives.**~~ **Answered 2026-10-09: an
   asymmetric P-256 key in AWS KMS**, used by an operator at a
   workstation after `release.yml` publishes, never by a hosted runner;
-  the public half is `contrib/keys/halite-release.pub`. v0.1.0
+  the public half is `contrib/keys/halostat-release.pub`. v0.1.0
   (2026-10-10) is signed with it. Since DIVERGENCE 5.789 (2026-12-07) the
   tool takes only an ECC_NIST_P384 key, signing SHA-384, and that key is
   still to be made. What follows is the history.
@@ -1545,7 +1545,7 @@ directions, so nothing here is silently rotting. Re-measured, and
 unchanged.
 
 - **YAML (SPEC 10.1):** 402 cases, 331 agree, 40 deliberate, **31 gaps**.
-  The direction that matters: **15 of those gaps are documents halite
+  The direction that matters: **15 of those gaps are documents halostat
   accepts that the reference implementation refuses** — a tree Salt
   would not load, loads here. It was 20, and the five that went were
   tabs: four the parser now refuses between a block indicator and what
@@ -1763,8 +1763,8 @@ unchanged.
 
    The eighty-two that change the machine went to a machine. `TestLive*`
    drives the same harness against a real system, and **thirty-eight of them
-   have a case** — coverage 88 of 132 — behind `HALITE_CONFORMANCE_LIVE=1` as
-   well as `HALITE_SYSTEM_LIVE=1`, because these apply a state four times
+   have a case** — coverage 88 of 132 — behind `HALOSTAT_CONFORMANCE_LIVE=1` as
+   well as `HALOSTAT_SYSTEM_LIVE=1`, because these apply a state four times
    rather than restoring what they found. Run in the lab on Alpine, Debian
    13, Rocky 9 and FreeBSD 14; the sixteen packet-filter functions run inside
    a private network namespace.
@@ -1831,7 +1831,7 @@ unchanged.
 
    `reboot.scheduled` did need a gate of its own, and `liveCase.needsRebootGate`
    is it. Writing that found what the row was not looking for: **nothing had ever
-   set `HALITE_REBOOT_LIVE=1`**, so `reboot`'s two mutating tests had never run
+   set `HALOSTAT_REBOOT_LIVE=1`**, so `reboot`'s two mutating tests had never run
    anywhere, on any leg, since they were written. The `linux` leg sets it now,
    and not the `freebsd` one — there a cancel is a kill by pid rather than a
    flag, and the leg is one emulated VM whose loss ends the run.
@@ -1852,11 +1852,11 @@ unchanged.
     have been right.
 
     It was wrong in a second way: **the filter selects and the environment
-    decides.** There are two gates, not one. `HALITE_SYSTEM_LIVE=1` is set
-    by the `linux`, `freebsd` and `macos` legs; `HALITE_FLEET_LIVE=1` is
+    decides.** There are two gates, not one. `HALOSTAT_SYSTEM_LIVE=1` is set
+    by the `linux`, `freebsd` and `macos` legs; `HALOSTAT_FLEET_LIVE=1` is
     exported by `contrib/docker/fleet/run.sh` and is what the Debian tests
     read. So the `debian` leg selects all 124 and can run only the
-    `HALITE_FLEET_LIVE` ones, and its catch-all filter buys nothing for the
+    `HALOSTAT_FLEET_LIVE` ones, and its catch-all filter buys nothing for the
     rest.
 
     **Measured on Fleet run 36116721474 (2026-09-25), all four legs
@@ -1869,13 +1869,13 @@ unchanged.
       and the lab did drive them (5.124, 5.126). Correct as they stand; a
       leg would have to be an Alpine and a sysvinit host.
     - **1 is deliberate.** `TestLiveRebootSchedulesAndCancelsWithoutRebooting`
-      wants `HALITE_REBOOT_LIVE=1` on top, and says so: *"deliberately not
-      covered by HALITE_SYSTEM_LIVE alone"*. It schedules a real reboot.
+      wants `HALOSTAT_REBOOT_LIVE=1` on top, and says so: *"deliberately not
+      covered by HALOSTAT_SYSTEM_LIVE alone"*. It schedules a real reboot.
     - **4 could have run on the `linux` leg and never did**, which is the
       defect. `TestLiveSnapReadsTheRealList`,
       `TestLiveSnapChannelAgreesWithSnapInfo`,
       `TestLiveModprobeReadsRealModules` and `TestLiveUdevReadsRealDevices`
-      are Linux-only and `HALITE_SYSTEM_LIVE`-gated, so the `linux` leg is
+      are Linux-only and `HALOSTAT_SYSTEM_LIVE`-gated, so the `linux` leg is
       the only place they can execute — and its filter named
       `TestLiveModprobeLoadsAndPersists` and `TestLiveUdevControlAsRoot`,
       the *siblings*, and no `TestLiveSnap` at all. **Fixed**: the filter
@@ -2069,7 +2069,7 @@ report emits the undefined-reference row SPEC 28.5 requires.
 through every previous revision was wrong.**
 
 It ranked by "what the migration is blocked on", and by "the estate is
-Ubuntu". Neither is true. The fleet is **100% on halite** — the
+Ubuntu". Neither is true. The fleet is **100% on halostat** — the
 migration is finished, so there is nothing left to be blocked. And it is
 **four FreeBSD hosts** (two physical, two cloud instances) **to one
 Ubuntu**,
@@ -2175,7 +2175,7 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       SPEC 31's integration matrix.
     - **The pillar row's cached half:** under 5 ms cached cannot be
       measured, because no compiled-pillar cache exists. That is a
-      feature, and it would also give `halite_pillar_cache_hits_total`
+      feature, and it would also give `halostat_pillar_cache_hits_total`
       something to count (§3.2).
     - **A measured miss:** `test.ping` p95 on a FreeBSD hub whose state
       is on UFS, 33 to 40 s against 10 s (DIVERGENCE 5.279).
@@ -2228,8 +2228,8 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     Item 39 asks which one moves.
 
 39. **Decisions that need the owner, not a commit.**
-    - **The name** (SPEC 33.1): still provisional, with the name search
-      and trademark check SPEC requires not done.
+    - ~~**The name** (SPEC 33.1)~~: decided 2026-12-30, Halostat
+      (DIVERGENCE 5.1007).
     - **The compatibility horizon** (SPEC 33.2): the config shim has no
       removal date.
     - **The scope of 1.0:** whether packages, the Windows set (SPEC
@@ -2414,7 +2414,7 @@ down to the machine or the link each one still wants.
     upgrade by hand from v0.2.0 to `main`, a reboot with start at boot,
     and TOTP refused under FIPS. A later run that day put `main` on
     Ubuntu Pro's certified `fips` kernel, which exists only for 20.04
-    and older, on amd64. It moved that host into FIPS mode with halite
+    and older, on amd64. It moved that host into FIPS mode with halostat
     already running, and the grain and `doctor` followed. The same move
     was then run on arm64 with `fips-updates`, because no arm64
     certified kernel exists: the certified pocket publishes no arm64.
@@ -2505,7 +2505,7 @@ Neither is expensive to close, and neither is closed.
    build does not know is readable and refused for writing.
 
    It also **corrected an assumption**: Salt requires its server
-   upgraded first and halite does not, because the wire is tolerant in
+   upgraded first and halostat does not, because the wire is tolerant in
    both directions. That tolerance was accidental — `encoding/json`'s
    defaults and one `default:` branch — and is now a guarantee with a
    test on each direction. The ALPN is the only place skew is fatal, and
@@ -2742,14 +2742,14 @@ unbuilt item here is number 7.
    Neither was reachable from a test that passed. DIVERGENCE 5.58.
 
    **Action:** a node running as root — a real installed service, not
-   `halite-node call --local` on a developer's own account — with an
+   `halostat-node call --local` on a developer's own account — with an
    unprivileged account named for it to drop to. **Example config**
    (`node.yaml`):
 
    ```yaml
    render_sandbox: true
-   render_sandbox_user: halite-render
-   render_sandbox_group: halite-render
+   render_sandbox_user: halostat-render
+   render_sandbox_group: halostat-render
    ```
 
    What to check afterward is a real privilege drop, not just that
@@ -2759,7 +2759,7 @@ unbuilt item here is number 7.
    runs in the parent, not the sandbox, by SPEC 25.5's own division) —
    what proves the drop is the render *process's* own euid while a
    compile is in flight (`ps -o user= -p <pid>` against the child PID
-   the node logs), or a pillar SLS file only `halite-render` (not root)
+   the node logs), or a pillar SLS file only `halostat-render` (not root)
    can read after a deliberately wrong ownership, which should refuse
    under the sandbox and would not without it.
 9. **Node evidence and detached signing** (§6). Supply chain, and it
@@ -2769,7 +2769,7 @@ unbuilt item here is number 7.
    `internal/nodeevidence` is the hash-chained record; the node writes a
    record for every job it accepts, refuses and finishes, for every
    extension bundle that changes, and for the configuration in effect at
-   each start; `halite-node verify-evidence` checks it and `doctor`
+   each start; `halostat-node verify-evidence` checks it and `doctor`
    reports whether it is being kept at all. Demonstrated with a hub and a
    node as real processes, including a restart and two kinds of
    tampering, because `connect` is the only path that opens the chain and
@@ -2785,8 +2785,8 @@ unbuilt item here is number 7.
    field that read as fact would be believed as one.
 
    **Detached job signing is done too, the same day** (DIVERGENCE
-   5.128). `internal/jobsign` signs and verifies, `halite-hub keys signer
-   create` makes the key, `halite-hub run --sign-key` signs, and
+   5.128). `internal/jobsign` signs and verifies, `halostat-hub keys signer
+   create` makes the key, `halostat-hub run --sign-key` signs, and
    `require_job_signature` takes SPEC 25.6's per-function-class form —
    `[arbitrary_code, state]` is the recommendation and it works. Both
    settings are out of `UnreadKeys`. Demonstrated on real processes:
@@ -2809,7 +2809,7 @@ unbuilt item here is number 7.
 
    ~~The bridged `signer` extension~~ is **done**: `internal/extsigner`
    bridges it the way `internal/extpillar` bridges `pillar`, and
-   `cmd/halite-ext-signer-local` is the reference implementation,
+   `cmd/halostat-ext-signer-local` is the reference implementation,
    demonstrated end to end as a real subprocess signing a real digest a
    real `jobsign.Verify` accepts (DIVERGENCE 5.170). It is explicitly not
    a hardware token or a KMS — this project has access to neither — so
@@ -2823,7 +2823,7 @@ unbuilt item here is number 7.
    never independent: SPEC 25.6's own field list — `jid`, target,
    function, arguments, environment, expiry, the exact shape
    `jobsign.Payload` already is — is chosen by an offline signer *before*
-   the hub sees the request (`cmd/halite-hub/run.go`'s `signJob` mints the
+   the hub sees the request (`cmd/halostat-hub/run.go`'s `signJob` mints the
    `jid` client-side, for exactly that reason), and an orchestration
    step's target and job `jid` are both decided by the hub itself,
    mid-run, compiling against its own pillar and dispatching against its
@@ -2846,7 +2846,7 @@ unbuilt item here is number 7.
    stream opens and after each job; the hub files it in
    `<state_dir>/evidence-anchors/<node>.jsonl` and answers with a receipt
    signed by the enrollment CA's key, which the node files in its own
-   chain. `halite-node verify-evidence --anchors` then catches a chain
+   chain. `halostat-node verify-evidence --anchors` then catches a chain
    rewritten after it was reported, and a hub that dropped a line it
    signed for. Each node's reports are rate-limited at the hub (5.231).
    It does not cover records written after the last accepted report, or
@@ -2856,10 +2856,10 @@ unbuilt item here is number 7.
    stopped mid-append left a torn last line that locked the node out
    until the file was edited (5.234); the conflict alert would have missed
    the first conflict (5.235); a receipt arriving as the agent stopped was
-   counted as a lost record, which pages `HaliteNodeEvidenceNotWritten`
+   counted as a lost record, which pages `HalostatNodeEvidenceNotWritten`
    on a clean shutdown (5.237); and a node whose evidence log failed to
-   open was silent to every evidence alert, which `halite_node_evidence_log_open`
-   and `HaliteNodeEvidenceNotKept` now report (5.238). Seen on the
+   open was silent to every evidence alert, which `halostat_node_evidence_log_open`
+   and `HalostatNodeEvidenceNotKept` now report (5.238). Seen on the
    production hub and beastie's node: anchors accepted, a receipt filed
    after a real `test.ping`, no conflicts.
 
@@ -2867,15 +2867,15 @@ unbuilt item here is number 7.
    a PIV/YubiKey with a P-256 or P-384 slot, or a cloud KMS (AWS KMS,
    GCP Cloud KMS, both support ECDSA P-256) with a key an account can
    invoke `Sign` on. Write a new `handle` for
-   `cmd/halite-ext-signer-local`'s shape (or a new
-   `cmd/halite-ext-signer-<kms>` binary) implementing `sign`/
+   `cmd/halostat-ext-signer-local`'s shape (or a new
+   `cmd/halostat-ext-signer-<kms>` binary) implementing `sign`/
    `public_key` against that service instead of a local PEM file
    — `internal/extsigner.Bridged` and `--sign-extension` need no change
    at all, since they already speak the generic protocol.
    ~~This action~~ is **done for AWS KMS, 2026-10-10** (DIVERGENCE
-   5.276): `cmd/halite-ext-signer-kms` is a `handle` over
+   5.276): `cmd/halostat-ext-signer-kms` is a `handle` over
    `internal/awskms`, the client release signing built, with its own key
-   (`alias/halite-jobs`), not the release key. A node with
+   (`alias/halostat-jobs`), not the release key. A node with
    `require_job_signature` and that key's public half in
    `job_signer_keys` refused an unsigned `test.ping` and ran the one the
    extension signed through KMS. A PIV/YubiKey signer is still unwritten,
@@ -2883,7 +2883,7 @@ unbuilt item here is number 7.
    once one exists:
 
    ```sh
-   halite-hub run '*' state.apply --sign-extension ./halite-ext-signer-kms
+   halostat-hub run '*' state.apply --sign-extension ./halostat-ext-signer-kms
    ```
 
    **Orchestration signing is built** as a plan of pre-signed jobs
@@ -2892,9 +2892,9 @@ unbuilt item here is number 7.
    is driving a plan through the KMS signer on a lab node:
 
    ```sh
-   halite-hub orch plan my-orchestration.deploy --tree ~/estate/state \
-       --sign-extension ./halite-ext-signer-kms --out deploy.plan.json
-   halite-hub orch run my-orchestration.deploy --plan deploy.plan.json
+   halostat-hub orch plan my-orchestration.deploy --tree ~/estate/state \
+       --sign-extension ./halostat-ext-signer-kms --out deploy.plan.json
+   halostat-hub orch run my-orchestration.deploy --plan deploy.plan.json
    ```
 
 **Demoted, with the reason**
@@ -2951,7 +2951,7 @@ unbuilt item here is number 7.
        - name: pro.detach
    ```
 
-   Run each once by hand first (`halite-node call pro.attach
+   Run each once by hand first (`halostat-node call pro.attach
    token=...`), the way `enable`/`disable` were, before trusting a
    state wrapping it — `TestModuleRunPassesTopLevelKwargs` proves the
    plumbing, not that `pro.attach` itself does what its doc comment
@@ -3173,7 +3173,7 @@ arm64: Vultr sells none, so that half of tier 1 stays with `ref-salt1`.
     # authselect — a profile selection, which is the whole module.
     # Built (DIVERGENCE 5.173): the argument is `features`, authselect's
     # own word, not the `options` this example first guessed. The
-    # select itself was run on AlmaLinux 8 through halite-node call.
+    # select itself was run on AlmaLinux 8 through halostat-node call.
     sssd-auth:
       module.run:
         - name: authselect.select
@@ -3361,7 +3361,7 @@ arm64: Vultr sells none, so that half of tier 1 stays with `ref-salt1`.
     - ~~**A CIS Level 2 host will exercise a path that is written and
       unexercised, and probably break it.**~~ **The refusal is built**,
       which is the half that needed no such host. The agentless mode
-      caches the pushed binary under `/var/tmp/halite-thin` and executes
+      caches the pushed binary under `/var/tmp/halostat-thin` and executes
       it there, and hardening benchmarks commonly mount `/var/tmp`
       `noexec`; every step up to the last one succeeds on such a host,
       so what an operator used to get was "Permission denied" about a
@@ -3398,7 +3398,7 @@ arm64: Vultr sells none, so that half of tier 1 stays with `ref-salt1`.
     **One thing found here belongs to no platform.** GnuPG cannot
     *encrypt* on a FIPS host — libgcrypt refuses the cipher GnuPG picks
     from a recipient key's preferences and gpg aborts — which is not
-    halite's defect, and is not in halite's path either, since SPEC
+    halostat's defect, and is not in halostat's path either, since SPEC
     12.6's renderer only decrypts. It was in four test *fixtures*, and
     those now force an approved cipher. Underneath it was a real one:
     `internal/render` generated a fresh OpenPGP key per test, which
@@ -3559,7 +3559,7 @@ somebody would otherwise rediscover.
     `config.LoadSaltConfig`, was a missing call and is its own change. The 25
     and the 49 were both wrong, in opposite directions.
 
-19h. ~~**`halite-hub migrate` does not flag a `user.present` with
+19h. ~~**`halostat-hub migrate` does not flag a `user.present` with
     `groups:`**~~ — **done** (DIVERGENCE 5.162). A new category,
     `CatSemantics`, for the class `CatPillarGrain` was the first member of:
     a declaration that is valid here and means something different from
@@ -3583,7 +3583,7 @@ somebody would otherwise rediscover.
     different skip lists across seventeen walkers, so every audit claiming to
     read "the whole tree" read a different tree:
     `TestNothingClaimsADeliveredPhase` read 512 files where the repository has
-    484, auditing `golang.org/x/sys` for claims about halite's delivery phases.
+    484, auditing `golang.org/x/sys` for claims about halostat's delivery phases.
     And two audits were reading `contrib/tofu/.terraform/`, an untracked,
     gitignored provider cache — so they gave different answers here and in CI.
 
@@ -3616,8 +3616,8 @@ somebody would otherwise rediscover.
     because that is the nearest surviving point to where it was; one
     whose offset file is unreadable jumps to the end, because a corrupt
     file says nothing about where it was. The loss is recorded three
-    ways: a warning, a `halite/reactor/lag` event and
-    `halite_events_dropped_total{reason="subscriber_lag"}`. An operator's
+    ways: a warning, a `halostat/reactor/lag` event and
+    `halostat_events_dropped_total{reason="subscriber_lag"}`. An operator's
     stream gets a 410 instead. `TestChaosAReactorThatFellBehindResumesAtTheOldest`
     holds the reactor half. Stopping instead would be a change to that
     decision, not the answer to an open question.

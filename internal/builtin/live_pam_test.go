@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `pam`, driven against the real /etc/pam.d of whatever machine this
@@ -30,7 +30,7 @@ import (
 // against the file rather than against an expectation. There is no
 // fixture here to agree with.
 //
-// # Why it is read-only, with no HALITE_SYSTEM_LIVE gate
+// # Why it is read-only, with no HALOSTAT_SYSTEM_LIVE gate
 //
 // The gate exists for tests that change the machine. This changes
 // nothing: it opens /etc/pam.d, reads it, and asserts. That is safe on a

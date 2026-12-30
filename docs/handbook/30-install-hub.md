@@ -2,14 +2,14 @@
 
 <!-- abstract: Standing up the control plane on Linux or FreeBSD: verify, install, configure, start, make yourself an operator, and prove it works. -->
 <!-- kind: runbook -->
-<!-- index: install hub; installation; halite-hub serve; hub.yaml; systemd unit; rc.d; useradd; pw useradd; make install; halite account; port 4510; --names; keys operator create; first policy; doctor; firewall -->
+<!-- index: install hub; installation; halostat-hub serve; hub.yaml; systemd unit; rc.d; useradd; pw useradd; make install; halostat account; port 4510; --names; keys operator create; first policy; doctor; firewall -->
 
 **Use this runbook to** bring up a new hub: the machine the fleet's nodes
 connect to, serve files from, and take instructions through.
 
 **You will end with** a running hub with an enrollment CA, the tree served
 from a directory you control, one working operator, and a green
-`halite-hub doctor`.
+`halostat-hub doctor`.
 
 > **What has and has not been run.** The configuration, the CA creation, the
 > operator and policy bootstrap, the enrolment of nodes, and every
@@ -29,7 +29,7 @@ from a directory you control, one working operator, and a green
 > `main` at `efd9254e`): it refuses until `make build` has been run, which it
 > says, and afterwards it installed the programs, the service files and the
 > manual pages, and a second `make install`, after the account existed, gave
-> the directories to `halite`; a hub and a node then started and enrolled.
+> the directories to `halostat`; a hub and a node then started and enrolled.
 > **Later runs** (DIVERGENCE 5.626) used the archive and binaries from
 > `main`. The hub ran on FreeBSD 14.5-RELEASE in a bastille jail on `beastie`
 > (host kernel 15.1-RELEASE-p6, amd64), as root, from the `freebsd-amd64`
@@ -59,7 +59,7 @@ You need:
   root privilege at run time, and little capacity: a hub for hundreds of
   nodes is comfortable on two cores and a couple of gigabytes
   ([chapter 38](38-scaling.md) has the sizing). **On FreeBSD, put
-  `/var/db/halite` on ZFS** if the fleet may grow large: UFS is not
+  `/var/db/halostat` on ZFS** if the fleet may grow large: UFS is not
   recommended for a large installation, because a job's returns wait on
   synchronous directory writes (`test.ping` to 20,000 nodes: p95 about
   37 s on UFS, about 2 s on ZFS).
@@ -80,7 +80,7 @@ Decide now, because they are awkward to change later:
 
 | Decision | Recommended |
 |---|---|
-| Where `ca.key` lives | The default (`/etc/halite/pki`, mode `0700`, owned by the `halite` account) and a backup ([chapter 35](35-backup-and-recovery.md)); a KMS if you need more |
+| Where `ca.key` lives | The default (`/etc/halostat/pki`, mode `0700`, owned by the `halostat` account) and a backup ([chapter 35](35-backup-and-recovery.md)); a KMS if you need more |
 | Enrollment mode | `manual` to begin with |
 | Where the tree lives | A git repository served by gitfs with signed refs, in time; a plain directory today |
 
@@ -93,11 +93,11 @@ Linux commands first; FreeBSD differences are in each step.
 ```sh
 v=0.1.0; p=linux-amd64        # the release and the platform: linux-arm64, freebsd-amd64, …
 sha256sum --ignore-missing -c SHA256SUMS
-gh attestation verify halite-$v-$p.tar.gz --repo edlitmus/halite \
-    --signer-workflow edlitmus/halite/.github/workflows/release.yml \
+gh attestation verify halostat-$v-$p.tar.gz --repo halostat/halostat \
+    --signer-workflow halostat/halostat/.github/workflows/release.yml \
     --source-ref refs/tags/v$v
-openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
-openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+openssl dgst -sha384 -verify halostat-release.pub -signature SHA256SUMS.sig SHA256SUMS
+openssl pkeyutl -verify -pubin -inkey halostat-release-mldsa87.pub -rawin \
     -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 ```
 
@@ -106,16 +106,16 @@ provenance: that the release workflow built it, from this repository, at
 that release's tag. Without the last two flags it accepts an attestation
 from any workflow or any branch of the repository. The third
 checks the maintainers' detached signature, using the public key from the
-repository (`contrib/keys/halite-release.pub`, fingerprint in
+repository (`contrib/keys/halostat-release.pub`, fingerprint in
 `docs/releasing.md`). The fourth checks the signature's ML-DSA-87 half
-with `contrib/keys/halite-release-mldsa87.pub`; it needs OpenSSL 3.5 or
+with `contrib/keys/halostat-release-mldsa87.pub`; it needs OpenSSL 3.5 or
 later, and a release signed before DIVERGENCE 5.807 has no such half. FreeBSD 14.5 and 15.1 have `sha256sum` in the base system
 (`/sbin/sha256sum`) and the command above works unchanged there; `sha256 -c`
 also works, and `openssl` is in the base too. Do not skip this on the machine that holds your CA.
 
 ```sh
-tar -xzf halite-$v-$p.tar.gz
-cd halite-$v-$p
+tar -xzf halostat-$v-$p.tar.gz
+cd halostat-$v-$p
 ls
 ```
 
@@ -131,7 +131,7 @@ the archives. With it, take the service files from `contrib/systemd/` and
 `contrib/rc.d/` in a checkout of the `v0.1.0` tag (or `make install-service`
 there), and read the handbook from the checkout's `docs/handbook/`.
 
-Releases also publish a separate `halite-$v-linux-amd64-fips.tar.gz` (and
+Releases also publish a separate `halostat-$v-linux-amd64-fips.tar.gz` (and
 `linux-arm64`) holding the `-fips` binaries; see
 [chapter 28](28-hardening.md#fips-builds). You do not need it unless your
 estate requires FIPS 140-3.
@@ -142,9 +142,9 @@ The hub never needs root.
 
 ```sh
 # Linux
-sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halite
+sudo useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halostat
 # FreeBSD
-sudo pw useradd halite -d /nonexistent -s /usr/sbin/nologin
+sudo pw useradd halostat -d /nonexistent -s /usr/sbin/nologin
 ```
 
 ### 3. Install the programs and directories
@@ -154,19 +154,19 @@ install` does all of this and names anything it could not do. From an
 archive, the equivalent is:
 
 ```sh
-# paths: Linux /etc/halite, /var/lib/halite; FreeBSD /usr/local/etc/halite, /var/db/halite
+# paths: Linux /etc/halostat, /var/lib/halostat; FreeBSD /usr/local/etc/halostat, /var/db/halostat
 sudo install -d -m 0755 /usr/local/bin        # FreeBSD with no packages: the directory does not exist
-sudo install -m 0755 bin/halite-hub bin/halite-node bin/halite-api /usr/local/bin/
-sudo install -d -o root -m 0755 /etc/halite /etc/halite/pki
-sudo install -d -o halite -m 0700 /etc/halite/pki/hub /var/lib/halite /var/cache/halite
-sudo install -d -o halite -m 0750 /var/log/halite
+sudo install -m 0755 bin/halostat-hub bin/halostat-node bin/halostat-api /usr/local/bin/
+sudo install -d -o root -m 0755 /etc/halostat /etc/halostat/pki
+sudo install -d -o halostat -m 0700 /etc/halostat/pki/hub /var/lib/halostat /var/cache/halostat
+sudo install -d -o halostat -m 0750 /var/log/halostat
 sudo install -d -m 0755 /usr/local/share/man/man5 /usr/local/share/man/man7 /usr/local/share/man/man8
 sudo install -m 0644 man/man5/*.5 /usr/local/share/man/man5/
 sudo install -m 0644 man/man7/*.7 /usr/local/share/man/man7/
 sudo install -m 0644 man/man8/*.8 /usr/local/share/man/man8/
 ```
 
-`/etc/halite` and `/etc/halite/pki` are root's, not the hub account's. A
+`/etc/halostat` and `/etc/halostat/pki` are root's, not the hub account's. A
 node runs as root and trusts what is in them, its configuration, its
 `grains.d` programs and its own keys in `pki/node`, and an account that owns a
 directory can replace anything in it. The hub writes only `pki/hub`, which is
@@ -184,7 +184,7 @@ jail, with no packages, did not have it. `make install` had the same defect
 
 Binaries go to `/usr/local/bin` on every platform, because that is the path
 written into the service files. The directories are created **owned by the
-`halite` account**, which is the point: a directory made by running a command
+`halostat` account**, which is the point: a directory made by running a command
 as root is one the service account cannot use afterwards, and the symptom
 names neither the directory nor the account. Nothing is written into the
 configuration directory yet, and nothing is started.
@@ -194,18 +194,18 @@ configuration directory yet, and nothing is started.
 Start from the example and change only what you must:
 
 ```sh
-sudo install -o halite -m 0640 examples/hub.yaml /etc/halite/hub.yaml
+sudo install -o halostat -m 0640 examples/hub.yaml /etc/halostat/hub.yaml
 ```
 
 ```yaml
-# /etc/halite/hub.yaml  (the minimum that matters)
+# /etc/halostat/hub.yaml  (the minimum that matters)
 listen: :4510
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
 enrollment_mode: manual
 job_cache_retention: 720h
 event_retention: 720h
@@ -215,22 +215,22 @@ metrics: true
 **Linux, with an archive built before DIVERGENCE 5.624: delete the `pki_dir`,
 `state_dir` and `policy` lines from the copy.** Those archives set the three
 keys to FreeBSD paths in `examples/hub.yaml`, also in the Linux archive. If you
-keep them on Linux, the hub stops at once. On `host-a` the log said `halite:
-creating /usr/local/etc/halite/pki: mkdir /usr/local/etc/halite: read-only file
+keep them on Linux, the hub stops at once. On `host-a` the log said `halostat:
+creating /usr/local/etc/halostat/pki: mkdir /usr/local/etc/halostat: read-only file
 system`, and systemd reported `status=78/CONFIG`. After the three lines were
-deleted, the hub started and made its CA in `/etc/halite/pki`. Newer archives
+deleted, the hub started and made its CA in `/etc/halostat/pki`. Newer archives
 and checkouts have these three lines as comments, so you delete nothing.
 
 (`pki_dir`, `state_dir`, `cache_dir` and `policy` have correct platform
 defaults, the last being `policy.yaml` beside `hub.yaml`: do not set them
 unless you are relocating something. An earlier version of this page set
-`policy: /etc/halite/policy.yaml`; pasted into a FreeBSD file it made `keys
-operator create --admin` print `mkdir /etc/halite: permission denied` after
+`policy: /etc/halostat/policy.yaml`; pasted into a FreeBSD file it made `keys
+operator create --admin` print `mkdir /etc/halostat: permission denied` after
 it had made the certificate, and write no policy.) Then make the tree
 directories the hub reads:
 
 ```sh
-sudo install -d -o halite -m 0755 /srv/halite/states /srv/halite/pillar
+sudo install -d -o halostat -m 0755 /srv/halostat/states /srv/halostat/pillar
 ```
 
 `serve` **refuses to start** if a file root contains the hub's own
@@ -238,7 +238,7 @@ sudo install -d -o halite -m 0755 /srv/halite/states /srv/halite/pillar
 every return in the estate, to every node. Keep the tree somewhere else.
 
 Every setting is in [the configuration reference](../configuration.md); the
-file's comments explain the rest. A key halite does not recognise is reported
+file's comments explain the rest. A key halostat does not recognise is reported
 at startup, so a typo is not silent.
 
 ### 5. Name the hub
@@ -251,22 +251,22 @@ flag of `serve`:
 
 ```sh
 # systemd: a drop-in
-sudo systemctl edit halite-hub
+sudo systemctl edit halostat-hub
 #   [Service]
 #   ExecStart=
-#   ExecStart=/usr/local/bin/halite-hub serve --config /etc/halite/hub.yaml --names hub.example.com,hub,localhost,127.0.0.1
+#   ExecStart=/usr/local/bin/halostat-hub serve --config /etc/halostat/hub.yaml --names hub.example.com,hub,localhost,127.0.0.1
 
 # FreeBSD
-sudo sysrc halite_hub_flags='--names hub.example.com,hub,localhost,127.0.0.1'
+sudo sysrc halostat_hub_flags='--names hub.example.com,hub,localhost,127.0.0.1'
 ```
 
 A name missing here is a handshake failure on the node, with a message about
 the certificate, not about this step.
 
 (`systemctl edit` opens an editor; non-interactively it writes
-`/etc/systemd/system/halite-hub.service.d/override.conf` with exactly those
+`/etc/systemd/system/halostat-hub.service.d/override.conf` with exactly those
 three lines, which is what the Linux run used. The unit's sandbox
-(`ProtectSystem=strict`, `ReadWritePaths=/etc/halite/pki`) let the hub start,
+(`ProtectSystem=strict`, `ReadWritePaths=/etc/halostat/pki`) let the hub start,
 create its CA and certificate, and serve; the log lines matched the ones shown
 in step 6.)
 
@@ -275,7 +275,7 @@ third on FreeBSD:
 
 - **It replaces the defaults, it does not add to them.** With
   `--names hub.example.com,hub` the certificate was valid for those two names
-  only, and the next command, `halite-hub runner manage.status` (which dials
+  only, and the next command, `halostat-hub runner manage.status` (which dials
   `localhost`), failed with `certificate is valid for hub.example.com, hub,
   not localhost`. List every name, including `localhost,127.0.0.1` and the
   host name if anything dials it: `--names hub.example.com,hub,localhost,127.0.0.1`.
@@ -291,7 +291,7 @@ third on FreeBSD:
   and `halite_node_flags`. It is fixed on `main` (DIVERGENCE 5.283) and in
   releases after v0.1.1; with v0.1.1, install `contrib/rc.d/halite_hub` from
   `main` over the archive's copy before setting the variable. The fixed script
-  was run on the lab: the process was `halite-hub serve --config … --names
+  was run on the lab: the process was `halostat-hub serve --config … --names
   hub.example.com,hub,localhost,127.0.0.1` with the flags once, and `start`,
   `restart` and `stop` all behaved, including after a reboot.
 
@@ -299,29 +299,29 @@ third on FreeBSD:
 
 ```sh
 # Linux
-sudo install -m 0644 service/systemd/halite-hub.service /etc/systemd/system/
+sudo install -m 0644 service/systemd/halostat-hub.service /etc/systemd/system/
 sudo systemctl daemon-reload
-sudo systemctl enable --now halite-hub
+sudo systemctl enable --now halostat-hub
 
 # FreeBSD
 sudo install -d -m 0755 /usr/local/etc/rc.d
-sudo install -m 0555 service/rc.d/halite_hub /usr/local/etc/rc.d/
-sudo sysrc halite_hub_enable=YES
-sudo service halite_hub start
+sudo install -m 0555 service/rc.d/halostat_hub /usr/local/etc/rc.d/
+sudo sysrc halostat_hub_enable=YES
+sudo service halostat_hub start
 ```
 
 On FreeBSD, the `install` of the rc script fails on a host with no packages:
 `install: /usr/local/etc/rc.d: No such file or directory`. The `install -d`
 line makes the directory. `make install` makes it too (DIVERGENCE 5.625).
 
-The unit runs the hub as `halite` with the standard sandboxing. It writes
-only `/etc/halite/pki` and the three `halite` directories. On first start
+The unit runs the hub as `halostat` with the standard sandboxing. It writes
+only `/etc/halostat/pki` and the three `halostat` directories. On first start
 the hub **creates the enrollment CA** and logs its fingerprint:
 
 ```
-warn: created a new enrollment CA algorithm=ecdsa-p256 dir=/etc/halite/pki/hub fingerprint=3e:3e:f8:89:…
+warn: created a new enrollment CA algorithm=ecdsa-p256 dir=/etc/halostat/pki/hub fingerprint=3e:3e:f8:89:…
 info: issued the hub's serving certificate names=localhost,127.0.0.1,…
-warn: there is no policy file, so no operator may submit a job fix=halite-hub keys operator create <name> --admin
+warn: there is no policy file, so no operator may submit a job fix=halostat-hub keys operator create <name> --admin
 info: hub listening address=:4510 ca_fingerprint=3e:3e:f8:89:… enrollment_mode=manual …
 ```
 
@@ -357,17 +357,17 @@ hub on a `firewalld` host.
 Run as the account that owns `pki_dir`, so the files belong to it:
 
 ```sh
-sudo -u halite halite-hub keys operator create ed --admin
+sudo -u halostat halostat-hub keys operator create ed --admin
 ```
 
 ```
-policy    /etc/halite/policy.yaml (administrator)
+policy    /etc/halostat/policy.yaml (administrator)
 operator  ed
 principal cert:CN=ed
-cert      /etc/halite/pki/hub/operator-ed.crt
-key       /etc/halite/pki/hub/operator-ed.key
-cert      /etc/halite/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
-key       /etc/halite/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
+cert      /etc/halostat/pki/hub/operator-ed.crt
+key       /etc/halostat/pki/hub/operator-ed.key
+cert      /etc/halostat/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
+key       /etc/halostat/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T18:24:35Z
 ```
 
@@ -376,7 +376,7 @@ only because there was no policy. **Restart the hub** so it reads the policy
 (there is no reload):
 
 ```sh
-sudo systemctl restart halite-hub      # FreeBSD: sudo service halite_hub restart
+sudo systemctl restart halostat-hub      # FreeBSD: sudo service halostat_hub restart
 ```
 
 Copy `operator-ed.crt` and `.key` to wherever you will type commands (mode
@@ -391,7 +391,7 @@ lasts 30 days by default; plan its renewal
 ### 8. Record the fingerprint, safely
 
 ```sh
-halite-hub keys fingerprint
+halostat-hub keys fingerprint
 ```
 
 Write it where you will find it when you enrol nodes, and where nobody can
@@ -404,16 +404,16 @@ signed internal document. This value is the trust anchor for the whole fleet
 Everything below changes nothing.
 
 ```sh
-halite-hub doctor
+halostat-hub doctor
 ```
 
 ```
-halite-hub doctor — /etc/halite/hub.yaml
+halostat-hub doctor — /etc/halostat/hub.yaml
 
-  pass  configuration validity           /etc/halite/hub.yaml loads; not compared with what the service is running: the running hub records nothing to compare it with
+  pass  configuration validity           /etc/halostat/hub.yaml loads; not compared with what the service is running: the running hub records nothing to compare it with
   pass  certificate validity and expiry  operator ed: 29 days left; the enrollment CA: 3649 days left; this hub's certificate: 89 days left
   pass  file server reachability         file_roots for base: 1 root(s)
-  pass  state signatures                 1 environment(s) served; no _halite/ holds anything but a manifest and its signature. Whether they are signed is for halite-hub tree verify.
+  pass  state signatures                 1 environment(s) served; no _halite/ holds anything but a manifest and its signature. Whether they are signed is for halostat-hub tree verify.
   pass  pillar compilation               compiles, 2 top-level key(s)
   pass  disk space                       …: 135.4 GiB free
   skip  queue depths                     nothing on this hub keeps a bounded queue
@@ -424,8 +424,8 @@ halite-hub doctor — /etc/halite/hub.yaml
 ```
 
 Without `--config` the heading names the configuration *directory*
-(`/etc/halite`, or `/usr/local/etc/halite` on FreeBSD) and not `hub.yaml`; pass
-`--config /etc/halite/hub.yaml` to see the file named. A hub built before
+(`/etc/halostat`, or `/usr/local/etc/halostat` on FreeBSD) and not `hub.yaml`; pass
+`--config /etc/halostat/hub.yaml` to see the file named. A hub built before
 the `state signatures` line printed `7 pass, 1 skip` on Linux. On FreeBSD the
 output differs once more: the FIPS line is `skip  FIPS mode consistency  freebsd
 has no kernel FIPS mode, and this is not a FIPS build`, giving `7 pass, 2 skip`
@@ -434,8 +434,8 @@ has no kernel FIPS mode, and this is not a FIPS build`, giving `7 pass, 2 skip`
 Then check the three claims you care about:
 
 ```sh
-halite-hub runner manage.status        # works: the operator and policy are right
-halite-hub keys list                   # "no nodes have asked to enrol" on a new hub
+halostat-hub runner manage.status        # works: the operator and policy are right
+halostat-hub keys list                   # "no nodes have asked to enrol" on a new hub
 ss -ltn | grep 4510                    # (FreeBSD: sockstat -l | grep 4510) it is listening
 ```
 
@@ -451,7 +451,7 @@ does not offer `halite/1` (its log says `peer … does not speak halite/1`), and
 it negotiates `h2`, so a client offering only `halite/1` is refused too
 (`no application protocol`). Without the option `openssl` prints no certificate
 and `x509` reports `Could not read certificate from <stdin>`. A line from the
-lab, through a tunnel: `subject=CN = halite hub`, then `DNS:hub.example.com,
+lab, through a tunnel: `subject=CN = halostat hub`, then `DNS:hub.example.com,
 DNS:hub, DNS:localhost, IP Address:127.0.0.1`.
 
 and confirm `hub.example.com` is in the names. Finally enrol a first node
@@ -462,23 +462,23 @@ hub no node has joined is untested.
 
 | Symptom | Likely cause | Fix |
 |---|---|---|
-| `serve` exits at once: `creating the node cache: mkdir /var/cache/halite/nodes: permission denied` | The cache directory is missing or not writable by the hub's account | Create it owned by `halite`, mode `0700` (step 3). With systemd the unit's `CacheDirectory=` does this. |
+| `serve` exits at once: `creating the node cache: mkdir /var/cache/halostat/nodes: permission denied` | The cache directory is missing or not writable by the hub's account | Create it owned by `halostat`, mode `0700` (step 3). With systemd the unit's `CacheDirectory=` does this. |
 | `serve` exits naming a file root | A `file_roots` entry contains `state_dir`, `cache_dir` or `pki_dir` | Move the tree elsewhere |
 | `configuration key "…" is not recognised and was ignored` | A typo, or a setting for another program | Check [the reference](../configuration.md); it says which program reads which |
 | Every command: `this hub has no policy, so nothing is authorized` | No `policy.yaml`, or the hub started before you made it | Step 7, then restart the hub |
-| `halite-hub run` says the certificate is not accepted | The operator certificate expired, or was issued by a different CA | `keys operator create` again as the hub's account |
+| `halostat-hub run` says the certificate is not accepted | The operator certificate expired, or was issued by a different CA | `keys operator create` again as the hub's account |
 | A node cannot connect: certificate error naming a host | The node dialled a name not on the hub's certificate | Add the name with `--names`, remove `pki_dir/hub.crt`, restart (step 5); a restart alone keeps the old certificate |
 | FreeBSD: `service halite_hub start` prints `daemon: unrecognized option` | `halite_hub_flags` is set and the script is from v0.1.1 or earlier | Use the corrected `contrib/rc.d/halite_hub` (step 5) |
 | FreeBSD: `install: /usr/local/etc/rc.d: No such file or directory` | The host has no packages, so `/usr/local/etc/rc.d` does not exist | `sudo install -d -m 0755 /usr/local/etc/rc.d`, then install the script again (step 6) |
-| Linux: the hub stops at once with `mkdir /usr/local/etc/halite: read-only file system`, and systemd shows `status=78/CONFIG` | The example `hub.yaml` sets `pki_dir`, `state_dir` and `policy` to FreeBSD paths | Delete those three lines from `hub.yaml` (step 4), then start the hub |
-| FreeBSD: `service halite_hub restart` waits at `Waiting for PIDS: <pid>` and does not return | The cause is not known. It happened twice in a jail. The hub had already logged `the hub stopped`, and the process did not exist. A new `pwait <pid>` returned at once. | Stop the waiting `pwait` process. The restart then finishes and starts the hub. Ten more restarts in a row took about one second each. |
-| Linux, with a specific `listen:` address: `halite-hub runner manage.status` says `dial tcp 127.0.0.1:4510: connect: connection refused` | A hub built before DIVERGENCE 5.725 dials `localhost`, and the hub listens on the one address only | Add `--hub ADDRESS:PORT` after the subcommand, for example `--hub 10.0.0.10:4510`. A newer hub dials the host of `listen`. |
+| Linux: the hub stops at once with `mkdir /usr/local/etc/halostat: read-only file system`, and systemd shows `status=78/CONFIG` | The example `hub.yaml` sets `pki_dir`, `state_dir` and `policy` to FreeBSD paths | Delete those three lines from `hub.yaml` (step 4), then start the hub |
+| FreeBSD: `service halostat_hub restart` waits at `Waiting for PIDS: <pid>` and does not return | The cause is not known. It happened twice in a jail. The hub had already logged `the hub stopped`, and the process did not exist. A new `pwait <pid>` returned at once. | Stop the waiting `pwait` process. The restart then finishes and starts the hub. Ten more restarts in a row took about one second each. |
+| Linux, with a specific `listen:` address: `halostat-hub runner manage.status` says `dial tcp 127.0.0.1:4510: connect: connection refused` | A hub built before DIVERGENCE 5.725 dials `localhost`, and the hub listens on the one address only | Add `--hub ADDRESS:PORT` after the subcommand, for example `--hub 10.0.0.10:4510`. A newer hub dials the host of `listen`. |
 | Nothing listens on 4510 | Firewall, or another service has the port | `listen:` in `hub.yaml`, or free the port |
-| `doctor` warns about the pillar | A pillar file does not compile | Run `halite-node pillar items --local --pillar-root …` against it |
+| `doctor` warns about the pillar | A pillar file does not compile | Run `halostat-node pillar items --local --pillar-root …` against it |
 
 Do not wrap `service` or other rc commands in FreeBSD `timeout(1)`. It waits
 for every descendant process, including the hub that `daemon(8)` detached.
-`timeout 30 service halite_hub restart` always reaches its time limit. Then it
+`timeout 30 service halostat_hub restart` always reaches its time limit. Then it
 kills the hub.
 
 To **start over** on a hub with no nodes: stop it, remove everything under

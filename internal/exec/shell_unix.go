@@ -43,7 +43,7 @@ func cleanEnv() []string {
 		"PATH=" + path,
 		"LC_ALL=C",
 		"LANG=C",
-		"HALITE=1",
+		"HALOSTAT=1",
 	}
 }
 

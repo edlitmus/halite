@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The representative trees the SPEC section 30 benchmarks compile.

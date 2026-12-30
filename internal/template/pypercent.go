@@ -323,7 +323,7 @@ func percentInt(v any, conv byte, truncate bool) (int64, error) {
 			return 0, fmt.Errorf("cannot convert float NaN to integer")
 		}
 		if math.Abs(t) >= 1<<63 {
-			return 0, fmt.Errorf("%%%c format: %v is out of halite's integer range", conv, t)
+			return 0, fmt.Errorf("%%%c format: %v is out of halostat's integer range", conv, t)
 		}
 		return int64(t), nil
 	}

@@ -6,7 +6,7 @@ package policy
 // model: `spec_check` in salt/utils/minions.py consults no target for
 // `@runner`, and a runner runs with the whole reach of Salt's server, so
 // `pillar.show_pillar db1` answers for any node whatever the caller's
-// other rules name (issue 321, M-56). halite is stricter. A runner rule
+// other rules name (issue 321, M-56). halostat is stricter. A runner rule
 // may name a `target`, and a runner that reads or changes what the hub
 // holds about a node reaches only the nodes the targets of the rules
 // granting it cover. A rule with no target grants the runner and no

@@ -17,21 +17,21 @@ func TestLineTagAgreesWithTheDecoder(t *testing.T) {
 		tag  string
 		fast bool // whether the fast path should be taken at all
 	}{
-		{"halite/job/20261216T000000/ret/node-1", true},
-		{"halite/node/日本/start", true},
+		{"halostat/job/20261216T000000/ret/node-1", true},
+		{"halostat/node/日本/start", true},
 		{strings.Repeat("a/", 255) + "b", true},
-		{`halite/odd/"quoted"`, false},
-		{`halite/odd/back\slash`, false},
-		{"halite/odd/<html>&", false},
+		{`halostat/odd/"quoted"`, false},
+		{`halostat/odd/back\slash`, false},
+		{"halostat/odd/<html>&", false},
 		// Written as U+FFFD, raw, and read back as the same.
-		{"halite/odd/\xff", true},
-		{`halite/odd/end\`, false},
+		{"halostat/odd/\xff", true},
+		{`halostat/odd/end\`, false},
 	}
 	for _, c := range cases {
 		e := &Event{Tag: c.tag, Stamp: time.Date(2026, 12, 16, 1, 2, 3, 4000, time.UTC), Node: "n",
 			// A payload that carries its own _tag, which must not be
 			// mistaken for the record's.
-			Data: map[string]any{"_tag": "halite/decoy", "x": 1}}
+			Data: map[string]any{"_tag": "halostat/decoy", "x": 1}}
 		line, err := e.encode()
 		if err != nil {
 			t.Fatal(err)
@@ -49,10 +49,10 @@ func TestLineTagAgreesWithTheDecoder(t *testing.T) {
 		}
 	}
 	for _, line := range []string{
-		`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halite/torn`,
-		`{"_tag":"halite/a","_stamp":"2026-12-16T01:02:03Z"}`,
-		`{"_stamp":"2026-12-16T01:02:03Z", "_tag":"halite/a"}`,
-		`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halite/a"x}`,
+		`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halostat/torn`,
+		`{"_tag":"halostat/a","_stamp":"2026-12-16T01:02:03Z"}`,
+		`{"_stamp":"2026-12-16T01:02:03Z", "_tag":"halostat/a"}`,
+		`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halostat/a"x}`,
 		`not json at all`,
 	} {
 		if tag, ok := lineTag([]byte(line + "\n")); ok {
@@ -66,20 +66,20 @@ func TestLineTagAgreesWithTheDecoder(t *testing.T) {
 // the same place, a page at a time as well as all at once.
 func TestAFilteredReadMatchesDecodingEverything(t *testing.T) {
 	b := newBus(t)
-	tags := []string{"halite/job/*/ret/**", `halite/odd/"q"/*`, "halite/node/日本/*"}
+	tags := []string{"halostat/job/*/ret/**", `halostat/odd/"q"/*`, "halostat/node/日本/*"}
 	for i := 0; i < 60; i++ {
 		var tag string
 		switch i % 6 {
 		case 0, 1:
-			tag = fmt.Sprintf("halite/job/%d/ret/n%d", i, i)
+			tag = fmt.Sprintf("halostat/job/%d/ret/n%d", i, i)
 		case 2:
-			tag = fmt.Sprintf(`halite/odd/"q"/%d`, i) // escaped on disk: the decoder's path
+			tag = fmt.Sprintf(`halostat/odd/"q"/%d`, i) // escaped on disk: the decoder's path
 		case 3:
-			tag = "halite/node/日本/start"
+			tag = "halostat/node/日本/start"
 		default:
-			tag = fmt.Sprintf("halite/job/%d/new", i) // matches nothing
+			tag = fmt.Sprintf("halostat/job/%d/new", i) // matches nothing
 		}
-		put(t, b, tag, map[string]any{"i": i, "_tag": "halite/job/decoy/ret/x"})
+		put(t, b, tag, map[string]any{"i": i, "_tag": "halostat/job/decoy/ret/x"})
 		if i == 30 {
 			// A torn record, as a crash leaves: skipped by both paths.
 			b.mu.Lock()
@@ -88,7 +88,7 @@ func TestAFilteredReadMatchesDecodingEverything(t *testing.T) {
 				b.mu.Unlock()
 				t.Fatal(err)
 			}
-			n, err := f.WriteString(`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halite/job/1/ret/torn` + "\n")
+			n, err := f.WriteString(`{"_stamp":"2026-12-16T01:02:03Z","_tag":"halostat/job/1/ret/torn` + "\n")
 			f.Close()
 			b.written += int64(n)
 			b.mu.Unlock()

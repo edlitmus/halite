@@ -8,12 +8,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The rest of the cmd module, SPEC section 15.2.
@@ -296,7 +296,7 @@ func tempScript(body string, mode os.FileMode, suffix, owner string) (path strin
 	if owner != "" && runtime.GOOS != "windows" {
 		dir = "/tmp"
 	}
-	f, err := os.CreateTemp(dir, "halite-script-*"+suffix)
+	f, err := os.CreateTemp(dir, "halostat-script-*"+suffix)
 	if err != nil {
 		return "", func() {}, err
 	}
@@ -466,7 +466,7 @@ func registerCmdScriptState(r *Registries) {
 			Module: "cmd", Function: "script",
 			Doc: "Fetch a script, run it, and remove it. Use unless, onlyif, or creates to make it idempotent.",
 			Params: []signature.Param{
-				req("name", signature.String, "The script source: a halite:// or salt:// URI, or a local path."),
+				req("name", signature.String, "The script source: a halostat:// or salt:// URI, or a local path."),
 				opt("source", signature.String, "", "The source, when it differs from the state ID."),
 				opt("args", signature.List, nil, "Arguments passed to the script."),
 				opt("shell", signature.String, "", "Interpreter to run it with. Empty honours the script's shebang."),

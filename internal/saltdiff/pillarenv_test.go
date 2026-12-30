@@ -10,11 +10,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // pillarEnvCase is a pillar served from more than one environment, and
@@ -32,7 +32,7 @@ type pillarEnvCase struct {
 var pillarEnvCases = []pillarEnvCase{
 	{
 		// Two repositories, each with its own top file under its own
-		// heading. Unset, Salt merges both; halite compiled base alone.
+		// heading. Unset, Salt merges both; halostat compiled base alone.
 		name: "unset-merges-every-environment",
 		files: map[string]map[string]string{
 			"base": {"top.sls": "base:\n  '*':\n    - common\n", "common.sls": "common_key: from-base\n"},
@@ -49,7 +49,7 @@ var pillarEnvCases = []pillarEnvCase{
 	},
 	{
 		// One top file with two headings: the ref: entry is read from
-		// ref's root, which halite read from base's.
+		// ref's root, which halostat read from base's.
 		name: "an-entry-is-read-from-its-headings-environment",
 		files: map[string]map[string]string{
 			"base": {
@@ -72,14 +72,14 @@ var pillarEnvCases = []pillarEnvCase{
 }
 
 // TestPillarEnvironmentsMatchSalt compiles each case with Salt and with
-// halite and requires the same pillar. DIVERGENCE 5.288.
+// halostat and requires the same pillar. DIVERGENCE 5.288.
 func TestPillarEnvironmentsMatchSalt(t *testing.T) {
 	saltcall := saltCall(t)
 	for _, c := range pillarEnvCases {
 		t.Run(c.name, func(t *testing.T) {
 			roots := writePillarEnvs(t, c.files)
 			theirs := saltPillarEnvs(t, saltcall, roots, c.pillarenv)
-			ours := halitePillarEnvs(t, roots, c.pillarenv)
+			ours := halostatPillarEnvs(t, roots, c.pillarenv)
 
 			var oursJSON map[string]any
 			encoded, err := value.EncodeJSON(ours, 0)
@@ -90,7 +90,7 @@ func TestPillarEnvironmentsMatchSalt(t *testing.T) {
 				t.Fatal(err)
 			}
 			if got, want := canonicalJSON(t, oursJSON), canonicalJSON(t, theirs); got != want {
-				t.Errorf("pillar differs\nhalite: %s\nsalt:   %s", got, want)
+				t.Errorf("pillar differs\nhalostat: %s\nsalt:   %s", got, want)
 			}
 		})
 	}
@@ -160,7 +160,7 @@ func saltPillarEnvs(t *testing.T, saltcall string, roots map[string][]string, pi
 	return wrapper.Local
 }
 
-func halitePillarEnvs(t *testing.T, roots map[string][]string, pillarenv string) *value.Map {
+func halostatPillarEnvs(t *testing.T, roots map[string][]string, pillarenv string) *value.Map {
 	t.Helper()
 	g, _ := grains.Collect(grains.Options{NodeID: nodeID})
 	env := pillarenv

@@ -17,10 +17,10 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The x509 module of SPEC section 15.2: certificate and key generation,
@@ -39,7 +39,7 @@ import (
 
 // minRSABits is the smallest RSA key this module will generate.
 //
-// 3072 is CNSA 1.0's floor for RSA, the profile halite holds to where it
+// 3072 is CNSA 1.0's floor for RSA, the profile halostat holds to where it
 // chooses (SPEC 27.4). It was 2048 -- NIST SP 800-57's floor and Salt's
 // own default -- until DIVERGENCE 5.798, so a Salt tree that spells
 // `keysize: 2048` is refused here where Salt would make the key. That is
@@ -108,11 +108,11 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 		case 256:
 			// Refused by name, as the hub refuses a P-256 request key
 			// (DIVERGENCE 5.789). Salt's default curve is P-256
-			// (generate_ec_privkey's keysize=256), and halite's was too
+			// (generate_ec_privkey's keysize=256), and halostat's was too
 			// until DIVERGENCE 5.798; under CNSA 1.0 the curve is P-384.
 			// A key already on disk is still read and still signs: only
 			// making a new one is refused.
-			return k, fmt.Errorf("halite does not generate P-256 keys; keysize: 384 is P-384, " +
+			return k, fmt.Errorf("halostat does not generate P-256 keys; keysize: 384 is P-384, " +
 				"which is the default when keysize is left out")
 		case 0, 384:
 			k.Curve = "p384"
@@ -124,7 +124,7 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 			// have rather than a curve half the size.
 			return k, fmt.Errorf("there is no 512-bit curve; keysize: 521 is P-521, which is the one you want")
 		default:
-			return k, fmt.Errorf("an EC keysize of %d has no curve; halite generates 384 and 521", keysize)
+			return k, fmt.Errorf("an EC keysize of %d has no curve; halostat generates 384 and 521", keysize)
 		}
 	case "ed25519":
 		if keysize != 0 {
@@ -142,7 +142,7 @@ func parseKeySpec(algo string, keysize int64) (keySpec, error) {
 		// not accept an Ed25519 key; that is the peer's limit, and the
 		// tree that names the algorithm is the place to know it.
 	default:
-		return k, fmt.Errorf("unknown key algorithm %q; halite generates rsa, ec, and ed25519 keys", algo)
+		return k, fmt.Errorf("unknown key algorithm %q; halostat generates rsa, ec, and ed25519 keys", algo)
 	}
 	return k, nil
 }
@@ -158,7 +158,7 @@ func curveByName(name string) (elliptic.Curve, error) {
 	// level and no longer accepted by public CAs. P-256 is absent since
 	// DIVERGENCE 5.798: parseKeySpec refuses it by name first, and this
 	// is the second lock on the same door.
-	return nil, fmt.Errorf("unknown curve %q; halite generates p384 and p521", name)
+	return nil, fmt.Errorf("unknown curve %q; halostat generates p384 and p521", name)
 }
 
 // signatureAlgorithmFor is the algorithm a certificate or a request is
@@ -223,7 +223,7 @@ func loadPrivateKey(source string) (crypto.Signer, error) {
 		return nil, fmt.Errorf("no PEM block found in the private key")
 	}
 	if strings.Contains(block.Type, "ENCRYPTED") {
-		return nil, fmt.Errorf("the private key is encrypted; halite does not prompt for a passphrase")
+		return nil, fmt.Errorf("the private key is encrypted; halostat does not prompt for a passphrase")
 	}
 	if k, err := x509.ParsePKCS8PrivateKey(block.Bytes); err == nil {
 		signer, ok := k.(crypto.Signer)
@@ -238,7 +238,7 @@ func loadPrivateKey(source string) (crypto.Signer, error) {
 	if k, err := x509.ParseECPrivateKey(block.Bytes); err == nil {
 		return k, nil
 	}
-	return nil, fmt.Errorf("the private key is not in a form halite reads: PKCS#8, PKCS#1, and SEC 1 are supported")
+	return nil, fmt.Errorf("the private key is not in a form halostat reads: PKCS#8, PKCS#1, and SEC 1 are supported")
 }
 
 // pemSource accepts either a path or the PEM text itself, which is how

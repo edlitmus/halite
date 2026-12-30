@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/certreload"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/certreload"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // writeNodePair issues to a node and writes the certificate and key where

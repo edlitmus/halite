@@ -13,11 +13,11 @@ import (
 // the same CN, so the same RBAC principal, and the operator URI, so the
 // hub reads it as an operator and never as a node (DIVERGENCE 5.804.6).
 func TestAnOperatorsPQCertificateNamesTheSameOperatorUnderThePQCA(t *testing.T) {
-	ec, err := NewCA(ECDSAP384, "halite enrollment CA", time.Hour)
+	ec, err := NewCA(ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pq, err := NewPQCA("halite enrollment CA (ML-DSA-87)", time.Hour)
+	pq, err := NewPQCA("halostat enrollment CA (ML-DSA-87)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

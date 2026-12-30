@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_user, mac_group and mac_shadow: SPEC section 15.3's macOS account
@@ -1116,7 +1116,7 @@ func macGroupPresentState(c *exec.Context, args *value.Map) (states.Result, erro
 		if gid > 0 {
 			if cur, _ := current.Get("gid"); cur != gid {
 				return states.False(fmt.Sprintf(
-					"The group %s exists with a different gid; halite does not renumber a group, because every file owned by it would be orphaned.", name)), nil
+					"The group %s exists with a different gid; halostat does not renumber a group, because every file owned by it would be orphaned.", name)), nil
 			}
 		}
 		// `members` was not read here at all, so every list was reported

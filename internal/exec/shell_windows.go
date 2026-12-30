@@ -142,7 +142,7 @@ func cleanEnv() []string {
 		"PATH=" + path,
 		"LC_ALL=C",
 		"LANG=C",
-		"HALITE=1",
+		"HALOSTAT=1",
 	}
 	for _, name := range []string{"SystemRoot", "windir", "PATHEXT", "ComSpec", "TEMP", "TMP", "NUMBER_OF_PROCESSORS", "PROCESSOR_ARCHITECTURE"} {
 		if v := os.Getenv(name); v != "" {

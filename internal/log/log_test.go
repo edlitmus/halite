@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 func fixed(l *Logger) *Logger {
@@ -95,7 +95,7 @@ func TestConsoleFormatLeadsWithTheMessage(t *testing.T) {
 
 func TestFileSinkAndItsFailure(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "halite.log")
+	path := filepath.Join(dir, "halostat.log")
 	var out strings.Builder
 	l, err := New(Options{Level: Info, Stderr: &out, File: path})
 	if err != nil {

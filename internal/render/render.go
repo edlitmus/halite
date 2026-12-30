@@ -18,11 +18,11 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Support states whether a renderer ships, is bridged, or requires
@@ -489,8 +489,8 @@ func buildContext(opts Options) map[string]any {
 		"tpldir":       tplDir,
 		"tpldot":       strings.ReplaceAll(slsPath, "/", "."),
 
-		"haliteversion": version.Version,
-		"saltversion":   version.SaltCompat,
+		"halostatversion": version.Version,
+		"saltversion":     version.SaltCompat,
 
 		// The dunder names existing trees reach for.
 		"__env__":    opts.Env,

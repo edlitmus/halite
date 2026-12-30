@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
+	"github.com/halostat/halostat/internal/builtin"
 )
 
 // allow_env and deny_env judge a job's `pillarenv` keyword as they judge

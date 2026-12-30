@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 
 	"bufio"
 	"context"
@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/chaos"
+	"github.com/halostat/halostat/internal/chaos"
 )
 
 // buildEcho compiles the test extension once, and answers with its
@@ -33,7 +33,7 @@ var (
 func echoExtension(t *testing.T) string {
 	t.Helper()
 	echoOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "halite-bridge-*")
+		dir, err := os.MkdirTemp("", "halostat-bridge-*")
 		if err != nil {
 			echoErr = err
 			return
@@ -140,7 +140,7 @@ func TestStreamingFramesArriveBeforeTheResult(t *testing.T) {
 	if len(progress) != 1 || progress[0] != [2]int{1, 2} {
 		t.Errorf("the progress is %v", progress)
 	}
-	if len(events) != 1 || events[0] != "halite/ext/echo" {
+	if len(events) != 1 || events[0] != "halostat/ext/echo" {
 		t.Errorf("the events are %v", events)
 	}
 }
@@ -241,7 +241,7 @@ func TestAnExtensionThatExitsIsReportedAsSuch(t *testing.T) {
 // An extension inheriting the agent's environment inherits whatever
 // credentials are in it.
 func TestTheEnvironmentIsNotInherited(t *testing.T) {
-	t.Setenv("HALITE_TEST_SECRET", "should-not-be-visible")
+	t.Setenv("HALOSTAT_TEST_SECRET", "should-not-be-visible")
 	proc := startEcho(t, func(o *Options) { o.Env = []string{"PATH=/usr/bin"} })
 
 	value, err := proc.Call(context.Background(), "environment", nil, nil, nil)

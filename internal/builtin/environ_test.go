@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The state converges: it writes what was declared, and the run after
@@ -17,7 +17,7 @@ func TestEnvironSetenvConvergesInOneChange(t *testing.T) {
 	r := New()
 	c := environFixture(t)
 
-	args := value.MapOf("name", "HALITE_TEST_ONE", "value", "first")
+	args := value.MapOf("name", "HALOSTAT_TEST_ONE", "value", "first")
 	res, err := r.States.Call(c, "environ.setenv", args)
 	if err != nil {
 		t.Fatal(err)
@@ -46,8 +46,8 @@ func TestEnvironSetenvConvergesInOneChange(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := items.Get("HALITE_TEST_ONE"); got != "first" {
-		t.Errorf("%s holds %v for HALITE_TEST_ONE, want \"first\"", store.Name(), got)
+	if got, _ := items.Get("HALOSTAT_TEST_ONE"); got != "first" {
+		t.Errorf("%s holds %v for HALOSTAT_TEST_ONE, want \"first\"", store.Name(), got)
 	}
 }
 
@@ -59,11 +59,11 @@ func TestEnvironSetenvRemovesAndSaysSo(t *testing.T) {
 	c := environFixture(t)
 
 	if _, err := r.States.Call(c, "environ.setenv",
-		value.MapOf("name", "HALITE_TEST_GONE", "value", "here")); err != nil {
+		value.MapOf("name", "HALOSTAT_TEST_GONE", "value", "here")); err != nil {
 		t.Fatal(err)
 	}
 
-	remove := value.MapOf("name", "HALITE_TEST_GONE", "value", false, "false_unsets", true)
+	remove := value.MapOf("name", "HALOSTAT_TEST_GONE", "value", false, "false_unsets", true)
 	res, err := r.States.Call(c, "environ.setenv", remove)
 	if err != nil {
 		t.Fatal(err)
@@ -93,7 +93,7 @@ func TestEnvironSetenvTakesAMappingAndCountsCorrectly(t *testing.T) {
 
 	res, err := r.States.Call(c, "environ.setenv", value.MapOf(
 		"name", "ignored",
-		"value", value.MapOf("HALITE_TEST_A", "a", "HALITE_TEST_B", "b"),
+		"value", value.MapOf("HALOSTAT_TEST_A", "a", "HALOSTAT_TEST_B", "b"),
 	))
 	if err != nil {
 		t.Fatal(err)
@@ -119,7 +119,7 @@ func TestEnvironSetenvInTestModeWritesNothing(t *testing.T) {
 	c.Test = true
 
 	res, err := r.States.Call(c, "environ.setenv",
-		value.MapOf("name", "HALITE_TEST_DRY", "value", "x"))
+		value.MapOf("name", "HALOSTAT_TEST_DRY", "value", "x"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -135,11 +135,11 @@ func TestEnvironSetenvInTestModeWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := items.Get("HALITE_TEST_DRY"); ok {
-		t.Errorf("a test run wrote HALITE_TEST_DRY to %s", store.Name())
+	if _, ok := items.Get("HALOSTAT_TEST_DRY"); ok {
+		t.Errorf("a test run wrote HALOSTAT_TEST_DRY to %s", store.Name())
 	}
-	if _, ok := os.LookupEnv("HALITE_TEST_DRY"); ok {
-		t.Error("a test run set HALITE_TEST_DRY in this process")
+	if _, ok := os.LookupEnv("HALOSTAT_TEST_DRY"); ok {
+		t.Error("a test run set HALOSTAT_TEST_DRY in this process")
 	}
 }
 
@@ -149,7 +149,7 @@ func TestEnvironSetenvRefusesTheOptionItDoesNotHonour(t *testing.T) {
 	r := New()
 	c := environFixture(t)
 	res, err := r.States.Call(c, "environ.setenv",
-		value.MapOf("name", "HALITE_TEST_X", "value", "x", "clear_all", true))
+		value.MapOf("name", "HALOSTAT_TEST_X", "value", "x", "clear_all", true))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +165,7 @@ func TestEnvironSetenvRefusesTheOptionItDoesNotHonour(t *testing.T) {
 	// be stopped for saying so.
 	c = environFixture(t)
 	res, err = r.States.Call(c, "environ.setenv", value.MapOf(
-		"name", "HALITE_TEST_OK", "value", "x", "clear_all", false))
+		"name", "HALOSTAT_TEST_OK", "value", "x", "clear_all", false))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -208,8 +208,8 @@ func TestEnvironValueSpellsRemovalOnlyWithFalseUnsets(t *testing.T) {
 func environFixture(t *testing.T) *exec.Context {
 	t.Helper()
 	names := []string{
-		"HALITE_TEST_ONE", "HALITE_TEST_GONE", "HALITE_TEST_A", "HALITE_TEST_B",
-		"HALITE_TEST_DRY", "HALITE_TEST_X", "HALITE_TEST_OK",
+		"HALOSTAT_TEST_ONE", "HALOSTAT_TEST_GONE", "HALOSTAT_TEST_A", "HALOSTAT_TEST_B",
+		"HALOSTAT_TEST_DRY", "HALOSTAT_TEST_X", "HALOSTAT_TEST_OK",
 	}
 	clean := func() {
 		store, err := persistentEnviron("")

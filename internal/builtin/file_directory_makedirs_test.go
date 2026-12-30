@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `file.directory` with `makedirs: true` and no `dir_mode` makes the

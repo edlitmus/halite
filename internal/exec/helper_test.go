@@ -13,7 +13,7 @@ import (
 // The tests in this package have to run real programs, and until now
 // they named /bin/echo, /bin/sh and /usr/bin/env. None of those exists
 // on Windows, so eleven of them failed there with "executable file not
-// found in %PATH%" — which says nothing about halite and meant the
+// found in %PATH%" — which says nothing about halostat and meant the
 // package was, on tier 1's first platform, testing nothing.
 //
 // The program they run is this test binary, re-invoked with a sentinel
@@ -23,7 +23,7 @@ import (
 // helperSentinel marks the helper's arguments. It follows the flag
 // package's own terminator, "--", because the test binary parses its
 // flags before main and rejects anything it does not recognise.
-const helperSentinel = "halite-helper"
+const helperSentinel = "halostat-helper"
 
 // TestHelperHarness is the helper program, not a test.
 //

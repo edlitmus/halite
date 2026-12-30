@@ -57,7 +57,7 @@ func TestTheKernelArchiveCheckRefusesTheMirrorOfIssue852(t *testing.T) {
 // cannot reach: that `apt-get download` fetches the running kernel's image
 // into the directory it is run in, and that the check reads its size from
 // there. It only downloads, into a temporary directory, so it needs
-// HALITE_SYSTEM_LIVE and not HALITE_KERNELPKG_LIVE. It fails as the
+// HALOSTAT_SYSTEM_LIVE and not HALOSTAT_KERNELPKG_LIVE. It fails as the
 // kernel tests would on an archive too slow for them; one that cannot be
 // measured here is logged, not failed, because the check does not refuse
 // on that either.

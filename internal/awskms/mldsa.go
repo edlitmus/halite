@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // PQSpec and PQAlgorithm are the ML-DSA key spec and signing algorithm
@@ -23,7 +23,7 @@ import (
 // (DIVERGENCE 5.806).
 //
 // Run against the service: TestLiveKMSSignsWithMLDSA, 2026-12-09, on
-// beastie (FreeBSD 15.1), against alias/halite-release-mldsa87
+// beastie (FreeBSD 15.1), against alias/halostat-release-mldsa87
 // (arn:aws:kms:us-west-2:499819560179:key/52ab666d-e4c0-49a1-9cd2-067c7ac54325,
 // fingerprint SHA256:25339a01e3b1692a4c6b6b7df4c71c3aa74c5a77cbcf06e7fe1ec0096ba13da3).
 // GetPublicKey answered ML_DSA_87 and SIGN_VERIFY; KMS signed μ of an
@@ -134,8 +134,8 @@ func ParsePQPEM(data []byte) (*PublicKey, error) {
 // **SignMu does not verify what it returns**, unlike Sign and SignMLDSA:
 // Go verifies ML-DSA over a message, and a caller of SignMu has handed
 // over only μ. The caller must verify the signature over the message
-// with mldsa.Verify before using it. halite-ext-signer-kms is that
-// caller, and the hub that called it verifies (cmd/halite-hub's bridged
+// with mldsa.Verify before using it. halostat-ext-signer-kms is that
+// caller, and the hub that called it verifies (cmd/halostat-hub's bridged
 // signing); SignMLDSA is the call for anybody holding the message.
 func (c *Client) SignMu(ctx context.Context, mu []byte) ([]byte, error) {
 	if len(mu) != pki.MLDSAMuSize {

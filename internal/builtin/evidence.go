@@ -4,9 +4,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/doctor"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/doctor"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // registerEvidence declares what has actually been demonstrated about
@@ -140,7 +140,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"the distributions' real mirrors. **Homebrew had never been run the way a node runs it**, and did not " +
 		"work: Homebrew refuses root on every command, and the provider ran brew as whoever ran the node, so as " +
 		"root every `pkg` call on a Mac failed (DIVERGENCE 5.188). It now runs brew as the account that owns the " +
-		"brew binary. Driven as root through `halite-node call` on macOS 26.7.1 (arm64, Homebrew 7.0.7 under " +
+		"brew binary. Driven as root through `halostat-node call` on macOS 26.7.1 (arm64, Homebrew 7.0.7 under " +
 		"/opt/homebrew, owned by an ordinary account in 9 groups): `latest_version`, `install`, `hold`, " +
 		"`list_holds`, `unhold` and `remove` of `hello`, the keg and its link owned by brew's owner afterwards " +
 		"and nothing new under /opt/homebrew owned by root. `list_pkgs` reads `brew info --json=v2 --installed` " +
@@ -415,7 +415,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"state twice with no change the second time and disabled, checked by `sysrc -n`, by " +
 		"`service <name> enabled` and by reading rc.conf for the wrong variable; and one with " +
 		"no rcvar, whose enable is refused. Main's provider failed both, writing " +
-		"`halite-probe-rcvar_enable` into rc.conf (DIVERGENCE 5.335). Not covered: a script " +
+		"`halostat-probe-rcvar_enable` into rc.conf (DIVERGENCE 5.335). Not covered: a script " +
 		"in a jail, and rc.conf.d or rc.conf.local, which sysrc was not pointed at. " +
 		"The sysvinit provider is driven on the lab's " +
 		"`debian13sysv` row -- a Debian 13 converted to sysvinit and rebooted into it -- " +
@@ -441,7 +441,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"same day, against an isolated hub and a node under a transient unit: the restart, the " +
 		"`watch` and `--test` all refused with the unit keeping its pid, a watch on another unit " +
 		"still restarted it, the printed recipe restarted the agent 31s later, and a guard-free " +
-		"build left `halite-hub run` with no answer at all until it was killed at 100s while the " +
+		"build left `halostat-hub run` with no answer at all until it was killed at 100s while the " +
 		"unit came back by itself -- which is how 5.663's \"Linux survives it\" was found to be " +
 		"about the node rather than the job, and why the refusal's consequence clause is now per " +
 		"provider (DIVERGENCE 5.663.2). `TestLiveSystemdSelfRestartIsRefused` re-execs itself " +
@@ -523,7 +523,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"`live_iptables_test.go` runs in the ordinary suite -- the namespace needs no privilege on a kernel with " +
 		"unprivileged user namespaces -- and skips where the kernel forbids one. Not covered: ip6tables (the " +
 		"argument vector is pinned but nothing has driven it), the `nat`/`mangle`/`raw` tables, and `save` against " +
-		"a real `iptables-persistent` layout. `iptables.append` was also run through `halite-node call` against " +
+		"a real `iptables-persistent` layout. `iptables.append` was also run through `halostat-node call` against " +
 		"Ubuntu 22.04's iptables 1.8.7 (legacy backend) with the xtables lock held: it fails at once without " +
 		"`-w`, and waits with the `-w 30` every lock-taking command now carries (DIVERGENCE 5.397)"},
 	"nftables": {Level: exec.Hardware, Note: "driven against a real nft 1.0.9 inside a throwaway network " +
@@ -638,8 +638,8 @@ var moduleEvidence = map[string]exec.Evidence{
 		"shutdown(8) manual source, which ships on every install and is read by a test " +
 		"rather than trusted from memory. **The mutating paths are watched working on " +
 		"Linux, and not on FreeBSD.** `schedule` and `cancel` need root on a machine that " +
-		"may be taken down, so they are gated behind HALITE_SYSTEM_LIVE=1 *and* " +
-		"HALITE_REBOOT_LIVE=1 -- and for most of this module's life nothing set the second " +
+		"may be taken down, so they are gated behind HALOSTAT_SYSTEM_LIVE=1 *and* " +
+		"HALOSTAT_REBOOT_LIVE=1 -- and for most of this module's life nothing set the second " +
 		"one, so no genuine shutdown(8) had ever been scheduled or countermanded by it. " +
 		"The `linux` leg of `fleet.yml` sets it now: as root on Ubuntu 24.04.5 LTS " +
 		"(runner image 20260920.314.1) a real reboot was scheduled two hours out, read " +
@@ -899,13 +899,13 @@ var moduleEvidence = map[string]exec.Evidence{
 		"with-silent-lastlog and with-pwhistory, each repeated to show no change, and a " +
 		"feature that does not exist (enable refused, disable no change); the same two features " +
 		"in the other order read as the same selection. `TestLiveAuthselectSelectAndFeatures` " +
-		"(gated on root, HALITE_SYSTEM_LIVE and, on an unconfigured node, " +
-		"HALITE_AUTHSELECT_TAKEOVER) and the ungated `TestLiveAuthselectReads` passed on both, " +
+		"(gated on root, HALOSTAT_SYSTEM_LIVE and, on an unconfigured node, " +
+		"HALOSTAT_AUTHSELECT_TAKEOVER) and the ungated `TestLiveAuthselectReads` passed on both, " +
 		"and each was broken on purpose five ways -- no IgnoreExitCode, no idempotence " +
 		"short-circuit, a toggle trusting the exit code, an ordered feature compare, and the " +
 		"`current --raw` sentence read as a profile -- and failed on the real host every time. " +
 		"On AlmaLinux 8 only, the `sssd` profile with with-mkhomedir was selected and " +
-		"re-selected (no change) by hand through `halite-node call`, with sssd and oddjobd " +
+		"re-selected (no change) by hand through `halostat-node call`, with sssd and oddjobd " +
 		"both inactive and root's key login unaffected. Not covered: sssd, winbind or oddjobd " +
 		"ever running, so nothing here shows a profile *working* for a directory user, only " +
 		"authselect writing it; the `nis` and `winbind` profiles; custom profiles " +
@@ -913,7 +913,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"`opt-out` and output this module has never seen. " +
 		"`fleet.yml`'s `rpm` legs (DIVERGENCE 5.178) now re-run this on every change to the module, nightly, and on demand, each in a container of the real distribution on an ubuntu-24.04 runner -- rocky9 (Rocky 9.8, authselect-1.2.6-3.el9) and alma8 (AlmaLinux 8.10, " +
 		"authselect-1.2.6-2.el8) -- where both tests passed on Fleet run 36778900509, the select test taking " +
-		"over the image's never-configured /etc/pam.d under HALITE_AUTHSELECT_TAKEOVER. A container has no " +
+		"over the image's never-configured /etc/pam.d under HALOSTAT_AUTHSELECT_TAKEOVER. A container has no " +
 		"sshd and no login, so the legs show authselect writing the files, not anybody logging in through them"},
 
 	"pam": {Level: exec.Captured, Note: "every service file on the machine running the tests " +
@@ -1126,7 +1126,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"host, toggling `usg` (Ubuntu Security Guide, entitled on every Pro tier and an audit tool " +
 		"rather than a security control) off and back on and off again, confirmed against a real " +
 		"`pro status --format json` after each step -- `TestLiveProEnableAndDisable`, gated on root " +
-		"and `HALITE_SYSTEM_LIVE`, is state-agnostic and restores whichever way it found the host. " +
+		"and `HALOSTAT_SYSTEM_LIVE`, is state-agnostic and restores whichever way it found the host. " +
 		"Broken on purpose (an argv builder rewritten to send a service name the client does not " +
 		"recognise) and confirmed the test failed with the client's own refusal message, carried " +
 		"through the registry's own failing-mutation note, before being restored. `attach` and " +

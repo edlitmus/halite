@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // returned is POST /v1/return: one node's answer to one job.
@@ -68,7 +68,7 @@ func (s *Server) returned(w http.ResponseWriter, r *http.Request, nodeID string)
 	// Attribution is the node that ran the job, not the certificate the
 	// return arrived on. The two differ behind a relay, and using the
 	// certificate tagged every relayed return with the relay's own id:
-	// a reactor watching halite/job/<jid>/ret/web1.example never fired,
+	// a reactor watching halostat/job/<jid>/ret/web1.example never fired,
 	// because upstream every one of them said ret/relay1.example.
 	ran := ret.NodeID
 	// A return with no schema is one from a node old enough not to send
@@ -166,7 +166,7 @@ func (s *Server) returned(w http.ResponseWriter, r *http.Request, nodeID string)
 			"success": ret.Success, "retcode": ret.RetCode, "duration_ms": ret.DurationMS,
 		})
 		// A state run gets its own tag as well, because that is what a
-		// reactor watches: SPEC 17.1's halite/state/<jid>/<node>/<result>.
+		// reactor watches: SPEC 17.1's halostat/state/<jid>/<node>/<result>.
 		//
 		// Decided by the function the hub recorded for the job; the output
 		// formatter the node put on its return is only a second opinion.
@@ -223,7 +223,7 @@ func (s *Server) completeIfDone(id job.ID) {
 		// Nor a partial one. Partial is what Settle wrote when the job's
 		// expiry passed with a node still owing, and it has already been
 		// answered: by `jobs list`, by GET /v1/jobs/<jid>, and by
-		// halite_jobs_expired_total, which counted it. A node that was
+		// halostat_jobs_expired_total, which counted it. A node that was
 		// still running the job and answers afterwards is filed -- the
 		// return is the only evidence of what ran -- but moving the record
 		// to complete would make a settled job unsettle itself, and the
@@ -537,7 +537,7 @@ func (s *Server) kill(w http.ResponseWriter, r *http.Request, principal string) 
 	if ob != nil {
 		killed["on_behalf_of"] = ob.Principal
 	}
-	s.emit("halite/job/"+string(id)+"/kill", "", killed)
+	s.emit("halostat/job/"+string(id)+"/kill", "", killed)
 	transport.WriteJSON(w, http.StatusOK, res)
 }
 

@@ -16,7 +16,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/awskms"
+	"github.com/halostat/halostat/internal/awskms"
 )
 
 // localSigner signs with a key in memory, standing in for KMS so that
@@ -63,7 +63,7 @@ func (s *localSigner) Sign(_ context.Context, digest awskms.Digest) ([]byte, err
 func (s *localSigner) pubFile(t *testing.T, dir string) string {
 	t.Helper()
 	pub, _ := s.PublicKey(context.Background())
-	path := filepath.Join(dir, "halite-release.pub")
+	path := filepath.Join(dir, "halostat-release.pub")
 	if err := os.WriteFile(path, pub.PEM(), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -106,9 +106,9 @@ func sortedStrings(s []string) []string {
 }
 
 var threeFiles = map[string]string{
-	"halite-node-linux-amd64":         "node",
-	"halite-0.1.0-linux-amd64.tar.gz": "archive",
-	"halite-0.1.0-windows-amd64.zip":  "zip",
+	"halostat-node-linux-amd64":         "node",
+	"halostat-0.1.0-linux-amd64.tar.gz": "archive",
+	"halostat-0.1.0-windows-amd64.zip":  "zip",
 }
 
 func TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts(t *testing.T) {
@@ -160,7 +160,7 @@ func TestSignWritesASignaturePerArtifactAndOneForTheManifestThatVerifyAccepts(t 
 		t.Fatalf("openssl refused SHA256SUMS.sig: %v\n%s", err, res)
 	}
 	cmd = exec.Command(openssl, "dgst", "-sha384", "-verify", pub,
-		"-signature", filepath.Join(dist, "halite-node-linux-amd64.sig"), filepath.Join(dist, "halite-node-linux-amd64"))
+		"-signature", filepath.Join(dist, "halostat-node-linux-amd64.sig"), filepath.Join(dist, "halostat-node-linux-amd64"))
 	if res, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("openssl refused an artifact's .sig: %v\n%s", err, res)
 	}
@@ -217,14 +217,14 @@ func TestTheSignaturesAreOverEachFilesSHA384(t *testing.T) {
 // The P-256 public key the project used before the flag day is refused
 // by name, by sign before any KMS call and by verify, and the refusal
 // says what to do. Generated here rather than read from
-// contrib/keys/halite-release.pub, so the test does not change meaning
+// contrib/keys/halostat-release.pub, so the test does not change meaning
 // when that file is replaced with the P-384 key.
 func TestAP256PublicKeyFileIsRefusedByName(t *testing.T) {
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	old, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	der, _ := x509.MarshalPKIXPublicKey(&old.PublicKey)
-	pub := filepath.Join(t.TempDir(), "halite-release.pub")
+	pub := filepath.Join(t.TempDir(), "halostat-release.pub")
 	if err := os.WriteFile(pub, (&awskms.PublicKey{DER: der}).PEM(), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestAP256PublicKeyFileIsRefusedByName(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s accepted a P-256 public key", what)
 		}
-		for _, want := range []string{pub, "P-256", "ECC_NIST_P384", "make release-pubkey", "contrib/keys/halite-release.pub"} {
+		for _, want := range []string{pub, "P-256", "ECC_NIST_P384", "make release-pubkey", "contrib/keys/halostat-release.pub"} {
 			if !strings.Contains(err.Error(), want) {
 				t.Errorf("%s: the refusal does not mention %q:\n%v", what, want, err)
 			}
@@ -257,16 +257,16 @@ func TestVerifyReportsEveryProblemNotTheFirst(t *testing.T) {
 
 	// One file altered after signing, one signature altered, one
 	// signature missing.
-	if err := os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64"), []byte("not the node"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dist, "halostat-node-linux-amd64"), []byte("not the node"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	sig := filepath.Join(dist, "halite-0.1.0-linux-amd64.tar.gz.sig")
+	sig := filepath.Join(dist, "halostat-0.1.0-linux-amd64.tar.gz.sig")
 	raw, _ := os.ReadFile(sig)
 	raw[len(raw)/2] ^= 0x01
 	if err := os.WriteFile(sig, raw, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dist, "halite-0.1.0-windows-amd64.zip.sig")); err != nil {
+	if err := os.Remove(filepath.Join(dist, "halostat-0.1.0-windows-amd64.zip.sig")); err != nil {
 		t.Fatal(err)
 	}
 
@@ -275,9 +275,9 @@ func TestVerifyReportsEveryProblemNotTheFirst(t *testing.T) {
 		t.Fatal("verify passed a set with three problems")
 	}
 	for _, want := range []string{"3 problem(s)",
-		"halite-node-linux-amd64: digest",
-		"halite-0.1.0-linux-amd64.tar.gz: the signature does not verify",
-		"halite-0.1.0-windows-amd64.zip: no signature"} {
+		"halostat-node-linux-amd64: digest",
+		"halostat-0.1.0-linux-amd64.tar.gz: the signature does not verify",
+		"halostat-0.1.0-windows-amd64.zip: no signature"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %q:\n%v", want, err)
 		}
@@ -315,10 +315,10 @@ func TestSignRefusesBeforeTheFirstCallWhenAFileDoesNotMatchItsLine(t *testing.T)
 	s := newLocalSigner(t)
 	dist := makeDist(t, threeFiles)
 	pub := s.pubFile(t, dist)
-	if err := os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64"), []byte("rebuilt"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dist, "halostat-node-linux-amd64"), []byte("rebuilt"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(dist, "halite-0.1.0-windows-amd64.zip")); err != nil {
+	if err := os.Remove(filepath.Join(dist, "halostat-0.1.0-windows-amd64.zip")); err != nil {
 		t.Fatal(err)
 	}
 	err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{})
@@ -386,15 +386,15 @@ func TestTheManifestIsReadStrictly(t *testing.T) {
 	cases := []struct {
 		name, manifest, want string
 	}{
-		{"one space", good + " halite-node\n", "not `<sha256>  <name>`"},
-		{"short digest", "abcd  halite-node\n", "not `<sha256>  <name>`"},
-		{"not hex", strings.Repeat("zz", 32) + "  halite-node\n", "not hex"},
-		{"a path", good + "  ../halite-node\n", "not a bare file name"},
-		{"backslash", good + "  dir\\halite-node\n", "not a bare file name"},
+		{"one space", good + " halostat-node\n", "not `<sha256>  <name>`"},
+		{"short digest", "abcd  halostat-node\n", "not `<sha256>  <name>`"},
+		{"not hex", strings.Repeat("zz", 32) + "  halostat-node\n", "not hex"},
+		{"a path", good + "  ../halostat-node\n", "not a bare file name"},
+		{"backslash", good + "  dir\\halostat-node\n", "not a bare file name"},
 		{"itself", good + "  SHA256SUMS\n", "written after it"},
-		{"a signature", good + "  halite-node.sig\n", "written after it"},
-		{"twice", good + "  halite-node\n" + good + "  halite-node\n", "listed twice"},
-		{"blank line", good + "  halite-node\n\n", "empty line"},
+		{"a signature", good + "  halostat-node.sig\n", "written after it"},
+		{"twice", good + "  halostat-node\n" + good + "  halostat-node\n", "listed twice"},
+		{"blank line", good + "  halostat-node\n\n", "empty line"},
 		{"empty", "", "lists nothing"},
 	}
 	for _, tc := range cases {
@@ -417,7 +417,7 @@ func TestTheManifestIsReadStrictly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(entries) != 3 || entries[0].name != "halite-0.1.0-linux-amd64.tar.gz" {
+	if len(entries) != 3 || entries[0].name != "halostat-0.1.0-linux-amd64.tar.gz" {
 		t.Errorf("entries %+v", entries)
 	}
 	onDisk, _ := os.ReadFile(filepath.Join(dist, manifestName))
@@ -429,7 +429,7 @@ func TestTheManifestIsReadStrictly(t *testing.T) {
 func TestTheRegionAndPartitionComeFromTheFlagTheEnvironmentOrTheARN(t *testing.T) {
 	t.Setenv("AWS_REGION", "")
 	t.Setenv("AWS_PARTITION", "")
-	k := kmsFlags{key: "alias/halite-release"}
+	k := kmsFlags{key: "alias/halostat-release"}
 	if _, err := k.client(); err == nil || !strings.Contains(err.Error(), "no region") {
 		t.Errorf("alias with no region: err = %v", err)
 	}
@@ -439,12 +439,12 @@ func TestTheRegionAndPartitionComeFromTheFlagTheEnvironmentOrTheARN(t *testing.T
 		t.Errorf("from ARN: %+v, %v", c, err)
 	}
 	t.Setenv("AWS_REGION", "eu-west-1")
-	k = kmsFlags{key: "alias/halite-release"}
+	k = kmsFlags{key: "alias/halostat-release"}
 	c, err = k.client()
 	if err != nil || c.Region != "eu-west-1" {
 		t.Errorf("from environment: %+v, %v", c, err)
 	}
-	k = kmsFlags{key: "alias/halite-release", region: "ap-south-1"}
+	k = kmsFlags{key: "alias/halostat-release", region: "ap-south-1"}
 	c, err = k.client()
 	if err != nil || c.Region != "ap-south-1" {
 		t.Errorf("from flag: %+v, %v", c, err)
@@ -468,18 +468,18 @@ func release(t *testing.T) (string, string, *localSigner) {
 	t.Helper()
 	s := newLocalSigner(t)
 	files := map[string]string{
-		"halite-node-linux-amd64":             "node",
-		"halite-0.1.0-linux-amd64.tar.gz":     "archive",
-		"halite-0.1.0-linux-amd64.cdx.json":   "sbom",
-		"halite-0.1.0-windows-amd64.zip":      "zip",
-		"halite-0.1.0-windows-amd64.cdx.json": "sbom2",
+		"halostat-node-linux-amd64":             "node",
+		"halostat-0.1.0-linux-amd64.tar.gz":     "archive",
+		"halostat-0.1.0-linux-amd64.cdx.json":   "sbom",
+		"halostat-0.1.0-windows-amd64.zip":      "zip",
+		"halostat-0.1.0-windows-amd64.cdx.json": "sbom2",
 	}
 	dist := makeDist(t, files)
 	pub := s.pubFile(t, t.TempDir())
 	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	for _, f := range []string{"halite-node-linux-amd64", "halite-node-linux-amd64.sig"} {
+	for _, f := range []string{"halostat-node-linux-amd64", "halostat-node-linux-amd64.sig"} {
 		if err := os.Remove(filepath.Join(dist, f)); err != nil {
 			t.Fatal(err)
 		}
@@ -511,19 +511,19 @@ func TestAPublishedReleaseVerifiesWithoutTheBareBinaries(t *testing.T) {
 func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 	for name, fault := range map[string]func(t *testing.T, dist string){
 		"an unsigned archive": func(t *testing.T, dist string) {
-			os.Remove(filepath.Join(dist, "halite-0.1.0-linux-amd64.tar.gz.sig"))
+			os.Remove(filepath.Join(dist, "halostat-0.1.0-linux-amd64.tar.gz.sig"))
 		},
 		"an unsigned SBOM": func(t *testing.T, dist string) {
-			os.Remove(filepath.Join(dist, "halite-0.1.0-windows-amd64.cdx.json.sig"))
+			os.Remove(filepath.Join(dist, "halostat-0.1.0-windows-amd64.cdx.json.sig"))
 		},
 		"a missing archive": func(t *testing.T, dist string) {
-			os.Remove(filepath.Join(dist, "halite-0.1.0-windows-amd64.zip"))
+			os.Remove(filepath.Join(dist, "halostat-0.1.0-windows-amd64.zip"))
 		},
 		"a file nobody summed": func(t *testing.T, dist string) {
-			os.WriteFile(filepath.Join(dist, "halite-0.1.0-extra.tar.gz"), []byte("x"), 0o644)
+			os.WriteFile(filepath.Join(dist, "halostat-0.1.0-extra.tar.gz"), []byte("x"), 0o644)
 		},
 		"an altered archive": func(t *testing.T, dist string) {
-			os.WriteFile(filepath.Join(dist, "halite-0.1.0-linux-amd64.tar.gz"), []byte("changed"), 0o644)
+			os.WriteFile(filepath.Join(dist, "halostat-0.1.0-linux-amd64.tar.gz"), []byte("changed"), 0o644)
 		},
 		"an unsigned manifest": func(t *testing.T, dist string) {
 			os.Remove(filepath.Join(dist, manifestName+".sig"))
@@ -534,10 +534,10 @@ func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 		// nor refused: a tampered binary published beside a correctly
 		// signed set passed the gate (finding 60 of the 2026-12-10 audit).
 		"a tampered bare binary": func(t *testing.T, dist string) {
-			os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64"), []byte("tampered"), 0o755)
+			os.WriteFile(filepath.Join(dist, "halostat-node-linux-amd64"), []byte("tampered"), 0o755)
 		},
 		"a bare binary's signature alone": func(t *testing.T, dist string) {
-			os.WriteFile(filepath.Join(dist, "halite-node-linux-amd64.sig"), []byte("sig"), 0o644)
+			os.WriteFile(filepath.Join(dist, "halostat-node-linux-amd64.sig"), []byte("sig"), 0o644)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -549,13 +549,13 @@ func TestAPublishedReleaseIsRefusedForEachFault(t *testing.T) {
 		})
 	}
 	s := newLocalSigner(t)
-	dist := makeDist(t, map[string]string{"halite-node-linux-amd64": "node"})
+	dist := makeDist(t, map[string]string{"halostat-node-linux-amd64": "node"})
 	pub := s.pubFile(t, t.TempDir())
 	if err := sign(context.Background(), dist, pub, s, nil, &bytes.Buffer{}); err != nil {
 		t.Fatal(err)
 	}
-	os.Remove(filepath.Join(dist, "halite-node-linux-amd64"))
-	os.Remove(filepath.Join(dist, "halite-node-linux-amd64.sig"))
+	os.Remove(filepath.Join(dist, "halostat-node-linux-amd64"))
+	os.Remove(filepath.Join(dist, "halostat-node-linux-amd64.sig"))
 	if err := verifyPublished(dist, pub, "", &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "no archive or SBOM") {
 		t.Errorf("a manifest with nothing a release carries gave %v", err)
 	}

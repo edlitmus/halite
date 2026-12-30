@@ -1,6 +1,6 @@
 package builtin
 
-import "github.com/edlitmus/halite/internal/exec"
+import "github.com/halostat/halostat/internal/exec"
 
 // hubSafe is SPEC 25.5's hub dispatcher: the functions a template
 // rendered on the hub -- a pillar SLS, or a pillar top -- may call

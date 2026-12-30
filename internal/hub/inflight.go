@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // inflight counts the requests a hub is serving, and refuses the ones

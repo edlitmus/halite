@@ -14,17 +14,17 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // pqCAs is a hub's two CAs, as 5.804 gives it.
 func pqCAs(t *testing.T) (ec, pq *pki.CA) {
 	t.Helper()
-	ec, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", time.Hour)
+	ec, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pq, err = pki.NewPQCA("halite enrollment CA (ML-DSA-87)", time.Hour)
+	pq, err = pki.NewPQCA("halostat enrollment CA (ML-DSA-87)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -210,7 +210,7 @@ func TestOnceAChainHoldsAHybridReceiptLaterOnesNeedOne(t *testing.T) {
 
 // **The ML-DSA half, checked by OpenSSL** rather than by the code that
 // made it: `pkeyutl -verify -rawin` over the payload, with the ML-DSA
-// CA's public key, as an auditor holding ca.crt and nothing of halite's
+// CA's public key, as an auditor holding ca.crt and nothing of halostat's
 // would check it.
 //
 // Skipped where openssl has no ML-DSA-87, as jobsign's check is: 3.5 was

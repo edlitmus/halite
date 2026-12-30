@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // RunRequest is what `/v1/run` and `POST /v1/jobs` take.
@@ -40,7 +40,7 @@ type RunRequest struct {
 	// Timeout bounds how long a synchronous run gathers returns.
 	Timeout string `json:"timeout,omitempty"`
 	Offline string `json:"offline,omitempty"`
-	// Parallel is `halite-hub run --parallel`: the job may run beside
+	// Parallel is `halostat-hub run --parallel`: the job may run beside
 	// others on a node rather than wait its turn (SPEC 9.6). Not Salt's
 	// `concurrent`, which is a keyword argument to state functions and
 	// means something else here, where state runs always run alone

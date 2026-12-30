@@ -5,7 +5,7 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // ReservedProblem reports what is wrong with an environment's `_halite/`

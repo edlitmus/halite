@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 func (l *lab) withEvents(t *testing.T) *lab {
@@ -99,13 +99,13 @@ func TestTheHubRecordsWhatHappens(t *testing.T) {
 	waitForReturns(t, op, res.JID, 2)
 
 	want := []string{
-		"halite/node/web1.example/enroll/pending",
-		"halite/node/web1.example/enroll/accepted",
-		"halite/node/web1.example/start",
-		"halite/presence/change",
-		"halite/job/" + res.JID + "/new",
-		"halite/job/" + res.JID + "/ret/web1.example",
-		"halite/job/" + res.JID + "/ret/web2.example",
+		"halostat/node/web1.example/enroll/pending",
+		"halostat/node/web1.example/enroll/accepted",
+		"halostat/node/web1.example/start",
+		"halostat/presence/change",
+		"halostat/job/" + res.JID + "/new",
+		"halostat/job/" + res.JID + "/ret/web1.example",
+		"halostat/job/" + res.JID + "/ret/web2.example",
 	}
 	events := waitForEvents(t, op, want)
 	byTag := map[string]int{}
@@ -127,7 +127,7 @@ func TestTheHubRecordsWhatHappens(t *testing.T) {
 
 	// The job event carries what a reactor needs to act on it.
 	for _, e := range events {
-		if e.Tag != "halite/job/"+res.JID+"/new" {
+		if e.Tag != "halostat/job/"+res.JID+"/new" {
 			continue
 		}
 		if e.Data["fun"] != "test.ping" {
@@ -147,15 +147,15 @@ func TestANodeCannotForgeAnotherTag(t *testing.T) {
 
 	for _, asked := range []string{
 		"deploy/finished",
-		"halite/job/20260823T010101010101/ret/web2.example",
-		"/halite/key/web2.example/accept",
-		"halite/presence/change",
+		"halostat/job/20260823T010101010101/ret/web2.example",
+		"/halostat/key/web2.example/accept",
+		"halostat/presence/change",
 	} {
 		res, err := node.SendEvent(context.Background(), transport.EventRequest{Tag: asked})
 		if err != nil {
 			t.Fatalf("%q: %v", asked, err)
 		}
-		if !strings.HasPrefix(res.Tag, "halite/node/web1.example/") {
+		if !strings.HasPrefix(res.Tag, "halostat/node/web1.example/") {
 			t.Errorf("%q landed at %q, outside this node's namespace", asked, res.Tag)
 		}
 	}
@@ -163,7 +163,7 @@ func TestANodeCannotForgeAnotherTag(t *testing.T) {
 	op := l.operator(t, "ed")
 	// Nothing the node sent is outside its own prefix.
 	for _, e := range readEvents(t, op, nil) {
-		if strings.HasPrefix(e.Tag, "halite/job/") || e.Tag == "halite/presence/change" {
+		if strings.HasPrefix(e.Tag, "halostat/job/") || e.Tag == "halostat/presence/change" {
 			if e.Node == "web1.example" && e.Data != nil {
 				t.Errorf("a node's event landed at %q", e.Tag)
 			}
@@ -229,7 +229,7 @@ func TestFollowingDeliversWhatHappensNext(t *testing.T) {
 	defer cancel()
 	got := make(chan string, 8)
 	go func() {
-		op.FollowEvents(ctx, []string{"halite/node/**"}, eventbus.Latest, true, 100,
+		op.FollowEvents(ctx, []string{"halostat/node/**"}, eventbus.Latest, true, 100,
 			func(raw json.RawMessage) error {
 				var e eventbus.Event
 				if err := json.Unmarshal(raw, &e); err != nil {
@@ -247,7 +247,7 @@ func TestFollowingDeliversWhatHappensNext(t *testing.T) {
 
 	select {
 	case tag := <-got:
-		if !strings.HasPrefix(tag, "halite/node/") {
+		if !strings.HasPrefix(tag, "halostat/node/") {
 			t.Errorf("the follower was given %q, outside its glob", tag)
 		}
 	case <-ctx.Done():
@@ -259,12 +259,12 @@ func TestFollowingDeliversWhatHappensNext(t *testing.T) {
 // the same time as the estate.
 func TestSaltTagCompatibility(t *testing.T) {
 	cases := map[string]string{
-		"halite/job/20260823T01/new":       "salt/job/20260823T01/new",
-		"halite/job/20260823T01/ret/web1":  "salt/job/20260823T01/ret/web1",
-		"halite/node/web1/start":           "salt/minion/web1/start", // lexicon:allow
-		"halite/state/20260823T01/web1/ok": "salt/state_result/20260823T01/ok/web1",
-		"halite/presence/change":           "salt/presence/change",
-		"something/else":                   "",
+		"halostat/job/20260823T01/new":       "salt/job/20260823T01/new",
+		"halostat/job/20260823T01/ret/web1":  "salt/job/20260823T01/ret/web1",
+		"halostat/node/web1/start":           "salt/minion/web1/start", // lexicon:allow
+		"halostat/state/20260823T01/web1/ok": "salt/state_result/20260823T01/ok/web1",
+		"halostat/presence/change":           "salt/presence/change",
+		"something/else":                     "",
 	}
 	for in, want := range cases {
 		if got := eventbus.SaltTag(in); got != want {
@@ -297,24 +297,24 @@ func tagsOf(events []eventbus.Event) []string {
 	return out
 }
 
-// SPEC 17.1 puts a beacon event under `halite/beacon/<node_id>/`, and
+// SPEC 17.1 puts a beacon event under `halostat/beacon/<node_id>/`, and
 // SPEC 18.1's own reactor example matches on that tag. They arrived
-// under `halite/node/<node_id>/` instead, so a reactor written from the
+// under `halostat/node/<node_id>/` instead, so a reactor written from the
 // specification matched nothing and said nothing about it.
 func TestABeaconEventLandsUnderTheBeaconNamespace(t *testing.T) {
 	cases := []struct{ sent, want string }{
-		{"beacon/diskusage/var", "halite/beacon/web1.example/diskusage/var"},
-		{"beacon/diskusage/overflow", "halite/beacon/web1.example/diskusage/overflow"},
+		{"beacon/diskusage/var", "halostat/beacon/web1.example/diskusage/var"},
+		{"beacon/diskusage/overflow", "halostat/beacon/web1.example/diskusage/overflow"},
 		// The node's id is added here and never read from the request,
 		// so a node that spells the whole tag out still lands under
 		// its own: what it sent is the beacon name, not the node.
-		{"halite/beacon/db1.example/x", "halite/beacon/web1.example/db1.example/x"},
+		{"halostat/beacon/db1.example/x", "halostat/beacon/web1.example/db1.example/x"},
 		// Everything that is not a beacon keeps the node namespace.
-		{"diskusage/var", "halite/node/web1.example/diskusage/var"},
-		{"deploy/finished", "halite/node/web1.example/deploy/finished"},
+		{"diskusage/var", "halostat/node/web1.example/diskusage/var"},
+		{"deploy/finished", "halostat/node/web1.example/deploy/finished"},
 		// `beacon/` alone names no beacon, so it is not the
 		// namespace's root but an ordinary node event.
-		{"beacon/", "halite/node/web1.example/beacon/"},
+		{"beacon/", "halostat/node/web1.example/beacon/"},
 	}
 	for _, c := range cases {
 		got, err := nodeEventTag("web1.example", c.sent)
@@ -340,7 +340,7 @@ func TestTheEventStreamSaysWhereItBegan(t *testing.T) {
 	l := newLab(t).withEvents(t)
 	l.server.Policy = runnerScopePolicy(t)
 	op := l.operator(t, "ed")
-	if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halite/error/one", Stamp: time.Now()}); err != nil {
+	if _, err := l.server.Events.Append(&eventbus.Event{Tag: "halostat/error/one", Stamp: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	seen := readEvents(t, op, nil)

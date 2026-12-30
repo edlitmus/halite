@@ -28,7 +28,7 @@ RUN gcc --version >/dev/null
 # root has CAP_DAC_OVERRIDE, so the tests that assert a refusal on an
 # unwritable directory cannot create the condition they test for, and
 # one of them failed on the first run of this image for exactly that.
-RUN useradd --create-home --shell /bin/sh halite
+RUN useradd --create-home --shell /bin/sh halostat
 
 # The image's Go is whatever the base image ships; go.mod pins a newer
 # toolchain, and the base image sets GOTOOLCHAIN=local, which refuses to

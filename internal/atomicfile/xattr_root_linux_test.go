@@ -40,9 +40,9 @@ func TestWritePreparedInKeepsExtendedAttributes(t *testing.T) {
 		t.Error("prepare was not run")
 	}
 	got := make([]byte, 64)
-	n, err := syscall.Getxattr(path, "user.halite-planted", got)
+	n, err := syscall.Getxattr(path, "user.halostat-planted", got)
 	if err != nil || string(got[:n]) != "chosen" {
-		t.Errorf("the rewritten file lost user.halite-planted: %q, %v", got[:n], err)
+		t.Errorf("the rewritten file lost user.halostat-planted: %q, %v", got[:n], err)
 	}
 	if b, _ := os.ReadFile(path); string(b) != "new\n" {
 		t.Errorf("contents %q", b)

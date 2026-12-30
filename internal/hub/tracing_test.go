@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // SPEC 26.3's propagation, checked where it actually has to work: a job
@@ -24,7 +24,7 @@ func TestAJobCarriesTheHubsTraceToTheNode(t *testing.T) {
 	l := newLab(t).withJobs(t)
 	exported := &collectSpans{}
 	l.server.Tracer = &tracing.Tracer{
-		Service: "halite-hub",
+		Service: "halostat-hub",
 		Sampler: tracing.AlwaysSample{},
 		Export:  exported,
 	}
@@ -71,10 +71,10 @@ func TestAJobCarriesTheHubsTraceToTheNode(t *testing.T) {
 		t.Errorf("the message names span %s and the hub recorded %s",
 			parent.SpanID, dispatch.Context.SpanID)
 	}
-	if got := dispatch.Attributes()["halite.jid"]; got != res.JID {
+	if got := dispatch.Attributes()["halostat.jid"]; got != res.JID {
 		t.Errorf("the span records jid %v, the submission returned %v", got, res.JID)
 	}
-	if got := dispatch.Attributes()["halite.nodes"]; got != 1 {
+	if got := dispatch.Attributes()["halostat.nodes"]; got != 1 {
 		t.Errorf("the span records %v nodes", got)
 	}
 }

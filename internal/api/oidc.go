@@ -13,8 +13,8 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/oidc"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/oidc"
 )
 
 // AuthStateTTL is how long an interactive login may sit between the

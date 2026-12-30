@@ -3,7 +3,7 @@ package render
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Salt's path helpers name the *directory* holding the current file.

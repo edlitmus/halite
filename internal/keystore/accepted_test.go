@@ -55,7 +55,7 @@ func TestAcceptedIsWhatStatusCallsAccepted(t *testing.T) {
 
 // Accepted answers from List's kept snapshot, reading no record file
 // while nothing changes, and sees a node accepted by another process,
-// which is what `halite-hub keys accept` is.
+// which is what `halostat-hub keys accept` is.
 func TestAcceptedSharesListsSnapshot(t *testing.T) {
 	dir := t.TempDir()
 	s, err := Open(dir)

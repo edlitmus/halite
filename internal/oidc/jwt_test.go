@@ -98,14 +98,14 @@ func goodClaims(exp time.Time) map[string]any {
 	return map[string]any{
 		"iss": "https://idp.example",
 		"sub": "ed",
-		"aud": "halite",
+		"aud": "halostat",
 		"exp": exp.Unix(),
 		"iat": time.Now().Unix(),
 	}
 }
 
 func goodOpts() VerifyOptions {
-	return VerifyOptions{Issuer: "https://idp.example", Audience: "halite"}
+	return VerifyOptions{Issuer: "https://idp.example", Audience: "halostat"}
 }
 
 func TestAValidTokenVerifies(t *testing.T) {
@@ -205,7 +205,7 @@ func TestATamperedTokenIsRefused(t *testing.T) {
 
 	parts := strings.Split(token, ".")
 	tampered := parts[0] + "." + seg(map[string]any{
-		"iss": "https://idp.example", "sub": "root", "aud": "halite",
+		"iss": "https://idp.example", "sub": "root", "aud": "halostat",
 		"exp": time.Now().Add(time.Hour).Unix(),
 	}) + "." + parts[2]
 
@@ -220,7 +220,7 @@ func TestATokenWithNoExpiryIsRefused(t *testing.T) {
 	s := newRSASigner(t, "k1")
 	keys := keySetOf(map[string]any{"k1": &s.rsaKey.PublicKey})
 	token := s.token(t, "RS256", map[string]any{
-		"iss": "https://idp.example", "sub": "ed", "aud": "halite",
+		"iss": "https://idp.example", "sub": "ed", "aud": "halostat",
 	})
 
 	_, err := Verify(token, keys, goodOpts())
@@ -271,7 +271,7 @@ func TestTheRegisteredClaimsAreChecked(t *testing.T) {
 		{
 			name:   "a replayed nonce",
 			claims: withClaim(goodClaims(now.Add(time.Hour)), "nonce", "old"),
-			opts:   VerifyOptions{Issuer: "https://idp.example", Audience: "halite", Nonce: "fresh"},
+			opts:   VerifyOptions{Issuer: "https://idp.example", Audience: "halostat", Nonce: "fresh"},
 			want:   "nonce",
 		},
 	}
@@ -294,7 +294,7 @@ func TestAnAudienceArrayIsAccepted(t *testing.T) {
 	s := newRSASigner(t, "k1")
 	keys := keySetOf(map[string]any{"k1": &s.rsaKey.PublicKey})
 	claims := withClaim(goodClaims(time.Now().Add(time.Hour)),
-		"aud", []string{"something-else", "halite"})
+		"aud", []string{"something-else", "halostat"})
 
 	if _, err := Verify(s.token(t, "RS256", claims), keys, goodOpts()); err != nil {
 		t.Errorf("a token listing this audience among others was refused: %v", err)

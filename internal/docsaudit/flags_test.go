@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/cli"
+	"github.com/halostat/halostat/internal/cli"
 )
 
 // Every flag in a command the reference calls "works" is a flag the
@@ -21,20 +21,20 @@ import (
 // # Why this exists
 //
 // `docs/command-reference.md` is a table of Salt commands beside their
-// halite equivalents, and the third column says `works`. That is a
+// halostat equivalents, and the third column says `works`. That is a
 // claim about a string a reader will paste into a shell. Two of them
 // were false:
 //
-//   - `halite-hub migrate /srv/salt --cmd-default-shell`. The flag was
+//   - `halostat-hub migrate /srv/salt --cmd-default-shell`. The flag was
 //     renamed to `--no-cmd-default-shell` when the `cmd.run` shell
 //     default inverted (DIVERGENCE 5.84) and the row was never touched.
-//   - `halite-hub runner reactor.test --tag … --data …`. A runner takes
+//   - `halostat-hub runner reactor.test --tag … --data …`. A runner takes
 //     its arguments as `key=value` pairs, never as flags; `--data` is
 //     refused outright and `--tag` is accepted only because `event
 //     listen` documents a flag by that name.
 //
 // Both fail immediately, with `--data is not a flag of
-// `halite-hub runner“, which is the good case: the reader loses a
+// `halostat-hub runner“, which is the good case: the reader loses a
 // minute rather than an afternoon. But the reference had been telling
 // them to type it for months, and nothing noticed.
 //
@@ -58,7 +58,7 @@ func TestEveryWorkingCommandsFlagsAreRealFlags(t *testing.T) {
 	ref := readDoc(t, filepath.Join(root, "docs", "command-reference.md"))
 
 	accepted := map[string]map[string]bool{}
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		accepted[binary] = flagsAcceptedBy(t, root, binary)
 	}
 
@@ -323,7 +323,7 @@ func invocationFlags(invocation string) (binary, sub string, flags []string) {
 	return binary, sub, flags
 }
 
-// Every flag a shipped service file passes to a halite program is a flag
+// Every flag a shipped service file passes to a halostat program is a flag
 // that program takes.
 //
 // A service file is a command line nobody types: it runs at boot, and a
@@ -335,10 +335,10 @@ func invocationFlags(invocation string) (binary, sub string, flags []string) {
 // and sysvinit scripts of issue 812 are held the same way here.
 //
 // The command lines are found by anchor, not parsed as shell. An anchor is
-// a halite binary named by path (`/usr/local/bin/halite-node`, the FIPS
-// form too), a variable that holds one (`${halite_node_binary}`,
-// `$HALITE_NODE_BINARY`), or an assignment of the arguments
-// (`command_args=`, `HALITE_NODE_ARGS=`). Backslash-continued lines are
+// a halostat binary named by path (`/usr/local/bin/halostat-node`, the FIPS
+// form too), a variable that holds one (`${halostat_node_binary}`,
+// `$HALOSTAT_NODE_BINARY`), or an assignment of the arguments
+// (`command_args=`, `HALOSTAT_NODE_ARGS=`). Backslash-continued lines are
 // joined first, and the last anchor on a line wins, because the rc.d
 // scripts' command_args puts daemon(8)'s own flags before the binary.
 // After it, the first word that is not a flag or a variable is the
@@ -351,7 +351,7 @@ func invocationFlags(invocation string) (binary, sub string, flags []string) {
 func TestEveryServiceFilesFlagsAreRealFlags(t *testing.T) {
 	root := repoRoot(t)
 	accepted := map[string]map[string]bool{}
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		accepted[binary] = flagsAcceptedBy(t, root, binary)
 	}
 
@@ -394,7 +394,7 @@ func TestEveryServiceFilesFlagsAreRealFlags(t *testing.T) {
 	}
 	for _, dir := range []string{"systemd", "rc.d", "openrc", "sysvinit"} {
 		if perDir[dir] == 0 {
-			t.Errorf("read no halite command line out of contrib/%s; this audit has stopped "+
+			t.Errorf("read no halostat command line out of contrib/%s; this audit has stopped "+
 				"checking it", dir)
 		}
 	}
@@ -404,7 +404,7 @@ func TestEveryServiceFilesFlagsAreRealFlags(t *testing.T) {
 	t.Logf("checked %d flag(s) across %v command line(s) per directory", flags, perDir)
 }
 
-// invocation is one halite command line read out of a service file.
+// invocation is one halostat command line read out of a service file.
 type invocation struct {
 	line        int
 	binary, sub string
@@ -413,13 +413,13 @@ type invocation struct {
 
 var (
 	serviceAnchor = regexp.MustCompile(
-		`/usr/local/bin/(halite-(?:node|hub|api))(?:-fips)?\b` +
+		`/usr/local/bin/(halostat-(?:node|hub|api))(?:-fips)?\b` +
 			`|\$\{?[A-Za-z_]*_(?i:binary)\}?` +
 			`|\b(?:command_args|[A-Za-z_]*_(?i:args))="`)
-	serviceBinaryInName = regexp.MustCompile(`halite[-_](node|hub|api|highstate)`)
+	serviceBinaryInName = regexp.MustCompile(`halostat[-_](node|hub|api|highstate)`)
 )
 
-// serviceInvocations finds the halite command lines in one service file.
+// serviceInvocations finds the halostat command lines in one service file.
 func serviceInvocations(name, body string) []invocation {
 	var out []invocation
 	var logical strings.Builder
@@ -458,9 +458,9 @@ func serviceInvocation(name, line string) (invocation, bool) {
 	if last[2] >= 0 {
 		inv.binary = line[last[2]:last[3]]
 	} else if m := serviceBinaryInName.FindStringSubmatch(filepath.Base(name)); m != nil {
-		inv.binary = "halite-" + m[1]
+		inv.binary = "halostat-" + m[1]
 		if m[1] == "highstate" {
-			inv.binary = "halite-node"
+			inv.binary = "halostat-node"
 		}
 	} else {
 		return invocation{}, false

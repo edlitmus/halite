@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The fixtures under testdata/logrotate were copied off real hosts on
@@ -323,19 +323,19 @@ func TestANewStanzaIsAppendedToTheNamedFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := planOrFail(t, cfg, "/var/log/halite.log", "rotate", int64(3), true)
+	p := planOrFail(t, cfg, "/var/log/halostat.log", "rotate", int64(3), true)
 	orig := strings.Join(cfg.main.Lines, "\n")
-	if want := orig + "\n/var/log/halite.log {\n    rotate 3\n}\n"; p.text != want || p.file != cfg.main {
+	if want := orig + "\n/var/log/halostat.log {\n    rotate 3\n}\n"; p.text != want || p.file != cfg.main {
 		t.Errorf("new stanza:\n%q", p.text)
 	}
 	f, err := parseLogrotate(conf, p.text)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := (&lrConfig{main: f}).get("/var/log/halite.log", "rotate"); got != int64(3) {
+	if got := (&lrConfig{main: f}).get("/var/log/halostat.log", "rotate"); got != int64(3) {
 		t.Errorf("read back %#v", got)
 	}
-	for _, bad := range []string{"halite.log", "*.log"} {
+	for _, bad := range []string{"halostat.log", "*.log"} {
 		if _, err := cfg.plan(bad, "rotate", int64(3), true); err == nil {
 			t.Errorf("made a stanza for %q, which logrotate would not read as a file name", bad)
 		}
@@ -399,7 +399,7 @@ type fakeLogrotate struct {
 func (f *fakeLogrotate) Run(_ context.Context, cmd exec.Command) (exec.Result, error) {
 	file := cmd.Argv[len(cmd.Argv)-1]
 	f.ran = append(f.ran, file)
-	if strings.Contains(file, "halite-logrotate-") {
+	if strings.Contains(file, "halostat-logrotate-") {
 		return exec.Result{Code: 0, Stderr: strings.ReplaceAll(f.candidate, "/tmp/halite-lr-capture/broken.conf", file)}, nil
 	}
 	return exec.Result{Code: 1, Stderr: "error: stat of /var/log/x failed: No such file or directory\n"}, nil

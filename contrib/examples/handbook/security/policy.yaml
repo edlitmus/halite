@@ -4,7 +4,7 @@
 # FUNCTIONS permitted against it together, and a request must match one rule
 # entirely. A principal bound to no role may do nothing.
 #
-# `halite-hub policy test <principal> <target> <function> [args]` evaluates a
+# `halostat-hub policy test <principal> <target> <function> [args]` evaluates a
 # request against this file and exits 1 on a denial; the handbook's chapter on
 # authorization shows each decision below, and a test checks them.
 roles:

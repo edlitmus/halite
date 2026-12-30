@@ -8,7 +8,7 @@ import (
 	"net/http"
 	"sync"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // A connection outlives the handshake that admitted it, and a CA rotation

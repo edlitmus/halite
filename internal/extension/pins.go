@@ -3,7 +3,7 @@ package extension
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // ParsePins reads `extension_pins`: a mapping of extension name to a version

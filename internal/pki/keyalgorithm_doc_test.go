@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // The configuration reference and the parser must name the same algorithms.

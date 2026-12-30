@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // MaxJWKSBody bounds a key set document. A provider's is a few

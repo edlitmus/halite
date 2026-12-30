@@ -165,7 +165,7 @@ func pyFormatValue(v any, spec string) (string, error) {
 	case float64:
 		return p.formatFloat(t)
 	}
-	return "", fmt.Errorf("format(): halite formats a string, an integer or a float with a spec, not %s", typeName(v))
+	return "", fmt.Errorf("format(): halostat formats a string, an integer or a float with a spec, not %s", typeName(v))
 }
 
 func (p pySpec) formatString(s string) (string, error) {
@@ -261,7 +261,7 @@ func (p pySpec) formatFloat(x float64) (string, error) {
 	switch p.typ {
 	case 0, 'e', 'E', 'f', 'F', 'g', 'G', '%':
 	case 'n':
-		return "", fmt.Errorf("format(): the 'n' type follows the locale, which halite does not read")
+		return "", fmt.Errorf("format(): the 'n' type follows the locale, which halostat does not read")
 	default:
 		return "", fmt.Errorf("Unknown format code '%c' for object of type 'float'", p.typ)
 	}

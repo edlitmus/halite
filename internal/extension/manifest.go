@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // ManifestName is the file inside a bundle that describes it.
@@ -128,7 +128,7 @@ func (m *Manifest) Check() error {
 			// the crypto profile became CNSA 1.0, and "not a digest"
 			// would send an operator looking for corruption.
 			return fmt.Errorf("%s %s lists SHA-256 digests, so it was made before bundles moved to "+
-				"SHA-384 and P-384: sign it again with a current halite-hub (`extensions sign`) "+
+				"SHA-384 and P-384: sign it again with a current halostat-hub (`extensions sign`) "+
 				"and move its pin to the root that prints (DIVERGENCE 5.791)", m.Name, m.Version)
 		default:
 			return fmt.Errorf("%s: %q has a digest that is not a SHA-384", m.Name, rel)
@@ -347,7 +347,7 @@ var windowsRunnable = []string{".exe", ".com", ".bat", ".cmd"}
 //	exec: "C:\...\run": executable file not found in %PATH%
 //
 // which names an absolute path and then says it is not on PATH. On a
-// node that reads as a bug in halite rather than as a bundle that was
+// node that reads as a bug in halostat rather than as a bundle that was
 // built wrong, and it arrives at the worst moment — when a state calls
 // the extension — rather than when the bundle was published. It is
 // checkable at build time from the platform key alone, so it is checked

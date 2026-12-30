@@ -4,7 +4,7 @@
 
 <!-- kind: reference -->
 
-The first half of halite is a compiler. Text goes in (YAML and Jinja,
+The first half of halostat is a compiler. Text goes in (YAML and Jinja,
 written by people), and an ordered list of things to do comes out. These
 packages are that compiler, and they know nothing about the network. They are
 the oldest code in the tree and the best tested, because the whole premise of the
@@ -23,9 +23,9 @@ purpose: they say why, and why the obvious alternative is wrong.
 
 ## `internal/value`
 
-Import path `github.com/edlitmus/halite/internal/value`.
+Import path `github.com/halostat/halostat/internal/value`.
 
-Package value is halite's data model: the nine types the YAML parser is allowed to construct, an ordered mapping, and the source positions that make a diagnostic point at the line an operator wrote.
+Package value is halostat's data model: the nine types the YAML parser is allowed to construct, an ordered mapping, and the source positions that make a diagnostic point at the line an operator wrote.
 
 Ordering is the reason this package exists rather than a plain Go map. State ordering follows declaration order in the SLS file (SPEC section 11.4), so a mapping that loses its order loses the run order with it. A Go map is never used to hold parsed data.
 
@@ -62,9 +62,9 @@ Positions are carried on mapping entries rather than on every scalar. That is a 
 
 ## `internal/yaml`
 
-Import path `github.com/edlitmus/halite/internal/yaml`.
+Import path `github.com/halostat/halostat/internal/yaml`.
 
-Package yaml is halite's YAML parser: the subset of YAML 1.1 that real Salt state and pillar trees contain, and nothing beyond it.
+Package yaml is halostat's YAML parser: the subset of YAML 1.1 that real Salt state and pillar trees contain, and nothing beyond it.
 
 There is no YAML parser in the Go standard library and importing one would breach the dependency policy in SPEC section 4.2, so this is written. The subset is defined by SPEC section 10.1 and is intentionally strict: the parser can construct nine types and has no code path that constructs anything else, which is what stops a YAML document from becoming code execution.
 
@@ -93,9 +93,9 @@ Mappings preserve declaration order, because state run order follows declaration
 
 ## `internal/template`
 
-Import path `github.com/edlitmus/halite/internal/template`.
+Import path `github.com/halostat/halostat/internal/template`.
 
-Package template is halite's Jinja2-compatible template engine.
+Package template is halostat's Jinja2-compatible template engine.
 
 Existing SLS trees are full of Jinja, and requiring a rewrite to Go's text/template would defeat the point of the project, so the engine is written rather than imported. It is a subset, defined by SPEC section 10.2, and the subset is large enough that a well-formed Salt tree renders unchanged.
 
@@ -169,7 +169,7 @@ Two deliberate departures from Jinja are worth knowing before reading further. U
 
 ## `internal/render`
 
-Import path `github.com/edlitmus/halite/internal/render`.
+Import path `github.com/halostat/halostat/internal/render`.
 
 Package render runs an SLS file through its renderer pipeline: a template stage followed by a serializer stage, named by a shebang-style first line and defaulting to \`#!jinja|yaml\`.
 
@@ -187,7 +187,7 @@ The reason this is a package rather than two calls at each call site is the sour
 - `ErrorAt` (func): ErrorAt is the Error for YAML failure ye in rendered text, whose template source map is rendered.
 - `Explain` (func): Explain is what `lint` prints after a file's result line, for the operator who has to work out what went wrong: the whole rendered output when all is set (`--rendered`), and the template source around a template error, which has no rendered output to show.
 - `GPGOptions` (type): GPGOptions configure the decryption.
-- `InProcess` (type): InProcess renders in the calling process, which is what halite did everywhere before the sandbox existed and still does wherever the sandbox is not turned on.
+- `InProcess` (type): InProcess renders in the calling process, which is what halostat did everywhere before the sandbox existed and still does wherever the sandbox is not turned on.
 - `LoadOrCreateRandomKey` (func): LoadOrCreateRandomKey reads the key at path, making it first if there is none: 32 bytes from crypto/rand, written 0600 into a directory made 0700 if it is missing.
 - `NumberedText` (func): NumberedText is the whole of a rendered output, numbered as RenderedWindow numbers a part of it, for `lint --rendered`.
 - `Options` (type): Options configure one render.
@@ -204,12 +204,12 @@ The reason this is a package rather than two calls at each call site is the sour
 - `Template` (func): Template renders a source through the template stage alone, with no pipeline and no serializer.
 - `Use` (func): Use returns the engine to render with, which is the in-process one when a caller has set none.
 - `UseRandomKey` (func): UseRandomKey gives this process the key its templates' random filters are derived from (DIVERGENCE 5.799) directly, and takes precedence over UseRandomKeyFile.
-- `UseRandomKeyFile` (func): UseRandomKeyFile names the file this process's key is kept in, to be read -- or made, the first time -- on the first render that needs it, and not before: `halite-node enroll`, `--help`, and a `call` run by a user who cannot read pki_dir have no business making key material.
+- `UseRandomKeyFile` (func): UseRandomKeyFile names the file this process's key is kept in, to be read -- or made, the first time -- on the first render that needs it, and not before: `halostat-node enroll`, `--help`, and a `call` run by a user who cannot read pki_dir have no business making key material.
 - `Warning` (type): Warning is a diagnostic that did not stop the render.
 
 ## `internal/rendersandbox`
 
-Import path `github.com/edlitmus/halite/internal/rendersandbox`.
+Import path `github.com/halostat/halostat/internal/rendersandbox`.
 
 Package rendersandbox is SPEC section 25.4's render sandbox: YAML parsing and template rendering in an unprivileged child process.
 
@@ -245,7 +245,7 @@ Stated here rather than left to be discovered. A template that calls an executio
 
 ## `internal/regexcompat`
 
-Import path `github.com/edlitmus/halite/internal/regexcompat`.
+Import path `github.com/halostat/halostat/internal/regexcompat`.
 
 Package regexcompat is the honest limitation of SPEC section 10.4 made mechanical.
 
@@ -265,7 +265,7 @@ The rule this package enforces: a pattern using a construct RE2 lacks is a hard 
 
 ## `internal/fnmatch`
 
-Import path `github.com/edlitmus/halite/internal/fnmatch`.
+Import path `github.com/halostat/halostat/internal/fnmatch`.
 
 Package fnmatch is Python's fnmatch.fnmatchcase, the glob Salt means wherever it takes one: file\_ignore\_glob, file.recurse's include and exclude, eauth names and requisite targets. It was in fileserver, which the state compiler cannot import (fileserver imports state), so it was moved here when requisites needed it (DIVERGENCE 5.467).
 
@@ -281,9 +281,9 @@ Package fnmatch is Python's fnmatch.fnmatchcase, the glob Salt means wherever it
 
 ## `internal/state`
 
-Import path `github.com/edlitmus/halite/internal/state`.
+Import path `github.com/halostat/halostat/internal/state`.
 
-Package state is halite's state compiler: SLS declarations in, an ordered list of executable low chunks out.
+Package state is halostat's state compiler: SLS declarations in, an ordered list of executable low chunks out.
 
 The compiler reproduces Salt's semantics including the parts that are surprising, because a tree that has been in production for years depends on the surprising parts. Where it departs, it departs on purpose and the departure is named in a comment and in SPEC section 11.
 
@@ -323,7 +323,7 @@ One departure is worth stating up front: every error is collected and reported t
 
 ## `internal/states`
 
-Import path `github.com/edlitmus/halite/internal/states`.
+Import path `github.com/halostat/halostat/internal/states`.
 
 Package states is the state module surface.
 
@@ -361,7 +361,7 @@ Not every state has work to do. \`cmd.wait\` and \`module.wait\` act only when a
 
 ## `internal/runner`
 
-Import path `github.com/edlitmus/halite/internal/runner`.
+Import path `github.com/halostat/halostat/internal/runner`.
 
 Package runner executes a compiled low state.
 
@@ -380,7 +380,7 @@ The compiler decided what runs and in what order. This package decides whether e
 
 ## `internal/exec`
 
-Import path `github.com/edlitmus/halite/internal/exec`.
+Import path `github.com/halostat/halostat/internal/exec`.
 
 Package exec is the execution module surface: the registry, the calling convention, and the context a module function runs in.
 
@@ -416,17 +416,17 @@ A module function receives its arguments already bound and type-checked against 
 - `Result` (type)
 - `ScheduleControl` (type): ScheduleControl is the runtime management of SPEC 20.1.
 - `ShellRunFlag` (func): ShellRunFlag is a Windows-only correction for cmd.exe, which cannot run a file given positionally.
-- `TemplateDispatcher` (type): TemplateDispatcher adapts a registry and a context to the `salt` object a template sees, so that `salt['pillar.get']('a:b')` in an SLS file calls the same function `halite-node call pillar.get a:b` does.
+- `TemplateDispatcher` (type): TemplateDispatcher adapts a registry and a context to the `salt` object a template sees, so that `salt['pillar.get']('a:b')` in an SLS file calls the same function `halostat-node call pillar.get a:b` does.
 - `UnknownFunctionError` (type): UnknownFunctionError names the functions a caller may have meant.
 - `WithheldFunctionError` (type): WithheldFunctionError is a function the build ships and this registry was made without.
 
 ## `internal/signature`
 
-Import path `github.com/edlitmus/halite/internal/signature`.
+Import path `github.com/halostat/halostat/internal/signature`.
 
 Package signature is the machine-readable description of every module function: its parameters, their types, whether it changes the system, whether it honours test mode, which platforms it applies to, and what privilege it needs.
 
-Salt derives this by Python introspection at runtime. Here it is declared at build time, which is what lets the state compiler validate a whole tree without executing anything. SPEC section 15.6. SPEC 11.9's \`halite-hub state.compile\`, which would gate a tree in CI this way, is not built (DIVERGENCE 6.4); this comment used to say it was.
+Salt derives this by Python introspection at runtime. Here it is declared at build time, which is what lets the state compiler validate a whole tree without executing anything. SPEC section 15.6. SPEC 11.9's \`halostat-hub state.compile\`, which would gate a tree in CI this way, is not built (DIVERGENCE 6.4); this comment used to say it was.
 
 **Files:** `platform.go`, `signature.go`, `wire.go`; with tests.
 
@@ -445,9 +445,9 @@ Salt derives this by Python introspection at runtime. Here it is declared at bui
 
 ## `internal/builtin`
 
-Import path `github.com/edlitmus/halite/internal/builtin`.
+Import path `github.com/halostat/halostat/internal/builtin`.
 
-Package builtin holds the execution and state modules compiled into halite: the Core tier of SPEC section 15.
+Package builtin holds the execution and state modules compiled into halostat: the Core tier of SPEC section 15.
 
 Both registries are built here rather than in separate packages because a state module and its execution module are two halves of one feature, and splitting them across packages makes it easy for the pair to drift.
 
@@ -465,7 +465,7 @@ Both registries are built here rather than in separate packages because a state 
 
 ## `internal/target`
 
-Import path `github.com/edlitmus/halite/internal/target`.
+Import path `github.com/halostat/halostat/internal/target`.
 
 Package target evaluates a target expression against a node.
 
@@ -492,7 +492,7 @@ The same matchers evaluate a top file, which is why this package is shared by th
 
 ## `internal/pillar`
 
-Import path `github.com/edlitmus/halite/internal/pillar`.
+Import path `github.com/halostat/halostat/internal/pillar`.
 
 Package pillar compiles a node's pillar.
 
@@ -511,7 +511,7 @@ Pillar is the secret-bearing path, so two properties matter more here than anywh
 
 ## `internal/pillarstore`
 
-Import path `github.com/edlitmus/halite/internal/pillarstore`.
+Import path `github.com/halostat/halostat/internal/pillarstore`.
 
 Package pillarstore keeps a node's last known good pillar on its disk, encrypted, so that the node can keep converging while its hub cannot be reached. SPEC 12.8.
 
@@ -528,7 +528,7 @@ What this protects against is a copy of the file: a backup, a disk image, a read
 
 ## `internal/grains`
 
-Import path `github.com/edlitmus/halite/internal/grains`.
+Import path `github.com/halostat/halostat/internal/grains`.
 
 Package grains collects facts about the node it runs on.
 
@@ -551,9 +551,9 @@ Everything here comes from the operating system directly, through files and stdl
 
 ## `internal/migrate`
 
-Import path `github.com/edlitmus/halite/internal/migrate`.
+Import path `github.com/halostat/halostat/internal/migrate`.
 
-Package migrate audits an existing Salt tree and reports what halite can compile as written, what has to be translated, and what it does not support at all.
+Package migrate audits an existing Salt tree and reports what halostat can compile as written, what has to be translated, and what it does not support at all.
 
 It produces a report, not a rewritten tree, because a tool that silently rewrites a production state tree is not trustworthy. SPEC section 28.5.
 

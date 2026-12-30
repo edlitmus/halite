@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The dnf_module live tests. Run on 2026-09-30 as root on the lab's
@@ -37,8 +37,8 @@ func requireDnf(t *testing.T) *exec.Context {
 func requireDnfRoot(t *testing.T) *exec.Context {
 	t.Helper()
 	c := requireDnf(t)
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this enable, disable and reset real module streams")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this enable, disable and reset real module streams")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("dnf module enable/disable/reset needs root")

@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func TestArgvIsNotParsedByAShell(t *testing.T) {
 	// The whole point of defaulting to argv: a value that looks like shell
 	// syntax is one argument, not a second command.
 	r := &OSRunner{}
-	args := []string{"a; touch /tmp/halite-should-not-exist", "$HOME", "`id`"}
+	args := []string{"a; touch /tmp/halostat-should-not-exist", "$HOME", "`id`"}
 	res, err := r.Run(context.Background(), helperCommand(append([]string{"echo"}, args...)...))
 	if err != nil {
 		t.Fatal(err)
@@ -218,7 +218,7 @@ func TestExitCodeIsAnErrorUnlessIgnored(t *testing.T) {
 
 func TestMissingProgramIsAnError(t *testing.T) {
 	r := &OSRunner{}
-	if _, err := r.Run(context.Background(), Command{Argv: []string{"/nonexistent/halite-test"}}); err == nil {
+	if _, err := r.Run(context.Background(), Command{Argv: []string{"/nonexistent/halostat-test"}}); err == nil {
 		t.Error("a missing program should be an error")
 	}
 	if _, err := r.Run(context.Background(), Command{}); err == nil {
@@ -323,19 +323,19 @@ func TestStdinAndDir(t *testing.T) {
 }
 
 // SPEC section 25.4: a child gets a clean environment, so that a hub
-// credential or a pillar value in halite's own environment cannot leak
+// credential or a pillar value in halostat's own environment cannot leak
 // into an arbitrary command.
 func TestChildGetsACleanEnvironment(t *testing.T) {
-	t.Setenv("HALITE_TEST_SECRET", "do-not-leak")
+	t.Setenv("HALOSTAT_TEST_SECRET", "do-not-leak")
 	r := &OSRunner{}
 	res, err := r.Run(context.Background(), helperCommand("env"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if strings.Contains(res.Stdout, "do-not-leak") {
-		t.Errorf("halite's environment leaked into the child:\n%s", res.Stdout)
+		t.Errorf("halostat's environment leaked into the child:\n%s", res.Stdout)
 	}
-	for _, want := range []string{"PATH=", "LC_ALL=C", "HALITE=1"} {
+	for _, want := range []string{"PATH=", "LC_ALL=C", "HALOSTAT=1"} {
 		if !strings.Contains(res.Stdout, want) {
 			t.Errorf("the clean environment is missing %s:\n%s", want, res.Stdout)
 		}
@@ -350,7 +350,7 @@ func TestExplicitEnvReplacesTheCleanOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(res.Stdout, "HALITE=1") {
+	if strings.Contains(res.Stdout, "HALOSTAT=1") {
 		t.Errorf("an explicit Env should replace the default entirely:\n%s", res.Stdout)
 	}
 	if !strings.Contains(res.Stdout, "ONLY=this") {
@@ -580,7 +580,7 @@ func TestAnUnsplitCommandLineExplainsItself(t *testing.T) {
 
 	// A genuinely missing program with no space gets no hint, or the hint
 	// becomes noise on every typo.
-	_, err = r.Run(context.Background(), Command{Argv: []string{"/nonexistent/halite-test"}})
+	_, err = r.Run(context.Background(), Command{Argv: []string{"/nonexistent/halostat-test"}})
 	if err == nil {
 		t.Fatal("expected an error")
 	}

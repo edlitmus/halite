@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `service` module's **sysvinit** provider, driven against a real
@@ -51,7 +51,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root: it writes an init script, rewrites
+// `HALOSTAT_SYSTEM_LIVE=1` and root: it writes an init script, rewrites
 // runlevel links and starts a process.
 
 const liveSysvName = "haliteprobe"
@@ -69,8 +69,8 @@ const liveSysvScript = `#!/bin/sh
 # Required-Stop:     $remote_fs $syslog
 # Default-Start:     2 3 4 5
 # Default-Stop:      0 1 6
-# Short-Description: halite live-test probe
-# Description:       A throwaway service written by halite's live test.
+# Short-Description: halostat live-test probe
+# Description:       A throwaway service written by halostat's live test.
 ### END INIT INFO
 
 PIDFILE=/run/` + liveSysvName + `.pid
@@ -105,8 +105,8 @@ exit 0
 // about.
 func sysvinitLive(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this writes an init script and rewrites runlevel links")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this writes an init script and rewrites runlevel links")
 	}
 	if runtime.GOOS != "linux" {
 		t.Skipf("sysvinit here is Linux's, and this is %s", runtime.GOOS)
@@ -119,7 +119,7 @@ func sysvinitLive(t *testing.T) *exec.Context {
 		t.Skip("this host has no `service` and `update-rc.d`; the lab's debian13sysv row is where this leg belongs")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set on a sysvinit host and this is not root; init scripts and runlevel links both need it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set on a sysvinit host and this is not root; init scripts and runlevel links both need it")
 	}
 	p, err := pickServiceProvider(c)
 	if err != nil {
@@ -327,7 +327,7 @@ func TestLiveSysvinitServiceDrivesTheWholeArc(t *testing.T) {
 // which is what an LSB header saying `Default-Start: 2` produces on a
 // Debian that boots to runlevel 2 — the common case for a distribution
 // whose default is not 3.
-const liveSysvDefaultOnlyName = "haliterlprobe"
+const liveSysvDefaultOnlyName = "halostatrlprobe"
 
 const liveSysvDefaultOnlyScript = `#!/bin/sh
 ### BEGIN INIT INFO
@@ -336,7 +336,7 @@ const liveSysvDefaultOnlyScript = `#!/bin/sh
 # Required-Stop:     $remote_fs
 # Default-Start:     2
 # Default-Stop:      0 1 6
-# Short-Description: halite live-test runlevel probe
+# Short-Description: halostat live-test runlevel probe
 ### END INIT INFO
 exit 0
 `

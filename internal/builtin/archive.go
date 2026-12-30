@@ -13,11 +13,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerArchive installs the archive module.
@@ -77,7 +77,7 @@ func registerArchive(r *Registries) {
 			Doc: "Ensure an archive has been extracted into a directory.",
 			Params: []signature.Param{
 				pathParam("The destination directory. Defaults to the state ID."),
-				req("source", signature.Path, "The archive: a local path, a halite:// or salt:// URI, or an http(s) URL."),
+				req("source", signature.Path, "The archive: a local path, a halostat:// or salt:// URI, or an http(s) URL."),
 				opt("source_hash", signature.String, "", "Expected digest of the archive, as `algorithm=digest`. "+
 					"Required for an http(s) source unless skip_verify is set."),
 				opt("skip_verify", signature.Bool, false,

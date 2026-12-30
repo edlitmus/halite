@@ -25,7 +25,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$user = 'halite-ci'
+$user = 'halostat-ci'
 
 # A password nobody needs to know: it exists because
 # CreateProcessWithLogonW wants credentials, and it lives for the length
@@ -59,7 +59,7 @@ if (Get-LocalUser -Name $user -ErrorAction SilentlyContinue) {
         -PasswordNeverExpires -UserMayNotChangePassword | Out-Null
 }
 
-$work = Join-Path $env:RUNNER_TEMP 'halite-ci'
+$work = Join-Path $env:RUNNER_TEMP 'halostat-ci'
 New-Item -ItemType Directory -Force -Path $work, "$work\cache", "$work\mod", "$work\tmp" | Out-Null
 
 # The workspace has to be writable: `go test` writes nothing into it,

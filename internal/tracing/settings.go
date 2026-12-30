@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 // Settings is a process's tracing configuration, already read.

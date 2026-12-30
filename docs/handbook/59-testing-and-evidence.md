@@ -1,11 +1,11 @@
-# How halite is tested, and how much is known
+# How halostat is tested, and how much is known
 
 <!-- abstract: The test layers, the evidence levels, the live and lab testing, the conformance harness, the release gate, and what each of them does and does not establish. -->
 <!-- kind: concept -->
-<!-- index: testing; test layers; unit tests; conformance; YAML test suite; Jinja corpus; differential test; property tests; fuzzing; chaos; live tests; TestLive; HALITE_SYSTEM_LIVE; fleet.yml; lab; evidence level; assumed; captured; hardware; release gate; conformance harness; broken on purpose; make check; race detector; coverage -->
+<!-- index: testing; test layers; unit tests; conformance; YAML test suite; Jinja corpus; differential test; property tests; fuzzing; chaos; live tests; TestLive; HALOSTAT_SYSTEM_LIVE; fleet.yml; lab; evidence level; assumed; captured; hardware; release gate; conformance harness; broken on purpose; make check; race detector; coverage -->
 
 A system that changes machines as root has to be able to say how it knows what
-it claims. This chapter is how halite answers, and an honest account of where
+it claims. This chapter is how halostat answers, and an honest account of where
 the answer is thin. The authority for the current numbers is always
 [the ledger](../DIVERGENCE.md) (section 5 is the test layers) and
 [the evidence report](../evidence.md); this chapter is the structure around them.
@@ -60,7 +60,7 @@ A unit test supplies a program's output, so it can only show that the parser rea
 what the test author believed. Whether the belief was right needs the real tool,
 and a module that mutates the machine needs a machine.
 
-- Tests named `TestLive*`, gated on `HALITE_SYSTEM_LIVE=1` and usually root,
+- Tests named `TestLive*`, gated on `HALOSTAT_SYSTEM_LIVE=1` and usually root,
   drive the real package manager, firewall, filesystem tools and so on.
   **They skip with a message saying why**, and a test that skips is not a test
   that ran: when you rely on one, prove it executed.
@@ -93,7 +93,7 @@ Every module declares how much anybody actually knows about it, in
 | `hardware` | The mutating path has been run against the real tool on a real system, and the note says which and when |
 
 `sys.evidence` prints the table on any node, `docs/evidence.md` is generated from
-it, the release notes are built from it, and `halite-node doctor` answers from it.
+it, the release notes are built from it, and `halostat-node doctor` answers from it.
 The note is part of the change that ran the thing: say which machine, which version,
 and what you did **not** cover. A note that says only "runs on Linux" is worth little
 at three in the morning, and the notes here are long for that reason.

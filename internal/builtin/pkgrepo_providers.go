@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The repository providers.
@@ -145,7 +145,7 @@ func (p aptRepoProvider) render(name string, config *value.Map) (string, error) 
 		line = "# " + line
 	}
 
-	header := "# Managed by halite. Edits are replaced on the next state run.\n"
+	header := "# Managed by halostat. Edits are replaced on the next state run.\n"
 	if human := repoStr(config, "humanname", ""); human != "" {
 		header += "# " + human + "\n"
 	}
@@ -327,7 +327,7 @@ func (p yumRepoProvider) render(name string, config *value.Map) (string, error) 
 	}
 
 	var b strings.Builder
-	b.WriteString("# Managed by halite. Edits are replaced on the next state run.\n")
+	b.WriteString("# Managed by halostat. Edits are replaced on the next state run.\n")
 	b.WriteString("[" + name + "]\n")
 	b.WriteString("name=" + human + "\n")
 	b.WriteString("baseurl=" + url + "\n")

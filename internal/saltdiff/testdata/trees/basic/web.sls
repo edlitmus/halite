@@ -1,4 +1,4 @@
-/tmp/halite-diff-motd:
+/tmp/halostat-diff-motd:
   file.managed:
     - contents: hello
     - mode: '0644'

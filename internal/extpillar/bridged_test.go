@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/ext"
-	"github.com/edlitmus/halite/internal/extension"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/ext"
+	"github.com/halostat/halostat/internal/extension"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // fakeCaller stands in for a loaded extension.

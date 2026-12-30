@@ -10,7 +10,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // A reader must never see a half-written file, and must never stop a

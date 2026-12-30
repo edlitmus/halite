@@ -4,8 +4,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `logrotate.set`, through SPEC 11.6's harness, once for a global
@@ -29,7 +29,7 @@ func logrotateConformanceCases() []liveCase {
 	// takes only when told to (5.920). Set for the life of the test
 	// binary: the cases run long after this function returns.
 	logrotateExtraConfs = append(logrotateExtraConfs, conf)
-	mainText := "# halite conformance\nweekly\nrotate 4\ninclude " + incDir + "\n"
+	mainText := "# halostat conformance\nweekly\nrotate 4\ninclude " + incDir + "\n"
 	dropText := logrotateConformanceDir + "/logs/a.log {\n\tmissingok\n\trotate 2\n}\n"
 	setup := func() error {
 		if err := os.MkdirAll(incDir, 0o755); err != nil {

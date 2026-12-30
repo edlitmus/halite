@@ -15,7 +15,7 @@ purpose: they say why, and why the obvious alternative is wrong.
 
 ## `internal/buildpolicy`
 
-Import path `github.com/edlitmus/halite/internal/buildpolicy`.
+Import path `github.com/halostat/halostat/internal/buildpolicy`.
 
 Package buildpolicy enforces the parts of the specification that are about the source tree rather than about behaviour: the lexicon policy of SPEC section 2.3 and the dependency allowlist of section 4.2.
 
@@ -32,7 +32,7 @@ These are tests rather than a separate linter so that \`go test ./...\` fails on
 
 ## `internal/specaudit`
 
-Import path `github.com/edlitmus/halite/internal/specaudit`.
+Import path `github.com/halostat/halostat/internal/specaudit`.
 
 Package specaudit holds SPEC.md and docs/DIVERGENCE.md to each other and to what a build actually ships.
 
@@ -42,7 +42,7 @@ A gap that is not written down is a gap that gets rediscovered, and a gap that i
 
 ## `internal/docsaudit`
 
-Import path `github.com/edlitmus/halite/internal/docsaudit`.
+Import path `github.com/halostat/halostat/internal/docsaudit`.
 
 Package docsaudit holds the generated reference documentation to the code it was generated from.
 
@@ -52,7 +52,7 @@ docs/configuration.md and docs/modules.md are written by tools/gendocs. Generate
 
 ## `internal/handbook`
 
-Import path `github.com/edlitmus/halite/internal/handbook`.
+Import path `github.com/halostat/halostat/internal/handbook`.
 
 Package handbook turns the Markdown under docs/ into the handbook that ships in every release, and holds that Markdown to the checks that make "always up to date" a property of the build rather than an intention.
 
@@ -78,7 +78,7 @@ It is deliberately not CommonMark. It converts the subset the handbook is writte
 - `Directive` (type): Directive is an instruction to the build written as an HTML comment, invisible on GitHub: `<!-- index: term; other term -->`.
 - `Doc` (type): Doc is a rendered document and what was learned about it on the way.
 - `Entry` (type): Entry is one term of the index and everywhere it appears.
-- `EventTags` (func): EventTags runs `halite-hub event tags` and returns the tag patterns it prints, the namespace this build fires.
+- `EventTags` (func): EventTags runs `halostat-hub event tags` and returns the tag patterns it prints, the namespace this build fires.
 - `EveryPackage` (func): EveryPackage lists the Go packages of the repository that are documented: the directories under cmd, ext, internal and tools that hold Go source.
 - `Fence` (type): Fence is one fenced code block.
 - `Generate` (func): Generate returns every generated file, keyed by repository-relative path.
@@ -100,7 +100,7 @@ It is deliberately not CommonMark. It converts the subset the handbook is writte
 
 ## `internal/chaos`
 
-Import path `github.com/edlitmus/halite/internal/chaos`.
+Import path `github.com/halostat/halostat/internal/chaos`.
 
 Package chaos is SPEC 31's chaos layer: the registry of the scenarios the specification names, what each is defined to do, and the guard that holds the two to each other.
 
@@ -129,7 +129,7 @@ Registering one here does not make it true. \`chaos\_test.go\` checks that every
 
 ## `internal/perf`
 
-Import path `github.com/edlitmus/halite/internal/perf`.
+Import path `github.com/halostat/halostat/internal/perf`.
 
 Package perf is SPEC section 30: the performance targets, what measures each one, and the two that can be measured with a benchmark alone.
 
@@ -149,18 +149,18 @@ runs the benchmarks and checks the two measured rows against their targets. It i
 
 ## `internal/saltdiff`
 
-Import path `github.com/edlitmus/halite/internal/saltdiff`.
+Import path `github.com/halostat/halostat/internal/saltdiff`.
 
-Package saltdiff holds SPEC section 31's differential gate: the same state tree compiled by halite and by Salt, compared.
+Package saltdiff holds SPEC section 31's differential gate: the same state tree compiled by halostat and by Salt, compared.
 
 SPEC 31 names this the primary correctness gate, on the reasoning that no amount of unit testing establishes that an existing tree means the same thing under a reimplementation. Only the reference implementation can say that.
 
 The gate skips, loudly, where Salt is not installed. It must never pass quietly for that reason:
 
 	python3 -m venv /tmp/salt && /tmp/salt/bin/pip install salt
-	HALITE_SALT_CALL=/tmp/salt/bin/salt-call go test ./internal/saltdiff/
+	HALOSTAT_SALT_CALL=/tmp/salt/bin/salt-call go test ./internal/saltdiff/
 
-Set HALITE\_SALTDIFF\_REGEN=1 to print the deviation table.
+Set HALOSTAT\_SALTDIFF\_REGEN=1 to print the deviation table.
 
 **Files:** ; with tests.
 

@@ -1,21 +1,21 @@
 # Migrating from Salt
 
-halite exists to run an estate's existing Salt tree. The compatibility is
+halostat exists to run an estate's existing Salt tree. The compatibility is
 deliberate and it is close, but it is not total, and the places it is not
 are choices rather than omissions. This page is what to expect.
 
 ## Start with the audit
 
-`halite-hub migrate` reads a Salt tree and reports what would happen,
+`halostat-hub migrate` reads a Salt tree and reports what would happen,
 without applying anything or needing a node:
 
 ```sh
-halite-hub migrate /srv/salt --pillar-root /srv/pillar
+halostat-hub migrate /srv/salt --pillar-root /srv/pillar
 ```
 
 ```
 Migration report for /srv/salt
-  by halite-hub 0.0.0-dev+bb5a08dd8fe0
+  by halostat-hub 0.0.0-dev+bb5a08dd8fe0
   1 state files, 0 pillar files
   pillar read from /srv/pillar
 
@@ -50,9 +50,9 @@ ask it to care about:
 | NOTE | Worth knowing; nothing breaks. |
 
 ```sh
-halite-hub migrate /srv/salt --fail-on blocking   # default
-halite-hub migrate /srv/salt --fail-on review     # stricter
-halite-hub migrate /srv/salt --out json           # for a pipeline
+halostat-hub migrate /srv/salt --fail-on blocking   # default
+halostat-hub migrate /srv/salt --fail-on review     # stricter
+halostat-hub migrate /srv/salt --out json           # for a pipeline
 ```
 
 Run it before anything else. It answers "how big is this?" in seconds,
@@ -66,7 +66,7 @@ Salt's default is strict too: `salt/utils/templates.py` builds its Jinja
 environment with `StrictUndefined` unless `allow_undefined: True` is set,
 in 3006.0, 3007.0 and 3008.0 alike (read from the source, not run). So a
 tree that renders under Salt's default renders here. What differs is the
-error: halite's names the file, the line, and the identifier.
+error: halostat's names the file, the line, and the identifier.
 
 The tree to watch is one that set `allow_undefined: True`. There
 `{{ pillar['missing'] }}` renders as an empty string, and the state
@@ -81,12 +81,12 @@ almost every time, real defects that were never visible.
 ### `cmd.run` can take an argument vector instead of a shell line
 
 ```yaml
-# Salt, and halite as it ships
+# Salt, and halostat as it ships
 run_it:
   cmd.run:
     - name: systemctl restart nginx && systemctl status nginx
 
-# halite under cmd_default_shell: false
+# halostat under cmd_default_shell: false
 run_it:
   cmd.run:
     - name: /usr/bin/systemctl
@@ -116,7 +116,7 @@ see the work: the report counts the shell lines whether or not it lists
 them, because a tree that reports no work and stops running the day
 someone turns a setting off is not a tree with no work. A command that
 fails with "no such file" and a path containing a space is this, and
-halite says so in the error.
+halostat says so in the error.
 
 The setting applies only to a state that has not been converted. One
 that gives `args` is already an argument vector and stays one, so a tree
@@ -127,18 +127,18 @@ shell the moment it is rewritten. Asking for both — `shell: true` beside
 ### Unquoted file modes
 
 `mode: 0644` is the integer 420 in YAML. Salt accepts it and writes the
-wrong permissions. halite refuses it and says to quote it. The audit
+wrong permissions. halostat refuses it and says to quote it. The audit
 finds every one.
 
 ### `y`, `n`, `on`, `off`
 
-halite reads YAML 1.1's boolean spellings, as PyYAML does, so `on:` is a
+halostat reads YAML 1.1's boolean spellings, as PyYAML does, so `on:` is a
 boolean key and not the string "on". Every coercion is reported by
 `lint`, so a tree can be audited for them.
 
 The exception: PyYAML does *not* treat the single letters `y`, `Y`, `n`,
 and `N` as booleans, whatever the YAML 1.1 specification says, so neither
-does halite. A bare `n` is the string. This is documented in
+does halostat. A bare `n` is the string. This is documented in
 [DIVERGENCE.md](DIVERGENCE.md) section 1.1 because SPEC.md says otherwise
 and SPEC.md is wrong.
 
@@ -149,7 +149,7 @@ else. It does not survive a restart, and it does not reach anything the
 agent runs, so a state that uses it changes nothing an operator can
 observe afterwards.
 
-halite's `permanent` defaults to **true**, and the state manages the
+halostat's `permanent` defaults to **true**, and the state manages the
 place the platform actually keeps the variable: `/etc/environment` on a
 unix, `HKCU\Environment` or the machine key on Windows. A tree carrying
 `environ.setenv` will therefore write a file or a registry value that
@@ -196,7 +196,7 @@ already states `remove_groups`, either way, is not reported.
 
 ## Encrypted pillar
 
-A `#!yaml|gpg` pillar file works. halite drives the system `gpg` binary,
+A `#!yaml|gpg` pillar file works. halostat drives the system `gpg` binary,
 as Salt does, and links no OpenPGP library; the ciphertext goes to it on
 standard input and never on a command line. Salt's `gpg_keydir` is read
 as `gpg_home` through the compatibility shim, so the setting's name needs
@@ -205,7 +205,7 @@ section.
 
 ```yaml
 # hub.yaml with a hub; node.yaml only for a node applying with --local
-gpg_home: /usr/local/etc/halite/gpgkeys
+gpg_home: /usr/local/etc/halostat/gpgkeys
 gpg_binary: gpg          # the default
 gpg_timeout: 30s         # per value
 ```
@@ -215,7 +215,7 @@ with that reason rather than at the first encrypted value. A value that
 cannot be decrypted names the pillar key it sits at, and never its
 contents.
 
-The `crypt` renderer of SPEC section 12.5, which is halite's own, is not
+The `crypt` renderer of SPEC section 12.5, which is halostat's own, is not
 built yet. Until it is, an encrypted tree stays on gpg.
 
 With a hub, the decryption happens on the hub, where the pillar is
@@ -238,21 +238,21 @@ whether it works in this build or waits on a phase.
 
 ## Vocabulary
 
-halite does not use the role names Salt uses. The audit translates a
+halostat does not use the role names Salt uses. The audit translates a
 configuration file; a tree needs the same edits:
 
-| Salt | halite |
+| Salt | halostat |
 |---|---|
 | master | hub | <!-- lexicon:allow -->
 | minion | node | <!-- lexicon:allow -->
-| `salt://` | works unchanged, and `halite://` is the same thing |
+| `salt://` | works unchanged, and `halostat://` is the same thing |
 | `__grains__`, `__pillar__` | bound, for compatibility |
 | `saltenv` | works in templates, `salt://` URLs and configuration, and `env` is the same thing; on the command line it is `--env`, and `saltenv=` is refused |
 | `saltversion` | reports the Salt compatibility level this build targets |
 
 ## What is not there
 
-halite ships a subset of Salt's roughly 400 modules, chosen by what a
+halostat ships a subset of Salt's roughly 400 modules, chosen by what a
 real estate applies. This build has 694 execution functions across 98
 modules and 152 state functions across 55. The [module
 reference](modules.md) lists all of them and
@@ -272,7 +272,7 @@ The larger absences today:
   extension behind it stops the hub at startup rather than contributing
   nothing in silence. `ext_pillar_fail` now governs something: a source
   that fails fails the compilation unless it is set to `ignore`.
-- **`halite-hub files`**, the push in the other direction from `salt-cp`.
+- **`halostat-hub files`**, the push in the other direction from `salt-cp`.
   The file server serves; pushing a file to a node is not built.
 - **Windows and macOS modules.** Phase 5, and the only platform work
   left. macOS is past cross-compilation: a CI leg drives its `mac_*`
@@ -291,7 +291,7 @@ The larger absences today:
   `_pillar/aws_secrets_manager.py` is the `aws_secrets_manager` source
   in `ext_pillar`. Both keep the pillar and grain paths an existing tree
   already reads.
-- **`publisher_acl` and friends.** halite has one authorization file
+- **`publisher_acl` and friends.** halostat has one authorization file
   with one grammar (SPEC 23.5), not five overlapping mechanisms. The
   shape is different enough that an existing Salt ACL is rewritten
   rather than translated, and nothing translates it: the audit reports
@@ -335,12 +335,12 @@ The larger absences today:
 
 ## Running both at once
 
-They can share a machine. halite's control plane does not use Salt's
-port, its configuration lives in `/usr/local/etc/halite` on a BSD and
-`/etc/halite` on Linux, and its state tree can be
+They can share a machine. halostat's control plane does not use Salt's
+port, its configuration lives in `/usr/local/etc/halostat` on a BSD and
+`/etc/halostat` on Linux, and its state tree can be
 the same directory Salt reads. A sensible order is:
 
-1. `halite-hub migrate` the tree, and read the report.
+1. `halostat-hub migrate` the tree, and read the report.
 2. Fix the blocking items, if any.
 3. Apply with `--test` on one machine and compare it against what Salt
    says it would do.
@@ -350,7 +350,7 @@ the same directory Salt reads. A sensible order is:
 Step 3 is the one worth not skipping. It is, at estate scale, the
 differential test SPEC section 31 calls the primary correctness gate.
 A small version of it runs in this project's own test suite: ten trees
-compiled by both halite and Salt, with the low state, the pillar and
+compiled by both halostat and Salt, with the low state, the pillar and
 (opt-in) each state's test-mode prediction compared, against Salt 3008
 (it was also run against 3006.25 and 3007.1 until those were dropped,
 DIVERGENCE 5.774). It found four defects on its

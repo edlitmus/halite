@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // readServiceFiles returns every file under contrib/rc.d,
@@ -43,10 +43,10 @@ func readServiceFiles(t *testing.T) map[string]string {
 // A unit that runs the node leaves the kernel's module tree reachable.
 //
 // The node manages kernel modules -- kmod and modprobe load and unload
-// them, kernelpkg installs kernels -- and halite-node.service and
-// halite-highstate.service both set `ProtectKernelModules=yes`, which
+// them, kernelpkg installs kernels -- and halostat-node.service and
+// halostat-highstate.service both set `ProtectKernelModules=yes`, which
 // denies loading and makes /usr/lib/modules inaccessible. Run under
-// that setting by a user manager (systemd 255), `halite-node call
+// that setting by a user manager (systemd 255), `halostat-node call
 // kmod.check_available mod=loop` answered False on a machine where it
 // answers True, and gave no error. DIVERGENCE 5.427. The hub and API do
 // not manage modules and keep the setting.
@@ -54,7 +54,7 @@ func TestTheNodeUnitsLeaveKernelModulesReachable(t *testing.T) {
 	checked := 0
 	on := regexp.MustCompile(`(?m)^\s*ProtectKernelModules\s*=\s*(?i:yes|true|on|1)\s*$`)
 	for path, body := range readServiceFiles(t) {
-		if !strings.HasSuffix(path, ".service") || !strings.Contains(body, "/halite-node ") {
+		if !strings.HasSuffix(path, ".service") || !strings.Contains(body, "/halostat-node ") {
 			continue
 		}
 		checked++
@@ -64,7 +64,7 @@ func TestTheNodeUnitsLeaveKernelModulesReachable(t *testing.T) {
 		}
 	}
 	if checked < 2 {
-		t.Fatalf("found %d units running halite-node, want the node and highstate units; "+
+		t.Fatalf("found %d units running halostat-node, want the node and highstate units; "+
 			"this check has stopped checking", checked)
 	}
 }
@@ -83,7 +83,7 @@ func TestTheNodeUnitsShareTheHostsTemporaryDirectories(t *testing.T) {
 	checked := 0
 	private := regexp.MustCompile(`(?m)^\s*PrivateTmp\s*=\s*(?i:yes|true|on|1|disconnected)\s*$`)
 	for path, body := range readServiceFiles(t) {
-		if !strings.HasSuffix(path, ".service") || !strings.Contains(body, "/halite-node ") {
+		if !strings.HasSuffix(path, ".service") || !strings.Contains(body, "/halostat-node ") {
 			continue
 		}
 		checked++
@@ -93,15 +93,15 @@ func TestTheNodeUnitsShareTheHostsTemporaryDirectories(t *testing.T) {
 		}
 	}
 	if checked < 2 {
-		t.Fatalf("found %d units running halite-node, want the node and highstate units; "+
+		t.Fatalf("found %d units running halostat-node, want the node and highstate units; "+
 			"this check has stopped checking", checked)
 	}
 }
 
 // rc.subr reserves `${name}_program`: it assigns it over `command`.
 //
-// A FIPS switch was added as `halite_hub_program`, which silently
-// replaced `/usr/sbin/daemon` with the halite binary — so daemon(8) was
+// A FIPS switch was added as `halostat_hub_program`, which silently
+// replaced `/usr/sbin/daemon` with the halostat binary — so daemon(8) was
 // never run and the binary was handed daemon's own flags as arguments.
 // The service failed to start, and the only clue was in rc_debug.
 func TestRcScriptsDoNotUseRcSubrsReservedProgramVariable(t *testing.T) {
@@ -126,7 +126,7 @@ func TestRcScriptsDoNotUseRcSubrsReservedProgramVariable(t *testing.T) {
 //
 // daemon's `-p` records the *child's* pid, and rc.subr matches that pid
 // against `procname`, which defaults to `command`. Without it rc looked
-// for `daemon` at a pid belonging to halite-hub, found nothing, and
+// for `daemon` at a pid belonging to halostat-hub, found nothing, and
 // reported a running service as stopped — so `stop` and `restart` did
 // nothing at all.
 func TestRcScriptsUsingDaemonNameTheProcessTheySupervise(t *testing.T) {
@@ -155,7 +155,7 @@ func TestRcScriptsUsingDaemonNameTheProcessTheySupervise(t *testing.T) {
 //
 // The check skips once something registers a SIGHUP handler, because a
 // handler could make a reload real. Every handler it has read is listed
-// below with what it does, and does not count. `halite-node oneshot`
+// below with what it does, and does not count. `halostat-node oneshot`
 // began catching SIGHUP on 2026-10-15 to remove its inline tree, and from
 // then on this check skipped on every run while the package reported ok
 // (DIVERGENCE 5.719.2). A listed file that stops registering the signal
@@ -163,7 +163,7 @@ func TestRcScriptsUsingDaemonNameTheProcessTheySupervise(t *testing.T) {
 // gone.
 func TestNoUnitOffersAReloadThatWouldKillTheService(t *testing.T) {
 	read := map[string]string{
-		"cmd/halite-node/oneshot.go": "the agentless run catches SIGHUP to remove its inline " +
+		"cmd/halostat-node/oneshot.go": "the agentless run catches SIGHUP to remove its inline " +
 			"tree and then exits 128+n, as the default disposition would; it is not a " +
 			"service and reloads nothing",
 	}
@@ -285,7 +285,7 @@ func TestTheMakefileInstallsWhereTheBinariesLook(t *testing.T) {
 		if !strings.Contains(unit, "ExecStart=") && !strings.Contains(unit, "_binary=") && !script {
 			continue
 		}
-		if !strings.Contains(unit, "/usr/local/bin/halite") {
+		if !strings.Contains(unit, "/usr/local/bin/halostat") {
 			t.Errorf("%s does not name a binary under /usr/local/bin, where make install puts them", path)
 		}
 	}
@@ -298,7 +298,7 @@ func TestTheMakefileInstallsWhereTheBinariesLook(t *testing.T) {
 // flags to daemon(8). It stops with `daemon: unrecognized option --names`
 // and its usage text; the same value was also repeated at the end of
 // command_args, which is the only place it was meant to go. Found by setting
-// halite_hub_flags='--names …' on a FreeBSD 15.1 host, as handbook chapter
+// halostat_hub_flags='--names …' on a FreeBSD 15.1 host, as handbook chapter
 // 30 says to; it only ever worked while empty, which is how every test and
 // every earlier lab run left it. DIVERGENCE 5.283.
 //
@@ -351,7 +351,7 @@ func TestRcScriptsKeepTheirFlagsAwayFromDaemon(t *testing.T) {
 // What it holds was read from OpenRC's documentation, and then run under
 // OpenRC 0.63.2 on Alpine 3.24 (DIVERGENCE 5.719.3).
 func TestTheOpenRCScriptIsSupervisedAndAvoidsSupervisorTraps(t *testing.T) {
-	path := filepath.Join("..", "..", "contrib", "openrc", "halite-node")
+	path := filepath.Join("..", "..", "contrib", "openrc", "halostat-node")
 	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
@@ -378,7 +378,7 @@ func TestTheOpenRCScriptIsSupervisedAndAvoidsSupervisorTraps(t *testing.T) {
 	// The names openrc-run reads; internal/docsaudit holds the flags in
 	// command_args to the binary's usage, and this holds that they are in
 	// the variable openrc-run passes on.
-	if assigned["command"] != `"/usr/local/bin/halite-node"` {
+	if assigned["command"] != `"/usr/local/bin/halostat-node"` {
 		t.Errorf("%s sets command=%s, want the binary make install puts in /usr/local/bin", path, assigned["command"])
 	}
 	if !strings.HasPrefix(assigned["command_args"], `"connect `) {
@@ -400,7 +400,7 @@ func TestTheOpenRCScriptIsSupervisedAndAvoidsSupervisorTraps(t *testing.T) {
 // a sysvinit Debian 13 read it: S02 in rc2.d, K02 in rc0.d (DIVERGENCE
 // 5.719.3).
 func TestTheSysvinitScriptCarriesItsLSBHeader(t *testing.T) {
-	path := filepath.Join("..", "..", "contrib", "sysvinit", "halite-node")
+	path := filepath.Join("..", "..", "contrib", "sysvinit", "halostat-node")
 	body, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)

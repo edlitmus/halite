@@ -9,8 +9,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // deliver writes a job to a set of nodes and records who it reached.
@@ -208,7 +208,7 @@ func (s *Server) batchStillWanted(j *job.Job) bool {
 // whose run is a `test.ping` sets it shorter; this is the default for the
 // one who set neither. Salt has no equivalent number to copy: its `--batch`
 // is a client-side loop that waits on `timeout` and asks each node
-// whether it is still running the job, which halite does not do.
+// whether it is still running the job, which halostat does not do.
 const DefaultBatchTimeout = 5 * time.Minute
 
 // sliceWait is how long one slice waits: the operator's `--batch-timeout`,

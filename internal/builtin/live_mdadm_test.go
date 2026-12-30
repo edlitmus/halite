@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `mdadm`, driven for real against a RAID array built on loopback
@@ -22,7 +22,7 @@ import (
 // device-mapper for a new /dev/md node, and starts a resync thread.
 // None of that can be faked, and none of it is namespaced — a new array
 // is visible to the whole machine. So this runs only behind
-// `HALITE_SYSTEM_LIVE=1` and as root, on a machine that can be thrown
+// `HALOSTAT_SYSTEM_LIVE=1` and as root, on a machine that can be thrown
 // away, and it builds its members out of files: three loop devices, an
 // array across them, torn down whatever the test did.
 //
@@ -58,8 +58,8 @@ func liveMdadmSetup(t *testing.T) liveMdadmRig {
 	if runtime.GOOS != "linux" {
 		t.Skipf("md/RAID is Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this build a RAID array on loop devices")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this build a RAID array on loop devices")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("creating an md array needs root")

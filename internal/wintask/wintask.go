@@ -17,7 +17,7 @@ import (
 // declares; XML carries the rest untouched for a caller that needs it.
 type Task struct {
 	// Path is the task's full name, including its folder:
-	// `\halite\nightly`. The leading backslash is the root folder and is
+	// `\halostat\nightly`. The leading backslash is the root folder and is
 	// not optional in the scheduler's own vocabulary.
 	Path string
 	// Command and Arguments are what the task runs.

@@ -250,7 +250,7 @@ func (r *Registry) GaugeFunc(name, help string, read func() float64) {
 // GaugeFuncLabel declares a gauge with one series, under one label with
 // one fixed value, read at exposition time. It is GaugeFunc for a value
 // that has to say whose it is: see Registry.Process, whose families are
-// merged with another component's by halite-api.
+// merged with another component's by halostat-api.
 func (r *Registry) GaugeFuncLabel(name, help, label, value string, read func() float64) {
 	f := r.register(name, help, gaugeKind, []string{label}, nil)
 	if f == nil {

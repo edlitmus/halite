@@ -1,5 +1,5 @@
 // Package fips reports what the Go Cryptographic Module is doing in this
-// process, and decides where halite applies the restrictions SPEC 27.4
+// process, and decides where halostat applies the restrictions SPEC 27.4
 // names.
 //
 // The facts come from crypto/fips140 at runtime rather than from a link
@@ -66,7 +66,7 @@ func Enabled() bool { return fips140.Enabled() }
 // this build rather than assumed from the setting; see DIVERGENCE 1.10.
 func Enforced() bool { return fips140.Enforced() }
 
-// Restricted reports whether halite applies its own FIPS restrictions:
+// Restricted reports whether halostat applies its own FIPS restrictions:
 // TLS key exchange only on groups whose every part is approved
 // (SecP384r1MLKEM1024, ML-KEM-1024, P-384), on its own ports and, since
 // DIVERGENCE 5.796, on every connection it makes (Client, Transport); AWS
@@ -136,7 +136,7 @@ func KernelMode() (on bool, known bool, why string) {
 		// about. Reported as not known from here rather than as
 		// absent, which is what Windows is not.
 		return false, false, "this command does not read the Windows FIPS policy value; " +
-			"`halite-node doctor` reports it, through the fips_mode grain"
+			"`halostat-node doctor` reports it, through the fips_mode grain"
 	default:
 		return false, false, runtime.GOOS + " has no kernel FIPS mode"
 	}

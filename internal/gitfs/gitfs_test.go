@@ -731,7 +731,7 @@ func generateKey(t *testing.T, home string) string {
 		}
 		return string(out)
 	}
-	run("--quick-generate-key", "--passphrase", "", "Halite Test <test@example.com>", "default", "default", "never")
+	run("--quick-generate-key", "--passphrase", "", "Halostat Test <test@example.com>", "default", "default", "never")
 	listing := run("--list-secret-keys", "--with-colons")
 	for _, line := range strings.Split(listing, "\n") {
 		if fields := strings.Split(line, ":"); len(fields) > 9 && fields[0] == "fpr" {

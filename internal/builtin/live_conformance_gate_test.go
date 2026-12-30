@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The two gates `liveCase.skipReason` grew for the last tranche, tested here
@@ -19,7 +19,7 @@ import (
 // case whose `needs` check vanished runs without its tool and errors. These two
 // fail the other way round. Removing the `needsRebootGate` branch does not
 // break a test — it lets `reboot.scheduled` schedule a real reboot on any
-// machine with `HALITE_CONFORMANCE_LIVE=1`, which includes every lab instance
+// machine with `HALOSTAT_CONFORMANCE_LIVE=1`, which includes every lab instance
 // the tofu configuration raises. Removing the `unavailable` branch turns a
 // machine whose `aa-*` tools cannot read its own profile tree from a skip into a
 // failure that reads like a defect in `apparmor.mode`.
@@ -41,28 +41,28 @@ func TestLiveCaseRebootGateIsHonoured(t *testing.T) {
 	// instead. One thing at a time; the ordering is the subtest below.
 	bare := liveCase{needsRebootGate: true}
 
-	t.Setenv("HALITE_REBOOT_LIVE", "")
+	t.Setenv("HALOSTAT_REBOOT_LIVE", "")
 	why := bare.skipReason(c)
 	if why == "" {
-		t.Fatal("a case marked needsRebootGate ran with HALITE_REBOOT_LIVE unset; " +
+		t.Fatal("a case marked needsRebootGate ran with HALOSTAT_REBOOT_LIVE unset; " +
 			"that variable is the only thing standing between the conformance suite " +
 			"and a real reboot scheduled on every lab instance")
 	}
-	if !strings.Contains(why, "HALITE_REBOOT_LIVE") {
+	if !strings.Contains(why, "HALOSTAT_REBOOT_LIVE") {
 		t.Errorf("the skip does not name the variable to set: %q", why)
 	}
-	t.Setenv("HALITE_REBOOT_LIVE", "1")
+	t.Setenv("HALOSTAT_REBOOT_LIVE", "1")
 	if why := bare.skipReason(c); why != "" {
-		t.Errorf("HALITE_REBOOT_LIVE is set and the case still skips: %q", why)
+		t.Errorf("HALOSTAT_REBOOT_LIVE is set and the case still skips: %q", why)
 	}
 
 	// The ordering. The gate is asked before the tool checks, so a case
 	// needing a tool this machine lacks reports the gate rather than the
 	// tool: the message should say what the run is not permitted to do
 	// rather than what the machine happens not to have.
-	t.Setenv("HALITE_REBOOT_LIVE", "")
+	t.Setenv("HALOSTAT_REBOOT_LIVE", "")
 	withTool := liveCase{needsRebootGate: true, needs: []string{"a-tool-no-machine-has"}}
-	if why := withTool.skipReason(c); !strings.Contains(why, "HALITE_REBOOT_LIVE") {
+	if why := withTool.skipReason(c); !strings.Contains(why, "HALOSTAT_REBOOT_LIVE") {
 		t.Errorf("a gated case on a machine missing its tool reports %q, "+
 			"which is the machine's shortcoming and not this run's permission", why)
 	}

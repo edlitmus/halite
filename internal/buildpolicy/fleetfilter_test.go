@@ -21,8 +21,8 @@ import (
 // `linux` leg is the only place a Linux-only live test can execute: the
 // `freebsd` leg's bare `-run TestLive` selects it and then skips on the
 // platform, and the `debian` leg's catch-all selects it and then skips
-// because the Debian tests read `HALITE_FLEET_LIVE` while those read
-// `HALITE_SYSTEM_LIVE`.
+// because the Debian tests read `HALOSTAT_FLEET_LIVE` while those read
+// `HALOSTAT_SYSTEM_LIVE`.
 //
 // Measured on Fleet run 36116721474: of 124 `TestLive*` functions, 106
 // passed on some leg and 18 on none. Four of those 18 —

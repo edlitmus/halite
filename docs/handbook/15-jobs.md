@@ -63,7 +63,7 @@ lost.
 
 ## Reading the cache
 
-`halite-hub jobs` is the interface:
+`halostat-hub jobs` is the interface:
 
 | Command | Does |
 |---|---|
@@ -78,7 +78,7 @@ lost.
 | `jobs prune` | Enforce retention now rather than on the hour. |
 
 ```sh
-halite-hub jobs list --limit 3
+halostat-hub jobs list --limit 3
 ```
 
 ```
@@ -88,7 +88,7 @@ halite-hub jobs list --limit 3
 ```
 
 ```sh
-halite-hub jobs show 20261011T184928102545
+halostat-hub jobs show 20261011T184928102545
 ```
 
 ```
@@ -109,7 +109,7 @@ A job that was sent to nodes that never answered shows its state as
 "I ran it and some machines did not do it".
 
 ```sh
-halite-hub jobs list
+halostat-hub jobs list
 ```
 ```
 20261011T184928078450  test.ping   web1.lab   dispatched, 1 outstanding
@@ -118,7 +118,7 @@ halite-hub jobs list
 and `jobs missing` names who:
 
 ```
-$ halite-hub jobs missing 20261011T185328511519
+$ halostat-hub jobs missing 20261011T185328511519
 web1.lab
 web2.lab
 ```
@@ -135,7 +135,7 @@ well as of changes to nodes.
 ### Stopping a job
 
 ```sh
-halite-hub jobs kill <jid>
+halostat-hub jobs kill <jid>
 ```
 
 stops the job reaching any node it has not yet reached, removes it from
@@ -170,17 +170,17 @@ Alongside the record, a job emits events as it moves, which is what a
 reactor listens to ([chapter 18](18-events.md)):
 
 ```
-halite/job/<jid>/new                  published
-halite/job/<jid>/queued/<node>        held for an offline node
-halite/job/<jid>/ret/<node>           a return arrived
-halite/job/<jid>/expired              a queued job expired before its node connected
-halite/job/<jid>/withdrawn            a queued job's submitter may no longer run it, so it was not delivered
-halite/job/<jid>/kill                 an operator killed the job
+halostat/job/<jid>/new                  published
+halostat/job/<jid>/queued/<node>        held for an offline node
+halostat/job/<jid>/ret/<node>           a return arrived
+halostat/job/<jid>/expired              a queued job expired before its node connected
+halostat/job/<jid>/withdrawn            a queued job's submitter may no longer run it, so it was not delivered
+halostat/job/<jid>/kill                 an operator killed the job
 ```
 
-and a state run adds `halite/state/<jid>/<node>/<result>` when it ends. A
-job to the hub itself uses `halite/run/<jid>/new` and
-`halite/run/<jid>/ret`.
+and a state run adds `halostat/state/<jid>/<node>/<result>` when it ends. A
+job to the hub itself uses `halostat/run/<jid>/new` and
+`halostat/run/<jid>/ret`.
 
 ## What a node keeps
 

@@ -68,7 +68,7 @@ func FingerprintCert(cert *x509.Certificate) (string, error) {
 // FingerprintEqual compares two fingerprints written by different
 // hands.
 //
-// `halite-hub keys fingerprint` prints colon-separated pairs, which is
+// `halostat-hub keys fingerprint` prints colon-separated pairs, which is
 // what reads aloud; a configuration file, a ticket, or a script may
 // carry the same digest as bare hex or with a `sha256:` prefix, because
 // that is how every other tool spells it. Refusing one of those

@@ -4,10 +4,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
-// The lines below stand in for `pfctl -a halite -s rules`.
+// The lines below stand in for `pfctl -a halostat -s rules`.
 //
 // Their *shape* is captured: `port = N`, and `flags S/SA keep state` on
 // a tcp pass, are what mail.edlitmus.info printed for the rules in
@@ -33,13 +33,13 @@ var (
 // returns the lines loaded — nil when nothing was loaded.
 func pfLoaded(t *testing.T, printed []string, r firewallRule, remove bool) []string {
 	t.Helper()
-	pfConf(t, "anchor \"halite\"\n")
+	pfConf(t, "anchor \"halostat\"\n")
 	out := ""
 	if len(printed) > 0 {
 		out = strings.Join(printed, "\n") + "\n"
 	}
 	c, runner := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Stdout: out},
+		"pfctl -a halostat -s rules": {Stdout: out},
 	})
 	if _, err := pfp.Apply(c, r, remove, false); err != nil {
 		t.Fatal(err)

@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // The protocol between the privileged parent and the render child.

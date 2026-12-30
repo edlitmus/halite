@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/cli"
+	"github.com/halostat/halostat/internal/cli"
 )
 
 // flagReaders are the Args methods that name a flag.
@@ -28,7 +28,7 @@ var flagReaders = map[string]bool{
 // what makes this cover the flags no test happens to pass.
 func TestEveryFlagReadIsDocumented(t *testing.T) {
 	root := repoRoot(t)
-	for _, program := range []string{"halite-hub", "halite-node", "halite-api"} {
+	for _, program := range []string{"halostat-hub", "halostat-node", "halostat-api"} {
 		t.Run(program, func(t *testing.T) {
 			dir := filepath.Join(root, "cmd", program)
 			read, documented := scanCommand(t, dir)

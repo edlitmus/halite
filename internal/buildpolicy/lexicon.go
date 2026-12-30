@@ -17,7 +17,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // Term is a prohibited word and what to use instead.
@@ -57,7 +57,7 @@ func buildTerms() []Term {
 //
 // This was a regular expression, `\bmaster\b`, whose comment claimed to
 // catch `master_port` and `MasterKey`. It caught the first and neither
-// `MasterKey` nor `halite_master`: an underscore is a word character, so
+// `MasterKey` nor `halostat_master`: an underscore is a word character, so
 // the boundary the pattern needs is not there, and a capital letter is
 // not a boundary at all. RE2 has no lookaround to express "not inside a
 // longer lowercase word" in one pass, and a matcher that says what it
@@ -239,7 +239,7 @@ func scanFile(path, rel string) ([]Finding, error) {
 
 	// An extensionless file is scanned so that the Makefile and the
 	// rc.d scripts are covered, which also means a compiled binary
-	// left in the tree is opened. `go build ./cmd/halite-hub` writes
+	// left in the tree is opened. `go build ./cmd/halostat-hub` writes
 	// one into the working directory, and scanning it produced half a
 	// megabyte of machine code quoted back as policy violations. A NUL
 	// byte is not source.

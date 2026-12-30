@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/nodeevidence"
+	"github.com/halostat/halostat/internal/nodeevidence"
 )
 
 // A node's conflicting reports are recorded once each and at most

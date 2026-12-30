@@ -2,7 +2,7 @@
 
 <!-- abstract: Work on a timetable, run by the node itself; and where results and events go: local files, syslog, mail and signed webhooks with a durable spool. -->
 <!-- kind: guide -->
-<!-- index: scheduler; schedule; cron; every; splay; maxrunning; run_on_start; catchup; schedule.list; schedule.add; schedule.run_job; schedule.d; returner; webhook returner; syslog returner; smtp returner; file returner; local returner; event_return; spool; X-Halite-Signature; HMAC; SIEM; return_job -->
+<!-- index: scheduler; schedule; cron; every; splay; maxrunning; run_on_start; catchup; schedule.list; schedule.add; schedule.run_job; schedule.d; returner; webhook returner; syslog returner; smtp returner; file returner; local returner; event_return; spool; X-Halostat-Signature; HMAC; SIEM; return_job -->
 
 Two small subsystems finish the automation picture. The **scheduler** makes
 a node do something on a clock, with no hub involved. **Returners** decide
@@ -101,9 +101,9 @@ from the hub.
 ### Managing it at runtime
 
 ```sh
-halite-hub run web2.lab schedule.list
-halite-hub run web2.lab schedule.show_next_fire_time name=nightly_highstate
-halite-hub run web2.lab schedule.run_job name=nightly_highstate
+halostat-hub run web2.lab schedule.list
+halostat-hub run web2.lab schedule.show_next_fire_time name=nightly_highstate
+halostat-hub run web2.lab schedule.run_job name=nightly_highstate
 ```
 
 | Function | Does |
@@ -126,11 +126,11 @@ wildcard in the policy never grants them: a role has to name them.
 
 ### The machine's own scheduler
 
-cron, a systemd timer or launchd run `halite-node state apply --local`
+cron, a systemd timer or launchd run `halostat-node state apply --local`
 equally well, and there is a real argument for leaving them in charge: they
 are one less thing in the agent, and every operator can read a crontab. The
-shipped timer is `contrib/systemd/halite-highstate.timer`, and on FreeBSD
-`contrib/rc.d/halite_highstate` plus a cron line
+shipped timer is `contrib/systemd/halostat-highstate.timer`, and on FreeBSD
+`contrib/rc.d/halostat_highstate` plus a cron line
 ([chapter 33](33-configuration.md)); on OpenRC and sysvinit, a cron line
 alone ([chapter 16](16-fleet-operations.md)). Use the built-in scheduler when you want
 the schedule to travel with the node, change without a restart, or catch up
@@ -184,9 +184,9 @@ choice:
 
 ```yaml
 returner: webhook
-returner_webhook_url: https://ci.example/halite/returns
-returner_webhook_secret_file: /etc/halite/returner.secret
-returner_webhook_ca_file: /etc/halite/internal-ca.pem
+returner_webhook_url: https://ci.example/halostat/returns
+returner_webhook_secret_file: /etc/halostat/returner.secret
+returner_webhook_ca_file: /etc/halostat/internal-ca.pem
 returner_webhook_attempts: 5
 returner_spool_max_size: 268435456
 ```
@@ -194,10 +194,10 @@ returner_spool_max_size: 268435456
 It does three things together, and the third is the one that matters:
 
 1. **Signs** every request: an HMAC of the timestamp, a `.`, and the
-   raw body, keyed with the shared secret, in `X-Halite-Signature`, with
-   `X-Halite-Timestamp` and an `X-Halite-Nonce`. The nonce is not random. It is the first 16 bytes of the SHA-256 of the timestamp and the body, in hex. A retry in the same second repeats it. A receiver can
-   therefore tell the request is genuine, unmodified and fresh. `X-Halite-Node`
-   and `X-Halite-Kind` say who it concerns and what it is.
+   raw body, keyed with the shared secret, in `X-Halostat-Signature`, with
+   `X-Halostat-Timestamp` and an `X-Halostat-Nonce`. The nonce is not random. It is the first 16 bytes of the SHA-256 of the timestamp and the body, in hex. A retry in the same second repeats it. A receiver can
+   therefore tell the request is genuine, unmodified and fresh. `X-Halostat-Node`
+   and `X-Halostat-Kind` say who it concerns and what it is.
    The HMAC is SHA-256, as bare hex, unless `returner_webhook_hash: sha384`
    says otherwise, which is the hash the CNSA 1.0 profile asks for. The
    header then reads `sha384=<hex>`, so the receiver can see which hash to
@@ -229,7 +229,7 @@ signature, and the spool ended empty. The receiver:
 <!-- example: handbook/automation/webhook-receiver.py -->
 ```python
 #!/usr/bin/env python3
-# A receiver for halite's webhook returner, in forty lines of the standard
+# A receiver for halostat's webhook returner, in forty lines of the standard
 # library, that checks the signature the way any receiver must.
 #
 #     python3 webhook-receiver.py SECRET_FILE CERT.pem KEY.pem
@@ -237,13 +237,13 @@ signature, and the spool ended empty. The receiver:
 # The returner (or `event_return: webhook` on a hub) POSTs JSON over HTTPS
 # with these headers:
 #
-#     X-Halite-Timestamp   when it was signed
-#     X-Halite-Signature   hex HMAC, keyed with the shared secret, of the
+#     X-Halostat-Timestamp   when it was signed
+#     X-Halostat-Signature   hex HMAC, keyed with the shared secret, of the
 #                          timestamp, a ".", and the raw body: bare hex for
 #                          SHA-256 (returner_webhook_hash, the default), or
 #                          sha384=<hex> for SHA-384
-#     X-Halite-Nonce       a digest of the timestamp and body, not random
-#     X-Halite-Node, X-Halite-Kind   which node, and what kind of record
+#     X-Halostat-Nonce       a digest of the timestamp and body, not random
+#     X-Halostat-Node, X-Halostat-Kind   which node, and what kind of record
 #
 # Verify BEFORE parsing the body, with a constant-time comparison, and refuse
 # a timestamp that is too old. This receiver does the first two; a real one
@@ -265,15 +265,15 @@ HASHES = {"": hashlib.sha256, "sha384": hashlib.sha384}
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        stamp = self.headers.get("X-Halite-Timestamp", "")
-        algorithm, _, got = self.headers.get("X-Halite-Signature", "").rpartition("=")
+        stamp = self.headers.get("X-Halostat-Timestamp", "")
+        algorithm, _, got = self.headers.get("X-Halostat-Signature", "").rpartition("=")
         digest = HASHES.get(algorithm)
         want = digest and hmac.new(secret, stamp.encode() + b"." + body, digest).hexdigest()
         if not want or not hmac.compare_digest(got, want):
             self.send_response(401)
             self.end_headers()
             return
-        print(json.dumps({"path": self.path, "node": self.headers.get("X-Halite-Node"),
+        print(json.dumps({"path": self.path, "node": self.headers.get("X-Halostat-Node"),
                           "record": json.loads(body)}), flush=True)
         self.send_response(204)
         self.end_headers()
@@ -303,16 +303,16 @@ SIEM or an alerting system:
 ```yaml
 # hub.yaml
 event_return: webhook
-event_return_tags: 'halite/audit/**,halite/reactor/**,halite/key/**'
-returner_webhook_url: https://alerts.example/halite/events
-returner_webhook_secret_file: /etc/halite/returner.secret
-returner_webhook_ca_file: /etc/halite/internal-ca.pem
+event_return_tags: 'halostat/audit/**,halostat/reactor/**,halostat/key/**'
+returner_webhook_url: https://alerts.example/halostat/events
+returner_webhook_secret_file: /etc/halostat/returner.secret
+returner_webhook_ca_file: /etc/halostat/internal-ca.pem
 ```
 
 or `event_return: syslog` with `returner_syslog_address` and
-`returner_syslog_tls: true`. Run in the lab with the tags `halite/audit/**`:
-an event sent as `halite/audit/demo` was delivered, signed and with its
-bus offset; one sent as `halite/other/ignored` was not.
+`returner_syslog_tls: true`. Run in the lab with the tags `halostat/audit/**`:
+an event sent as `halostat/audit/demo` was delivered, signed and with its
+bus offset; one sent as `halostat/other/ignored` was not.
 
 It **resumes from a bus offset**, so a receiver that was unreachable for an
 hour catches up and leaves no hour-shaped hole. A failed delivery does not
@@ -325,7 +325,7 @@ owns the bus.
 This is also the answer to "how do I get a notification?". The hub has no
 outbound mail or chat runner in this build; the event goes out through a
 returner, and the system on the far end does the telling. A reaction that
-wants to tell somebody sends an `halite/audit/…` event
+wants to tell somebody sends an `halostat/audit/…` event
 ([chapter 20](20-reactors.md)).
 
 ## Key ideas

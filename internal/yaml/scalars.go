@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // parseScalar reads a plain, single-quoted, or double-quoted scalar and
@@ -271,7 +271,7 @@ func (p *parser) parseDoubleQuoted() (string, error) {
 //
 // A `---` or `...` in column zero ends the document wherever it is, so a
 // quoted scalar that reaches one was never closed. PyYAML says so --
-// "found unexpected document separator" -- and the suite agrees; halite
+// "found unexpected document separator" -- and the suite agrees; halostat
 // read the marker as three characters of the string, so a document
 // split in the middle of a quoted value loaded as one value with a
 // separator inside it (5TRB, 9MQT/01, RXY3). DIVERGENCE 5.226.
@@ -485,7 +485,7 @@ func (p *parser) parseBlockScalar(parentIndent int) (string, error) {
 	if p.peek() == '#' {
 		// A comment needs white space before it here as anywhere:
 		// `>#x` is a header with content after it, which PyYAML 6.0.3
-		// refuses and halite read as a comment (X4QW). DIVERGENCE 5.226.
+		// refuses and halostat read as a comment (X4QW). DIVERGENCE 5.226.
 		if !p.commentStart() {
 			return "", p.err("a `#` after a block scalar header starts a comment only after white space")
 		}

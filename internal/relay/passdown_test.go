@@ -3,7 +3,7 @@ package relay
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A relay passes quiesce and drain down although neither is part of the

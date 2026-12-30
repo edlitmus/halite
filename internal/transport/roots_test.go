@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/certreload"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/certreload"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 func hubPairFrom(t *testing.T, ca *pki.CA) tls.Certificate {
@@ -36,7 +36,7 @@ func rotationCAs(t *testing.T) (old, next, stranger *pki.CA) {
 		ca   **pki.CA
 		alg  pki.KeyAlgorithm
 		name string
-	}{{&old, pki.ECDSAP384, "halite enrollment CA"}, {&next, pki.ECDSAP384, "halite enrollment CA G2"},
+	}{{&old, pki.ECDSAP384, "halostat enrollment CA"}, {&next, pki.ECDSAP384, "halostat enrollment CA G2"},
 		{&stranger, pki.ECDSAP384, "somebody else's CA"}} {
 		ca, err := pki.NewCA(p.alg, p.name, time.Hour)
 		if err != nil {

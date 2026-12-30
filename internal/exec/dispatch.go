@@ -3,12 +3,12 @@ package exec
 import (
 	"sort"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TemplateDispatcher adapts a registry and a context to the `salt` object
 // a template sees, so that `salt['pillar.get']('a:b')` in an SLS file
-// calls the same function `halite-node call pillar.get a:b` does.
+// calls the same function `halostat-node call pillar.get a:b` does.
 //
 // It satisfies template.Dispatcher structurally rather than by importing
 // the template package, which would make the dependency run the wrong

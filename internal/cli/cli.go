@@ -12,8 +12,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Args is a parsed command line: the flags, the positional arguments, and
@@ -52,7 +52,7 @@ func (a *Args) Has(name string) bool { _, ok := a.Flags[name]; return ok }
 // for it to run: `--help`, or `-h`. The parser reads `-h` as a flag called
 // `h`, so a program that looked only for `help` ran `enroll -h` as a real
 // enrol (issue 882). Presence is what counts: `-h` takes the next word as its
-// value, and `halite-node enroll -h now` is still a request for help.
+// value, and `halostat-node enroll -h now` is still a request for help.
 func (a *Args) Help() bool {
 	if a.Bool("help", false) {
 		return true
@@ -177,7 +177,7 @@ func looksLikeKwarg(arg string) bool {
 // `pkgs='["a","b"]'`. That is the whole departure from Salt here, and it
 // is what stops a version 1.0 from becoming a float.
 //
-// Exported so that `halite-hub policy test --kwarg` reads a value as `run`
+// Exported so that `halostat-hub policy test --kwarg` reads a value as `run`
 // does. It kept every value a string, so a rule requiring `test: true`
 // (compared by type) allowed the call `run` sent and denied the one it was
 // asked about (issue 881). One parser with two callers cannot drift; two
@@ -217,7 +217,7 @@ const (
 	Nested Format = "nested"
 	// JSON is the frozen, versioned schema downstream tooling depends on.
 	JSON Format = "json"
-	// YAML renders through halite's own encoder.
+	// YAML renders through halostat's own encoder.
 	YAML Format = "yaml"
 	// Quiet prints nothing.
 	Quiet Format = "quiet"
@@ -233,7 +233,7 @@ func ParseFormat(s string) (Format, error) {
 	case "":
 		return Nested, nil
 	}
-	return "", fmt.Errorf("unknown output format %q; halite offers nested, json, yaml, txt, and quiet", s)
+	return "", fmt.Errorf("unknown output format %q; halostat offers nested, json, yaml, txt, and quiet", s)
 }
 
 // ParseOut reads an `--out` value for a command that prints a report it
@@ -245,7 +245,7 @@ func ParseFormat(s string) (Format, error) {
 // a report the command writes by hand has none, so admitting one to the
 // Format vocabulary would mean Write silently rendering nested instead.
 //
-// Passing such a word to ParseFormat is what made `halite-hub doctor`
+// Passing such a word to ParseFormat is what made `halostat-hub doctor`
 // unrunnable: it defaulted `--out` to "summary", ParseFormat rejected
 // the default nothing had chosen, and the command exited before it
 // checked anything. DIVERGENCE 5.158.
@@ -452,7 +452,7 @@ var Redact func(string) string
 // sysexits(3)'s EX_USAGE, the convention on FreeBSD.
 //
 // Not 2, which is what a usage error conventionally exits and what
-// halite-node's did: a state run that changed nothing exits 2 (SPEC
+// halostat-node's did: a state run that changed nothing exits 2 (SPEC
 // 11.4), so a cron line with a typo in its subcommand reported
 // "converged" every night and nothing about it looked wrong. Not 1 either,
 // which is a run with a failed state -- a typo is not a failed state, and
@@ -463,8 +463,8 @@ const ExitUsage = 64
 // Usagef prints an error about the command line and exits ExitUsage.
 //
 // Fatalf's twin for the one case it must not be used for: a command line
-// that was not understood. Fatalf exits 1, which halite-hub run and
-// halite-node use to mean a node or a state failed, so a typo there read
+// that was not understood. Fatalf exits 1, which halostat-hub run and
+// halostat-node use to mean a node or a state failed, so a typo there read
 // as a failed deploy -- and a malformed number that went unread instead
 // ran the deploy on the wrong nodes. DIVERGENCE 5.219.
 func Usagef(format string, args ...any) {
@@ -472,7 +472,7 @@ func Usagef(format string, args ...any) {
 	if Redact != nil {
 		msg = Redact(msg)
 	}
-	fmt.Fprintln(os.Stderr, "halite: "+msg)
+	fmt.Fprintln(os.Stderr, "halostat: "+msg)
 	os.Exit(ExitUsage)
 }
 
@@ -502,18 +502,18 @@ func IntFlag(a *Args, name string, def, min int) int {
 // EX_CONFIG, which systemd also knows by that name.
 //
 // It exists so that a service manager can tell "do not restart this"
-// from "try again". `halite-hub serve` exited 1 for both: for an
+// from "try again". `halostat-hub serve` exited 1 for both: for an
 // `ext_pillar` source with no extension behind it, and for a listen
 // address the host had not been given yet. The hub's unit restarted on
 // 1, as it must for the second, so a hub with the first restarted every
 // five seconds -- 427 times on one host before anybody looked, each one
 // the same three lines in the journal. A unit cannot prevent restart on
 // 1 without also preventing it on the second, so the two have to be
-// different numbers. DIVERGENCE 5.287. `halite-api serve` uses it the
+// different numbers. DIVERGENCE 5.287. `halostat-api serve` uses it the
 // same way, for the opposite defect: its unit stopped on 1, so an API
 // whose listen address came up late stayed down (5.289).
 //
-// Not 1, which halite-hub run and halite-node use to mean a node or a
+// Not 1, which halostat-hub run and halostat-node use to mean a node or a
 // state failed, and not 64, which is a command line that was not
 // understood.
 const ExitConfig = 78
@@ -556,6 +556,6 @@ func Exitf(status int, format string, args ...any) {
 	if Redact != nil {
 		msg = Redact(msg)
 	}
-	fmt.Fprintln(os.Stderr, "halite: "+msg)
+	fmt.Fprintln(os.Stderr, "halostat: "+msg)
 	os.Exit(status)
 }

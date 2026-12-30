@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The functions carry Salt's capitals because they are DNS record types.
@@ -226,7 +226,7 @@ func TestDNSUtilHostsfileIsTheSystemsOnly(t *testing.T) {
 	// A line of one field is dropped by the parser, so a PEM key never
 	// came back; a `key value` line did, which is most config files.
 	key := filepath.Join(dir, "ldap.conf")
-	if err := os.WriteFile(key, []byte("binddn cn=halite\nbindpw s3cret\n"), 0o600); err != nil {
+	if err := os.WriteFile(key, []byte("binddn cn=halostat\nbindpw s3cret\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := r.Exec.Call(newCtx(false), "dnsutil.parse_hosts", value.MapOf("hostsfile", key))

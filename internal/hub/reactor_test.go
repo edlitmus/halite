@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 func parseReactorConfig(t *testing.T, src string) []ReactorEntry {
@@ -37,9 +37,9 @@ func parseReactorConfig(t *testing.T, src string) []ReactorEntry {
 func TestBothReactorConfigurationFormsParse(t *testing.T) {
 	entries := parseReactorConfig(t, `
 reactor:
-  - 'halite/node/*/start':
+  - 'halostat/node/*/start':
       - /srv/reactor/start.sls
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: /srv/reactor/beacon.sls
     principal: 'reactor:beacons'
     debounce: 5s
@@ -50,7 +50,7 @@ reactor:
 	if len(entries) != 2 {
 		t.Fatalf("parsed %d entries", len(entries))
 	}
-	if entries[0].Tag != "halite/node/*/start" || len(entries[0].SLS) != 1 {
+	if entries[0].Tag != "halostat/node/*/start" || len(entries[0].SLS) != 1 {
 		t.Errorf("the Salt form parsed as %+v", entries[0])
 	}
 	// An entry that names no principal gets the restricted default,
@@ -131,7 +131,7 @@ restart_nginx:
 `,
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/nginx.sls
     principal: 'cert:CN=ed'
@@ -145,7 +145,7 @@ reactor:
 	r.start(ctx)
 
 	r.Offer(&eventbus.Event{
-		Tag:  "halite/beacon/web1.example/inotify/etc/nginx/nginx.conf",
+		Tag:  "halostat/beacon/web1.example/inotify/etc/nginx/nginx.conf",
 		Node: "web1.example",
 		Data: map[string]any{"id": "web1.example", "path": "/etc/nginx/nginx.conf"},
 	})
@@ -199,7 +199,7 @@ run_it:
 `,
 	}, `
 reactor:
-  - tag: 'halite/node/**'
+  - tag: 'halostat/node/**'
     sls:
       - $DIR/anything.sls
 `)
@@ -211,7 +211,7 @@ reactor:
 	defer cancel()
 	r.start(ctx)
 
-	r.Offer(&eventbus.Event{Tag: "halite/node/web1.example/start", Node: "web1.example"})
+	r.Offer(&eventbus.Event{Tag: "halostat/node/web1.example/start", Node: "web1.example"})
 
 	select {
 	case results := <-done:
@@ -227,7 +227,7 @@ reactor:
 
 	// And the refusal is on the bus, because a reaction that did not
 	// fire is invisible otherwise and the event does not come again.
-	if !busHas(t, l, "halite/reactor/error") {
+	if !busHas(t, l, "halostat/reactor/error") {
 		t.Error("the refusal was not recorded on the bus")
 	}
 }
@@ -239,7 +239,7 @@ func TestAReactionThatWillNotRenderIsReported(t *testing.T) {
 		"broken.sls": "{% set x = %}\n",
 	}, `
 reactor:
-  - tag: 'halite/node/**'
+  - tag: 'halostat/node/**'
     sls:
       - $DIR/broken.sls
 `)
@@ -249,7 +249,7 @@ reactor:
 	defer cancel()
 	r.start(ctx)
 
-	r.Offer(&eventbus.Event{Tag: "halite/node/web1.example/start", Node: "web1.example"})
+	r.Offer(&eventbus.Event{Tag: "halostat/node/web1.example/start", Node: "web1.example"})
 	select {
 	case results := <-done:
 		if len(results) != 1 || results[0].Succeeded() {
@@ -258,7 +258,7 @@ reactor:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reaction never ran")
 	}
-	if !busHas(t, l, "halite/reactor/error") {
+	if !busHas(t, l, "halostat/reactor/error") {
 		t.Error("the failure was not recorded on the bus")
 	}
 }
@@ -275,7 +275,7 @@ touch_it:
 `,
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -292,7 +292,7 @@ reactor:
 	// Five events in one chain; only the first three may react.
 	for i := 0; i < 5; i++ {
 		r.Offer(&eventbus.Event{
-			Tag:         "halite/beacon/web1.example/inotify/etc/thing",
+			Tag:         "halostat/beacon/web1.example/inotify/etc/thing",
 			Node:        "web1.example",
 			Correlation: "chain-1",
 		})
@@ -312,7 +312,7 @@ reactor:
 		t.Error("a chain longer than max_causality_depth kept reacting")
 	case <-time.After(300 * time.Millisecond):
 	}
-	if !busHas(t, l, "halite/reactor/loop") {
+	if !busHas(t, l, "halostat/reactor/loop") {
 		t.Error("breaking the chain was not recorded on the bus")
 	}
 }
@@ -324,7 +324,7 @@ func TestDeduplicationDropsARepeatInsideTheWindow(t *testing.T) {
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -341,14 +341,14 @@ reactor:
 
 	for i := 0; i < 4; i++ {
 		r.Offer(&eventbus.Event{
-			Tag:  "halite/beacon/web1.example/inotify/etc/thing",
+			Tag:  "halostat/beacon/web1.example/inotify/etc/thing",
 			Node: "web1.example",
 			Data: map[string]any{"path": "/etc/thing"},
 		})
 	}
 	// A different payload is a different event and is not a duplicate.
 	r.Offer(&eventbus.Event{
-		Tag:  "halite/beacon/web1.example/inotify/etc/other",
+		Tag:  "halostat/beacon/web1.example/inotify/etc/other",
 		Node: "web1.example",
 		Data: map[string]any{"path": "/etc/other"},
 	})
@@ -379,7 +379,7 @@ func TestAReactorOverItsRateLimitIsThrottled(t *testing.T) {
 		"noop.sls": "ping:\n  local.test.ping:\n    - tgt: '*'\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/noop.sls
     principal: 'cert:CN=ed'
@@ -397,7 +397,7 @@ reactor:
 	// five offers take.
 	for i := 0; i < 5; i++ {
 		r.Offer(&eventbus.Event{
-			Tag:  "halite/beacon/web1.example/inotify/etc/thing",
+			Tag:  "halostat/beacon/web1.example/inotify/etc/thing",
 			Node: "web1.example",
 			Data: map[string]any{"n": i},
 		})
@@ -418,8 +418,8 @@ reactor:
 		t.Error("a reaction past the burst ran")
 	case <-time.After(300 * time.Millisecond):
 	}
-	if !busHas(t, l, "halite/reactor/throttled") {
-		t.Error("no halite/reactor/throttled event")
+	if !busHas(t, l, "halostat/reactor/throttled") {
+		t.Error("no halostat/reactor/throttled event")
 	}
 }
 
@@ -460,7 +460,7 @@ restart_nginx:
 `,
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/nginx.sls
 `)
@@ -468,7 +468,7 @@ reactor:
 	op := l.operator(t, "ed")
 
 	res, err := op.Runner(context.Background(), runnerRequest("reactor.test", map[string]any{
-		"tag":  "halite/beacon/web1.example/inotify/etc/nginx",
+		"tag":  "halostat/beacon/web1.example/inotify/etc/nginx",
 		"node": "web1.example",
 		"data": map[string]any{"id": "web1.example"},
 	}))
@@ -538,13 +538,13 @@ func TestARunnerReactionCallsARunner(t *testing.T) {
 record_it:
   runner.event.send:
     - args:
-        tag: halite/audit/node_started
+        tag: halostat/audit/node_started
         data:
           node: {{ data['id'] }}
 `,
 	}, `
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls:
       - $DIR/audit.sls
     principal: 'cert:CN=ed'
@@ -558,7 +558,7 @@ reactor:
 	r.start(ctx)
 
 	r.Offer(&eventbus.Event{
-		Tag: "halite/node/web1.example/start", Node: "web1.example",
+		Tag: "halostat/node/web1.example/start", Node: "web1.example",
 		Data: map[string]any{"id": "web1.example"},
 	})
 	select {
@@ -569,7 +569,7 @@ reactor:
 	case <-time.After(5 * time.Second):
 		t.Fatal("the reaction never ran")
 	}
-	if !busHas(t, l, "halite/audit/node_started") {
+	if !busHas(t, l, "halostat/audit/node_started") {
 		t.Error("the runner reaction did not put its event on the bus")
 	}
 }
@@ -627,11 +627,11 @@ func TestARestartedReactorResumesFromWhereItStopped(t *testing.T) {
 record_it:
   runner.event.send:
     - args:
-        tag: halite/audit/saw_it
+        tag: halostat/audit/saw_it
 `,
 	}, `
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls:
       - $DIR/audit.sls
     principal: 'cert:CN=ed'
@@ -642,7 +642,7 @@ reactor:
 	// Three events land before the reactor ever runs. A reactor that
 	// started at the end would miss all three.
 	for i := 0; i < 3; i++ {
-		l.server.emit("halite/node/web1.example/start", "web1.example", map[string]any{"n": int64(i)})
+		l.server.emit("halostat/node/web1.example/start", "web1.example", map[string]any{"n": int64(i)})
 	}
 
 	handled := make(chan struct{}, 8)
@@ -725,7 +725,7 @@ func TestAReactionIsRefusedForWhatItCannotCarry(t *testing.T) {
 		"a caller with arguments":    "a:\n  caller.service.restart:\n    - arg:\n      - nginx\n",
 		"scalars of every kind":      "a:\n  local.test.echo:\n    - tgt: '*'\n    - arg:\n      - one\n      - 2\n      - true\n",
 		"a structure as a keyword":   "a:\n  local.cmd.run:\n    - tgt: '*'\n    - kwarg:\n        env: {A: b}\n",
-		"a runner with keyword args": "a:\n  runner.event.send:\n    - args:\n        tag: halite/x\n",
+		"a runner with keyword args": "a:\n  runner.event.send:\n    - args:\n        tag: halostat/x\n",
 	} {
 		doc, _, err := yaml.Parse([]byte(src), yaml.Options{File: "r.sls"})
 		if err != nil {

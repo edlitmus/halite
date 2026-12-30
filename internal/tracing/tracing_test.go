@@ -123,10 +123,10 @@ func TestTheOTLPPayloadUsesHexIdsAndStringTimes(t *testing.T) {
 		Status: StatusError,
 	}
 	span.Message = "the node refused"
-	span.SetAttr("halite.jid", "20260907T012233445566")
-	span.SetAttr("halite.nodes", 12)
+	span.SetAttr("halostat.jid", "20260907T012233445566")
+	span.SetAttr("halostat.nodes", 12)
 
-	raw, err := json.Marshal(BuildPayload("halite-hub", "1.0.0", []*Span{span}))
+	raw, err := json.Marshal(BuildPayload("halostat-hub", "1.0.0", []*Span{span}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -158,7 +158,7 @@ func TestTheOTLPPayloadUsesHexIdsAndStringTimes(t *testing.T) {
 	}
 
 	// And the resource carries what a collector groups by.
-	if !strings.Contains(body, `"service.name"`) || !strings.Contains(body, "halite-hub") {
+	if !strings.Contains(body, `"service.name"`) || !strings.Contains(body, "halostat-hub") {
 		t.Errorf("the payload has no service.name, so a collector files it under unknown:\n%s", body)
 	}
 	if !strings.Contains(body, `"code":2`) || !strings.Contains(body, "the node refused") {
@@ -178,7 +178,7 @@ func TestARootSpanOmitsItsParent(t *testing.T) {
 		Start:  time.Unix(0, 1),
 		Finish: time.Unix(0, 2),
 	}
-	raw, err := json.Marshal(BuildPayload("halite-node", "1.0.0", []*Span{span}))
+	raw, err := json.Marshal(BuildPayload("halostat-node", "1.0.0", []*Span{span}))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +380,7 @@ func TestTheExporterFindsTheTracesPath(t *testing.T) {
 			w.WriteHeader(http.StatusOK)
 		}))
 		e := &OTLPExporter{Endpoint: srv.URL + tc.endpoint, Client: srv.Client()}
-		err := e.ExportSpans(context.Background(), "halite-hub", "1.0.0", []*Span{finished()})
+		err := e.ExportSpans(context.Background(), "halostat-hub", "1.0.0", []*Span{finished()})
 		srv.Close()
 		if err != nil {
 			t.Errorf("%s: %v", tc.what, err)
@@ -405,7 +405,7 @@ func TestACollectorThatRefusesIsReported(t *testing.T) {
 	}))
 	defer srv.Close()
 	e := &OTLPExporter{Endpoint: srv.URL, Client: srv.Client()}
-	err := e.ExportSpans(context.Background(), "halite-hub", "1.0.0", []*Span{finished()})
+	err := e.ExportSpans(context.Background(), "halostat-hub", "1.0.0", []*Span{finished()})
 	if err == nil {
 		t.Fatal("a 401 was reported as a successful export")
 	}

@@ -8,8 +8,8 @@
 # edit made a few seconds after another could be dropped with nothing
 # arriving later to repair it.
 reactor:
-  - tag: 'halite/beacon/*/filechanges/tmp/halite-lab/*/motd'
+  - tag: 'halostat/beacon/*/filechanges/tmp/halostat-lab/*/motd'
     sls:
-      - /etc/halite/reactor/self-heal.sls
+      - /etc/halostat/reactor/self-heal.sls
     principal: 'reactor:heal'
     debounce: 3s

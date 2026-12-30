@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // method resolves a bound method on a value. Salt trees lean on Python's
@@ -413,7 +413,7 @@ func stringMethod(s, name string, maxBytes int64) (Callable, bool) {
 
 	case "encode", "decode":
 		// Present so that a tree carrying a Python 2 idiom renders rather
-		// than failing; halite strings are already UTF-8 text.
+		// than failing; halostat strings are already UTF-8 text.
 		return funcValue{name, func([]any, map[string]any) (any, error) { return s, nil }}, true
 	}
 	return nil, false

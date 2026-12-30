@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/render"
+	"github.com/halostat/halostat/internal/render"
 )
 
 func requiringSandbox(t *testing.T, account string, require ...string) *Sandbox {

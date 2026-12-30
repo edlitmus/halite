@@ -11,9 +11,9 @@ doing it once. Setting a thermostat to 20°C is idempotent: set it again
 and nothing changes. Pressing an elevator's "up" button is nearly so.
 "Add one degree" is not: each press moves further from where you started.
 
-halite is built so that the unit you write — a *state* — is the first
+halostat is built so that the unit you write — a *state* — is the first
 kind. A state does not say "install nginx". It says "nginx **is
-installed**". If it is, halite does nothing. If it is not, halite installs
+installed**". If it is, halostat does nothing. If it is not, halostat installs
 it. Run the same description a hundred times and the machine changes at
 most once, on the first run that finds it different.
 
@@ -66,7 +66,7 @@ On the second run `useradd` fails ("user exists"), `mkdir` fails, the
 fine. Making the script safe means wrapping every step in a check:
 `id deploy || useradd deploy`, `[ -d /srv/app ] || mkdir ...`,
 `grep -q APP_ENV /etc/profile || echo ...`. You have written, by hand and
-badly, what halite does for you.
+badly, what halostat does for you.
 
 ```yaml
 # Declarative: the end state. Run it as often as you like.
@@ -120,14 +120,14 @@ this (shortened):
 
 ```json
 {
-  "file_|-playground_motd_|-/tmp/halite-playground/motd_|-managed": {
+  "file_|-playground_motd_|-/tmp/halostat-playground/motd_|-managed": {
     "__id__": "playground_motd",
     "__sls__": "playground",
     "__run_num__": 1,
-    "name": "/tmp/halite-playground/motd",
+    "name": "/tmp/halostat-playground/motd",
     "result": true,
     "changes": {},
-    "comment": "/tmp/halite-playground/motd is already in the requested state.",
+    "comment": "/tmp/halostat-playground/motd is already in the requested state.",
     "duration": 0.036
   }
 }
@@ -142,7 +142,7 @@ A whole run is **converged** when every state came back "already right".
 The command line tells a script which kind of run it was without parsing
 anything:
 
-| `halite-node state apply` exits | Meaning |
+| `halostat-node state apply` exits | Meaning |
 |---|---|
 | `0` | Succeeded, and something changed. |
 | `2` | Succeeded, and nothing needed to change — converged. |
@@ -157,9 +157,9 @@ valuable test you can write:
 #!/bin/sh
 # idempotency check: apply twice; the second must find nothing to do.
 set -u
-halite-node state apply --local --out quiet "$@"
+halostat-node state apply --local --out quiet "$@"
 first=$?
-halite-node state apply --local --out quiet "$@"
+halostat-node state apply --local --out quiet "$@"
 second=$?
 if [ "$first" -eq 1 ] || [ "$second" -ne 2 ]; then
     echo "not idempotent: first run exited $first, second exited $second" >&2
@@ -195,7 +195,7 @@ which: `was updated: its mode`.
 
 ## Where idempotency is not free: `cmd.run`
 
-`cmd.run` runs a command. halite cannot know what a command does, so it
+`cmd.run` runs a command. halostat cannot know what a command does, so it
 cannot know whether running it is necessary. Unless you tell it,
 `cmd.run` runs **every time** — and a state that always reports a change
 never converges and never lets a scheduled job exit `2`. Watch it happen:
@@ -203,34 +203,34 @@ never converges and never lets a scheduled job exit `2`. Watch it happen:
 ```yaml
 naive_append:
   cmd.run:
-    - name: echo "line" >> /tmp/halite-guard/naive.txt
+    - name: echo "line" >> /tmp/halostat-guard/naive.txt
 ```
 
 Every apply runs the command and reports `changed=1`; the file grows by a
 line each time. The fix is to give the state a way to tell whether the
 work is already done. There are three guards, and their comments, as
-halite prints them, show what each does:
+halostat prints them, show what each does:
 
 ```yaml
 guarded_creates:
   cmd.run:
-    - name: mkdir -p /tmp/halite-guard && echo built > /tmp/halite-guard/built
-    - creates: /tmp/halite-guard/built
+    - name: mkdir -p /tmp/halostat-guard && echo built > /tmp/halostat-guard/built
+    - creates: /tmp/halostat-guard/built
 
 guarded_unless:
   cmd.run:
-    - name: echo ran >> /tmp/halite-guard/unless.txt
-    - unless: test -f /tmp/halite-guard/unless.txt
+    - name: echo ran >> /tmp/halostat-guard/unless.txt
+    - unless: test -f /tmp/halostat-guard/unless.txt
 
 guarded_onlyif:
   cmd.run:
-    - name: echo ran >> /tmp/halite-guard/onlyif.txt
+    - name: echo ran >> /tmp/halostat-guard/onlyif.txt
     - onlyif: test -d /nonexistent
 ```
 
 | Guard | Runs the command when | Comment when skipped |
 |---|---|---|
-| `creates: <path>` | the path does **not** exist | `This state was skipped because /tmp/halite-guard/built already exists.` |
+| `creates: <path>` | the path does **not** exist | `This state was skipped because /tmp/halostat-guard/built already exists.` |
 | `unless: <command>` | the guard command **fails** (non-zero) | `This state was skipped because its unless condition was met.` |
 | `onlyif: <command>` | the guard command **succeeds** (zero) | `This state was skipped because its onlyif condition was not met.` |
 
@@ -257,9 +257,9 @@ rules, sysctls, kernel modules and several hundred other things, and each
 one has its idempotency built in and a test mode that is checked
 ([chapter 11](11-modules.md)). `cmd.run` is the escape hatch for the rest.
 
-> **Note:** because halite cannot know what a command would do,
+> **Note:** because halostat cannot know what a command would do,
 > `cmd.run` in test mode is flagged **unreliable**:
-> `halite-node call sys.doc cmd.run --local` says so in its output. Test
+> `halostat-node call sys.doc cmd.run --local` says so in its output. Test
 > mode reports that the command *would be run*, which is true, but it
 > cannot say whether running it would change anything. Another reason to
 > guard it.
@@ -283,16 +283,16 @@ that a fair number of modules ignored. Here, when a rehearsal says
 Functions that run arbitrary code (`cmd.run` and friends) cannot honour
 point 2 honestly, and say so (`test mode is unreliable`). This matters for
 one requisite, `prereq`, which depends on knowing whether a change *would*
-happen; halite logs a warning when `prereq` names a state whose
+happen; halostat logs a warning when `prereq` names a state whose
 prediction it cannot trust (`prereq names cmd.run, whose test mode is
 unreliable`) — see [chapter 6](06-requisites.md).
 
 You can ask for a rehearsal in three places:
 
 ```sh
-halite-node state apply --test             # one machine, from the machine
-halite-hub run 'web*' state.apply --test   # a group of machines, from the hub
-halite-hub run '*' state.apply --test      # the whole fleet: a drift report
+halostat-node state apply --test             # one machine, from the machine
+halostat-hub run 'web*' state.apply --test   # a group of machines, from the hub
+halostat-hub run '*' state.apply --test      # the whole fleet: a drift report
 ```
 
 A rehearsal of a file state shows the unified diff of the content it
@@ -308,7 +308,7 @@ A short list, drawn from the ways real trees go wrong:
    `onchanges`. Ask: "what would make this unnecessary?" and say it.
 3. **Keep volatile values out of managed files.** A template that writes
    the current time, a build number that changes per run, or a random
-   password regenerated each run makes the file differ every time. (halite
+   password regenerated each run makes the file differ every time. (halostat
    seeds random template functions per node and template so that a test
    run and the real run agree, but the content still changes if the seed
    inputs do.)
@@ -328,13 +328,13 @@ A short list, drawn from the ways real trees go wrong:
 appeared after the last apply. Causes are mundane: a hand edit, a package
 upgrade that rewrote a config file, a script, a change on a neighbour.
 
-halite gives you a spectrum, from observation to repair:
+halostat gives you a spectrum, from observation to repair:
 
 | Posture | How | Use when |
 |---|---|---|
 | Detect only | A scheduled `state.apply --test`; alert on any `None` | You must not change things unattended — a regulated change window. |
 | Repair on a schedule | A scheduled `state.apply`, e.g. every 30 minutes with a random delay | The normal case. |
-| Repair on demand | Operators run `halite-hub run ... state.apply` | You want changes only when a person asks. |
+| Repair on demand | Operators run `halostat-hub run ... state.apply` | You want changes only when a person asks. |
 | Repair on event | A beacon notices a file change; a reactor applies the state | You want repair in seconds, not minutes ([chapter 24](24-scenarios.md)). |
 
 Most fleets use the second as the foundation and add the fourth for the
@@ -367,7 +367,7 @@ takes minutes, look at which states dominate with the per-state
 - A state is a **description of an end state**, not a step.
 - Every state function **checks first, acts only on a difference**, and
   reports `changes` that are empty when it did nothing.
-- A run is **converged** when nothing changed; `halite-node state apply`
+- A run is **converged** when nothing changed; `halostat-node state apply`
   tells you with **exit status 2**.
 - **Test mode is a contract**: `None` means a real run would change
   something, and no state changes anything while in it.

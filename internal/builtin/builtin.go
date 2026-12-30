@@ -1,5 +1,5 @@
 // Package builtin holds the execution and state modules compiled into
-// halite: the Core tier of SPEC section 15.
+// halostat: the Core tier of SPEC section 15.
 //
 // Both registries are built here rather than in separate packages because
 // a state module and its execution module are two halves of one feature,
@@ -7,9 +7,9 @@
 package builtin
 
 import (
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
 )
 
 // Registries is the pair a node runs with.

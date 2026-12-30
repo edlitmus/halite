@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 const reloadGrants = `

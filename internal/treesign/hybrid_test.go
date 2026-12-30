@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 func hybridTreeSigner(t *testing.T, name string) (*jobsign.PrivateKey, []jobsign.SignerKey, []jobsign.SignerKey) {

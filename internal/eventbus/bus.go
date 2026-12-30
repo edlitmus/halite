@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Bus is a segmented append-only log.
@@ -71,7 +71,7 @@ const (
 // SecurityTags are the classes SPEC 17.2 writes durably: an
 // authentication attempt or a key action that is lost in a crash is
 // exactly the record an audit needs.
-var SecurityTags = []string{"halite/auth**", "halite/key/**"}
+var SecurityTags = []string{"halostat/auth**", "halostat/key/**"}
 
 // Open prepares a bus.
 func Open(dir string) (*Bus, error) {

@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"syscall"
 
-	"github.com/edlitmus/halite/internal/bridge"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/bridge"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // The pieces that let an extension run as `extension_user` (DIVERGENCE

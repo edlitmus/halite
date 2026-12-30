@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/grains"
+	"github.com/halostat/halostat/internal/grains"
 )
 
 // **A grain provider another account owns is not run as root**
@@ -23,8 +23,8 @@ import (
 // modes. A root-owned provider in a root-owned directory is the control:
 // without it, "nothing ran" could mean the collector ran nothing at all.
 func TestLiveGrainsProviderOwnedByAnotherAccountIsNotRun(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run grain providers as root")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run grain providers as root")
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows has no owner to compare; DIVERGENCE 5.852 leaves it open")

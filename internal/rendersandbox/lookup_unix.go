@@ -21,7 +21,7 @@ func renderAccount(cfg Config) (uint32, uint32, error) {
 //
 // A misspelled account is an error at the first render rather than a
 // silent fallback to root. That is the whole value of the setting: an
-// operator who wrote `render_sandbox_user: halite-rendr` and got a
+// operator who wrote `render_sandbox_user: halostat-rendr` and got a
 // privileged render anyway would have a control that reports itself as
 // applied and is not.
 func lookupIDs(name, group string) (uint32, uint32, error) {

@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Waiting for the hub to admit the fleet before a first job is sent.
@@ -26,7 +26,7 @@ import (
 // fixed delay added, which makes the error less likely and not absent
 // (5.770.2).
 //
-// The hub's own count is halite_hub_nodes_connected: Fleet.ConnectedCount,
+// The hub's own count is halostat_hub_nodes_connected: Fleet.ConnectedCount,
 // nodes with a live subscribe stream plus relayed nodes whose relay has
 // one. A node is in it from the moment the hub answers the subscribe,
 // which is the moment `run`'s own count uses (SubscribeOpened), so the
@@ -47,7 +47,7 @@ import (
 // hub fails if the hub stops exporting it under this name: a renamed
 // gauge would otherwise read as zero and look like a fleet that never
 // connected.
-const connectedMetric = "halite_hub_nodes_connected"
+const connectedMetric = "halostat_hub_nodes_connected"
 
 // admission is what a wait saw, written into the submit's file so that a
 // result says what its first job was timed against.
