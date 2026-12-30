@@ -15,7 +15,7 @@ import (
 // The offsets are struct kinfo_proc's in sys/sys/user.h (releng/14.3),
 // for LP64 -- amd64 and arm64, the two FreeBSD targets this project
 // ships: ki_structsize at 0, ki_pid at 72, ki_rssize (segsz_t, an int64
-// of pages) at 264. A wrong offset here would not fail; it would export
+// of pages) at 264, ki_start (a struct timeval) at 336. A wrong offset here would not fail; it would export
 // some other field as the hub's memory. So every read checks the two
 // fields it can check against something it already knows --
 // ki_structsize against the length the kernel returned, ki_pid against
@@ -29,6 +29,7 @@ const (
 	kernProcNFDS  = 43 // KERN_PROC_NFDS, FreeBSD 13.0 and later
 	kinfoPIDOff   = 72
 	kinfoRSSOff   = 264
+	kinfoStartOff = 336 // ki_start
 	kinfoMinBytes = kinfoRSSOff + 8
 )
 
@@ -46,25 +47,52 @@ func sysctl(mib []int32, size int) ([]byte, error) {
 	return buf[:n], nil
 }
 
-func residentBytes() (float64, bool) {
+// ownKinfoProc is this process's kinfo_proc with the layout checks
+// described above already passed.
+func ownKinfoProc() ([]byte, bool) {
 	pid := os.Getpid()
 	// kinfo_proc is 1088 bytes on LP64 (KINFO_PROC_SIZE); a larger
 	// buffer costs nothing and lets a future, longer struct through to
 	// the size check rather than failing with ENOMEM.
 	raw, err := sysctl([]int32{ctlKern, kernProc, kernProcPID, int32(pid)}, 4096)
 	if err != nil || len(raw) < kinfoMinBytes {
-		return 0, false
+		return nil, false
 	}
 	le := binary.LittleEndian // amd64 and arm64 FreeBSD are both little-endian
 	if int(int32(le.Uint32(raw[0:]))) != len(raw) ||
 		int(int32(le.Uint32(raw[kinfoPIDOff:]))) != pid {
+		return nil, false
+	}
+	return raw, true
+}
+
+func residentBytes() (float64, bool) {
+	raw, ok := ownKinfoProc()
+	if !ok {
 		return 0, false
 	}
-	pages := int64(le.Uint64(raw[kinfoRSSOff:]))
+	pages := int64(binary.LittleEndian.Uint64(raw[kinfoRSSOff:]))
 	if pages < 0 {
 		return 0, false
 	}
 	return float64(pages) * float64(os.Getpagesize()), true
+}
+
+// startTime is ki_start, a struct timeval (two int64 on LP64) at offset
+// 336 of kinfo_proc, read with `offsetof` against /usr/include/sys/user.h
+// on FreeBSD 15.2 amd64. It is wall-clock time, so a clock step after the
+// process started moves it, as it moves every other wall-clock figure.
+func startTime() (float64, bool) {
+	raw, ok := ownKinfoProc()
+	if !ok || len(raw) < kinfoStartOff+16 {
+		return 0, false
+	}
+	seconds := int64(binary.LittleEndian.Uint64(raw[kinfoStartOff:]))
+	micros := int64(binary.LittleEndian.Uint64(raw[kinfoStartOff+8:]))
+	if seconds <= 0 || micros < 0 || micros >= 1e6 {
+		return 0, false
+	}
+	return float64(seconds) + float64(micros)/1e6, true
 }
 
 // openFDs is kern.proc.nfds, which counts the calling process's open

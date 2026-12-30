@@ -71284,6 +71284,96 @@ fails under each of two deliberate breaks:
 number of records, not with traffic, so a small estate saw little of it.
 SPEC 30's 100,000 nodes would have been about four times this.
 
+### 5.1005 A node's idle CPU over days could not be read, because it exported no CPU time and no start time (2026-12-30)
+
+5.993 and 5.994 measured a node's idle CPU for hours with `ps` and said a
+soak of days had never been run. On 2026-12-30 the estate's Prometheus was
+asked for that soak and could not give it. It held 15 days of memory,
+goroutines, threads and descriptors for four nodes (beastie, mail and r720
+on FreeBSD, system76-pc on Linux), but the node exported no CPU counter, so
+CPU over those days was not there to read. It exported no start time
+either, so a restart within one build could not be seen; the only evidence
+of a restart was `halite_build_info` changing, which a restart of the same
+binary does not do. 5.994.1 records the reading itself, its table and what
+it could and could not say.
+
+**Two paths that must agree.** The soak is what the estate records by
+running, and what it records is whatever the process exports. 5.675 chose
+the process families for memory and descriptors and left out the two a
+soak is read from.
+
+**The change.** `Registry.Process` registers two more families, so the
+node, the hub and the API all have them:
+- `process_cpu_seconds_total`, a counter (the exposition says
+  `# TYPE ... counter`, through `CounterFunc`): user plus system CPU
+  seconds from `getrusage(RUSAGE_SELF)` on every Unix, and from
+  `GetProcessTimes` on Windows. A Windows build that cannot read it, or a
+  platform with neither call (plan9, js, wasip1), does not register it.
+- `process_start_time_seconds`, a gauge of when the kernel started the
+  process: `/proc/self/stat` field 22 plus the boot time in `/proc/stat`
+  on Linux (what prometheus/procfs does, at USER_HZ 100); `ki_start` at
+  offset 336 of `kinfo_proc` on FreeBSD amd64 and arm64, behind the same
+  structsize and pid checks as the resident-set read; `p_starttime` from
+  `kern.proc.pid` through x/sys/unix's typed `KinfoProc` on macOS;
+  `GetProcessTimes`' creation time on Windows.
+
+**Where there is no kernel reader the family is absent, not approximated.**
+The tier-3 BSDs, illumos, Solaris and FreeBSD on other architectures read
+CPU and no start time. The alternative was the time this package
+initialised, which is within milliseconds of the real start for a Go
+program, but it is the program's own clock and not the kernel's record, so
+the series would mean one thing on four platforms and another on a fifth.
+Nothing in the estate runs on those platforms, and a missing series says
+so.
+
+The example dashboard has a CPU panel (`rate(process_cpu_seconds_total[5m])`,
+a share of one core) and an uptime panel (`time() - process_start_time_seconds`,
+which falls to zero at a restart), for the hub and API section and for the
+node section.
+
+**Measured.** On beastie (FreeBSD 15.2 amd64), a program registering
+`Process("node")` printed
+`process_cpu_seconds_total{component="node"} 0.007069` and
+`process_start_time_seconds{component="node"} 1.798656834365701e+09`
+while `date +%s` said 1798656834. The offset 336 was taken from
+`offsetof(struct kinfo_proc, ki_start)` compiled against
+`/usr/include/sys/user.h` on that host (it also gave 72 and 264 for the
+two offsets 5.675 already used, and a 1088-byte struct). On system76-pc
+(Ubuntu, Linux 6.18, amd64) a cross-compiled copy of the same program
+printed 0.006445 and 1.79865698019e+09 against a `date` of 1798656980.50;
+the test binary passed there too.
+
+**The tests, and how each was broken.**
+- `TestCPUSecondsFollowTheCPUBurned` spends 200 ms in a loop of `getppid`
+  calls, which is mostly system time, and requires the counter not to fall
+  and to rise by at least 0.15 s. Returning the user half only: it rose by
+  0.0697 and the test failed.
+- `TestStartTimeIsWhenTheKernelStartedThisProcess` requires the value to be
+  in the past and within a minute, and then within 2 s of what
+  `ps -o etime=` says. With the FreeBSD offset moved to `ki_runtime`, the
+  family went missing (the field is not a plausible timeval, so the reader
+  said "cannot read"). With 30 s subtracted, which the within-a-minute
+  check lets through, the `ps` comparison failed: 30.006 s old against 0 s.
+- `TestProcessFamiliesAreDocumented` and
+  `TestProcessFamiliesAreOnTheDashboard` hold the two names to
+  `docs/metrics.md`, SPEC 26.2 and both of the dashboard's scrape jobs.
+
+**Not covered.**
+- macOS and Windows were compiled for (`go vet` on darwin/arm64 and
+  windows/amd64 and arm64) and not run. The macOS start time in
+  particular is x/sys's decoding of a struct nobody here has looked at; the
+  macOS leg of CI is the test of it, against `ps`. If that fails the
+  reader goes and the family is absent there.
+- The Linux start time is truncated to the boot time's whole second, so it
+  is only good to about a second, and a clock step since boot moves it.
+  FreeBSD's `ki_start` is wall-clock too.
+- Nothing here is the soak. It only makes one possible: a node running
+  this build records the CPU half of it. 5.993's and 5.994's statement
+  that a soak of days was never run is still true until somebody reads
+  that series back after days.
+- The dashboard was checked by the shape and query tests, not loaded into
+  Grafana.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

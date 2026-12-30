@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // scrape writes a registry and returns each series line's value by its
@@ -183,6 +184,126 @@ func TestMaxDescriptorsIsTheSoftLimit(t *testing.T) {
 	}
 	if strconv.FormatFloat(got, 'f', -1, 64) != want {
 		t.Fatalf("process_max_fds = %.0f, but this process's limit is %s", got, want)
+	}
+}
+
+// cpuOnThisPlatform and startOnThisPlatform are the last two rows of the
+// table in Process's comment.
+func cpuOnThisPlatform() bool {
+	switch runtime.GOOS {
+	case "plan9", "js", "wasip1":
+		return false
+	}
+	return true
+}
+
+func startOnThisPlatform() bool {
+	return runtime.GOOS == "windows" || runtime.GOOS == "darwin" || residentOnThisPlatform()
+}
+
+// **process_cpu_seconds_total is a counter that follows the CPU this
+// process burns.** It is read, 200 ms of CPU is spent, and it is read
+// again: it must not go down, and it must rise by most of what was spent.
+// The spend is a loop of system calls (getppid), so it is mostly system
+// time: a reader that returned only the user half would see it barely
+// move, which is the defect this is here to catch.
+func TestCPUSecondsFollowTheCPUBurned(t *testing.T) {
+	r := NewRegistry()
+	r.Process("t")
+	key := `process_cpu_seconds_total{component="t"}`
+	before, present := scrape(t, r)[key]
+	if !cpuOnThisPlatform() {
+		if present {
+			t.Fatalf("process_cpu_seconds_total is exported on %s/%s, which has no reader", runtime.GOOS, runtime.GOARCH)
+		}
+		t.Skipf("no CPU reader on %s/%s, and the family is correctly absent", runtime.GOOS, runtime.GOARCH)
+	}
+	if !present {
+		t.Fatalf("process_cpu_seconds_total is missing on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+
+	var text strings.Builder
+	if err := r.Write(&text); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(text.String(), "# TYPE process_cpu_seconds_total counter\n") {
+		t.Errorf("process_cpu_seconds_total is not exposed as a counter:\n%s", text.String())
+	}
+
+	spinUntil := time.Now().Add(200 * time.Millisecond)
+	for time.Now().Before(spinUntil) {
+		for i := 0; i < 1000; i++ {
+			os.Getppid()
+		}
+	}
+
+	after := scrape(t, r)[key]
+	if after < before {
+		t.Fatalf("process_cpu_seconds_total went down, from %v to %v", before, after)
+	}
+	if after-before < 0.15 {
+		t.Fatalf("process_cpu_seconds_total rose by %v after 200 ms of spinning", after-before)
+	}
+}
+
+// elapsedByPS is how long ps says this process has been running, from
+// `ps -o etime=`, whose [[dd-]hh:]mm:ss form every ps this project runs
+// on prints (etimes, in seconds, is missing from macOS).
+func elapsedByPS(t *testing.T) time.Duration {
+	t.Helper()
+	out, err := exec.Command("ps", "-o", "etime=", "-p", strconv.Itoa(os.Getpid())).Output()
+	if err != nil {
+		t.Skipf("ps -o etime= is not available here to compare with: %v", err)
+	}
+	text := strings.TrimSpace(string(out))
+	var days int
+	if d, rest, ok := strings.Cut(text, "-"); ok {
+		days, _ = strconv.Atoi(d)
+		text = rest
+	}
+	seconds := 0
+	for _, part := range strings.Split(text, ":") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			t.Fatalf("ps -o etime= printed %q", out)
+		}
+		seconds = seconds*60 + n
+	}
+	return time.Duration(days)*24*time.Hour + time.Duration(seconds)*time.Second
+}
+
+// **process_start_time_seconds is when the kernel says this process
+// began.** The test binary was started moments ago, so the value must be
+// in the past and within a minute of now, which a zero, a boot time, or a
+// field read from the wrong offset is not. Then it is held to ps, which
+// asks the kernel the same question by another route: the start time and
+// the elapsed time ps prints must agree within two seconds (ps rounds
+// down to whole seconds, and the two reads are not simultaneous).
+func TestStartTimeIsWhenTheKernelStartedThisProcess(t *testing.T) {
+	r := NewRegistry()
+	r.Process("t")
+	key := `process_start_time_seconds{component="t"}`
+	start, present := scrape(t, r)[key]
+	if !startOnThisPlatform() {
+		if present {
+			t.Fatalf("process_start_time_seconds is exported on %s/%s, which has no reader", runtime.GOOS, runtime.GOARCH)
+		}
+		t.Skipf("no start-time reader on %s/%s, and the family is correctly absent", runtime.GOOS, runtime.GOARCH)
+	}
+	if !present {
+		t.Fatalf("process_start_time_seconds is missing on %s/%s", runtime.GOOS, runtime.GOARCH)
+	}
+
+	age := time.Since(time.Unix(0, int64(start*1e9)))
+	if age < 0 || age > time.Minute {
+		t.Fatalf("process_start_time_seconds = %v is %v ago; this process started moments ago", start, age)
+	}
+	if runtime.GOOS == "windows" {
+		return
+	}
+	elapsed := elapsedByPS(t)
+	if diff := age - elapsed; diff < -2*time.Second || diff > 2*time.Second {
+		t.Fatalf("process_start_time_seconds says this process is %v old, ps -o etime= says %v", age, elapsed)
 	}
 }
 
