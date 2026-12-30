@@ -2133,7 +2133,13 @@ The 2026-11-17 block below is partly stale. #733, #748, #608, #613,
 open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
 #937, #643, #616 and #311.
 
-33. **Close finding 66 of the 2026-12-10 audit** (#1215, DIVERGENCE
+33. ~~**Close finding 66 of the 2026-12-10 audit**~~ Done 2026-12-22
+    (#1226 closed #1215). FreeBSD's NFSv4 and POSIX.1e trees and Linux
+    trees set the ACL through a descriptor (DIVERGENCE 5.888.1 to
+    5.888.3). macOS has no subsection of its own. What the item said
+    before it was done:
+
+    (#1215, DIVERGENCE
     5.888). It is the one finding of that audit that is still open, and
     it can give root to an account that can write inside a tree an
     `acl` state manages with `recurse: true`. It is on hold since
@@ -2159,6 +2165,12 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       5.994):** node idle memory and CPU are met on FreeBSD, Linux and
       macOS: 25 to 34 MiB and at most 0.40% of a core with all nine built
       beacons, the most on FreeBSD.
+    - **Memory held for days, CPU not (DIVERGENCE 5.994.1):** the
+      estate's Prometheus kept 15 days of node memory for three FreeBSD
+      nodes and one Linux node, at most 33.1 MiB with no upward trend,
+      across builds that each ran up to about 125 hours. It kept no node CPU,
+      so idle CPU is still measured for hours only. A node that exports
+      its own CPU counter and start time records both by running.
     - **Never measured:** cold start to first highstate, which needs
       SPEC 31's integration matrix.
     - **The pillar row's cached half:** under 5 ms cached cannot be
@@ -2181,7 +2193,16 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     from one provider, and nobody outside the project has reproduced a
     digest.
 
-37. **Issue 321's last follow-ups** (#616, #643). The owner ruled on
+37. **Issue 321's last follow-ups** (#616, #643). Closed 2026-12-25 by
+    the v0.3.0 release: `docs/upgrading-from-0.2.0.md` and the
+    CHANGELOG's "Before you upgrade" section replaced the checklists,
+    checked by a lab upgrade from the 0.2.0 archive on FreeBSD 15.1 and
+    14.5. The boxes were not ticked one by one: 4 of #616's, 47 of
+    #643's and 11 of #995's are unticked as they were closed. Whether
+    the review read `internal/transport` is still recorded neither way.
+    What the item said before:
+
+    The owner ruled on
     2026-11-08 that issue 321 is SPEC 31's external review. Its upgrade
     checklists are still open: 4 boxes of #616 and 47 of #643, most of
     them waiting on the AWS estate's deployed configuration. #995 is
@@ -2228,6 +2249,11 @@ Suggested order: item 33, because it is a security hole on the
 production platform; then item 39's decisions, because they decide
 how large items 34, 36 and 38 are; then a node soak for item 35, which
 needs one machine and time rather than a lab.
+
+Amended 2026-12-30: item 33 is done, and so is the memory half of item
+35's soak (5.994.1). What is left of that order is item 39's decisions,
+then the CPU half of the soak, which needs the node to export a CPU
+counter first.
 
 **What is left, 2026-11-17.** Every block below this one is done,
 demoted, or waiting on something it names, so this block is the ranked
