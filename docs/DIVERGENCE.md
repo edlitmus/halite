@@ -70723,7 +70723,7 @@ back at the same level within the hour. So whatever it was came from
 beastie's state before the reboot, not from one process's history.
 Issue 1303 found a mechanism that fits, descriptors inherited through
 `daemon(8)` from the shell that restarted the service, and closed it
-(5.1005).
+(5.1006).
 
 **Not done.** A soak of idle CPU. A node that exports its own CPU counter
 and start time would record both halves by running, and that is a change
@@ -71377,7 +71377,7 @@ the test binary passed there too.
 - The dashboard was checked by the shape and query tests, not loaded into
   Grafana.
 
-### 5.1005 The daemons held every descriptor of the shell that restarted them (issue 1303, 2026-12-30)
+### 5.1006 The daemons held every descriptor of the shell that restarted them (issue 1303, 2026-12-30)
 
 5.994.1 recorded beastie's three daemons sitting at about 250 open
 descriptors for nine days and wrote the cause down as unknown. All three
