@@ -61,7 +61,7 @@ var oldNameAllowed = regexp.MustCompile(
 		`halite-(job|tree|extension-(root|manifest|bundle))-v\d|` +
 		`halite evidence anchor receipt v1|halite pillar cache v1|` +
 		`halite\.(event|ret|job|evidence|orch-plan|tree|migrate)/|` +
-		`halite-(rpm-record-end|no-such-cert|shadow-|fw-|selinux-test|cap)|halitecf|` +
+		`halite-(rpm-record-end|no-such-cert|shadow-|fw-|selinux-test|cap|probe-rcvar)|halitecf|` +
 		`renamed from halite-ext-`)
 
 // A shipped source file that says halite anywhere else is one the rename

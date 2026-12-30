@@ -387,7 +387,7 @@ func waitForRCPID(t *testing.T, c *exec.Context, wantRunning bool) int {
 // 321, M-43). The probe is named the way the base system's own exceptions
 // are: its file name has a hyphen, as `avahi-daemon` and `ftp-proxy` do,
 // and its rcvar is unrelated to that name, as `ipfw`'s `firewall_enable`
-// is. Before the fix `service.enable` wrote `halostat-probe-rcvar_enable`,
+// is. Before the fix `service.enable` wrote `halite-probe-rcvar_enable`,
 // which sysrc accepts and exits 0 on and rc never reads, and the
 // `service.enabled` state then wrote it again on every run.
 //
@@ -396,7 +396,7 @@ func waitForRCPID(t *testing.T, c *exec.Context, wantRunning bool) int {
 func TestLiveFreeBSDServiceEnablesTheScriptsOwnRCVar(t *testing.T) {
 	c := freebsdServiceLive(t)
 	const (
-		file  = "halostat-probe-rcvar"
+		file  = "halite-probe-rcvar"
 		rcvar = "haliteprobe_other_on"
 		wrong = file + "_enable"
 	)
@@ -495,7 +495,7 @@ func installMinimalRCScript(t *testing.T, c *exec.Context, file, body string, va
 //
 // Read from the file rather than through `sysrc -n`, because sysrc does
 // not read a name with a hyphen: on beastie `sysrc -n
-// halostat-probe-rcvar_enable` printed `probe-rcvar_enable`, having split
+// halite-probe-rcvar_enable` printed `probe-rcvar_enable`, having split
 // the name at the hyphen, whether or not the line was there. A hyphenated
 // variable is exactly what the old provider wrote, so the check has to be
 // able to see one.

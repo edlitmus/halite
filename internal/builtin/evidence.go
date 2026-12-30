@@ -415,7 +415,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"state twice with no change the second time and disabled, checked by `sysrc -n`, by " +
 		"`service <name> enabled` and by reading rc.conf for the wrong variable; and one with " +
 		"no rcvar, whose enable is refused. Main's provider failed both, writing " +
-		"`halostat-probe-rcvar_enable` into rc.conf (DIVERGENCE 5.335). Not covered: a script " +
+		"`halite-probe-rcvar_enable` into rc.conf (DIVERGENCE 5.335). Not covered: a script " +
 		"in a jail, and rc.conf.d or rc.conf.local, which sysrc was not pointed at. " +
 		"The sysvinit provider is driven on the lab's " +
 		"`debian13sysv` row -- a Debian 13 converted to sysvinit and rebooted into it -- " +
