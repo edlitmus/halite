@@ -71434,16 +71434,28 @@ operator's shell, and ends in seconds.
 
 **The test.** `TestCloseInheritedDescriptorsKeepsOnlyWhatTheProcessOpened`
 re-executes the test binary with 40 inheritable files in `ExtraFiles`. The
-child adds one more at 500, opens a close-on-exec file of its own, calls
-the function and reports what is open. It asserts 41 closed, none of
-3-42 or 500 left, its own file still open, and 0-2 untouched. On beastie,
-and on system76-pc (Ubuntu 24.04, cross-built test binary, soft limit
-1024). Two deliberate breaks:
-- the `close` skipped: "inherited descriptor 3 is still open", with the
-  41 counted;
+child adds one more at 500, opens a close-on-exec file of its own, sorts
+every open descriptor by `FD_CLOEXEC` with its own `fcntl`, calls the
+function and sorts them again. It asserts that the 40 and the one at 500
+reached it inheritable, that the count closed is the count it held
+inheritable, that none is left, that every close-on-exec descriptor (its
+own file included) is still open, and that standard input is. The first
+version asserted a fixed count of 41. It passed with the shell's
+descriptors closed and failed in an agent shell here ("closed 509
+descriptors, want 41"): whatever started the test had left descriptors of
+its own, which pass through exec too, and that is the very situation the
+function is for. The same version also failed in CI on Linux and macOS;
+that those failures were this one is inferred from the local
+reproduction, not read from the CI logs. It now compares the child with itself, and
+passes in a shell holding several hundred and in one holding none. Run on
+beastie, and on system76-pc (Ubuntu 24.04, cross-built test binary, soft
+limit 1024). Two deliberate breaks, in the shell holding several hundred:
+- the `close` skipped: the "inheritable descriptors ... are still open"
+  assertion fails;
 - the close-on-exec check removed: the child died on the poller's kqueue,
-  as above. That fails the test but through the crash, not through the
-  assertion that its own file survives, which that run never reached.
+  as above (`kevent on fd 61 failed with 9`). That fails the test but
+  through the crash, not through the assertion that its own file
+  survives, which that run never reached.
 
 **Measured end to end.** The real `halite-hub serve` binary, in a lab of
 its own under the scratch directory (own port, state, cache and pki),

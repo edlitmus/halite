@@ -20,16 +20,26 @@ const inheritedChildEnv = "HALITE_TEST_INHERITED_FDS_CHILD"
 // is the number the daemon(8) measurement in #1303 used.
 const extraInherited = 40
 
-// openDescriptors is every number below 1024 that fcntl says is open. The
-// test cannot use CloseInheritedDescriptors's own enumeration to check it.
-func openDescriptors() []int {
-	var open []int
-	for fd := 0; fd < 1024; fd++ {
-		if _, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0); err == nil {
-			open = append(open, fd)
+// highInherited is where the child plants one more inherited descriptor,
+// to prove the sweep is not a short loop.
+const highInherited = 500
+
+// descriptorsBySetting is every number from 3 below 1024 that fcntl says
+// is open, split by whether it is close-on-exec. The test cannot use
+// CloseInheritedDescriptors's own enumeration to check it.
+func descriptorsBySetting() (inheritable, closeOnExec []int) {
+	for fd := 3; fd < 1024; fd++ {
+		flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFD, 0)
+		if err != nil {
+			continue
+		}
+		if flags&unix.FD_CLOEXEC != 0 {
+			closeOnExec = append(closeOnExec, fd)
+		} else {
+			inheritable = append(inheritable, fd)
 		}
 	}
-	return open
+	return inheritable, closeOnExec
 }
 
 func joinInts(values []int) string {
@@ -38,6 +48,16 @@ func joinInts(values []int) string {
 		parts[i] = strconv.Itoa(v)
 	}
 	return strings.Join(parts, ",")
+}
+
+func splitInts(list string) map[int]bool {
+	set := map[int]bool{}
+	for _, field := range strings.Split(list, ",") {
+		if n, err := strconv.Atoi(field); err == nil {
+			set[n] = true
+		}
+	}
+	return set
 }
 
 // TestInheritedDescriptorsChild is the child half of
@@ -56,22 +76,25 @@ func TestInheritedDescriptorsChild(t *testing.T) {
 	}
 	defer own.Close()
 
-	// An inherited descriptor far above the others, to prove the sweep is
-	// not a short loop. F_DUPFD hands back a descriptor without
-	// close-on-exec, as daemon(8)'s child receives its own.
-	high, err := unix.FcntlInt(os.Stdin.Fd(), unix.F_DUPFD, 500)
+	// F_DUPFD hands back a descriptor without close-on-exec, as
+	// daemon(8)'s child receives its own.
+	high, err := unix.FcntlInt(os.Stdin.Fd(), unix.F_DUPFD, highInherited)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	before := openDescriptors()
+	inheritable, closeOnExecBefore := descriptorsBySetting()
 	closed := CloseInheritedDescriptors()
-	after := openDescriptors()
+	inheritableAfter, closeOnExecAfter := descriptorsBySetting()
+	_, stdinOpen := unix.FcntlInt(0, unix.F_GETFD, 0)
 
-	// os.Stdout is the pipe the parent reads; t.Log would be buffered
-	// behind "PASS".
-	fmt.Fprintf(os.Stdout, "RESULT closed=%d own=%d high=%d before=%s after=%s\n",
-		closed, own.Fd(), high, joinInts(before), joinInts(after))
+	// Printed to stdout, which the parent reads; t.Log would come after
+	// "PASS" and in a different shape.
+	fmt.Fprintf(os.Stdout,
+		"RESULT closed=%d own=%d high=%d inheritable=%s inheritable_after=%s cloexec=%s cloexec_after=%s stdin_error=%v\n",
+		closed, own.Fd(), high,
+		joinInts(inheritable), joinInts(inheritableAfter),
+		joinInts(closeOnExecBefore), joinInts(closeOnExecAfter), stdinOpen)
 }
 
 func TestCloseInheritedDescriptorsKeepsOnlyWhatTheProcessOpened(t *testing.T) {
@@ -113,34 +136,41 @@ func TestCloseInheritedDescriptorsKeepsOnlyWhatTheProcessOpened(t *testing.T) {
 	}
 	closed, _ := strconv.Atoi(fields["closed"])
 	own, _ := strconv.Atoi(fields["own"])
+	high, _ := strconv.Atoi(fields["high"])
+	inheritable := splitInts(fields["inheritable"])
+	inheritableAfter := splitInts(fields["inheritable_after"])
+	closeOnExec := splitInts(fields["cloexec"])
+	closeOnExecAfter := splitInts(fields["cloexec_after"])
 
-	// The child held the forty, plus the high one it made. Counting what
-	// was open before, rather than assuming forty, keeps the assertion
-	// honest if the runtime's own startup ever leaves one inheritable.
-	wantClosed := extraInherited + 1
-	if closed != wantClosed {
-		t.Errorf("closed %d descriptors, want %d (the forty inherited and one at 500)\n%s",
-			closed, wantClosed, result)
-	}
-
-	after := map[string]bool{}
-	for _, fd := range strings.Split(fields["after"], ",") {
-		after[fd] = true
-	}
+	// The child may hold more than the forty and the one it made, because
+	// whatever started this test may have left descriptors of its own in
+	// the parent, and those pass through exec too. That is the situation
+	// the function is for, so the assertions are about the child's own
+	// classification of what it held, not about a fixed number.
 	for fd := 3; fd < 3+extraInherited; fd++ {
-		if after[strconv.Itoa(fd)] {
-			t.Errorf("inherited descriptor %d is still open\n%s", fd, result)
+		if !inheritable[fd] {
+			t.Fatalf("descriptor %d did not reach the child as inheritable, so the test proves nothing\n%s", fd, result)
 		}
 	}
-	if after[fields["high"]] {
-		t.Errorf("the descriptor at %s is still open\n%s", fields["high"], result)
+	if !inheritable[high] {
+		t.Fatalf("the descriptor at %d was not inheritable in the child\n%s", high, result)
 	}
-	if !after[strconv.Itoa(own)] {
-		t.Errorf("descriptor %d, which the child opened itself with close-on-exec, was closed\n%s", own, result)
+	if closed != len(inheritable) {
+		t.Errorf("closed %d descriptors, but the child held %d without close-on-exec\n%s",
+			closed, len(inheritable), result)
 	}
-	for _, fd := range []string{"0", "1", "2"} {
-		if !after[fd] {
-			t.Errorf("standard descriptor %s was closed\n%s", fd, result)
+	if len(inheritableAfter) != 0 {
+		t.Errorf("inheritable descriptors %v are still open\n%s", inheritableAfter, result)
+	}
+	if !closeOnExec[own] || !closeOnExecAfter[own] {
+		t.Errorf("descriptor %d, which the child opened itself with close-on-exec, did not survive\n%s", own, result)
+	}
+	for fd := range closeOnExec {
+		if !closeOnExecAfter[fd] {
+			t.Errorf("close-on-exec descriptor %d was closed\n%s", fd, result)
 		}
+	}
+	if fields["stdin_error"] != "<nil>" {
+		t.Errorf("standard input was closed: %s\n%s", fields["stdin_error"], result)
 	}
 }
