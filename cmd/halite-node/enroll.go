@@ -525,7 +525,11 @@ func needsRenewal(cert *x509.Certificate) bool {
 // ends. (This comment said the build carried the transport and not yet the
 // work, and a job arriving was refused. That stopped being true long ago.)
 func runConnect(args *cli.Args) int {
+	// Before setup, which opens the log file and the configuration.
+	inherited := cli.CloseInheritedDescriptors()
 	n := setup(args)
+	n.log.Info("closed descriptors inherited from the process that started the node",
+		"closed", inherited)
 	// Before the hub is attached, so that the first pillar read is
 	// compared with what the last one said.
 	n.startPillarQuiesce()

@@ -273,7 +273,12 @@ func runServe(args *cli.Args) int {
 	// the unit too, which is the price of not reading errno at eleven
 	// call sites in four packages.
 	startupOver := cli.ConfigFaults()
+	// Before openHub, which opens the log file, the configuration and the
+	// stores.
+	inherited := cli.CloseInheritedDescriptors()
 	h := openHub(args, true)
+	h.log.Info("closed descriptors inherited from the process that started the hub",
+		"closed", inherited)
 	// In token mode every enrolment depends on reading the token store, and
 	// when it cannot be read the hub refuses each one with the reason in its
 	// own log and none on the node. That is how it failed after a root-run

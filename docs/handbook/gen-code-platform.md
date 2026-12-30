@@ -21,11 +21,12 @@ Import path `github.com/edlitmus/halite/internal/cli`.
 
 Package cli holds what the three binaries share: argument parsing in Salt's conventions, output formatting, and the local execution context.
 
-**Files:** `cli.go`, `flags.go`, `listen.go`; with tests.
+**Files:** `cli.go`, `flags.go`, `inheritedfds.go`, `inheritedfds_linux.go`, `inheritedfds_notlinux.go`, `inheritedfds_other.go`, `inheritedfds_range.go`, `listen.go`; with tests.
 
 **Exports.**
 
 - `Args` (type): Args is a parsed command line: the flags, the positional arguments, and the key=value pairs.
+- `CloseInheritedDescriptors` (func): CloseInheritedDescriptors closes every descriptor from 3 up that this process did not open itself, and returns how many it closed.
 - `ConfigFaults` (func): ConfigFaults makes Fatalf exit ExitConfig, until the function it returns is called, which puts it back to 1.
 - `Exitf` (func): Exitf is Fatalf with the status chosen by the caller, for the failure that has to be told apart from those around it.
 - `Fatalf` (func): Fatalf prints an error and exits non-zero: 1, or ExitConfig inside ConfigFaults.
