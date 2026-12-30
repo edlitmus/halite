@@ -70721,6 +70721,9 @@ ended at the reboot, and today's process shows 12 in `procstat -f`. Both
 high windows began at a deploy, and each later deploy's new process was
 back at the same level within the hour. So whatever it was came from
 beastie's state before the reboot, not from one process's history.
+Issue 1303 found a mechanism that fits, descriptors inherited through
+`daemon(8)` from the shell that restarted the service, and closed it
+(5.1005).
 
 **Not done.** A soak of idle CPU. A node that exports its own CPU counter
 and start time would record both halves by running, and that is a change
@@ -71373,6 +71376,99 @@ the test binary passed there too.
   that series back after days.
 - The dashboard was checked by the shape and query tests, not loaded into
   Grafana.
+
+### 5.1005 The daemons held every descriptor of the shell that restarted them (issue 1303, 2026-12-30)
+
+5.994.1 recorded beastie's three daemons sitting at about 250 open
+descriptors for nine days and wrote the cause down as unknown. All three
+moved at the same moments, which pointed at how they were started and not
+at anything inside one of them.
+
+**The mechanism.** FreeBSD's rc.d starts the hub, the API and the node
+through `daemon(8)`, and `daemon(8)` passes every descriptor that is not
+close-on-exec to its child. `-f` does not change that: it points 0-2 at
+`/dev/null` and nothing else. Measured on beastie (FreeBSD 15.2): a shell
+with 40 extra inheritable files ran `daemon -f -p PIDFILE /bin/sleep 30`;
+`procstat -f` showed 47 numbered descriptors on `daemon` and 43 on
+`sleep`, which is 0-2 and the 40. A root daemon restarted from a shell
+holding a few hundred files therefore held them until it exited.
+
+**Not shown.** What ran the restarts on 12-17 and 12-18, or what the
+descriptors were. Those processes ended at the reboot and no `procstat -f`
+was taken while they ran. The mechanism is demonstrated; that it caused
+that plateau is inference from the timing and from three daemons moving
+together.
+
+**The change.** `halite-hub serve`, `halite-api serve` and `halite-node
+connect` call `cli.CloseInheritedDescriptors` before anything that opens a
+file, and log how many it closed once the logger exists. The criterion is
+that Go opens every descriptor it creates with close-on-exec (`os`, `net`,
+and the runtime's poller), so a descriptor of 3 or more that is open
+without `FD_CLOEXEC` came from the parent. Those are closed and nothing
+else is.
+
+It cannot be `closefrom(3)`. With the criterion removed, so that every
+descriptor from 3 up is closed, the test binary died at once on FreeBSD:
+`runtime: kevent on fd 44 failed with 9`, `fatal error: runtime: netpoll
+failed`. fd 44 was the poller's own kqueue, which is close-on-exec and
+which the runtime had already made.
+
+Enumeration is per platform:
+- **Linux** lists `/proc/self/fd`, so a high limit costs nothing, and
+  falls back to the range below where `/proc` is not mounted.
+- **Everything else** asks `fcntl(F_GETFD)` about each number from 3 to the
+  soft `RLIMIT_NOFILE`, capped at 2^20. FreeBSD offers nothing better:
+  `/dev/fd` lists 0-2 alone without fdescfs, which is not mounted by
+  default. A loop of that shape over 104,856 numbers, FreeBSD 15.2's limit
+  here, took 80 ms in a stand-alone program, run twice (80 and 83 ms).
+- **Windows** does nothing. A child gets only the handles its parent marks
+  inheritable and names, and Go's `os/exec` names none beyond 0-2.
+
+halite takes no descriptor from its parent (no `LISTEN_FDS`), so there is
+nothing to keep. A service that gains one must read it first.
+
+`halite-node state apply`, which `halite_highstate` runs once, and every
+other subcommand are left alone: a command run from a shell is entitled to
+what the shell gave it, and `halite_highstate` runs from rc, not from an
+operator's shell, and ends in seconds.
+
+**The test.** `TestCloseInheritedDescriptorsKeepsOnlyWhatTheProcessOpened`
+re-executes the test binary with 40 inheritable files in `ExtraFiles`. The
+child adds one more at 500, opens a close-on-exec file of its own, calls
+the function and reports what is open. It asserts 41 closed, none of
+3-42 or 500 left, its own file still open, and 0-2 untouched. On beastie,
+and on system76-pc (Ubuntu 24.04, cross-built test binary, soft limit
+1024). Two deliberate breaks:
+- the `close` skipped: "inherited descriptor 3 is still open", with the
+  41 counted;
+- the close-on-exec check removed: the child died on the poller's kqueue,
+  as above. That fails the test but through the crash, not through the
+  assertion that its own file survives, which that run never reached.
+
+**Measured end to end.** The real `halite-hub serve` binary, in a lab of
+its own under the scratch directory (own port, state, cache and pki),
+launched by `daemon -f` from a shell holding 40 inheritable files on top
+of what the agent shell itself carries:
+
+| binary | numbered descriptors by `procstat -f` |
+|---|---|
+| `main` before this change | 769 |
+| this change | 6 (0-2, its log file, the poller's kqueue and one socket) |
+
+The log line said 763 closed. Both processes were stopped by pid.
+
+**Not verified.**
+- The node and the API under `daemon(8)`. They call the same function at
+  the same point and have the unit test, but only the hub was run.
+- A real `service halite_hub restart`: the live services were not touched.
+- macOS, OpenBSD, NetBSD, illumos and Windows were built and vetted, not
+  run. Their sweep is the range loop, which only FreeBSD ran for real.
+  Linux's fallback to the range, with no `/proc`, was not exercised.
+- The startup cost inside a daemon. 80 ms is the loop alone, from a
+  stand-alone program; the hub's own start was not timed with and without.
+- A descriptor numbered at or above the cap, or above the soft limit,
+  is not found.
+- That this was what held beastie's 250. See above.
 
 ## 6. Everything else not started
 

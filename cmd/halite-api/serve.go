@@ -60,7 +60,11 @@ func runServe(args *cli.Args) int {
 	// an identity provider or a directory that is down at boot is not a
 	// start-up failure at all, and none of them is classified here.
 	startupOver := cli.ConfigFaults()
+	// Before setup, which opens the log file and the configuration.
+	inherited := cli.CloseInheritedDescriptors()
 	s := setup(args)
+	s.log.Info("closed descriptors inherited from the process that started the api",
+		"closed", inherited)
 
 	tokens, err := apitoken.Open(
 		filepath.Join(s.cfg.String("state_dir", config.DefaultStateDir), "tokens"))
