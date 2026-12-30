@@ -37,6 +37,20 @@ import (
 //	process_resident_memory_bytes  yes    yes      no     no
 //	process_open_fds               yes    yes      yes    no
 //	process_max_fds                yes    yes      yes    no
+//	process_cpu_seconds_total      yes    yes      yes    yes
+//	process_start_time_seconds     yes    yes      yes    yes
+//
+// FreeBSD in that table is amd64 and arm64; on any other FreeBSD
+// architecture the memory, descriptor and start-time families are
+// absent and the CPU one is read, because getrusage needs no struct
+// layout. The tier-3 BSDs, illumos and Solaris read the CPU family only.
+//
+// The CPU and start-time families are what a soak is read from
+// (plan.md section 7, DIVERGENCE 5.993, 5.1005): idle CPU over days is
+// rate(process_cpu_seconds_total), and a restart inside one build is
+// process_start_time_seconds changing, which halite_build_info cannot
+// show. The start time is the kernel's own record on every platform
+// that has a reader, never the moment this package initialised.
 //
 // The Go families are read from the runtime and exist everywhere.
 func (r *Registry) Process(component string) {
@@ -64,6 +78,26 @@ func (r *Registry) Process(component string) {
 	gauge("process_max_fds",
 		"This process's soft limit on open file descriptors (RLIMIT_NOFILE), as the Go runtime set it at start; a child it starts gets the original back.",
 		maxFDs)
+
+	gauge("process_start_time_seconds",
+		"Start time of this process as the kernel recorded it, in seconds since the Unix epoch. A change is a restart, including one within the same build.",
+		startTime)
+	// A counter, not a gauge: the exposition must say TYPE counter so
+	// rate() and increase() treat a fall as a restart. getrusage's total
+	// only grows for the life of a process, which is what CounterFunc
+	// asks of its reader.
+	if _, ok := cpuSeconds(); ok {
+		r.CounterFunc("process_cpu_seconds_total",
+			"Total user and system CPU time this process has used, in seconds.",
+			"component", []string{component},
+			func(string) float64 {
+				v, ok := cpuSeconds()
+				if !ok {
+					return math.NaN()
+				}
+				return v
+			})
+	}
 
 	gauge("go_goroutines",
 		"Goroutines that currently exist.",
