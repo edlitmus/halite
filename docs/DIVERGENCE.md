@@ -70665,6 +70665,69 @@ Each fork is a further saving on FreeBSD if one is needed.
 this change. This change does not alter their code paths, so their figures
 stand for both.
 
+#### 5.994.1 The estate's Prometheus held 15 days of node memory, and it did not grow; it held no node CPU at all, so idle CPU is still not soaked (2026-12-30)
+
+**The question.** 5.993 and 5.994 measured node idle for hours and wrote
+"a soak of days" down as not run. The estate's four nodes had by then run
+for days under their own Prometheus scrape (`job="halite-nodes"`, the
+families of 5.675). So the question was whether a soak had already been
+recorded without being run as one.
+
+**What was there.** Prometheus on beastie keeps 15 days. Read on
+2026-12-30 at a 1 h step, and at 5 min for RSS, from 2026-12-15 18:40 to
+2026-12-30 18:40 UTC:
+
+| node | platform | RSS | heap in use | goroutines | threads | open fds |
+|---|---|---|---|---|---|---|
+| beastie | FreeBSD 15.2 | 25.1–33.1 MiB | 4–7 MiB | 20–21 | 17–19 | 8–254 (below) |
+| mail | FreeBSD | 23.4–28.3 MiB | 3–7 MiB | 20–21 | 7–8 | 8–9 |
+| r720 | FreeBSD 15.2 | 20.1–32.2 MiB | 4–7 MiB | 16–18 | 19–26 | 8–10 |
+| system76-pc | Ubuntu 24.04 | 12.5–26.6 MiB | 4–7 MiB | 16–18 | 13–14 | 9–11 |
+
+Memory does not trend upward on any of them. RSS and heap end near where
+they began, and RSS stays at or below the 34 MiB that 5.993 and 5.994
+measured over hours (system76-pc's goes lower, to 12.5 MiB). The one
+series that ends at its maximum is r720's threads, 21 to 26. `go_threads`
+counts threads the runtime created, which never falls while a process
+lives (the comment on it in `internal/metrics/process.go`). So the current process on r720 has created
+26, and whether it would keep creating more is not shown. That is the
+memory half of SPEC 30's node idle row, held for days on FreeBSD and
+Linux. These nodes are not idle in a lab's sense: they run the estate's
+scheduled jobs and beacons. That makes the result a stronger statement
+about memory, and says nothing more about CPU.
+
+**How long one process ran is not known.** Seven builds of `halite_build_info`
+ran in the window, changing at the same six deploys on all four nodes, and a
+new build means a new process. The longest stretch on one build was
+about 125 hours (`2b6d07d2`, 2026-12-18 21:30 to 12-24 02:10). The current 0.3.0
+has run about 118 hours on three nodes. On beastie it has run about 71, because
+the reboot of 5.1001 restarted it. Nothing exported a start time, so a
+restart within one build could not be seen, and "125 hours" is the longest
+a process *may* have run, not one that was shown to.
+
+**No CPU.** The node exported no CPU counter. netdata's per-application
+charts in the same Prometheus have a `halite-hub` group on one host and
+no `halite-node` group on any. Idle CPU over days cannot be read from
+anything this estate keeps, so that half of the row is still measured
+for hours only (5.993's 0.045–0.26% of a core).
+
+**beastie's descriptors.** beastie's node held 252–254 open descriptors,
+flat, from 2026-12-17 16:40 to 12-17 18:40, and again from 12-18 21:40
+until the reboot on 12-27. Before, between and since, it held 8–14, and
+the other three nodes never went above 11. The count did not grow, so it
+is not a leak in the usual sense. The same 0.3.0 build held 253 before
+the reboot and 8 after it. What held them is not known: the process
+ended at the reboot, and today's process shows 12 in `procstat -f`. Both
+high windows began at a deploy, and each later deploy's new process was
+back at the same level within the hour. So whatever it was came from
+beastie's state before the reboot, not from one process's history.
+
+**Not done.** A soak of idle CPU. A node that exports its own CPU counter
+and start time would record both halves by running, and that is a change
+of its own. macOS, which no node in the estate runs. SPEC 30's
+"10 beacons", as 5.994 says. The numbers above come from reading
+Prometheus, not from a test.
+
 ### 5.995 A beacon `rate_limit` below 1 let nothing through, ever (2026-12-26)
 
 Each beacon instance has a token bucket, and it held at most `rate_limit`
