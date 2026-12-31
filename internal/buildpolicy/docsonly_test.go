@@ -2,6 +2,7 @@ package buildpolicy
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -54,5 +55,51 @@ func TestADocumentationChangeRunsOnlyTheDocLegs(t *testing.T) {
 	}
 	if strings.Contains(string(m[1]), "docs/[^/]*") {
 		t.Errorf("the pattern reads only the top of docs/ again: %s", m[1])
+	}
+}
+
+// The pattern can be right and the line around it still wrong. Under the
+// step's `set -euo pipefail`, `echo "$files" | grep -q` read a 1,778-file
+// change as documentation: grep exits at its first match, echo dies of
+// SIGPIPE when the list outgrows the pipe, and pipefail makes the test
+// false (DIVERGENCE 5.1007). This runs the workflow's own condition line
+// in bash, as the step does, on a list far bigger than any pipe buffer
+// whose first path is code.
+func TestALargeChangeIsStillCode(t *testing.T) {
+	bash, err := exec.LookPath("bash")
+	if err != nil {
+		t.Skip("no bash here to run the workflow's condition in")
+	}
+	b, err := os.ReadFile(filepath.Join(repoRoot(t), ".github", "workflows", "ci.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^\s*if (.*grep -qvE '[^']+'.*); then$`).FindSubmatch(b)
+	if m == nil {
+		t.Fatal("ci.yml has no `if ... grep -qvE '...' ...; then` line deciding what is documentation; this test needs updating with it")
+	}
+	script := "set -euo pipefail\nfiles=$(cat)\nif " + string(m[1]) + "; then echo true; else echo false; fi\n"
+
+	var docs strings.Builder
+	for i := 0; i < 20000; i++ {
+		docs.WriteString("docs/handbook/a-long-enough-chapter-name.md\n")
+	}
+	for _, c := range []struct {
+		name  string
+		files string
+		want  string
+	}{
+		{"code first, then a large list of documentation", "internal/hub/orch.go\n" + docs.String(), "true"},
+		{"a large list of documentation only", docs.String(), "false"},
+	} {
+		cmd := exec.Command(bash, "-c", script)
+		cmd.Stdin = strings.NewReader(c.files)
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got := strings.TrimSpace(string(out)); got != c.want {
+			t.Errorf("%s: the step says code=%s; want %s (%d bytes of paths)", c.name, got, c.want, len(c.files))
+		}
 	}
 }
