@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A node chooses the target of its own mine read, and a pillar term in

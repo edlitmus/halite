@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The cloud grains of SPEC section 14.1, opt-in with `cloud_grains`.

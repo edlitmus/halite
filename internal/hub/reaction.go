@@ -8,12 +8,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The reaction types of SPEC 18.1.

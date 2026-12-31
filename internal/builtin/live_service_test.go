@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `service` module's systemd provider, driven against real systemd
@@ -39,14 +39,14 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1`, the gate `hostname`, `sysctl`, `apparmor` and
+// `HALOSTAT_SYSTEM_LIVE=1`, the gate `hostname`, `sysctl`, `apparmor` and
 // `netplan` share. Starting and masking services is not something to do
 // because somebody typed `go test ./...`.
 
 const liveServiceName = "halite-live-probe"
 
 const liveServiceUnit = `[Unit]
-Description=halite live-test probe
+Description=halostat live-test probe
 
 [Service]
 Type=oneshot
@@ -83,7 +83,7 @@ func serviceLive(t *testing.T) *exec.Context {
 		if p, perr := pickServiceProvider(c); perr == nil && p.Name() != "systemd_service" {
 			t.Skipf("systemctl is installed here and systemd is not running; this node's init is %s", p.Name())
 		}
-		t.Fatalf("HALITE_SYSTEM_LIVE is set and systemd is not running here: %v", err)
+		t.Fatalf("HALOSTAT_SYSTEM_LIVE is set and systemd is not running here: %v", err)
 	}
 	return c
 }

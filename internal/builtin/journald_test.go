@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func TestJournaldQueryArgv(t *testing.T) {
@@ -107,7 +107,7 @@ func TestJournaldParseUsage(t *testing.T) {
 // socket is not there.
 func TestJournaldControlFallsBackToJournalctl(t *testing.T) {
 	old := JournaldVarlinkSocket
-	JournaldVarlinkSocket = "/nonexistent/halite-test/journal.sock"
+	JournaldVarlinkSocket = "/nonexistent/halostat-test/journal.sock"
 	t.Cleanup(func() { JournaldVarlinkSocket = old })
 
 	c := &exec.Context{

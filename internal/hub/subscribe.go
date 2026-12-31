@@ -10,8 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // subscribe is the long-lived stream of SPEC 6.2: the hub writes NDJSON
@@ -119,7 +119,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 
 	s.info("node connected", "node_id", nodeID, "version", req.Version, "grains_bytes", len(req.Grains))
 	s.emit(tagNodeStart(nodeID), nodeID, map[string]any{"version": req.Version})
-	s.emit("halite/presence/change", nodeID, map[string]any{
+	s.emit("halostat/presence/change", nodeID, map[string]any{
 		"connected": s.fleet().ConnectedCount(), "joined": nodeID,
 	})
 	defer func() {
@@ -147,7 +147,7 @@ func (s *Server) subscribe(w http.ResponseWriter, r *http.Request, nodeID string
 		}
 		s.info("node disconnected", "node_id", nodeID)
 		s.emit(tagNodeStop(nodeID), nodeID, nil)
-		s.emit("halite/presence/change", nodeID, map[string]any{
+		s.emit("halostat/presence/change", nodeID, map[string]any{
 			"connected": s.fleet().ConnectedCount(), "left": nodeID,
 		})
 	}()
@@ -272,7 +272,7 @@ func (s *Server) revokeBy(principal, onBehalfOf, nodeID, reason string) (*keysto
 	return rec, nil
 }
 
-// announceKey publishes a key lifecycle action as `halite/key/<node>/<action>`,
+// announceKey publishes a key lifecycle action as `halostat/key/<node>/<action>`,
 // naming the principal when there is one. The handbook describes this
 // namespace as the audit trail of acceptances and revocations; until the
 // key runners called this, only a renewal and the unused `Revoke` ever wrote
@@ -300,10 +300,10 @@ func (s *Server) announceKey(principal, onBehalfOf, nodeID, action string, data 
 // keyWatch is what the reconcile loop last saw of each node's key record, so
 // that it can say what changed since.
 //
-// `halite-hub keys accept|reject|revoke|delete` run at a terminal is another
+// `halostat-hub keys accept|reject|revoke|delete` run at a terminal is another
 // process, which changes the store and publishes nothing: the bus, which
-// SPEC 17.1 says carries `halite/key/<id>/...`, had no record of a key being
-// accepted or revoked that way, and a reaction on `halite/key/*/revoke` never
+// SPEC 17.1 says carries `halostat/key/<id>/...`, had no record of a key being
+// accepted or revoked that way, and a reaction on `halostat/key/*/revoke` never
 // fired for it. The store is the channel between the two processes (see
 // Reconcile), so the loop that reads it announces what it finds changed
 // (DIVERGENCE 5.536).
@@ -393,7 +393,7 @@ func (w *keyWatch) diff(records []*keystore.Record) []keyChange {
 // Reconcile keeps the running hub's handshake denylist in step with the
 // key store on disk.
 //
-// `halite-hub keys revoke` is a separate process from `halite-hub
+// `halostat-hub keys revoke` is a separate process from `halostat-hub
 // serve`, and the denylist SPEC 7.4 asks for lives in the serving
 // process's memory. Rather than an IPC channel for one message, the
 // store is the channel: the record on disk is the decision, and the
@@ -458,7 +458,7 @@ func (s *Server) reconcileOnce() error {
 			revoker.Revoke(d.Serial, d.Reason)
 		}
 		// What the hub kept for the node goes too, whichever process
-		// deleted the record: `halite-hub keys delete` at a terminal never
+		// deleted the record: `halostat-hub keys delete` at a terminal never
 		// reaches the runner. Not for a name that has enrolled again, whose
 		// record is somebody else's now. DIVERGENCE 5.521.
 		if !accepted[d.NodeID] {

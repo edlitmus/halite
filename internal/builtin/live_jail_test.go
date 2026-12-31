@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `jail`, driven against a jail this test starts and stops.
@@ -29,7 +29,7 @@ import (
 //
 // # It is gated, and it writes to /etc/jail.conf
 //
-// `HALITE_SYSTEM_LIVE=1` and root.
+// `HALOSTAT_SYSTEM_LIVE=1` and root.
 //
 // The jail.conf entry is the part to read carefully, and it is the same
 // shape as the quota leg's fstab entry. `jailRun` runs `jail -c <name>`
@@ -50,7 +50,7 @@ import (
 // per jail from the global block at the top of this host's jail.conf.
 func TestLiveJailStartsAndStopsARealJail(t *testing.T) {
 	c := liveJailSetup(t)
-	name := "halite_live_test"
+	name := "halostat_live_test"
 	root := t.TempDir()
 	liveJailConf(t, name, root)
 	r := New()
@@ -117,7 +117,7 @@ func TestLiveJailStartsAndStopsARealJail(t *testing.T) {
 // a highstate, so the second application is the assertion that matters.
 func TestLiveJailRunningStateIsIdempotent(t *testing.T) {
 	c := liveJailSetup(t)
-	name := "halite_live_state"
+	name := "halostat_live_state"
 	liveJailConf(t, name, t.TempDir())
 	r := New()
 
@@ -170,8 +170,8 @@ func liveJailSetup(t *testing.T) *exec.Context {
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("jails are FreeBSD; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this start a jail and write to /etc/jail.conf")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this start a jail and write to /etc/jail.conf")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("starting and stopping a jail needs root")
@@ -312,7 +312,7 @@ func liveJailFromModule(t *testing.T, c *exec.Context, r *Registries, name strin
 // never removed.
 func TestLiveJailRestartAllocatesANewJid(t *testing.T) {
 	c := liveJailSetup(t)
-	name := "halite_live_restart"
+	name := "halostat_live_restart"
 	liveJailConf(t, name, t.TempDir())
 	r := New()
 
@@ -351,7 +351,7 @@ func TestLiveJailRestartAllocatesANewJid(t *testing.T) {
 // collides with nothing an operator is using.
 func TestLiveJailWithAnAddressOfItsOwn(t *testing.T) {
 	c := liveJailSetup(t)
-	name := "halite_live_net"
+	name := "halostat_live_net"
 	root := t.TempDir()
 	const addr = "127.0.44.1"
 	liveJailConfWith(t, name, root, fmt.Sprintf("\tip4.addr = \"%s\";\n\tip4 = new;\n", addr))
@@ -391,7 +391,7 @@ func TestLiveJailWithAnAddressOfItsOwn(t *testing.T) {
 // dangerous failure, because the jail is gone from `jls` either way.
 func TestLiveJailStopsAJailWithAProcessInIt(t *testing.T) {
 	c := liveJailSetup(t)
-	name := "halite_live_busy"
+	name := "halostat_live_busy"
 	root := t.TempDir()
 	liveJailConf(t, name, root)
 	r := New()

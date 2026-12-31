@@ -11,12 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // hubAndCLI is two Authorities over one directory with one CA, each
 // with its own Store and its own denylist: the hub serving, and
-// `halite-hub keys` run from an operator's shell. They share nothing
+// `halostat-hub keys` run from an operator's shell. They share nothing
 // but the files, so nothing in-process -- the Store's mutex, say -- can
 // make the tests below pass while the cross-process race is open.
 func hubAndCLI(t *testing.T) (hub, cli *Authority, hubRev, cliRev *fakeRevoker) {
@@ -289,7 +289,7 @@ func TestATokenRevocationDuringASpendIsNotUndone(t *testing.T) {
 // process, which takes the store's lock and holds it until told to let
 // go.
 func TestTheStoreLockExcludesAnotherProcess(t *testing.T) {
-	if dir := os.Getenv("HALITE_KEYSTORE_LOCK_HOLDER"); dir != "" {
+	if dir := os.Getenv("HALOSTAT_KEYSTORE_LOCK_HOLDER"); dir != "" {
 		holdTheLock(dir)
 		return
 	}
@@ -303,7 +303,7 @@ func TestTheStoreLockExcludesAnotherProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(exe, "-test.run=^TestTheStoreLockExcludesAnotherProcess$", "-test.count=1")
-	cmd.Env = append(os.Environ(), "HALITE_KEYSTORE_LOCK_HOLDER="+dir)
+	cmd.Env = append(os.Environ(), "HALOSTAT_KEYSTORE_LOCK_HOLDER="+dir)
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)

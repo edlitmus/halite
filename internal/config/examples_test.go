@@ -10,7 +10,7 @@ import (
 
 // The example configurations in contrib/examples are documentation that
 // executes, which is the only kind that stays true. Each is loaded as the
-// program it is written for, and a warning is a failure: halite reports
+// program it is written for, and a warning is a failure: halostat reports
 // an unrecognised key rather than ignoring it, so an example carrying one
 // teaches a setting that does not exist.
 func TestExampleConfigurationsLoadCleanly(t *testing.T) {
@@ -54,7 +54,7 @@ func TestExampleConfigurationsLoadCleanly(t *testing.T) {
 // configuration: the RBAC policy, and the local account file.
 //
 // Each is loaded by the command that owns it, with the claims its
-// comments make asserted — see cmd/halite-hub and cmd/halite-api. They
+// comments make asserted — see cmd/halostat-hub and cmd/halostat-api. They
 // are excluded here rather than skipped silently so that adding a third
 // such file has to be a decision.
 func notAConfiguration(name string) bool {
@@ -160,7 +160,7 @@ func TestCommentedExampleKeysAreRealKeysForTheirProgram(t *testing.T) {
 // examples/hub.yaml. That file set pki_dir, state_dir and policy to the
 // FreeBSD paths. Copied onto Ubuntu as the chapter says, the hub was
 // refused by its own unit at first start: `creating
-// /usr/local/etc/halite/pki: mkdir /usr/local/etc/halite: read-only file
+// /usr/local/etc/halostat/pki: mkdir /usr/local/etc/halostat: read-only file
 // system`, status 78 (DIVERGENCE 5.624). Every one of those settings has a
 // default that is right for the platform it runs on, so an example that
 // leaves them commented is right everywhere.

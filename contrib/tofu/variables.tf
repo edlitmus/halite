@@ -111,7 +111,7 @@ variable "go_sha256_freebsd" {
 variable "label_prefix" {
   description = "Prefix for instance labels and tags, so these are distinguishable from anything else on the account."
   type        = string
-  default     = "halite-lab"
+  default     = "halostat-lab"
 }
 
 # Whether instances may reach each other's hub port. See the rule in

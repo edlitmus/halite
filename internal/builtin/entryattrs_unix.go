@@ -23,7 +23,7 @@ import (
 //
 // The rule, made in one place so that every writer below agrees:
 //
-//   - **A directory that only root, or the account halite runs as, can
+//   - **A directory that only root, or the account halostat runs as, can
 //     write is trusted.** Nobody else could have put a name in it, so the
 //     inode a name leads to is the file the state means, whatever else
 //     links to it. The change is made by name, inside the held directory,

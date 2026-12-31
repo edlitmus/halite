@@ -18,9 +18,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The values of Context.Reaction.
@@ -84,7 +84,7 @@ type Context struct {
 	// mutates the system checks it.
 	Test bool
 
-	// Files fetches a halite:// or salt:// path. Nil when no file server
+	// Files fetches a halostat:// or salt:// path. Nil when no file server
 	// is available, which is the case for a purely local run over a tree
 	// with no file references.
 	Files FileFetcher
@@ -828,7 +828,7 @@ func (r *OSRunner) confinementOff(cmd Command, err error) {
 		r.Warn(msg)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "halite: warning: "+msg)
+	fmt.Fprintln(os.Stderr, "halostat: warning: "+msg)
 }
 
 // applyUmask rewrites a command so the child runs under a given umask.

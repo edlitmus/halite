@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_keychain reads, against the real `security` on this Mac.

@@ -9,7 +9,7 @@ import (
 )
 
 // TestEachCertificateKindHasItsOwnRemedy. The remedy for a certificate
-// near its end was one sentence for every certificate -- `halite-node
+// near its end was one sentence for every certificate -- `halostat-node
 // renew` on a node, `keys operator create` for an operator -- so the API's
 // serving certificate, which neither renews, was sent to both. Issue 813.
 //
@@ -25,23 +25,23 @@ func TestEachCertificateKindHasItsOwnRemedy(t *testing.T) {
 		never []string
 	}{
 		{NodeCertificate,
-			[]string{"`halite-node renew`", "`halite-node enroll --force`"},
+			[]string{"`halostat-node renew`", "`halostat-node enroll --force`"},
 			[]string{"keys operator create", "tls_cert"}},
 		{HubCertificate,
-			[]string{"`halite-hub serve`", "renewing the hub's certificate failed"},
-			[]string{"halite-node renew", "keys operator create", "tls_cert"}},
+			[]string{"`halostat-hub serve`", "renewing the hub's certificate failed"},
+			[]string{"halostat-node renew", "keys operator create", "tls_cert"}},
 		{OperatorCertificate,
-			[]string{"`halite-hub keys operator create <name>`", "cert:CN=<name>"},
-			[]string{"halite-node renew", "tls_cert", "no restart"}},
+			[]string{"`halostat-hub keys operator create <name>`", "cert:CN=<name>"},
+			[]string{"halostat-node renew", "tls_cert", "no restart"}},
 		{APIOperatorCertificate,
-			[]string{"`halite-hub keys operator create <name>`", "no restart"},
-			[]string{"halite-node renew", "tls_cert"}},
+			[]string{"`halostat-hub keys operator create <name>`", "no restart"},
+			[]string{"halostat-node renew", "tls_cert"}},
 		{APIServingCertificate,
-			[]string{"the CA that issued it", "`tls_cert`", "no restart", "no halite command issues it"},
-			[]string{"halite-node", "keys operator create", "halite-hub"}},
+			[]string{"the CA that issued it", "`tls_cert`", "no restart", "no halostat command issues it"},
+			[]string{"halostat-node", "keys operator create", "halostat-hub"}},
 		{EnrollmentCA,
-			[]string{"`halite-hub keys rotate-ca`", "`begin`", "`switch`", "`finish`"},
-			[]string{"halite-node renew", "keys operator create", "tls_cert"}},
+			[]string{"`halostat-hub keys rotate-ca`", "`begin`", "`switch`", "`finish`"},
+			[]string{"halostat-node renew", "keys operator create", "tls_cert"}},
 	}
 	covered := map[CertificateKind]bool{UnclassifiedCertificate: true}
 	now := time.Now()

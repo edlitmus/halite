@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
+	"github.com/halostat/halostat/internal/builtin"
 )
 
 const example = `
@@ -61,7 +61,7 @@ func load(t *testing.T) *Policy {
 }
 
 // catalogued gives a test's policy the catalog of the build, which is
-// what the hub and halite-api give theirs: a policy without one grants
+// what the hub and halostat-api give theirs: a policy without one grants
 // nothing by pattern (DIVERGENCE 5.564).
 func catalogued(p *Policy) {
 	registries := builtin.New()
@@ -299,7 +299,7 @@ func TestRunnersAreGrantedSeparately(t *testing.T) {
 // every positional argument and the keyword `sls`, each split on
 // commas as the hub splits it. Judging only the positional arguments
 // let the keyword through untouched -- and the keyword is the only way
-// `halite-hub orch run` sends a name -- and let a comma list through
+// `halostat-hub orch run` sends a name -- and let a comma list through
 // whole, because `deploy.*` matches `deploy.web,teardown.everything`.
 // DIVERGENCE 5.321.
 func TestAllowModsJudgesTheKeywordAndEachNameInACommaList(t *testing.T) {

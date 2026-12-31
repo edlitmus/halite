@@ -49,7 +49,7 @@ func TestAFileReplacedWhileItIsServedGoesOutWithItsOwnDigest(t *testing.T) {
 
 	sum := sha256.Sum256(w.Body.Bytes())
 	want := "sha256:" + hex.EncodeToString(sum[:])
-	if got := w.Header().Get("X-Halite-Hash"); got != want {
+	if got := w.Header().Get("X-Halostat-Hash"); got != want {
 		t.Errorf("the body %q was sent under digest %s, which is the digest of %s", w.Body.String(), got, want)
 	}
 	if got := w.Header().Get("ETag"); got != `"`+want+`"` {
@@ -82,7 +82,7 @@ func TestAFileRewrittenInPlaceIsNotServedUnderAKeptDigest(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("status %d: %s", w.Code, w.Body.String())
 		}
-		return w.Body.String(), w.Header().Get("X-Halite-Hash")
+		return w.Body.String(), w.Header().Get("X-Halostat-Hash")
 	}
 	fetch()
 	fetch()

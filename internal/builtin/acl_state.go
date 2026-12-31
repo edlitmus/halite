@@ -8,10 +8,10 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `acl` states of SPEC 15.5, under Salt's names and with Salt's

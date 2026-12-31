@@ -83,7 +83,7 @@ type Options struct {
 	// Remotes are the repositories to serve.
 	Remotes []Remote
 	// CacheDir holds the mirrors and the materialised trees. SPEC 13.3
-	// puts it under `/var/cache/halite/gitfs`.
+	// puts it under `/var/cache/halostat/gitfs`.
 	CacheDir string
 	// Base is the branch that becomes `base` when a remote does not
 	// name its own.

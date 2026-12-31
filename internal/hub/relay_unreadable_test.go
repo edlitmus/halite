@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/keystore"
+	"github.com/halostat/halostat/internal/keystore"
 )
 
 // A relay may not claim a node whose key record exists and cannot be

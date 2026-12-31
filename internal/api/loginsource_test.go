@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/log"
+	"github.com/halostat/halostat/internal/log"
 )
 
 // loginFrom posts a login as if from remote, which httptest's real

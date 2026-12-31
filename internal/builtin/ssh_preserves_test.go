@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These states rewrite the whole file to change one line in it, so what
@@ -149,7 +149,7 @@ func writeFileForTest(t *testing.T, path, body string, mode os.FileMode) {
 // could answer from the output.
 //
 // This makes it answerable. It is not a new requirement: `VERSION` comes
-// from `git describe` in the Makefile, so a machine that can build halite
+// from `git describe` in the Makefile, so a machine that can build halostat
 // has git, and one that cannot should be told which tests it is not running
 // rather than left to assume they passed.
 func TestTheGitBinaryIsPresentSoTheGitTestsRun(t *testing.T) {

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A document real netplan refuses is not left for the next run, or the

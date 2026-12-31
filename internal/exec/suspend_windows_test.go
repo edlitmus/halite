@@ -14,7 +14,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/winjob"
+	"github.com/halostat/halostat/internal/winjob"
 )
 
 // Issue 608 item 1, the fix.
@@ -34,7 +34,7 @@ import (
 // spawnReportEnv names the file the child writes its grandchild's
 // process ID to. From the environment, because init runs before the
 // testing package parses its flags.
-const spawnReportEnv = "HALITE_TEST_SPAWN_REPORT"
+const spawnReportEnv = "HALOSTAT_TEST_SPAWN_REPORT"
 
 func init() {
 	pidFile := os.Getenv(spawnReportEnv)

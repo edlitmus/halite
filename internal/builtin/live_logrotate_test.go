@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The logrotate module, driven against the real logrotate.
@@ -38,11 +38,11 @@ import (
 
 func logrotateLiveGate(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this writes logrotate configuration as root")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this writes logrotate configuration as root")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and this is not root; logrotate refuses configuration it cannot trust, and the include directory is root's")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and this is not root; logrotate refuses configuration it cannot trust, and the include directory is root's")
 	}
 	if _, err := exec.LookPath("logrotate"); err != nil {
 		t.Skip("this host has no logrotate (FreeBSD rotates with newsyslog unless the sysutils/logrotate port is installed)")
@@ -53,8 +53,8 @@ func logrotateLiveGate(t *testing.T) {
 // read rather than failing on a path. This is the only test here that
 // needs logrotate to be absent.
 func TestLiveLogrotateNamesNewsyslogOnAFreeBSDWithoutThePort(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to check what this host says")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to check what this host says")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skip("newsyslog is FreeBSD's; elsewhere a missing logrotate is only a missing package")
@@ -171,7 +171,7 @@ func TestLiveLogrotateEditsADropInOfTheSystemsConfiguration(t *testing.T) {
 	if err := os.WriteFile(log, []byte("a line\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	dropIn := filepath.Join(incDir, fmt.Sprintf("halite-test-%d", os.Getpid()))
+	dropIn := filepath.Join(incDir, fmt.Sprintf("halostat-test-%d", os.Getpid()))
 	t.Cleanup(func() { _ = os.Remove(dropIn) })
 	if err := os.WriteFile(dropIn, []byte(log+" {\n\tmissingok\n\trotate 2\n\tweekly\n}\n"), 0o640); err != nil {
 		t.Fatal(err)

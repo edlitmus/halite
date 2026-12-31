@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func x509Call(t *testing.T, r *Registries, fn string, args *value.Map) any {
@@ -139,7 +139,7 @@ func TestCASignedCertificate(t *testing.T) {
 	caCert := filepath.Join(dir, "ca.pem")
 	x509Call(t, r, "x509.create_private_key", value.MapOf("path", caKey, "algo", "ec"))
 	x509Call(t, r, "x509.create_certificate", value.MapOf(
-		"path", caCert, "private_key", caKey, "CN", "Test CA", "O", "halite",
+		"path", caCert, "private_key", caKey, "CN", "Test CA", "O", "halostat",
 		"ca", true, "days_valid", int64(3650)))
 
 	leafKey := filepath.Join(dir, "leaf.key")

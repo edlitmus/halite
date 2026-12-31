@@ -17,7 +17,7 @@ purpose: they say why, and why the obvious alternative is wrong.
 
 ## `internal/transport`
 
-Import path `github.com/edlitmus/halite/internal/transport`.
+Import path `github.com/halostat/halostat/internal/transport`.
 
 Package transport is the substrate of SPEC section 6: HTTP/2 over TLS 1.3 with mutual X.509 authentication, on one TCP port.
 
@@ -93,11 +93,11 @@ There is no plaintext mode. Not for loopback, not for a test, not behind a flag 
 
 ## `internal/nodelink`
 
-Import path `github.com/edlitmus/halite/internal/nodelink`.
+Import path `github.com/halostat/halostat/internal/nodelink`.
 
 Package nodelink is how a node holds its link to the hub: the pace of its reconnects, and how it retries a return the hub did not take.
 
-It is shared by halite-node and simfleet, which simulates thousands of nodes against one hub to measure SPEC 30's rows. The two used to have their own copies: simfleet reconnected every second where a node backs off to a minute with jitter, and gave up on a return at its first failure where a node tries five times. So a reconnect storm from simfleet was harsher and more synchronised than a fleet's, and near saturation a fleet adds load that simfleet took away (DIVERGENCE 5.643, limits L3 and L4 of docs/simfleet-aws-plan.md). One copy means a change to the node's behaviour is a change to what simfleet measures.
+It is shared by halostat-node and simfleet, which simulates thousands of nodes against one hub to measure SPEC 30's rows. The two used to have their own copies: simfleet reconnected every second where a node backs off to a minute with jitter, and gave up on a return at its first failure where a node tries five times. So a reconnect storm from simfleet was harsher and more synchronised than a fleet's, and near saturation a fleet adds load that simfleet took away (DIVERGENCE 5.643, limits L3 and L4 of docs/simfleet-aws-plan.md). One copy means a change to the node's behaviour is a change to what simfleet measures.
 
 **Files:** `reconnect.go`, `returns.go`, `streamfirst.go`; with tests.
 
@@ -112,7 +112,7 @@ It is shared by halite-node and simfleet, which simulates thousands of nodes aga
 
 ## `internal/hub`
 
-Import path `github.com/edlitmus/halite/internal/hub`.
+Import path `github.com/halostat/halostat/internal/hub`.
 
 Package hub is the control plane of SPEC section 6: the endpoints a node talks to, over the mutual-TLS transport.
 
@@ -154,7 +154,7 @@ The rule the whole package follows is that a node's identity comes from the cert
 - `ParseReactors` (func): ParseReactors reads the `reactor` configuration of SPEC 18.1.
 - `PillarDigest` (func): PillarDigest is the digest a run records for its override, which a plan carries so that it cannot be run with another.
 - `PillarOptions` (type): PillarOptions is what the hub needs to compile pillar for a node.
-- `PlanOptions` (type): PlanOptions is what `halite-hub orch plan` compiles a plan for.
+- `PlanOptions` (type): PlanOptions is what `halostat-hub orch plan` compiles a plan for.
 - `PlanSteps` (func): PlanSteps works out every job a compiled orchestration sends, as a plan signs them, and the hub-side steps it runs.
 - `PlannedStep` (type): PlannedStep is one fleet step and the job it sends, unsigned: the plan tool gives it an identifier, an expiry and a signature.
 - `Reach` (type): Reach says what a runner touches of the nodes (issue 321, M-56).
@@ -178,7 +178,7 @@ The rule the whole package follows is that a node's identity comes from the cert
 
 ## `internal/relay`
 
-Import path `github.com/edlitmus/halite/internal/relay`.
+Import path `github.com/halostat/halostat/internal/relay`.
 
 Package relay proxies between hubs.
 
@@ -202,7 +202,7 @@ SPEC 5.3 replaces Salt's syndic, which is the least reliable component in a larg
 
 ## `internal/job`
 
-Import path `github.com/edlitmus/halite/internal/job`.
+Import path `github.com/halostat/halostat/internal/job`.
 
 Package job is the job identity, the replay defences, and the return schema of SPEC sections 6.3 and 9.4.
 
@@ -241,7 +241,7 @@ The hub and the node both depend on this, and they have to agree exactly: a jid 
 
 ## `internal/jobsign`
 
-Import path `github.com/edlitmus/halite/internal/jobsign`.
+Import path `github.com/halostat/halostat/internal/jobsign`.
 
 Package jobsign is SPEC 25.6's detached job signing: an operator or a CI signer holds a key the hub does not have, and a node can refuse to run anything that key did not authorise.
 
@@ -261,7 +261,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 
 - `Canonical` (func): Canonical is the byte string a signature is computed over.
 - `CheckPQ` (func): CheckPQ is the ML-DSA half of the check, after the P-384 half has verified under name: nothing if this node trusts no ML-DSA-87 key, and otherwise one of pq verifying over message against an ML-DSA-87 key named name.
-- `CheckPQRemedy` (func): CheckPQRemedy is CheckPQ for a signature made with some other command's key: an extension bundle's, from `halite-hub extensions key create` (DIVERGENCE 5.802).
+- `CheckPQRemedy` (func): CheckPQRemedy is CheckPQ for a signature made with some other command's key: an extension bundle's, from `halostat-hub extensions key create` (DIVERGENCE 5.802).
 - `DecodePrivateKey` (func): DecodePrivateKey reads the P-384 half of a signing key, ignoring an ML-DSA-87 half beside it.
 - `DecodeSigningKey` (func): DecodeSigningKey reads every half of a signing key: exactly one P-384 key, and at most one ML-DSA-87 key, each its own PEM block.
 - `Digest` (func): Digest is what a key on curve signs for a payload: the canonical encoding hashed with pki.SignatureHash, so SHA-384 for P-384, the one curve job signing takes.
@@ -284,7 +284,7 @@ The signature is ASN.1 DER, which is what \`openssl dgst -verify\` reads — a t
 
 ## `internal/treesign`
 
-Import path `github.com/edlitmus/halite/internal/treesign`.
+Import path `github.com/halostat/halostat/internal/treesign`.
 
 Package treesign is issue 764's signed state content: a manifest naming every file of one environment's tree with its digest, signed by a key the hub does not hold, so that a node can refuse a tree a compromised hub altered.
 
@@ -323,7 +323,7 @@ This version accepts a manifest when any line of the signature file verifies aga
 - `ID` (func): ID is a manifest's identity: the SHA-256 of its exact bytes, which no signer can choose and which does not depend on git's object ids.
 - `IsReserved` (func): IsReserved reports whether a tree path is under `_halite/`.
 - `Manifest` (type): Manifest is one signed revision of one environment.
-- `PQMessage` (func): PQMessage is pqMessage, for a signer that is handed μ of it rather than a key: halite-hub's bridged signing (DIVERGENCE 5.806).
+- `PQMessage` (func): PQMessage is pqMessage, for a signer that is handed μ of it rather than a key: halostat-hub's bridged signing (DIVERGENCE 5.806).
 - `Parse` (func): Parse reads a manifest strictly.
 - `Reason` (type): Reason is why a manifest, or a read under one, was refused.
 - `ReasonOf` (func): ReasonOf is the reason an error carries, or "" for one that is not a refusal.
@@ -336,7 +336,7 @@ This version accepts a manifest when any line of the signature file verifies aga
 
 ## `internal/orchplan`
 
-Import path `github.com/edlitmus/halite/internal/orchplan`.
+Import path `github.com/halostat/halostat/internal/orchplan`.
 
 Package orchplan is issue 765's signed orchestration plan: the file an operator writes off the hub, holding every fleet step of one orchestration as a complete SPEC 25.6 signed job, so that a node which requires signed jobs can run an orchestration the hub could not have authorised by itself.
 
@@ -366,7 +366,7 @@ JSON of schema \`halite.orch-plan/1\`, strictly parsed: an unknown field or sche
 
 ## `internal/eventbus`
 
-Import path `github.com/edlitmus/halite/internal/eventbus`.
+Import path `github.com/halostat/halostat/internal/eventbus`.
 
 Package eventbus is the hub's event bus: SPEC section 17's durable append-only log.
 
@@ -384,14 +384,14 @@ Salt's bus is in-memory ZeroMQ IPC and is lossy by construction — every mature
 - `NodeOf` (func): NodeOf is the node an event is about, or "" for one about no node: the envelope's, or failing that the one its tag names.
 - `Open` (func): Open prepares a bus.
 - `Reader` (type): Reader is what a reader knows about the caller who would be shown an event.
-- `SaltTag` (func): SaltTag is the `salt/...` spelling of a halite tag, for `event_tag_compat` — a transition period where an existing consumer cannot be changed at the same time as the estate.
+- `SaltTag` (func): SaltTag is the `salt/...` spelling of a halostat tag, for `event_tag_compat` — a transition period where an existing consumer cannot be changed at the same time as the estate.
 - `Subject` (type): Subject is what an event with no node is about, for the events whose payload would otherwise go to anyone the policy grants anything: a job's arguments and the nodes it reached, or a runner call's arguments and who made it (issue 886).
 - `SubjectOf` (func): SubjectOf reports what a node-less event is about, and false when the event is not one of those the hub emits about a job or a run, so that the reader falls back to its own rule for the rest.
 - `ValidTag` (func): ValidTag reports whether a tag is one the bus will accept.
 
 ## `internal/returner`
 
-Import path `github.com/edlitmus/halite/internal/returner`.
+Import path `github.com/halostat/halostat/internal/returner`.
 
 Package returner sends a job return, or an event, somewhere durable.
 
@@ -414,12 +414,12 @@ The shape is deliberately narrow. A returner takes a finished return and puts it
 - `Options` (type): Options is everything a returner might be configured with.
 - `Returner` (type): Returner is one destination.
 - `Sign` (func): Sign is the HMAC-SHA-256 over the timestamp and the body, in hex.
-- `SignatureValue` (func): SignatureValue is what goes in X-Halite-Signature for the named hash.
+- `SignatureValue` (func): SignatureValue is what goes in X-Halostat-Signature for the named hash.
 - `Unavailable` (func): Unavailable is a returner that is configured and not present.
 
 ## `internal/beacon`
 
-Import path `github.com/edlitmus/halite/internal/beacon`.
+Import path `github.com/halostat/halostat/internal/beacon`.
 
 Package beacon is the input side of the automation loop: SPEC section 16's watchers, which look at the node and fire an event when something changes.
 
@@ -444,7 +444,7 @@ kqueue, inotify, fanotify and watchdirs are the exceptions: the kernel tells the
 
 ## `internal/schedule`
 
-Import path `github.com/edlitmus/halite/internal/schedule`.
+Import path `github.com/halostat/halostat/internal/schedule`.
 
 Package schedule is the node's scheduler: SPEC section 20's jobs that run on a clock rather than because a hub said so.
 
@@ -462,9 +462,9 @@ Package schedule is the node's scheduler: SPEC section 20's jobs that run on a c
 
 ## `internal/fileserver`
 
-Import path `github.com/edlitmus/halite/internal/fileserver`.
+Import path `github.com/halostat/halostat/internal/fileserver`.
 
-Package fileserver resolves halite:// and salt:// paths against configured roots.
+Package fileserver resolves halostat:// and salt:// paths against configured roots.
 
 Path containment is the security property this package exists to guarantee. Salt's CVE-2020-11652 was a directory traversal in exactly this code path, so every request resolves the path and confirms the result is inside the configured root \*after\* symlink resolution, and the property is covered by a test asserting that no input escapes. SPEC section 13.5.
 
@@ -475,9 +475,9 @@ Path containment is the security property this package exists to guarantee. Salt
 - `CheckHashType` (func): CheckHashType says whether a configured `hash_type` is one the file server can publish, so a hub refuses it at start rather than refusing every file it is asked for.
 - `DigestCache` (type): DigestCache remembers the digest of a served file, so that the hub does not read and hash the whole file again for every node that asks for it.
 - `Entry` (type): Entry is one file in a manifest: its path relative to the environment's root, its digest, and its size.
-- `EnvFromURI` (func): EnvFromURI reads the environment out of a halite:// or salt:// query string.
+- `EnvFromURI` (func): EnvFromURI reads the environment out of a halostat:// or salt:// query string.
 - `Fetch` (type): Fetch is the part of the transport this package needs.
-- `Fetcher` (type): Fetcher adapts a roots file server to the interface a module uses to resolve a halite:// or salt:// source.
+- `Fetcher` (type): Fetcher adapts a roots file server to the interface a module uses to resolve a halostat:// or salt:// source.
 - `HashFile` (func): HashFile digests a file that is already open, and leaves it positioned at the start, with the algorithm's name as `HashOf` gives it.
 - `IsManagedURI` (func): IsManagedURI reports whether a source string names a file this server serves, as opposed to an http:// or a local path.
 - `Manifest` (type): Manifest is a subtree's contents with hashes and sizes.
@@ -490,13 +490,13 @@ Path containment is the security property this package exists to guarantee. Salt
 - `Revision` (type): Revision is one accepted manifest.
 - `Roots` (type): Roots is a roots-backed file server: environment names to an ordered list of directories, searched in order with the first match winning.
 - `SignatureMode` (type): SignatureMode is `require_state_signature`.
-- `StripScheme` (func): StripScheme removes a halite:// or salt:// prefix and any ?env= query.
+- `StripScheme` (func): StripScheme removes a halostat:// or salt:// prefix and any ?env= query.
 - `TreeGuard` (type): TreeGuard is a node's check of signed state content, shared by the hub's tree (Remote) and this node's own roots (Fetcher).
 - `TreeRun` (type): TreeRun is one run's accepted revisions, by environment.
 
 ## `internal/gitfs`
 
-Import path `github.com/edlitmus/halite/internal/gitfs`.
+Import path `github.com/halostat/halostat/internal/gitfs`.
 
 Package gitfs serves a state tree out of a git repository.
 
@@ -517,7 +517,7 @@ The shape is deliberate: a bare mirror is fetched and verified, and the ref that
 
 ## `internal/s3fs`
 
-Import path `github.com/edlitmus/halite/internal/s3fs`.
+Import path `github.com/halostat/halostat/internal/s3fs`.
 
 Package s3fs serves a state tree out of an S3 bucket.
 
@@ -538,7 +538,7 @@ Like gitfs, it materialises what it serves into a directory that becomes a \`roo
 
 ## `internal/pki`
 
-Import path `github.com/edlitmus/halite/internal/pki`.
+Import path `github.com/halostat/halostat/internal/pki`.
 
 Package pki is the enrollment CA of SPEC section 7.
 
@@ -609,12 +609,12 @@ The node's private key is generated on the node and never leaves it. The hub hol
 - `SerialString` (func): SerialString renders a certificate serial the way the CRL and the revocation denylist spell it.
 - `SignatureDigest` (func): SignatureDigest hashes parts, in order, with SignatureHash(curve).
 - `SignatureHash` (func): SignatureHash is the hash an ECDSA signature made by this build is taken over: SHA-384 for a P-384 key, and SHA-256 for a P-256 one, the pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires (P-384 with SHA-384).
-- `UndoCommand` (func): UndoCommand is the body of `undo-pki-layout`, shared by halite-hub and halite-node so that the page that quotes its output quotes one thing.
+- `UndoCommand` (func): UndoCommand is the body of `undo-pki-layout`, shared by halostat-hub and halostat-node so that the page that quotes its output quotes one thing.
 - … and 5 more; see the source.
 
 ## `internal/pki/pkitest`
 
-Import path `github.com/edlitmus/halite/internal/pki/pkitest`.
+Import path `github.com/halostat/halostat/internal/pki/pkitest`.
 
 Package pkitest makes, for tests, what internal/pki no longer makes: a P-256 key and a P-256 enrollment CA.
 
@@ -629,11 +629,11 @@ The CA is made the way an estate's was: its key written to ca.key, and the certi
 - `CreateP256CA` (func): CreateP256CA makes a P-256 enrollment CA in files, as an estate made before 5.724 has one.
 - `P256CA` (func): P256CA is a P-256 enrollment CA in a directory of its own.
 - `P256Key` (func): P256Key is a new P-256 private key.
-- `WriteP256CAKey` (func): WriteP256CAKey writes a P-256 key as files' ca.key, so that the next CreateCA there -- or the next `halite-hub serve`, which calls it -- finishes a P-256 CA over it.
+- `WriteP256CAKey` (func): WriteP256CAKey writes a P-256 key as files' ca.key, so that the next CreateCA there -- or the next `halostat-hub serve`, which calls it -- finishes a P-256 CA over it.
 
 ## `internal/keystore`
 
-Import path `github.com/edlitmus/halite/internal/keystore`.
+Import path `github.com/halostat/halostat/internal/keystore`.
 
 Package keystore is the hub's record of who has asked to join and who has been let in: SPEC section 7.4's five states, on disk.
 
@@ -669,11 +669,11 @@ One JSON file per node, named for the node, written atomically. A directory rath
 
 ## `internal/certreload`
 
-Import path `github.com/edlitmus/halite/internal/certreload`.
+Import path `github.com/halostat/halostat/internal/certreload`.
 
 Package certreload serves a TLS certificate from disk and picks up a replacement without a restart.
 
-A certificate managed by the tree is renewed in place: a state writes a new key and certificate to the same paths before the old one expires. A process that loaded the pair once at startup goes on presenting the old certificate until it expires, and then every client fails. The node's metrics listener had that defect (DIVERGENCE 5.248) and so did halite-api's serving certificate (DIVERGENCE 5.250), and a relay's client certificate for its upstream had it on the other side of the handshake; this is the one implementation all three use, so that they do not drift apart -- the first version of it had a Windows-only bug that only one copy would have been fixed in.
+A certificate managed by the tree is renewed in place: a state writes a new key and certificate to the same paths before the old one expires. A process that loaded the pair once at startup goes on presenting the old certificate until it expires, and then every client fails. The node's metrics listener had that defect (DIVERGENCE 5.248) and so did halostat-api's serving certificate (DIVERGENCE 5.250), and a relay's client certificate for its upstream had it on the other side of the handshake; this is the one implementation all three use, so that they do not drift apart -- the first version of it had a Windows-only bug that only one copy would have been fixed in.
 
 **Files:** `cas.go`, `certreload.go`; with tests.
 
@@ -691,11 +691,11 @@ A certificate managed by the tree is renewed in place: a state writes a new key 
 
 ## `internal/tlsauth`
 
-Import path `github.com/edlitmus/halite/internal/tlsauth`.
+Import path `github.com/halostat/halostat/internal/tlsauth`.
 
 Package tlsauth answers whether this process refuses P-256 certificates, under Go's GODEBUG tlsauth setting, and turns a P-256 certificate into an error that names it and the remedy.
 
-halite-hub and halite-api default to tlsauth=no256ecc (DIVERGENCE 5.804.10). The answer is measured with one in-memory handshake rather than read from the setting. It is its own package so that certreload, which transport imports, can refuse a P-256 pair it reloads (5.804.14).
+halostat-hub and halostat-api default to tlsauth=no256ecc (DIVERGENCE 5.804.10). The answer is measured with one in-memory handshake rather than read from the setting. It is its own package so that certreload, which transport imports, can refuse a P-256 pair it reloads (5.804.14).
 
 **Files:** `doc.go`, `tlsauth.go`; with tests.
 
@@ -703,15 +703,15 @@ halite-hub and halite-api default to tlsauth=no256ecc (DIVERGENCE 5.804.10). The
 
 - `IsP256` (func): IsP256 reports whether cert's key is ECDSA on P-256.
 - `RefusedP256` (func): RefusedP256 is the error for a certificate among certs that is P-256, when this process refuses P-256 (RefusesP256), and nil otherwise.
-- `RefusesP256` (func): RefusesP256 reports whether this process refuses a P-256 certificate: whether GODEBUG=tlsauth is no256ecc or pq, by the binary's default (`//go:debug` in halite-hub and halite-api, DIVERGENCE 5.804.10) or by the environment it was started with.
+- `RefusesP256` (func): RefusesP256 reports whether this process refuses a P-256 certificate: whether GODEBUG=tlsauth is no256ecc or pq, by the binary's default (`//go:debug` in halostat-hub and halostat-api, DIVERGENCE 5.804.10) or by the environment it was started with.
 
 ## `internal/renewal`
 
-Import path `github.com/edlitmus/halite/internal/renewal`.
+Import path `github.com/halostat/halostat/internal/renewal`.
 
 Package renewal is SPEC 7.4's renewal of an identity enrolled with a hub: a new key, a certificate for it from the hub, both written, the old key kept aside, and the loop that decides when.
 
-Two programs hold such an identity. A node renews its own from \`halite-node connect\`; a relay holds one for its upstream, in \`relay\_pki\_dir\`, and runs \`halite-hub serve\`, which renewed nothing, so every relay stopped authenticating upstream 90 days after it enrolled (DIVERGENCE 5.263). The sequence lives here rather than in either command so that the two cannot drift apart: the order of the writes, which key is kept, and when renewal is due are the same question for both, and a copy would have been two answers.
+Two programs hold such an identity. A node renews its own from \`halostat-node connect\`; a relay holds one for its upstream, in \`relay\_pki\_dir\`, and runs \`halostat-hub serve\`, which renewed nothing, so every relay stopped authenticating upstream 90 days after it enrolled (DIVERGENCE 5.263). The sequence lives here rather than in either command so that the two cannot drift apart: the order of the writes, which key is kept, and when renewal is due are the same question for both, and a copy would have been two answers.
 
 **Files:** `renewal.go`; with tests.
 
@@ -730,7 +730,7 @@ Two programs hold such an identity. A node renews its own from \`halite-node con
 
 ## `internal/policy`
 
-Import path `github.com/edlitmus/halite/internal/policy`.
+Import path `github.com/halostat/halostat/internal/policy`.
 
 Package policy is the RBAC of SPEC section 23.5: one file, one grammar, deny by default.
 
@@ -759,7 +759,7 @@ Salt has publisher\_acl, external\_auth, peer, peer\_run, and client\_acl as fiv
 
 ## `internal/api`
 
-Import path `github.com/edlitmus/halite/internal/api`.
+Import path `github.com/halostat/halostat/internal/api`.
 
 Package api is the HTTP API of SPEC section 22.
 
@@ -792,7 +792,7 @@ It is a client of the hub, not a component of it. In Salt the API process loads 
 
 ## `internal/apitoken`
 
-Import path `github.com/edlitmus/halite/internal/apitoken`.
+Import path `github.com/halostat/halostat/internal/apitoken`.
 
 Package apitoken is the token handling of SPEC section 23.6: what the API hands an operator in exchange for credentials.
 
@@ -810,7 +810,7 @@ Named for what it is rather than \`token\`, because the enrollment bootstrap tok
 
 ## `internal/account`
 
-Import path `github.com/edlitmus/halite/internal/account`.
+Import path `github.com/halostat/halostat/internal/account`.
 
 Package account is the local account file of SPEC section 23.2: break-glass operators and automation identities that authenticate without an external identity provider.
 
@@ -832,7 +832,7 @@ Deliberately not the primary operator path. OIDC is that, and a local account ex
 
 ## `internal/oidc`
 
-Import path `github.com/edlitmus/halite/internal/oidc`.
+Import path `github.com/halostat/halostat/internal/oidc`.
 
 Package oidc verifies OpenID Connect tokens and resolves an operator's roles from their claims.
 
@@ -863,7 +863,7 @@ SPEC 23.4 calls this the modern path and the recommended one. It is written agai
 
 ## `internal/ldap`
 
-Import path `github.com/edlitmus/halite/internal/ldap`.
+Import path `github.com/halostat/halostat/internal/ldap`.
 
 Package ldap is a bind-only LDAP client.
 
@@ -897,7 +897,7 @@ Anonymous bind is refused, plain LDAP without TLS is refused, and referrals are 
 
 ## `internal/websocket`
 
-Import path `github.com/edlitmus/halite/internal/websocket`.
+Import path `github.com/halostat/halostat/internal/websocket`.
 
 Package websocket is a minimal RFC 6455 server, written against the standard library because SPEC section 22.1 asks for exactly that and SPEC 4.2 admits no dependency to do it with.
 
@@ -915,7 +915,7 @@ Deliberately small: a server that accepts an upgrade, sends text frames, answers
 
 ## `internal/ratelimit`
 
-Import path `github.com/edlitmus/halite/internal/ratelimit`.
+Import path `github.com/halostat/halostat/internal/ratelimit`.
 
 Package ratelimit is the token bucket the hub and the API share.
 
@@ -931,7 +931,7 @@ It holds no lock. Every caller already keeps the bucket beside other per-key sta
 
 ## `internal/roster`
 
-Import path `github.com/edlitmus/halite/internal/roster`.
+Import path `github.com/halostat/halostat/internal/roster`.
 
 Package roster reads the target list for agentless mode.
 
@@ -955,7 +955,7 @@ SPEC 21.2 names eight backends. This builds the ones an estate can use without a
 
 ## `internal/sshexec`
 
-Import path `github.com/edlitmus/halite/internal/sshexec`.
+Import path `github.com/halostat/halostat/internal/sshexec`.
 
 Package sshexec runs a job on a machine that has no agent.
 
@@ -973,7 +973,7 @@ The connection is the system \`ssh\` binary rather than a linked SSH library, wh
 
 ## `internal/nodeevidence`
 
-Import path `github.com/edlitmus/halite/internal/nodeevidence`.
+Import path `github.com/halostat/halostat/internal/nodeevidence`.
 
 Package nodeevidence is SPEC 25.7's append-only, hash-chained record of what a node accepted and what changed underneath it.
 
@@ -1026,9 +1026,9 @@ The two halves bind opposite parties. A node that rewrites its chain contradicts
 
 ## `internal/config`
 
-Import path `github.com/edlitmus/halite/internal/config`.
+Import path `github.com/halostat/halostat/internal/config`.
 
-Package config loads halite's configuration and translates a Salt configuration into it.
+Package config loads halostat's configuration and translates a Salt configuration into it.
 
 The compatibility shim of SPEC sections 2.3 and 28.3 lives here. It is a table, it emits one warning per translated key per process start, and it carries a removal date. It is a defined, dated, removable surface, not an exception to the lexicon policy.
 
@@ -1038,7 +1038,7 @@ One key is refused rather than translated. \`auto\_accept: True\` has no equival
 
 **Exports.**
 
-- `ApplyShim` (func): ApplyShim rewrites Salt configuration keys into halite's names, in place on a copy, and reports what it did.
+- `ApplyShim` (func): ApplyShim rewrites Salt configuration keys into halostat's names, in place on a copy, and reports what it did.
 - `Config` (type): Config is a loaded, merged, shimmed configuration.
 - `Group` (type): Group is a topic in the configuration reference, in the order an operator meets it rather than alphabetically.
 - `InertWarning` (type): InertWarning is one setting that was asked for and will not happen.
@@ -1050,7 +1050,7 @@ One key is refused rather than translated. \`auto\_accept: True\` has no equival
 - `Load` (func): Load reads a configuration: the primary file, then every drop-in fragment in lexical order, then the overrides.
 - `LoadDefinitions` (func): LoadDefinitions reads every fragment in a directory and deep-merges them in lexical order, returning nil for a directory that is not there.
 - `LoadOptions` (type): LoadOptions control a load.
-- `NodeVarPathFor` (func): NodeVarPathFor is /var/<kind>/halite-node in the local convention: a sibling of the hub's directory rather than a child of it, because a child inherits nothing useful and a parent writable by the hub's user could rename the child away.
+- `NodeVarPathFor` (func): NodeVarPathFor is /var/<kind>/halostat-node in the local convention: a sibling of the hub's directory rather than a child of it, because a child inherits nothing useful and a parent writable by the hub's user could rename the child away.
 - `PathTable` (func): PathTable describes what each token resolves to, for the documentation that uses them.
 - `PortablePath` (func): PortablePath renders a default path without the platform in it.
 - `ReadSecretFile` (func): ReadSecretFile reads a shared secret out of a file.
@@ -1061,5 +1061,5 @@ One key is refused rather than translated. \`auto\_accept: True\` has no equival
 - `RootFor` (func): RootFor is the configuration root a given platform uses.
 - `RunPathFor` (func): RunPathFor is where a platform keeps its runtime sockets.
 - `ShimResult` (type): ShimResult records what the shim did to one configuration.
-- `VarPathFor` (func): VarPathFor is /var/<kind>/halite in the local convention.
+- `VarPathFor` (func): VarPathFor is /var/<kind>/halostat in the local convention.
 

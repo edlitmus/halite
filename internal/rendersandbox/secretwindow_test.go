@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The same multi-line secret as render's own test, through the child.

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The tests in this file exist to reach the paths the behavioural tests do
@@ -716,7 +716,7 @@ func TestDirectiveValidation(t *testing.T) {
 		}
 	}
 
-	// A version halite does not implement is a warning, not an error: the
+	// A version halostat does not implement is a warning, not an error: the
 	// document may still be readable, and refusing it helps nobody.
 	_, warns, err := ParseStream([]byte("%YAML 1.3\n---\nkey: value\n"), Options{File: "t.sls"})
 	if err != nil {

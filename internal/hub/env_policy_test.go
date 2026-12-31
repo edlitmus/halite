@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Issue 620: a role's SLS rules said nothing about the environment, and

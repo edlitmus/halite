@@ -27,10 +27,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // MaxObjectBytes bounds one object. A state tree is text; an object

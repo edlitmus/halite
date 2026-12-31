@@ -18,7 +18,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
+	"github.com/halostat/halostat/internal/builtin"
 )
 
 // generated names each file, the go run target that writes it, and a

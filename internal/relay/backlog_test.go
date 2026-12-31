@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // forwardingRelay is relayForTest with the upstream connected and one job

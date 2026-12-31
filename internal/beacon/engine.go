@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // Engine polls the configured beacons and forwards what they say.

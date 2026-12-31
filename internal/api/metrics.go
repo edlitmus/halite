@@ -4,9 +4,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // metricsExposition is `GET /v1/metrics`, SPEC 22.1's Prometheus
@@ -43,7 +43,7 @@ func (s *Server) metricsExposition(w http.ResponseWriter, r *http.Request, token
 		}
 	}
 	// Merged rather than concatenated. Both components expose
-	// `halite_build_info` — which is what its `component` label is for
+	// `halostat_build_info` — which is what its `component` label is for
 	// — and two `# HELP` lines for one metric name make the whole
 	// document invalid, so a scraper answers "no metrics at all"
 	// rather than "one duplicated family".

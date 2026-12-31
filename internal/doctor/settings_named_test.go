@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // A remedy that names a setting names one that exists. `doctor` told an
@@ -31,7 +31,7 @@ func TestARemedyNamesSettingsThatExist(t *testing.T) {
 		}
 		for _, m := range ident.FindAllStringSubmatch(string(src), -1) {
 			name := m[1]
-			if !strings.Contains(name, "_") || notSettings[name] || strings.HasPrefix(name, "halite_") {
+			if !strings.Contains(name, "_") || notSettings[name] || strings.HasPrefix(name, "halostat_") {
 				continue
 			}
 			if !declared[name] {

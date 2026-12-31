@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
 )
 
 // The three helpers, each asked the question they exist to answer: after this

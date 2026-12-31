@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A relay's update is answered, and the node cache answers with the grains

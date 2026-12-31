@@ -318,7 +318,7 @@ type TupleExpr struct {
 }
 
 // DictExpr is a dict literal. Order is preserved, matching the ordered
-// mapping the rest of halite uses.
+// mapping the rest of halostat uses.
 type DictExpr struct {
 	baseNode
 	Keys, Vals []Expr

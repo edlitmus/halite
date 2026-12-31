@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // ufwProvider manages Ubuntu's ufw, and is SPEC 15.3's `ufw`.
@@ -186,7 +186,7 @@ func (p ufwProvider) Apply(c *exec.Context, r firewallRule, remove, dryRun bool)
 // # The limit, stated
 //
 // The match is exact, so it recognises the spelling `ufwRuleArgs` produces --
-// which is the only spelling halite ever adds. A rule an operator added by
+// which is the only spelling halostat ever adds. A rule an operator added by
 // hand in another form will not match, and `firewall.absent` will then attempt
 // the delete rather than predict it. That is the safe direction: a real delete
 // reads its own output correctly, so the outcome is right and only the dry

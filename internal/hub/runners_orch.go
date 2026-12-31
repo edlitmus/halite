@@ -3,13 +3,13 @@ package hub
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/orchplan"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/orchplan"
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerStateRunner installs the `state` runner of SPEC 19.2: the
@@ -17,14 +17,14 @@ import (
 func registerStateRunner(r *Runners) {
 	asyncParam := runnerOpt("async", signature.Bool, false, "Answer with the run's jid once it has started, "+
 		"rather than with its outcome when it ends. The call's own job is answered when the run ends, "+
-		"so polling that job gives the outcome, as `halite-hub orch run` does. A run refused before its "+
+		"so polling that job gives the outcome, as `halostat-hub orch run` does. A run refused before its "+
 		"first step is still the call's answer.")
 	orchParams := []signature.Param{
 		runnerArg("sls", signature.String, "The orchestration SLS, or a comma list of them."),
 		runnerOpt("env", signature.String, "", "The environment to compile from."),
 		runnerOpt("pillar", signature.Map, nil, "Pillar overrides the run compiles with."),
 		runnerOpt("test", signature.Bool, false, "Report what each step would do without dispatching."),
-		runnerOpt("plan", signature.String, "", "A signed plan from `halite-hub orch plan`, as its JSON text: "+
+		runnerOpt("plan", signature.String, "", "A signed plan from `halostat-hub orch plan`, as its JSON text: "+
 			"every fleet step is sent as the plan's signed job, and the run is refused before any step "+
 			"if the plan and this compile disagree."),
 		asyncParam,
@@ -149,7 +149,7 @@ func registerStateRunner(r *Runners) {
 				runnerArg("from", signature.String, "The step to start at."),
 				runnerOpt("pillar", signature.Map, nil, "The pillar override the run was started with; a resume is refused unless it is the same."),
 				runnerOpt("test", signature.Bool, false, "Report what each step would do without dispatching."),
-				runnerOpt("plan", signature.String, "", "A signed resume plan from `halite-hub orch plan "+
+				runnerOpt("plan", signature.String, "", "A signed resume plan from `halostat-hub orch plan "+
 					"--resume-of`. A resume always needs a new plan."),
 				asyncParam,
 			),

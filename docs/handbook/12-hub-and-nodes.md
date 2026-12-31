@@ -52,14 +52,14 @@ per node.
 
 ## What a node does when it starts
 
-`halite-node connect` (the service) does this, in order:
+`halostat-node connect` (the service) does this, in order:
 
 1. Reads its configuration and its **certificate**. If it has none, it
    refuses to run and tells you to enrol ([chapter 25](25-trust-and-identity.md)).
 2. Checks the hub's CA against the fingerprint it pinned at enrollment.
 3. Connects, **sends its grains** to the hub, and opens a long-lived
    stream on which the hub writes jobs.
-4. Fires `halite/node/<id>/start`, which the hub puts on the event bus.
+4. Fires `halostat/node/<id>/start`, which the hub puts on the event bus.
 5. Starts its **beacons** and **scheduler** ([chapter 19](19-beacons.md),
    [chapter 23](23-scheduler-and-returners.md)).
 6. Waits. Each job the hub writes to the stream is checked, then run.
@@ -120,7 +120,7 @@ so removing the key from the pillar lifts the pillar's quiesce at the
 next job, and the node logs each change at warn. If the pillar cannot
 be read, the node stays as the last pillar it read left it, across a
 restart too: it keeps that answer in `pillar-quiesce.json` under
-`state_dir`. `halite-node doctor` shows what quiesces a node and what it
+`state_dir`. `halostat-node doctor` shows what quiesces a node and what it
 still runs. Grains do not quiesce a node, though Salt reads blackout
 from grains as well: set `quiesce` in the configuration instead.
 
@@ -131,7 +131,7 @@ quiesce it instead.
 
 A node runs jobs **one at a time** by default, so two package-manager
 runs cannot collide. Its own schedule waits in the same queue.
-`halite-hub run --parallel` lets one job run beside others, and
+`halostat-hub run --parallel` lets one job run beside others, and
 `parallel_jobs: true` in a node's configuration does that for every job.
 A job running beside others still takes turns with jobs of its own
 module family, so two `pkg` jobs never overlap. A state run always runs
@@ -158,10 +158,10 @@ below are Linux's; FreeBSD's are in the table in
 
 | Directory | Setting | Holds | Lose it and… |
 |---|---|---|---|
-| `/etc/halite/pki/hub` | `pki_dir` (the root; the hub's directory is `hub/` in it) | The enrollment CA (certificate **and private key**), the hub's own certificate, operator certificates | …every node must enrol again. Back it up; protect `ca.key` like a root password. |
-| `/var/lib/halite` | `state_dir` | `keys/` (every node's record), `events/` (the bus), `jobs/` (the job cache), `orch/` (orchestration runs), `mine/`, `evidence-anchors/` | …you lose the fleet's identity records and history. It is **durable state, not cache**. |
-| `/var/cache/halite` | `cache_dir` | Compiled-pillar cache, git mirrors, `nodes/` | …nothing that cannot be rebuilt. |
-| `/etc/halite/hub.yaml`, `policy.yaml` | | Configuration and authorization | …the hub starts with defaults, and nobody may do anything. |
+| `/etc/halostat/pki/hub` | `pki_dir` (the root; the hub's directory is `hub/` in it) | The enrollment CA (certificate **and private key**), the hub's own certificate, operator certificates | …every node must enrol again. Back it up; protect `ca.key` like a root password. |
+| `/var/lib/halostat` | `state_dir` | `keys/` (every node's record), `events/` (the bus), `jobs/` (the job cache), `orch/` (orchestration runs), `mine/`, `evidence-anchors/` | …you lose the fleet's identity records and history. It is **durable state, not cache**. |
+| `/var/cache/halostat` | `cache_dir` | Compiled-pillar cache, git mirrors, `nodes/` | …nothing that cannot be rebuilt. |
+| `/etc/halostat/hub.yaml`, `policy.yaml` | | Configuration and authorization | …the hub starts with defaults, and nobody may do anything. |
 
 The lab hub used in preparing this handbook shows the state directory:
 
@@ -178,7 +178,7 @@ hub/state/orch             orchestration runs
 contains `state_dir`, `cache_dir` or `pki_dir`, because that would serve
 the job cache, and so every return in the estate, to every node.
 
-The hub runs as an unprivileged account (conventionally `halite`) and
+The hub runs as an unprivileged account (conventionally `halostat`) and
 needs no root. Starting and stopping is a service restart: **there is no
 reload**. Nothing handles `SIGHUP` and the service files deliberately have
 no `ExecReload`; changing configuration is a restart, and nodes reconnect
@@ -188,20 +188,20 @@ on their own.
 
 | Directory | Setting | Holds |
 |---|---|---|
-| `/etc/halite/pki/node` | `pki_dir` (the root; the node's directory is `node/` in it) | The node's **private key** (generated here, never sent anywhere), its certificate, the hub CA it pinned |
-| `/var/lib/halite-node` | `state_dir` | The **evidence chain** (below), the record of which signed jobs it has run, its cached pillar, the returner's local file |
-| `/var/cache/halite-node` | `cache_dir` | Files fetched from the hub, kept so a second run asks only "has it changed?" |
-| `/etc/halite/node.yaml`, `grains`, `grains.d/` | | Configuration and custom grains |
+| `/etc/halostat/pki/node` | `pki_dir` (the root; the node's directory is `node/` in it) | The node's **private key** (generated here, never sent anywhere), its certificate, the hub CA it pinned |
+| `/var/lib/halostat-node` | `state_dir` | The **evidence chain** (below), the record of which signed jobs it has run, its cached pillar, the returner's local file |
+| `/var/cache/halostat-node` | `cache_dir` | Files fetched from the hub, kept so a second run asks only "has it changed?" |
+| `/etc/halostat/node.yaml`, `grains`, `grains.d/` | | Configuration and custom grains |
 
-The node's state and cache are **its own**, not the hub's `/var/lib/halite`
-and `/var/cache/halite` (on FreeBSD the state is `/var/db/halite-node`
-beside the hub's `/var/db/halite`). The hub runs as the `halite` account and
+The node's state and cache are **its own**, not the hub's `/var/lib/halostat`
+and `/var/cache/halostat` (on FreeBSD the state is `/var/db/halostat-node`
+beside the hub's `/var/db/halostat`). The hub runs as the `halostat` account and
 owns its directories; the node runs as root and reads back what it keeps in
 its own -- its pillar, the record that stops a signed job being run twice --
 so they are root's and nobody else's. On a host that runs both, an account
 that could write the node's state could rewrite those. A node upgraded from a
 release that shared the directory moves its entries across the first time it
-starts, and `halite-node doctor` warns under **state directories** when the
+starts, and `halostat-node doctor` warns under **state directories** when the
 node's directories are not root's or can be written by another account.
 
 The **evidence chain** is the node's own record of every job it accepted,
@@ -209,7 +209,7 @@ who asked, and the result, in an append-only log in which each record
 carries the hash of the one before. The node reports the latest hash to
 the hub after every job, and the hub signs a receipt. A compromise of the
 node cannot quietly rewrite what it reported, and a compromise of the hub
-cannot deny having been told. `halite-node verify-evidence` checks it
+cannot deny having been told. `halostat-node verify-evidence` checks it
 ([chapter 28](28-hardening.md)).
 
 ## Seeing the connection
@@ -217,10 +217,10 @@ cannot deny having been told. `halite-node verify-evidence` checks it
 From the hub:
 
 ```sh
-halite-hub runner manage.status        # which nodes are up and down
-halite-hub runner manage.up
-halite-hub keys list                   # every node the hub has heard of
-halite-hub event listen --tag 'halite/node/*'
+halostat-hub runner manage.status        # which nodes are up and down
+halostat-hub runner manage.up
+halostat-hub keys list                   # every node the hub has heard of
+halostat-hub event listen --tag 'halostat/node/*'
 ```
 
 ```
@@ -233,11 +233,11 @@ When a node stops, the bus shows it, with the reason, and the
 presence set changes:
 
 ```json
-{"_tag":"halite/node/web1.lab/stop","_node":"web1.lab",…}
-{"_tag":"halite/presence/change","_node":"web1.lab","data":{"connected":1,"left":"web1.lab"},…}
+{"_tag":"halostat/node/web1.lab/stop","_node":"web1.lab",…}
+{"_tag":"halostat/presence/change","_node":"web1.lab","data":{"connected":1,"left":"web1.lab"},…}
 …
-{"_tag":"halite/node/web1.lab/start","data":{"version":"0.1.0-7-g…"},…}
-{"_tag":"halite/presence/change","data":{"connected":1,"joined":"web1.lab"},…}
+{"_tag":"halostat/node/web1.lab/start","data":{"version":"0.1.0-7-g…"},…}
+{"_tag":"halostat/presence/change","data":{"connected":1,"joined":"web1.lab"},…}
 ```
 
 Those are the same events a reactor can act on
@@ -252,15 +252,15 @@ failure. It is the first thing to run when something is wrong, on either
 side:
 
 ```sh
-halite-node doctor
+halostat-node doctor
 ```
 
 ```
-halite-node doctor — web1.lab
+halostat-node doctor — web1.lab
 
   pass  configuration validity           …/node1.yaml loads, and matches what the agent recorded when it last started (evidence record 2, 2026-11-05T18:56:05.241805Z)
   pass  certificate validity and expiry  the hub's CA: 3649 days left; this node's certificate: 89 days left
-  pass  connectivity                     127.0.0.1 answered in 2ms: halite-hub 0.1.0-7-g… ok
+  pass  connectivity                     127.0.0.1 answered in 2ms: halostat-hub 0.1.0-7-g… ok
   pass  clock skew against the hub       within 1m of the hub (299ms ahead of)
   pass  file server reachability         the hub's file server: 1 root(s)
   skip  state signatures                 require_state_signature is false; this node trusts the hub's digest for each file
@@ -276,7 +276,7 @@ halite-node doctor — web1.lab
   12 pass, 2 skip
 ```
 
-and `halite-hub doctor` and `halite-api doctor` check theirs: configuration,
+and `halostat-hub doctor` and `halostat-api doctor` check theirs: configuration,
 the three kinds of certificate and their expiry, file-server roots, a trial
 pillar compile, disk space, queue depths, FIPS consistency. A check that
 does not apply is *skipped*, with the reason, rather than quietly omitted.
@@ -291,7 +291,7 @@ Part VI.
 | **Running jobs** | Nothing can be dispatched; operators' commands fail. |
 | **State tree** | A node that has used the hub's tree serves it from its file cache, with a warning. A file it never fetched is unavailable. A node that has never listed the hub's tree uses its own configured roots. |
 | **Pillar** | The last known good pillar, encrypted on disk, with a warning saying its age. Never an empty one: a node with no copy, or with `pillar_cache_disk: false`, fails runs that read pillar. |
-| **Local mode** | `halite-node state apply --local` works regardless. This is the break-glass path. |
+| **Local mode** | `halostat-node state apply --local` works regardless. This is the break-glass path. |
 | **The node itself** | Stays up and retries with backoff; it does not exit. |
 
 So a node's `schedule:` keeps converging through an outage, on what it last
@@ -315,7 +315,7 @@ the upstream is unreachable it keeps serving its segment and spools returns
 to disk, draining them oldest-first when the link returns. The upstream
 holds no keys for the relay's nodes, but targeting and `manage.up` see
 them, and a job submitted upstream reaches them through the relay. It is
-`halite-hub serve --relay --upstream <hub>`; the full procedure is in
+`halostat-hub serve --relay --upstream <hub>`; the full procedure is in
 [chapter 38](38-scaling.md).
 
 ## Key ideas

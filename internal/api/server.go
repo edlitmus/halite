@@ -23,16 +23,16 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/ldap"
-	"github.com/edlitmus/halite/internal/log"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/oidc"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/account"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/ldap"
+	"github.com/halostat/halostat/internal/log"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/oidc"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // Server is the API service.
@@ -50,7 +50,7 @@ type Server struct {
 	Policy *policy.Policy
 	// PolicySource, when set, is asked for the policy on each request, so
 	// that an edit to policy.yaml reaches the next one without a restart
-	// (DIVERGENCE 5.979). halite-api sets it.
+	// (DIVERGENCE 5.979). halostat-api sets it.
 	PolicySource interface {
 		Current() (*policy.Policy, error)
 	}
@@ -589,7 +589,7 @@ func (s *Server) schema(w http.ResponseWriter, r *http.Request, token *apitoken.
 // Listen opens the API's port with TLS 1.3 only, per SPEC 22.3.
 //
 // The certificate is asked for on each handshake rather than fixed here,
-// so that one renewed on disk is served without a restart: halite-api
+// so that one renewed on disk is served without a restart: halostat-api
 // passes a certreload.Reloader (DIVERGENCE 5.250).
 //
 // hookClients is the CA bundle `hook_client_ca` names, or nil. When it is

@@ -113,18 +113,18 @@ func TestTheReleasePathSignsAndChecksBothHalves(t *testing.T) {
 			}
 		}
 	}
-	if !regexp.MustCompile(`(?m)^RELEASE_PQ_PUB \?= contrib/keys/halite-release-mldsa87\.pub$`).MatchString(mk) {
-		t.Error("RELEASE_PQ_PUB is not the committed contrib/keys/halite-release-mldsa87.pub")
+	if !regexp.MustCompile(`(?m)^RELEASE_PQ_PUB \?= contrib/keys/halostat-release-mldsa87\.pub$`).MatchString(mk) {
+		t.Error("RELEASE_PQ_PUB is not the committed contrib/keys/halostat-release-mldsa87.pub")
 	}
 	script := read("tools/verify-signatures.sh")
 	if !regexp.MustCompile(`(?m)^[^#]*relsign verify -published .*-pq-pub "\$pqpub"`).MatchString(script) {
 		t.Error("tools/verify-signatures.sh does not give relsign the ML-DSA-87 key, so the " +
 			"publish gate would pass a release whose ML-DSA-87 half is missing")
 	}
-	if !regexp.MustCompile(`(?m)^pqpub=\$\{RELEASE_PQ_PUB:-contrib/keys/halite-release-mldsa87\.pub\}$`).MatchString(script) {
+	if !regexp.MustCompile(`(?m)^pqpub=\$\{RELEASE_PQ_PUB:-contrib/keys/halostat-release-mldsa87\.pub\}$`).MatchString(script) {
 		t.Error("tools/verify-signatures.sh does not default to the committed ML-DSA-87 key")
 	}
-	if _, err := os.Stat(filepath.Join(root, "contrib/keys/halite-release-mldsa87.pub")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, "contrib/keys/halostat-release-mldsa87.pub")); err != nil {
 		t.Errorf("the committed ML-DSA-87 release key is missing, so every release step refuses: %v", err)
 	}
 }

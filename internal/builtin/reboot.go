@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // rebootPlatforms are the platforms whose reboot machinery this build
@@ -367,7 +367,7 @@ func rebootScheduleArgv(goos string, delayMinutes int64, message string) ([]stri
 // shutdown (systemctl) parses its arguments with getopt_long, which
 // permutes: an option is found wherever it stands. Measured on Ubuntu
 // 24.04's systemd 255, with the system bus pointed at nothing so that
-// nothing could be scheduled: `shutdown -r +5 -halite-probe` stopped at
+// nothing could be scheduled: `shutdown -r +5 -halostat-probe` stopped at
 // "invalid option -- 'l'", having taken `-h` and `-a` as options on
 // the way, and `shutdown -r +5 -h` was accepted and went on to dial the
 // bus. So a message of `-h` turns a reboot into a halt, and a message of

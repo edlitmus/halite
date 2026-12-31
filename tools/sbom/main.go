@@ -12,7 +12,7 @@
 // that is required and never linked is not in a binary, and a binary is
 // what runs.
 //
-// One document per archive, `halite-<version>-<os>-<arch>.cdx.json`
+// One document per archive, `halostat-<version>-<os>-<arch>.cdx.json`
 // beside it: the archive is the published artifact, so it is what an
 // SBOM is checked against, and the three binaries in it are its
 // components, each with the modules linked into it. Written before
@@ -92,7 +92,7 @@ func run(o options) ([]string, error) {
 		if !ok {
 			return nil, fmt.Errorf("target %q is not GOOS/GOARCH", t)
 		}
-		archive := fmt.Sprintf("halite-%s-%s-%s%s.tar.gz", o.version, goos, goarch, v.suffix)
+		archive := fmt.Sprintf("halostat-%s-%s-%s%s.tar.gz", o.version, goos, goarch, v.suffix)
 		ext := ""
 		if goos == "windows" {
 			archive = strings.TrimSuffix(archive, ".tar.gz") + ".zip"
@@ -206,14 +206,14 @@ func document(archive, archiveDigest, version, goos, goarch, stamp string, bins 
 		Metadata: metadata{
 			Timestamp: stamp,
 			Tools: tools{Components: []component{{
-				Type: "application", Name: "halite tools/sbom", Version: version,
+				Type: "application", Name: "halostat tools/sbom", Version: version,
 			}}},
 			Component: component{
 				Type: "file", BOMRef: archiveRef, Name: archive, Version: version,
 				Hashes: []hash{{Alg: "SHA-256", Content: archiveDigest}},
 				Properties: []property{
-					{Name: "halite:goos", Value: goos},
-					{Name: "halite:goarch", Value: goarch},
+					{Name: "halostat:goos", Value: goos},
+					{Name: "halostat:goarch", Value: goarch},
 				},
 			},
 		},

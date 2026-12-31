@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // aclRealCapture is a real `getfacl` answer, captured verbatim against a

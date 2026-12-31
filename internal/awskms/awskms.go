@@ -14,7 +14,7 @@
 //
 // Sign and GetPublicKey are each one JSON 1.1 POST with a target header,
 // signed with SigV4 by internal/awsauth. That is the whole protocol, and
-// the reasoning is cmd/halite-ext-aws-secrets's: one operation is not a
+// the reasoning is cmd/halostat-ext-aws-secrets's: one operation is not a
 // reason to link an SDK, and SPEC 4.2's allowlist would not admit one.
 //
 // # The signature is checked before it is returned
@@ -35,8 +35,8 @@
 // algorithm names. This package asks for ECC_NIST_P384 and
 // ECDSA_SHA_384 and nothing else, because that is CNSA 1.0's pair --
 // P-384 with SHA-384 -- and the project's crypto profile is CNSA 1.0
-// wherever halite chooses (pki.SignatureHash pairs a P-384 key with
-// SHA-384 in the same way for every other signature halite makes).
+// wherever halostat chooses (pki.SignatureHash pairs a P-384 key with
+// SHA-384 in the same way for every other signature halostat makes).
 //
 // It was P-256 and SHA-256 only until December 2026, and the change was
 // a flag day rather than a transition, chosen as one: a P-256 key is
@@ -48,8 +48,8 @@
 // paid once and on purpose: until an ECC_NIST_P384 key existed and its
 // public half was committed, `make release-sign` refused, and so did
 // `release-verify` against the old P-256 key. The P-384 key was made on
-// 2026-12-07 and is contrib/keys/halite-release.pub; the P-256 one is
-// kept as halite-release-p256.pub for the releases it signed (5.789.1).
+// 2026-12-07 and is contrib/keys/halostat-release.pub; the P-256 one is
+// kept as halostat-release-p256.pub for the releases it signed (5.789.1).
 //
 // Refusing a P-256 key here, rather than letting the request reach the
 // service, is also what keeps the message about the key: by its API
@@ -70,7 +70,7 @@
 // 103-byte DER signature verified here, and OpenSSL 3.5.9 said
 // "Verified OK" (DIVERGENCE 5.789.1). What that did not cover: a refusal
 // from the service (the P-256 and digest-length ones are the fake's,
-// from the reference), and halite-ext-signer-kms's own live test, which
+// from the reference), and halostat-ext-signer-kms's own live test, which
 // was skipped for want of its key variable.
 package awskms
 
@@ -96,8 +96,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // maxBody bounds one KMS response. A public key and a signature are
@@ -127,10 +127,10 @@ type Digest = [DigestSize]byte
 // used to take. It names the Makefile target and the file because the
 // person reading it is holding the old key and wants the next command,
 // not a reference to the CNSA suite.
-const p256Remedy = "halite signs through KMS with " + Spec + " keys and " + Algorithm + " only (CNSA 1.0). " +
+const p256Remedy = "halostat signs through KMS with " + Spec + " keys and " + Algorithm + " only (CNSA 1.0). " +
 	"Create an " + Spec + " key with usage SIGN_VERIFY to replace it; for release signing, " +
 	"print its public half with `make release-pubkey RELEASE_KEY=<key>` (that is `relsign pubkey -key <key>`) " +
-	"and commit it as contrib/keys/halite-release.pub"
+	"and commit it as contrib/keys/halostat-release.pub"
 
 // Client signs with one KMS key.
 //
@@ -139,7 +139,7 @@ const p256Remedy = "halite signs through KMS with " + Spec + " keys and " + Algo
 // signature rather than the region. Partition decides the endpoint's
 // domain the way every AWS client in this project does.
 type Client struct {
-	// KeyID is a key id, an alias (`alias/halite-release`), or either
+	// KeyID is a key id, an alias (`alias/halostat-release`), or either
 	// one's ARN. The service accepts all four spellings.
 	KeyID     string
 	Region    string
@@ -481,7 +481,7 @@ func (c *Client) Sign(ctx context.Context, digest Digest) ([]byte, error) {
 // is named the way every other AWS tool names it.
 //
 // One function for every caller that names a key: `tools/relsign` and
-// `halite-ext-signer-kms` read a key the same way, and two copies of
+// `halostat-ext-signer-kms` read a key the same way, and two copies of
 // this would be two answers to "which region is this key in".
 func NewClient(key, region, partition string) (*Client, error) {
 	if key == "" {

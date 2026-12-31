@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // issued makes a node key and a certificate for it, as PEM.

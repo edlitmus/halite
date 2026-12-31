@@ -1,10 +1,10 @@
 # Contributing
 
-<!-- abstract: How to change halite: the branch and review workflow, the gates a change must pass, the ledger and changelog, and the habits the project asks of every contributor. -->
+<!-- abstract: How to change halostat: the branch and review workflow, the gates a change must pass, the ledger and changelog, and the habits the project asks of every contributor. -->
 <!-- kind: guide -->
 <!-- index: contributing; pull request; make check; ledger; DIVERGENCE; changelog; commit message; evidence level -->
 
-halite manages machines that people depend on, so the process is built
+halostat manages machines that people depend on, so the process is built
 around one rule: **a claim nobody demonstrated is a defect**. That covers
 code, comments, documentation and the report you write at the end of a task.
 

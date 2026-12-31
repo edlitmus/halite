@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/extension"
+	"github.com/halostat/halostat/internal/extension"
 )
 
 var (
@@ -25,7 +25,7 @@ var (
 func extbundleBinary(t *testing.T) string {
 	t.Helper()
 	toolOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "halite-extbundle-*")
+		dir, err := os.MkdirTemp("", "halostat-extbundle-*")
 		if err != nil {
 			toolErr = err
 			return

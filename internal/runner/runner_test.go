@@ -7,14 +7,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // The runner decides whether each chunk runs at all. Every rule in this
@@ -683,7 +683,7 @@ source:
 
 listener:
   probe.run:
-    - check_cmd: halite-test-check
+    - check_cmd: halostat-test-check
     - listen:
       - probe: source
 `, func(r *Runner) { r.Ctx.Runner = rec })
@@ -692,7 +692,7 @@ listener:
 	}
 	checks := 0
 	for _, c := range rec.RanCommands() {
-		if strings.Contains(c, "halite-test-check") {
+		if strings.Contains(c, "halostat-test-check") {
 			checks++
 		}
 	}

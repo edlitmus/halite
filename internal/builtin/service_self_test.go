@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The lines these tests read are captures, not inventions. The FreeBSD
@@ -25,23 +25,23 @@ func TestSystemdSelfUnitsReadsEveryUnitOnTheCgroupPath(t *testing.T) {
 	}{
 		{
 			name:    "cgroup v2, the measurement in issue 728",
-			cgroup:  "0::/system.slice/halite-node.service\n",
-			want:    []string{"halite-node.service"},
-			isSelf:  "halite-node",
-			notSelf: "halite-hub",
+			cgroup:  "0::/system.slice/halostat-node.service\n",
+			want:    []string{"halostat-node.service"},
+			isSelf:  "halostat-node",
+			notSelf: "halostat-hub",
 		},
 		{
 			name:    "a unit's own subgroup is still that unit",
-			cgroup:  "0::/system.slice/halite-node.service/payload\n",
-			want:    []string{"halite-node.service"},
-			isSelf:  "halite-node.service",
+			cgroup:  "0::/system.slice/halostat-node.service/payload\n",
+			want:    []string{"halostat-node.service"},
+			isSelf:  "halostat-node.service",
 			notSelf: "payload",
 		},
 		{
 			name:   "cgroup v1 names the path after the controller list",
-			cgroup: "4:pids:/system.slice/halite-node.service\n3:cpu,cpuacct:/system.slice/halite-node.service\n",
-			want:   []string{"halite-node.service", "halite-node.service"},
-			isSelf: "halite-node",
+			cgroup: "4:pids:/system.slice/halostat-node.service\n3:cpu,cpuacct:/system.slice/halostat-node.service\n",
+			want:   []string{"halostat-node.service", "halostat-node.service"},
+			isSelf: "halostat-node",
 		},
 		{
 			name:   "a transient scope is a unit too",
@@ -152,7 +152,7 @@ func TestFreebsdRCServicePIDsReadsTheStatusLineRCSubrPrints(t *testing.T) {
 }
 
 // capturedPSTable is `ps -ax -o pid= -o ppid=` as FreeBSD's ps prints it,
-// trimmed to one chain: 266 is a halite-node started by daemon(8) 265,
+// trimmed to one chain: 266 is a halostat-node started by daemon(8) 265,
 // 4100 is a shell the agent ran, and 9999 is unrelated.
 const capturedPSTable = `    0     0
     1     0
@@ -209,13 +209,13 @@ func freebsdSelfCtx(t *testing.T, test bool, servicePID string, pid int) (*exec.
 	c := newCtx(test)
 	rec := &exec.RecordingRunner{
 		Responses: map[string]exec.Result{
-			"service halite_node status":   {Stdout: "halite_node is running as pid " + servicePID + ".\n"},
-			"ps -ax -o pid= -o ppid=":      {Stdout: capturedPSTable},
-			"service halite_node rcvar":    {Stdout: "halite_node_enable=\"YES\"\n"},
-			"service halite_node enabled":  {},
-			"service halite_node restart":  {},
-			"service halite_node reload":   {},
-			"service halite_node onestart": {},
+			"service halostat_node status":   {Stdout: "halostat_node is running as pid " + servicePID + ".\n"},
+			"ps -ax -o pid= -o ppid=":        {Stdout: capturedPSTable},
+			"service halostat_node rcvar":    {Stdout: "halostat_node_enable=\"YES\"\n"},
+			"service halostat_node enabled":  {},
+			"service halostat_node restart":  {},
+			"service halostat_node reload":   {},
+			"service halostat_node onestart": {},
 		},
 	}
 	c.Runner = rec
@@ -247,7 +247,7 @@ func TestAWatchOnTheServiceRunningThisProcessIsRefused(t *testing.T) {
 		// through its ancestry as well as directly.
 		for _, pid := range []int{266, 4100} {
 			c, rec := freebsdSelfCtx(t, test, "266", pid)
-			res, err := New().States.CallWatch(c, "service.running", value.MapOf("name", "halite_node"))
+			res, err := New().States.CallWatch(c, "service.running", value.MapOf("name", "halostat_node"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -260,7 +260,7 @@ func TestAWatchOnTheServiceRunningThisProcessIsRefused(t *testing.T) {
 				// the two differ and the message must not borrow the
 				// worse one.
 				"the service would stay down, because the restart runs as a child of this process",
-				"daemon -f /bin/sh -c 'sleep 30; service halite_node restart'",
+				"daemon -f /bin/sh -c 'sleep 30; service halostat_node restart'",
 				"without a `watch`",
 			} {
 				if !strings.Contains(res.Comment, want) {
@@ -277,19 +277,19 @@ func TestAWatchOnTheServiceRunningThisProcessIsRefused(t *testing.T) {
 }
 
 // And the same service watched from a process that is not under it --
-// `halite-node state apply --local`, or the agent restarting some other
+// `halostat-node state apply --local`, or the agent restarting some other
 // service -- goes ahead. A guard that refused this would be worse than
 // none: the restart is safe and is the point of `watch`.
 func TestAWatchOnAServiceThisProcessIsNotUnderStillRestarts(t *testing.T) {
 	c, rec := freebsdSelfCtx(t, false, "266", 9999)
-	res, err := New().States.CallWatch(c, "service.running", value.MapOf("name", "halite_node"))
+	res, err := New().States.CallWatch(c, "service.running", value.MapOf("name", "halostat_node"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if res.Result == nil || !*res.Result {
 		t.Fatalf("result = %v (%s), want true", res.Result, res.Comment)
 	}
-	if !containsCommand(rec.RanCommands(), "service halite_node restart") {
+	if !containsCommand(rec.RanCommands(), "service halostat_node restart") {
 		t.Fatalf("it did not restart: %q", rec.RanCommands())
 	}
 }
@@ -312,7 +312,7 @@ func TestTheServiceFunctionsThatStopThisProcessAreRefused(t *testing.T) {
 	r := New()
 	for function, wantRefusal := range refused {
 		c, _ := freebsdSelfCtx(t, false, "266", 266)
-		_, err := r.Exec.Call(c, function, value.MapOf("name", "halite_node"))
+		_, err := r.Exec.Call(c, function, value.MapOf("name", "halostat_node"))
 		if wantRefusal {
 			if err == nil {
 				t.Errorf("%s: no error, want the self-action refusal", function)

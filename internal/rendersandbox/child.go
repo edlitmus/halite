@@ -7,14 +7,14 @@ import (
 	"io"
 	"strconv"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // The child half of the sandbox.
 //
-// `Serve` is what `halite-node render-sandbox` runs. It reads render
+// `Serve` is what `halostat-node render-sandbox` runs. It reads render
 // requests on stdin and writes answers on stdout, and it is the only
 // thing in this process: no configuration is loaded, no key is read, no
 // socket is opened, and the environment it was given holds one variable.

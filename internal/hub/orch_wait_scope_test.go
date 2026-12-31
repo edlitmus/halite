@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A wait_for_event step matches only an event its caller may see. It read
@@ -37,15 +37,15 @@ bindings:
 	o := &orchRunner{server: l.server, principal: "cert:CN=rita"}
 	done := make(chan states.Result, 1)
 	go func() {
-		res, _ := o.waitForEvent(&exec.Context{Ctx: ctx}, value.MapOf("name", "halite/test/deploy"))
+		res, _ := o.waitForEvent(&exec.Context{Ctx: ctx}, value.MapOf("name", "halostat/test/deploy"))
 		done <- res
 	}()
 
 	var res states.Result
 	eventually(t, "the step to match an event", func() bool {
 		// db1's first, every time: an unfiltered read matches it.
-		l.server.emit("halite/test/deploy", "db1.example", map[string]any{"from": "db1"})
-		l.server.emit("halite/test/deploy", "web1.example", map[string]any{"from": "web1"})
+		l.server.emit("halostat/test/deploy", "db1.example", map[string]any{"from": "db1"})
+		l.server.emit("halostat/test/deploy", "web1.example", map[string]any{"from": "web1"})
 		select {
 		case res = <-done:
 			return true

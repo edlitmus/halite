@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"runtime"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The kqueue beacon is FreeBSD and macOS only; the registry's Platforms

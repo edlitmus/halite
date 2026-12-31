@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `openssl_cert`, driven end to end against the real openssl on the
@@ -73,9 +73,9 @@ func liveOpenSSLSetup(t *testing.T) liveOpenSSL {
 	csr := filepath.Join(dir, "leaf.csr")
 	for _, argv := range [][]string{
 		{"openssl", "req", "-x509", "-newkey", "rsa:2048", "-keyout", l.key, "-out", l.ca,
-			"-days", "1", "-nodes", "-subj", "/CN=halite test CA"},
+			"-days", "1", "-nodes", "-subj", "/CN=halostat test CA"},
 		{"openssl", "req", "-newkey", "rsa:2048", "-keyout", l.lkey, "-out", csr,
-			"-nodes", "-subj", "/CN=leaf.halite.test"},
+			"-nodes", "-subj", "/CN=leaf.halostat.test"},
 		{"openssl", "x509", "-req", "-in", csr, "-CA", l.ca, "-CAkey", l.key,
 			"-CAcreateserial", "-out", l.leaf, "-days", "1"},
 	} {
@@ -214,10 +214,10 @@ func TestTheChainThisHostPrintsIsTheOneThisModuleReads(t *testing.T) {
 	}
 	leaf := chain[0].(*value.Map)
 	ca := chain[1].(*value.Map)
-	if subject, _ := leaf.GetString("subject"); !strings.Contains(subject.(string), "leaf.halite.test") {
+	if subject, _ := leaf.GetString("subject"); !strings.Contains(subject.(string), "leaf.halostat.test") {
 		t.Errorf("the leaf's subject read as %q", subject)
 	}
-	if subject, _ := ca.GetString("subject"); !strings.Contains(subject.(string), "halite test CA") {
+	if subject, _ := ca.GetString("subject"); !strings.Contains(subject.(string), "halostat test CA") {
 		t.Errorf("the CA's subject read as %q", subject)
 	}
 	// The CA came from -CAfile, so openssl marks it trusted and the leaf
@@ -249,7 +249,7 @@ func TestAPKCS12BundleThisModuleWritesIsOneOpenSSLReads(t *testing.T) {
 	create.Set("private_key", l.lkey)
 	create.Set("ca_certs", l.ca)
 	create.Set("password", passphrase)
-	create.Set("friendly_name", "halite-leaf")
+	create.Set("friendly_name", "halostat-leaf")
 
 	// PKCS#12 predates every KDF FIPS approves, and its MAC is keyed by
 	// PKCS12KDF -- which is therefore absent from OpenSSL 3's FIPS
@@ -305,7 +305,7 @@ func TestAPKCS12BundleThisModuleWritesIsOneOpenSSLReads(t *testing.T) {
 	}
 	got := l.call(t, "openssl_cert.pkcs12_info", read)
 
-	if name, _ := got.GetString("friendly_name"); name != "halite-leaf" {
+	if name, _ := got.GetString("friendly_name"); name != "halostat-leaf" {
 		t.Errorf("the friendly name read back as %q", name)
 	}
 	// The leaf and the CA both went in, so both come out.
@@ -315,7 +315,7 @@ func TestAPKCS12BundleThisModuleWritesIsOneOpenSSLReads(t *testing.T) {
 	subjects, _ := got.GetString("subjects")
 	var found bool
 	for _, s := range subjects.([]any) {
-		if strings.Contains(s.(string), "leaf.halite.test") {
+		if strings.Contains(s.(string), "leaf.halostat.test") {
 			found = true
 		}
 	}
@@ -405,7 +405,7 @@ func TestARealRevocationListIsReadByThisModule(t *testing.T) {
 	out := l.call(t, "openssl_cert.crl_info", args)
 
 	issuer, _ := out.GetString("issuer")
-	if !strings.Contains(issuer.(string), "halite test CA") {
+	if !strings.Contains(issuer.(string), "halostat test CA") {
 		t.Errorf("the issuer read as %q", issuer)
 	}
 	for _, field := range []string{"last_update", "next_update", "crl_number"} {

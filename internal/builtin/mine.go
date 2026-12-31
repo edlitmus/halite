@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerMine installs the mine functions of SPEC section 19.5.

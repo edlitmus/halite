@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `udev`, read against the real udev database on the machine running
@@ -85,8 +85,8 @@ func TestLiveUdevControlAsRoot(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this trigger a real udev event and reload the daemon's rules")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this trigger a real udev event and reload the daemon's rules")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("udevadm trigger and control --reload both need root")

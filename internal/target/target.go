@@ -18,9 +18,9 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fnmatch"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Kind names a target type. The flags are Salt's, so operator muscle
@@ -854,7 +854,7 @@ func globMatch(pattern, s string) bool {
 //     run of zero groups compressed, the first on a tie, a single zero
 //     group left alone, a mapped address dotted -- and the capture has a
 //     row for each of those that a grain could spell differently.
-//     A grain written in a non-canonical form, which halite's own grain
+//     A grain written in a non-canonical form, which halostat's own grain
 //     collector never writes, is therefore not found by address, only by
 //     network; that is what Salt does too.
 //

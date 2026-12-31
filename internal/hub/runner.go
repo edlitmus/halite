@@ -10,12 +10,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // RunnerContext is what a runner is given: the hub it runs on, who
@@ -118,7 +118,7 @@ type RunnerModule struct {
 // A runner runs on the hub with the hub's whole reach. Salt grants one
 // with no target at all -- `spec_check` in salt/utils/minions.py consults
 // none for `@runner` -- so a grant of `pillar.show_pillar` there reads
-// any node's pillar whatever the caller's other rules name. halite
+// any node's pillar whatever the caller's other rules name. halostat
 // confines a runner to the nodes the targets of the rules granting it
 // cover (policy.Scope), and what that means depends on the runner, so
 // each says.
@@ -463,7 +463,7 @@ func (s *Server) finishRunner(jid job.ID, call RunnerCall, started time.Time, re
 //
 // `net/http` recovers a handler's panic for the request and nothing else, so a
 // runner that panicked left what `CallRunner` had already written: the
-// `halite/run/<jid>/new` event, and a job record in the state `dispatched`
+// `halostat/run/<jid>/new` event, and a job record in the state `dispatched`
 // that nothing would ever close, with no `ret` event and no return. The caller
 // got a dropped connection. It is now a failed run like any other -- the `ret`
 // event, the return recorded as the failure it was, the caller told -- and the

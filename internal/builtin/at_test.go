@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // atqSampleFixture is built from the printf format string this project
@@ -228,7 +228,7 @@ func TestAtShowArgvIsAtDashC(t *testing.T) {
 func TestAtScriptWithIdentifierPutsTheMarkerOnItsOwnFirstLine(t *testing.T) {
 	script := atScriptWithIdentifier("backup-job", "/usr/local/bin/backup.sh")
 	lines := strings.Split(script, "\n")
-	if lines[0] != "#HALITE_AT_IDENTIFIER: backup-job" {
+	if lines[0] != "#HALOSTAT_AT_IDENTIFIER: backup-job" {
 		t.Errorf("first line = %q", lines[0])
 	}
 	if !strings.Contains(script, "/usr/local/bin/backup.sh") {
@@ -278,7 +278,7 @@ func TestAtFindByIdentifierMatchesTheMarkerLine(t *testing.T) {
 	showKey := (exec.Command{Argv: []string{"at", "-c", "5"}}).String()
 	c := atTestCtx(map[string]exec.Result{
 		listKey: {Stdout: atqFixtureForThisPlatform()},
-		showKey: {Stdout: "#!/bin/sh\n#HALITE_AT_IDENTIFIER: nightly-backup\ncd /\nbackup.sh\n"},
+		showKey: {Stdout: "#!/bin/sh\n#HALOSTAT_AT_IDENTIFIER: nightly-backup\ncd /\nbackup.sh\n"},
 	})
 	job, found, err := atFindByIdentifier(c, "nightly-backup")
 	if err != nil {
@@ -308,7 +308,7 @@ func TestAtPresentSkipsWhenAlreadyQueued(t *testing.T) {
 	showKey := (exec.Command{Argv: []string{"at", "-c", "5"}}).String()
 	c := atTestCtx(map[string]exec.Result{
 		listKey: {Stdout: atqFixtureForThisPlatform()},
-		showKey: {Stdout: "#HALITE_AT_IDENTIFIER: nightly-backup\nbackup.sh\n"},
+		showKey: {Stdout: "#HALOSTAT_AT_IDENTIFIER: nightly-backup\nbackup.sh\n"},
 	})
 	result, err := atPresent(c, value.MapOf("name", "backup.sh", "timespec", "now + 1 hour", "identifier", "nightly-backup"))
 	if err != nil {
@@ -366,7 +366,7 @@ func TestAtAbsentRemovesTheMatchingJob(t *testing.T) {
 	rmKey := (exec.Command{Argv: []string{"atrm", "5"}}).String()
 	c := atTestCtx(map[string]exec.Result{
 		listKey: {Stdout: atqFixtureForThisPlatform()},
-		showKey: {Stdout: "#HALITE_AT_IDENTIFIER: nightly-backup\nbackup.sh\n"},
+		showKey: {Stdout: "#HALOSTAT_AT_IDENTIFIER: nightly-backup\nbackup.sh\n"},
 		rmKey:   {},
 	})
 	result, err := atAbsent(c, value.MapOf("name", "backup.sh", "identifier", "nightly-backup"))

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Target is one machine reachable over ssh.
@@ -147,6 +147,6 @@ func (t *Target) applyDefaults() {
 		// because /tmp is cleared on boot on many systems, and the
 		// whole point of the cache is that the second run skips the
 		// transfer.
-		t.ThinDir = "/var/tmp/halite-thin"
+		t.ThinDir = "/var/tmp/halostat-thin"
 	}
 }

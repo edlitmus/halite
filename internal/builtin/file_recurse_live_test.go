@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `file.recurse` copies a nested tree, against a real local file server.

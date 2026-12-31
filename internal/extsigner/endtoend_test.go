@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/ext"
-	"github.com/edlitmus/halite/internal/bridge"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/ext"
+	"github.com/halostat/halostat/internal/bridge"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // The whole chain, with nothing faked: the real reference extension
@@ -69,7 +69,7 @@ func signerRoundTrip(t *testing.T, exe string, curve elliptic.Curve) {
 		Path:    exe,
 		Kind:    ext.KindSigner,
 		WorkDir: t.TempDir(),
-		Env:     append(os.Environ(), "HALITE_EXT_SIGNER_KEY_FILE="+keyPath),
+		Env:     append(os.Environ(), "HALOSTAT_EXT_SIGNER_KEY_FILE="+keyPath),
 	})
 	if err != nil {
 		t.Fatalf("starting the extension: %v", err)
@@ -138,7 +138,7 @@ func TestSignerExtensionRefusesWithoutAKeyFile(t *testing.T) {
 		Path:    exe,
 		Kind:    ext.KindSigner,
 		WorkDir: t.TempDir(),
-		// HALITE_EXT_SIGNER_KEY_FILE deliberately absent.
+		// HALOSTAT_EXT_SIGNER_KEY_FILE deliberately absent.
 		Env: os.Environ(),
 	})
 	if err == nil {
@@ -157,7 +157,7 @@ var (
 func buildSignerExtension(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "halite-ext-signer-*")
+		dir, err := os.MkdirTemp("", "halostat-ext-signer-*")
 		if err != nil {
 			buildErr = err
 			return
@@ -167,7 +167,7 @@ func buildSignerExtension(t *testing.T) string {
 			name += ".exe"
 		}
 		signerExePath = filepath.Join(dir, name)
-		build := exec.Command("go", "build", "-o", signerExePath, "../../cmd/halite-ext-signer-local")
+		build := exec.Command("go", "build", "-o", signerExePath, "../../cmd/halostat-ext-signer-local")
 		build.Stderr = os.Stderr
 		buildErr = build.Run()
 	})
@@ -199,7 +199,7 @@ func TestTheReferenceSignerRefusesAP256Key(t *testing.T) {
 		Path:    exe,
 		Kind:    ext.KindSigner,
 		WorkDir: t.TempDir(),
-		Env:     append(os.Environ(), "HALITE_EXT_SIGNER_KEY_FILE="+keyPath),
+		Env:     append(os.Environ(), "HALOSTAT_EXT_SIGNER_KEY_FILE="+keyPath),
 	})
 	if err == nil {
 		proc.Close()

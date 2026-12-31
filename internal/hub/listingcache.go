@@ -4,7 +4,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/halostat/halostat/internal/fileserver"
 )
 
 // listingCacheFor is how long a file listing is answered from memory.

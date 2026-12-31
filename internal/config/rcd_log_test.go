@@ -23,12 +23,12 @@ func TestEveryRcScriptRefusesALogThatIsALinkAndNeverFollowsOne(t *testing.T) {
 	if err != nil {
 		t.Skip("no sh on PATH to run the rc scripts with")
 	}
-	for _, script := range []string{"halite_hub", "halite_api", "halite_node"} {
+	for _, script := range []string{"halostat_hub", "halostat_api", "halostat_node"} {
 		src, err := os.ReadFile(filepath.Join("..", "..", "contrib", "rc.d", script))
 		if err != nil {
 			t.Fatal(err)
 		}
-		fn := shellFunction(t, string(src), "halite_prepare_log")
+		fn := shellFunction(t, string(src), "halostat_prepare_log")
 		run := func(logfile string) (string, error) {
 			rec := filepath.Join(t.TempDir(), "calls")
 			harness := strings.Join([]string{
@@ -36,7 +36,7 @@ func TestEveryRcScriptRefusesALogThatIsALinkAndNeverFollowsOne(t *testing.T) {
 				`chown() { printf 'chown %s\n' "$*" >> '` + rec + `'; }`,
 				`install() { printf 'install %s\n' "$*" >> '` + rec + `'; }`,
 				fn,
-				`halite_prepare_log '` + logfile + `' halite`,
+				`halostat_prepare_log '` + logfile + `' halostat`,
 			}, "\n")
 			out, err := exec.Command(sh, "-c", harness).CombinedOutput()
 			calls, _ := os.ReadFile(rec)
@@ -67,11 +67,11 @@ func TestEveryRcScriptRefusesALogThatIsALinkAndNeverFollowsOne(t *testing.T) {
 		if err := os.WriteFile(plain, nil, 0o640); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := run(plain); err != nil || !strings.Contains(got, "chown -h halite "+plain) {
+		if got, err := run(plain); err != nil || !strings.Contains(got, "chown -h halostat "+plain) {
 			t.Errorf("%s: an existing log was not given to the account with chown -h: %v\n%s", script, err, got)
 		}
 		missing := filepath.Join(dir, "new.log")
-		if got, err := run(missing); err != nil || !strings.Contains(got, "install -o halite -m 0640 /dev/null "+missing) {
+		if got, err := run(missing); err != nil || !strings.Contains(got, "install -o halostat -m 0640 /dev/null "+missing) {
 			t.Errorf("%s: a missing log was not created for the account: %v\n%s", script, err, got)
 		}
 	}

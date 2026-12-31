@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `file.append` with a trailing newline in `text` converges.
@@ -14,13 +14,13 @@ import (
 // # Why this is not an exotic input
 //
 // A YAML block scalar always ends in a newline. Checked against this
-// project's own parser: `text: |\n  Managed by halite\n` yields
-// `"Managed by halite\n"`. So the ordinary spelling
+// project's own parser: `text: |\n  Managed by halostat\n` yields
+// `"Managed by halostat\n"`. So the ordinary spelling
 //
 //	/etc/motd:
 //	  file.append:
 //	    - text: |
-//	        Managed by halite
+//	        Managed by halostat
 //
 // hands the state one line with a newline inside it.
 //
@@ -41,7 +41,7 @@ func TestFileAppendConvergesWithATrailingNewline(t *testing.T) {
 	apply := func() string {
 		t.Helper()
 		if _, err := r.States.Call(newCtx(false), "file.append",
-			value.MapOf("name", path, "text", []any{"Managed by halite\n"})); err != nil {
+			value.MapOf("name", path, "text", []any{"Managed by halostat\n"})); err != nil {
 			t.Fatal(err)
 		}
 		body, err := os.ReadFile(path)
@@ -57,7 +57,7 @@ func TestFileAppendConvergesWithATrailingNewline(t *testing.T) {
 		t.Errorf("a second run changed the file, so this state never converges:\n"+
 			"after one run:  %q\nafter two runs: %q", first, second)
 	}
-	if n := strings.Count(second, "Managed by halite"); n != 1 {
+	if n := strings.Count(second, "Managed by halostat"); n != 1 {
 		t.Errorf("the line appears %d times after two runs, want 1:\n%q", n, second)
 	}
 }
@@ -66,7 +66,7 @@ func TestFileAppendConvergesWithATrailingNewline(t *testing.T) {
 //
 // One fix for four entry points, so all four are checked: a fix applied to
 // the state and not to `file.append`'s execution form would leave the
-// churn reachable from `halite-node call`.
+// churn reachable from `halostat-node call`.
 func TestPrependAndTheExecFormsConvergeToo(t *testing.T) {
 	r := New()
 	dir := t.TempDir()

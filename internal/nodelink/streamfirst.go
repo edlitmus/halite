@@ -5,7 +5,7 @@ import (
 	"errors"
 	"sync/atomic"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // StreamFirst posts returns on a node's subscribe stream's own client, and

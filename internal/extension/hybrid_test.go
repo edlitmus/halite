@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // hybridKey makes a hybrid signing key the way `extensions key create`

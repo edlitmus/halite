@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A kill stops a batch: no slice is sent after it. The batch loop kept

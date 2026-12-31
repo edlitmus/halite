@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/chaos"
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/chaos"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // SPEC 31's chaos layer, the scenarios that live in the hub.
@@ -337,7 +337,7 @@ func TestChaosClockSkew(t *testing.T) {
 
 	// And said so. A node that comes back to find nothing happened, and
 	// no reason why, is the failure SPEC 9.5 is explicit about.
-	tag := "halite/job/" + res.JID + "/expired"
+	tag := "halostat/job/" + res.JID + "/expired"
 	waitFor(t, 5*time.Second, "the expiry event", func() bool {
 		events, _, err := l.server.Events.Read(eventbus.Earliest, []string{tag}, 10)
 		return err == nil && len(events) > 0
@@ -563,14 +563,14 @@ func TestChaosASubscriberThatFellBehindIsRefusedByName(t *testing.T) {
 
 	// An offset handed out early, then pruned from under its holder.
 	first, err := bus.Append(&eventbus.Event{
-		Tag: "halite/chaos/first", Data: map[string]any{"pad": strings.Repeat("z", 64)},
+		Tag: "halostat/chaos/first", Data: map[string]any{"pad": strings.Repeat("z", 64)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 200; i++ {
 		if _, err := bus.Append(&eventbus.Event{
-			Tag:  "halite/chaos/churn",
+			Tag:  "halostat/chaos/churn",
 			Data: map[string]any{"n": i, "pad": strings.Repeat("z", 64)},
 		}); err != nil {
 			t.Fatal(err)
@@ -633,11 +633,11 @@ func TestChaosAReactorThatFellBehindResumesAtTheOldest(t *testing.T) {
 record_it:
   runner.event.send:
     - args:
-        tag: halite/audit/saw_it
+        tag: halostat/audit/saw_it
 `,
 	}, `
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls:
       - $DIR/audit.sls
     principal: 'cert:CN=ed'
@@ -650,14 +650,14 @@ reactor:
 	bus.MaxBytes = 2048
 
 	stale, err := bus.Append(&eventbus.Event{
-		Tag: "halite/chaos/stale", Data: map[string]any{"pad": strings.Repeat("q", 64)},
+		Tag: "halostat/chaos/stale", Data: map[string]any{"pad": strings.Repeat("q", 64)},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	for i := 0; i < 200; i++ {
 		if _, err := bus.Append(&eventbus.Event{
-			Tag:  "halite/chaos/churn",
+			Tag:  "halostat/chaos/churn",
 			Data: map[string]any{"n": i, "pad": strings.Repeat("q", 64)},
 		}); err != nil {
 			t.Fatal(err)
@@ -689,10 +689,10 @@ reactor:
 	// And it said so. A reaction that did not happen leaves no other
 	// trace, and this is the only moment anything knows it did not.
 	waitFor(t, 10*time.Second, "the reactor's lag event", func() bool {
-		events, _, err := bus.Read(eventbus.Earliest, []string{"halite/reactor/lag"}, 10)
+		events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/reactor/lag"}, 10)
 		return err == nil && len(events) > 0
 	})
-	events, _, err := bus.Read(eventbus.Earliest, []string{"halite/reactor/lag"}, 10)
+	events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/reactor/lag"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

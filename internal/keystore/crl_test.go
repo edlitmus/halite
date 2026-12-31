@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // parsedCRL signs a list and reads it back the way any other reader does.

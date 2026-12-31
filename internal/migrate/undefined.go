@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
 )
 
 // auditUndefined reports every name a template reads that nothing

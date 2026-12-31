@@ -3,9 +3,9 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/wintask"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/wintask"
 )
 
 // The Windows half of win_task. internal/wintask holds the scheduler

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `system`, against the real tools on the real FreeBSD host this was

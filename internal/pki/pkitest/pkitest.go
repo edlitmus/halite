@@ -22,7 +22,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // P256Key is a new P-256 private key.
@@ -36,7 +36,7 @@ func P256Key(t testing.TB) crypto.Signer {
 }
 
 // WriteP256CAKey writes a P-256 key as files' ca.key, so that the next
-// CreateCA there -- or the next `halite-hub serve`, which calls it --
+// CreateCA there -- or the next `halostat-hub serve`, which calls it --
 // finishes a P-256 CA over it.
 func WriteP256CAKey(t testing.TB, files pki.Files) {
 	t.Helper()

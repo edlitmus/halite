@@ -4,7 +4,7 @@ import (
 	"crypto/tls"
 	"sync/atomic"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // ServingCert is the certificate the hub presents, which its renewal
@@ -20,7 +20,7 @@ import (
 // certificate something else renews. The hub renews this one itself and
 // knows when it has, and what it serves is not the file: it carries the
 // enrollment CA after the leaf, which a node enrolling for the first
-// time checks its pinned fingerprint against (withCA in cmd/halite-hub).
+// time checks its pinned fingerprint against (withCA in cmd/halostat-hub).
 //
 // It holds two: the P-384 pair every client can verify, and, on a hub
 // with an ML-DSA-87 CA, the ML-DSA-87 pair under it, which is shown only

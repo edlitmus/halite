@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // event.replay hands its caller's `from` to the bus, and a segment below 1
@@ -19,13 +19,13 @@ func TestEventReplayRefusesANegativeOffsetAtOnce(t *testing.T) {
 	l := newLab(t).withJobs(t).withEvents(t)
 	l.server.Policy = runnerScopePolicy(t)
 	alice := l.operator(t, "alice")
-	l.server.emit("halite/node/web1.example/note", "", map[string]any{"i": 1})
+	l.server.emit("halostat/node/web1.example/note", "", map[string]any{"i": 1})
 
 	for _, from := range []string{"-9223372036854775808:0", "-1:0", "0:0"} {
 		start := time.Now()
 		res, err := alice.Runner(context.Background(), transport.RunnerRequest{
 			Fun:   "event.replay",
-			Kwarg: map[string]any{"tag": "halite/**", "from": from, "limit": 5},
+			Kwarg: map[string]any{"tag": "halostat/**", "from": from, "limit": 5},
 		})
 		took := time.Since(start)
 		if took > 5*time.Second {

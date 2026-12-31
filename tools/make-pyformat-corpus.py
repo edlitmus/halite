@@ -1,7 +1,7 @@
 """Generate internal/template/testdata/pyformat/{format,str}.tsv.
 
 Python's own answers for its format-specification mini-language and for
-str() of a float, which halite's str.format and float rendering are held
+str() of a float, which halostat's str.format and float rendering are held
 to (internal/template/pyformat.go). The cases are random, from a fixed
 seed, over values chosen for the edges: ties, signed zeros, infinities,
 NaN, values a float cannot hold exactly, and specs with every field.

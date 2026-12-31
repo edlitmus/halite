@@ -5,10 +5,10 @@ import (
 	"reflect"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerTest installs the test module. It changes nothing, which is what
@@ -42,12 +42,12 @@ func registerTest(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "test", Function: "version",
-				Doc:      "Return this node's halite version.",
+				Doc:      "Return this node's halostat version.",
 				TestMode: signature.TestNotApplicable,
 				Section:  "15.2",
 			},
 			Fn: func(c *exec.Context, args *value.Map) (any, error) {
-				v, _ := c.Grains.Get("haliteversion")
+				v, _ := c.Grains.Get("halostatversion")
 				return v, nil
 			},
 		},
@@ -221,14 +221,14 @@ func registerTest(r *Registries) {
 // listen reaction goes to mod_watch directly. Salt's test.mod_watch
 // succeeds with "Watch statement fired." and lists the watched states
 // that changed, and `result`, `comment` and `changes` written on the
-// state replace those. halite's test states had no mod_watch, so a
+// state replace those. halostat's test states had no mod_watch, so a
 // fired watch ran the state as if nothing had: captured from Salt
 // 3006.28 and 3008.3, `watch_in: [sls: g1]` from a state with changes
 // made g1's unchanged state report "Watch statement fired." and
-// {"Requisites with changes": ["test: a"]}, where halite reported it
+// {"Requisites with changes": ["test: a"]}, where halostat reported it
 // had done nothing. DIVERGENCE 5.478.
 //
-// Salt's mod_watch sees only what was written on the state; halite's
+// Salt's mod_watch sees only what was written on the state; halostat's
 // arguments arrive bound, defaults filled in, so a value equal to its
 // parameter's default is read as not written. fail_without_changes's
 // default comment would otherwise replace "Watch statement fired.", and

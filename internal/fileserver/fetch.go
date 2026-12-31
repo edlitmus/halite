@@ -7,11 +7,11 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // Fetcher adapts a roots file server to the interface a module uses to
-// resolve a halite:// or salt:// source.
+// resolve a halostat:// or salt:// source.
 //
 // On a node talking to a hub the fetch is a transfer that is verified
 // against the manifest hash and written atomically; against local roots it

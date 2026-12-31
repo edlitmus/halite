@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"sort"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // dispatchAdapter presents the module registry to a template as `salt`.

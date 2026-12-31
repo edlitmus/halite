@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // paddedRequest is a valid node CSR carrying an extension of pad bytes,
@@ -52,7 +52,7 @@ func TestAnOversizedCSRIsRefusedAndNotStored(t *testing.T) {
 		t.Errorf("the oversized CSR left a record: %v", err)
 	}
 
-	// A real node's CSR, at both key sizes halite-node makes, is well
+	// A real node's CSR, at both key sizes halostat-node makes, is well
 	// inside the bound.
 	for _, alg := range []pki.KeyAlgorithm{pki.ECDSAP384, pki.ECDSAP384} {
 		key, err := pki.GenerateKey(alg)

@@ -11,7 +11,7 @@ import (
 func directoryWith(t *testing.T) *fakeDirectory {
 	t.Helper()
 	d := newFakeDirectory(t)
-	d.user("cn=halite,ou=services,dc=example,dc=com", "service-pw")
+	d.user("cn=halostat,ou=services,dc=example,dc=com", "service-pw")
 	d.user("uid=ed,ou=people,dc=example,dc=com", "hunter2")
 	d.entry(Entry{
 		DN: "uid=ed,ou=people,dc=example,dc=com",
@@ -32,7 +32,7 @@ func clientFor(t *testing.T, d *fakeDirectory, adjust func(*Config)) *Client {
 	cfg := Config{
 		Address: d.address(), TLS: TLSLDAPS, CAFile: caFile(t),
 		ServerName:        "127.0.0.1",
-		BindDN:            "cn=halite,ou=services,dc=example,dc=com",
+		BindDN:            "cn=halostat,ou=services,dc=example,dc=com",
 		BindPassword:      "service-pw",
 		UserBaseDN:        "ou=people,dc=example,dc=com",
 		UserFilter:        "(uid=%s)",
@@ -265,7 +265,7 @@ func TestAGroupCycleTerminates(t *testing.T) {
 func TestStartTLSUpgradesAndARefusalIsNotIgnored(t *testing.T) {
 	d := newFakeDirectory(t)
 	d.configure(func(f *fakeDirectory) { f.plain = true })
-	d.user("cn=halite,ou=services,dc=example,dc=com", "service-pw")
+	d.user("cn=halostat,ou=services,dc=example,dc=com", "service-pw")
 	d.user("uid=ed,ou=people,dc=example,dc=com", "hunter2")
 	d.entry(Entry{
 		DN:         "uid=ed,ou=people,dc=example,dc=com",
@@ -354,7 +354,7 @@ func TestAMisconfigurationIsRefusedAtStartup(t *testing.T) {
 // (finding 83 of the 2026-12-10 audit).
 func TestAGroupOutsideTheGroupBaseGrantsNothing(t *testing.T) {
 	d := newFakeDirectory(t)
-	d.user("cn=halite,ou=services,dc=example,dc=com", "service-pw")
+	d.user("cn=halostat,ou=services,dc=example,dc=com", "service-pw")
 	d.user("uid=mallory,ou=people,dc=example,dc=com", "hunter2")
 	d.entry(Entry{
 		DN: "uid=mallory,ou=people,dc=example,dc=com",

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // **A receipt under a P-384 CA is signed over SHA-384** (DIVERGENCE

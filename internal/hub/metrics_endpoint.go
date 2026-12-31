@@ -4,9 +4,9 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // metricsExposition is GET /v1/metrics on the hub.

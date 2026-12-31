@@ -1,5 +1,5 @@
 #!/bin/sh
-# First boot for a halite lab instance: ${distro} (${family}).
+# First boot for a halostat lab instance: ${distro} (${family}).
 #
 # Closes: ${closes}
 #
@@ -32,16 +32,16 @@
 
 set -eu
 
-FACTS=/var/lib/halite-lab/facts
-READY=/var/lib/halite-lab/ready
+FACTS=/var/lib/halostat-lab/facts
+READY=/var/lib/halostat-lab/ready
 # Only the one row that converts its init uses this; it is here so that
 # every path this script writes is declared in one place.
-READY_SCRIPT=/etc/init.d/halite-lab-ready
-LOG=/var/log/halite-lab-bootstrap.log
+READY_SCRIPT=/etc/init.d/halostat-lab-ready
+LOG=/var/log/halostat-lab-bootstrap.log
 
-mkdir -p /var/lib/halite-lab
+mkdir -p /var/lib/halostat-lab
 exec >>"$LOG" 2>&1
-echo "=== halite lab bootstrap: ${distro} at $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
+echo "=== halostat lab bootstrap: ${distro} at $(date -u +%Y-%m-%dT%H:%M:%SZ) ==="
 
 : >"$FACTS"
 fact() { printf '%s=%s\n' "$1" "$2" >>"$FACTS"; }
@@ -196,7 +196,7 @@ fact go_version "$(/usr/local/go/bin/go version 2>&1 || echo unavailable)"
 echo "--- disabling password authentication"
 if [ -d /etc/ssh/sshd_config.d ]; then
     printf 'PasswordAuthentication no\nPermitRootLogin prohibit-password\n' \
-        >/etc/ssh/sshd_config.d/99-halite-lab.conf
+        >/etc/ssh/sshd_config.d/99-halostat-lab.conf
 else
     # Older and non-systemd images have no drop-in directory.
     sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication no/' /etc/ssh/sshd_config || true
@@ -268,7 +268,7 @@ case "${convert_init}" in
         cat >"$READY_SCRIPT" <<'READYSCRIPT'
 #!/bin/sh
 ### BEGIN INIT INFO
-# Provides:          halite-lab-ready
+# Provides:          halostat-lab-ready
 # Required-Start:    $all
 # Required-Stop:
 # Default-Start:     2 3 4 5
@@ -282,16 +282,16 @@ case "$1" in
         printf 'init_runlevel=%s\n' "$(runlevel 2>/dev/null)"
         printf 'init_conversion=%s\n' complete
         printf 'bootstrap_finished=%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    } >>/var/lib/halite-lab/facts
-    cp /var/lib/halite-lab/facts /var/lib/halite-lab/ready
-    update-rc.d -f halite-lab-ready remove >/dev/null 2>&1 || true
+    } >>/var/lib/halostat-lab/facts
+    cp /var/lib/halostat-lab/facts /var/lib/halostat-lab/ready
+    update-rc.d -f halostat-lab-ready remove >/dev/null 2>&1 || true
     rm -f "$0"
     ;;
 esac
 exit 0
 READYSCRIPT
         chmod 0755 "$READY_SCRIPT"
-        if ! update-rc.d halite-lab-ready defaults >/dev/null 2>&1; then
+        if ! update-rc.d halostat-lab-ready defaults >/dev/null 2>&1; then
             fact init_conversion "the ready script could not be enabled"
             echo "the post-reboot ready script could not be enabled" >&2
             exit 1

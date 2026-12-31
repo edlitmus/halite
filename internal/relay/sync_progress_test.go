@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // logged is the lines a relay logged, kept for a test to read while the

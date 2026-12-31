@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // Extension is a returner that runs out of process.

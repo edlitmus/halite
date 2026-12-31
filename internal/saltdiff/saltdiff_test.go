@@ -1,5 +1,5 @@
 // Package saltdiff holds SPEC section 31's differential gate: the same
-// state tree compiled by halite and by Salt, compared.
+// state tree compiled by halostat and by Salt, compared.
 //
 // SPEC 31 names this the primary correctness gate, on the reasoning that
 // no amount of unit testing establishes that an existing tree means the
@@ -10,9 +10,9 @@
 // quietly for that reason:
 //
 //	python3 -m venv /tmp/salt && /tmp/salt/bin/pip install salt
-//	HALITE_SALT_CALL=/tmp/salt/bin/salt-call go test ./internal/saltdiff/
+//	HALOSTAT_SALT_CALL=/tmp/salt/bin/salt-call go test ./internal/saltdiff/
 //
-// Set HALITE_SALTDIFF_REGEN=1 to print the deviation table.
+// Set HALOSTAT_SALTDIFF_REGEN=1 to print the deviation table.
 package saltdiff
 
 import (
@@ -26,14 +26,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/builtin"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 const nodeID = "saltdiff"
@@ -61,7 +61,7 @@ type deviation struct {
 // (DIVERGENCE 5.774). Its one row was for 3006 and 3007, which applied
 // the reversed requisites (`require_in` and its siblings) at run time, so
 // show_lowstate did not carry them; 3008 resolves them into the low
-// state, as halite does. A difference the gate finds is added here, with
+// state, as halostat does. A difference the gate finds is added here, with
 // the release it was observed under.
 var deviations = []deviation{}
 
@@ -99,13 +99,13 @@ func saltVersion(t *testing.T, saltcall string) string {
 // saltCall finds an installed salt-call, or says why the gate cannot run.
 func saltCall(t *testing.T) string {
 	t.Helper()
-	if p := os.Getenv("HALITE_SALT_CALL"); p != "" {
+	if p := os.Getenv("HALOSTAT_SALT_CALL"); p != "" {
 		return p
 	}
 	p, err := exec.LookPath("salt-call")
 	if err != nil {
 		t.Skip("Salt differential skipped: salt-call not found. " +
-			"Set HALITE_SALT_CALL to one, or `pip install salt` into a virtualenv. " +
+			"Set HALOSTAT_SALT_CALL to one, or `pip install salt` into a virtualenv. " +
 			"SPEC 31 calls this the primary correctness gate, so a skip here is a gap, not a pass.")
 	}
 	requireVisibleTempDir(t, p)
@@ -210,8 +210,8 @@ func saltPillar(t *testing.T, saltcall string, tree corpusTree) map[string]any {
 	return wrapper.Local
 }
 
-// halitePillar compiles the same pillar with halite.
-func halitePillar(t *testing.T, tree corpusTree) *value.Map {
+// halostatPillar compiles the same pillar with halostat.
+func halostatPillar(t *testing.T, tree corpusTree) *value.Map {
 	t.Helper()
 	g, _ := grains.Collect(grains.Options{NodeID: tree.id})
 
@@ -228,7 +228,7 @@ func halitePillar(t *testing.T, tree corpusTree) *value.Map {
 		Config: pillar.Config{
 			Env: "base", NodeID: tree.id, Grains: g,
 			ConfigValues: value.NewMap(0), Undefined: template.Strict, Local: true,
-			// Salt lets a pillar top target on any grain; halite requires
+			// Salt lets a pillar top target on any grain; halostat requires
 			// the grain to be named in pillar_trusted_grains, which is a
 			// recorded divergence rather than a difference to discover
 			// here. The corpus names what it targets on so that the two
@@ -243,12 +243,12 @@ func halitePillar(t *testing.T, tree corpusTree) *value.Map {
 	return compiledPillar.Pillar
 }
 
-// haliteLowstate compiles the same tree with halite.
-func haliteLowstate(t *testing.T, tree corpusTree) []*state.Chunk {
+// halostatLowstate compiles the same tree with halostat.
+func halostatLowstate(t *testing.T, tree corpusTree) []*state.Chunk {
 	t.Helper()
 	g, _ := grains.Collect(grains.Options{NodeID: tree.id})
 	registries := builtin.New()
-	pillarValues := halitePillar(t, tree)
+	pillarValues := halostatPillar(t, tree)
 	compiler := &state.Compiler{
 		Loader:   fileserver.NewRoots(map[string][]string{"base": {tree.states}}),
 		Registry: registries.States.Signatures(),
@@ -283,7 +283,7 @@ var saltMeta = map[string]bool{
 }
 
 // perStateOptions are arguments in Salt's schema and options in
-// halite's: SPEC 11.7 lifts them out of the module's arguments and the
+// halostat's: SPEC 11.7 lifts them out of the module's arguments and the
 // runner applies them, so comparing their spelling compares two
 // schemas rather than two behaviours. They are compared through what
 // they do — `timeout` bounds the module's context, `unless` gates the
@@ -295,7 +295,7 @@ var perStateOptions = map[string]bool{
 	"reload_modules": true, "aggregate": true,
 }
 
-// requisiteKeys are arguments in Salt's schema and structure in halite's.
+// requisiteKeys are arguments in Salt's schema and structure in halostat's.
 var requisiteKeys = map[string]bool{
 	"require": true, "watch": true, "onchanges": true, "onfail": true,
 	"prereq": true, "use": true, "listen": true,
@@ -311,7 +311,7 @@ func saltIdentity(c map[string]any) string {
 		c["__sls__"], c["__id__"], c["state"], c["fun"], c["name"])
 }
 
-func haliteIdentity(c *state.Chunk) string {
+func halostatIdentity(c *state.Chunk) string {
 	return fmt.Sprintf("%s/%s|%s.%s|%s", c.SLS, c.ID, c.State, c.Fun, c.Name)
 }
 
@@ -331,12 +331,12 @@ func saltArguments(c map[string]any) string {
 	return strings.Join(parts, ",")
 }
 
-func haliteArguments(c *state.Chunk) string {
+func halostatArguments(c *state.Chunk) string {
 	parts := []string{}
 	for _, e := range c.Args.Entries() {
 		k := value.KeyString(e.Key)
 		// `name` is part of the identity on both sides, and Salt keeps it
-		// outside the arguments where halite keeps it inside.
+		// outside the arguments where halostat keeps it inside.
 		if k == "name" || requisiteKeys[k] || perStateOptions[k] {
 			continue
 		}
@@ -346,7 +346,7 @@ func haliteArguments(c *state.Chunk) string {
 	return strings.Join(parts, ",")
 }
 
-// jsonShape converts halite's parsed values into the types encoding/json
+// jsonShape converts halostat's parsed values into the types encoding/json
 // would have produced, so that both sides go through one shape function.
 func jsonShape(v any) any {
 	switch t := v.(type) {
@@ -418,7 +418,7 @@ type corpusTree struct {
 }
 
 // trees returns the written corpus, plus any tree named by
-// HALITE_SALTDIFF_TREES.
+// HALOSTAT_SALTDIFF_TREES.
 //
 // SPEC 31 asks for "a corpus of real SLS and pillar trees from this
 // estate", and the written corpus is not that: it covers constructs,
@@ -426,7 +426,7 @@ type corpusTree struct {
 // where the surprises are. Pointing this at a real tree is the cheapest
 // finding-per-hour this project has.
 //
-//	HALITE_SALTDIFF_TREES=/srv/salt:/srv/pillar go test ./internal/saltdiff/
+//	HALOSTAT_SALTDIFF_TREES=/srv/salt:/srv/pillar go test ./internal/saltdiff/
 //
 // Several may be given, separated by commas. The pillar half is optional.
 func trees(t *testing.T) []corpusTree {
@@ -447,7 +447,7 @@ func trees(t *testing.T) []corpusTree {
 		out = append(out, corpusTree{name: e.Name(), states: dir, pillar: filepath.Join(dir, "pillar"), id: nodeID})
 	}
 
-	for _, spec := range strings.Split(os.Getenv("HALITE_SALTDIFF_TREES"), ",") {
+	for _, spec := range strings.Split(os.Getenv("HALOSTAT_SALTDIFF_TREES"), ",") {
 		spec = strings.TrimSpace(spec)
 		if spec == "" {
 			continue
@@ -479,23 +479,23 @@ func TestPillarMatchesSalt(t *testing.T) {
 		}
 		t.Run(tree.name, func(t *testing.T) {
 			theirs := saltPillar(t, saltcall, tree)
-			ours := halitePillar(t, tree)
+			ours := halostatPillar(t, tree)
 
 			for _, e := range ours.Entries() {
 				k := value.KeyString(e.Key)
 				got := shape(jsonShape(e.Val))
 				want, ok := theirs[k]
 				if !ok {
-					t.Errorf("halite's pillar has %q = %s; Salt's does not have the key", k, got)
+					t.Errorf("halostat's pillar has %q = %s; Salt's does not have the key", k, got)
 					continue
 				}
 				if w := shape(want); got != w {
-					t.Errorf("pillar %q:\nhalite: %s\nsalt:   %s", k, got, w)
+					t.Errorf("pillar %q:\nhalostat: %s\nsalt:   %s", k, got, w)
 				}
 			}
 			for k := range theirs {
 				if _, ok := ours.Get(k); !ok {
-					t.Errorf("Salt's pillar has %q and halite's does not", k)
+					t.Errorf("Salt's pillar has %q and halostat's does not", k)
 				}
 			}
 		})
@@ -526,7 +526,7 @@ func TestLowstateMatchesSalt(t *testing.T) {
 		name := tree.name
 		t.Run(name, func(t *testing.T) {
 			theirs := saltLowstate(t, saltcall, tree)
-			ours := haliteLowstate(t, tree)
+			ours := halostatLowstate(t, tree)
 
 			// The chunk sequence is the state ordering, which is the
 			// thing an operator most depends on and the thing a
@@ -537,7 +537,7 @@ func TestLowstateMatchesSalt(t *testing.T) {
 			}
 			ourOrder := make([]string, len(ours))
 			for i, c := range ours {
-				ourOrder[i] = haliteIdentity(c)
+				ourOrder[i] = halostatIdentity(c)
 			}
 			ordered := strings.Join(theirOrder, "\n") == strings.Join(ourOrder, "\n")
 			if !ordered {
@@ -558,12 +558,12 @@ func TestLowstateMatchesSalt(t *testing.T) {
 			}
 
 			for _, c := range ours {
-				id := haliteIdentity(c)
+				id := halostatIdentity(c)
 				theirIndex, both := byIdentity[id]
 				if !both {
 					continue
 				}
-				ourArgs := haliteArguments(c)
+				ourArgs := halostatArguments(c)
 				theirArgs := saltArguments(theirs[theirIndex])
 				if ourArgs == theirArgs {
 					if _, ok := recorded[name+" "+id]; ok {
@@ -574,7 +574,7 @@ func TestLowstateMatchesSalt(t *testing.T) {
 				key := name + " " + id
 				seen[key] = true
 				if _, ok := recorded[key]; !ok {
-					t.Errorf("%s has different arguments.\nhalite: %s\nsalt:   %s",
+					t.Errorf("%s has different arguments.\nhalostat: %s\nsalt:   %s",
 						id, ourArgs, theirArgs)
 				}
 			}
@@ -604,7 +604,7 @@ func describeOrderDifference(ours, theirs []string) string {
 	var b strings.Builder
 	for _, c := range ours {
 		if !inTheirs[c] {
-			fmt.Fprintf(&b, "  only halite has:  %s\n", c)
+			fmt.Fprintf(&b, "  only halostat has:  %s\n", c)
 		}
 	}
 	for _, c := range theirs {
@@ -613,7 +613,7 @@ func describeOrderDifference(ours, theirs []string) string {
 		}
 	}
 	if b.Len() > 0 {
-		fmt.Fprintf(&b, "  (halite %d chunks, salt %d)\n", len(ours), len(theirs))
+		fmt.Fprintf(&b, "  (halostat %d chunks, salt %d)\n", len(ours), len(theirs))
 		return b.String()
 	}
 
@@ -625,7 +625,7 @@ func describeOrderDifference(ours, theirs []string) string {
 		}
 		if ours[i] != theirs[i] {
 			fmt.Fprintf(&b, "  the same %d chunks, ordered differently from position %d:\n", len(ours), i)
-			fmt.Fprintf(&b, "    halite: %s\n", ours[i])
+			fmt.Fprintf(&b, "    halostat: %s\n", ours[i])
 			fmt.Fprintf(&b, "    salt:   %s\n", theirs[i])
 			return b.String()
 		}
@@ -641,7 +641,7 @@ func describeOrderDifference(ours, theirs []string) string {
 // /dev/mem and therefore root. Unprivileged it does not fail: it returns
 // the error text as the grain's value, so `productname` comes back as
 // "Can't read memory from /dev/mem" and a tree branching on the hardware
-// takes the wrong branch. halite reads the same values through kenv on a
+// takes the wrong branch. halostat reads the same values through kenv on a
 // BSD and /sys/class/dmi on Linux, neither of which needs privilege, so
 // it gets the right answer and the two disagree.
 func warnAboutHardwareGrains(t *testing.T, saltcall string) {

@@ -1,0 +1,20 @@
+{#-
+  Where halostat keeps things on this platform, and what its services are
+  called. FreeBSD is tier 1 (SPEC 27.1); everything else here is laid out
+  as Linux is. internal/config/paths.go is the authority.
+-#}
+{%- if grains['kernel'] == 'FreeBSD' %}
+{%-   set halostat = {
+        'conf': '/usr/local/etc/halostat',
+        'state': '/var/db',
+        'group': 'wheel',
+        'service': {'hub': 'halostat_hub', 'api': 'halostat_api', 'node': 'halostat_node'},
+      } %}
+{%- else %}
+{%-   set halostat = {
+        'conf': '/etc/halostat',
+        'state': '/var/lib',
+        'group': 'root',
+        'service': {'hub': 'halostat-hub', 'api': 'halostat-api', 'node': 'halostat-node'},
+      } %}
+{%- endif %}

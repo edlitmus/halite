@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A job target on the `id` grain, against a node that reported another

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Job is one scheduled job, as SPEC 20.1 defines it.

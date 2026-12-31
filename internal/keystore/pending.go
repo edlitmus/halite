@@ -8,8 +8,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // The pending index is how the hub knows how many requests are pending
@@ -53,7 +53,7 @@ import (
 //
 // What the rule cannot cover is a pending record that arrived without
 // going through put: a record file copied into the store by hand, or
-// written by a halite older than the index after the index was built
+// written by a halostat older than the index after the index was built
 // (a downgrade, and then an upgrade back). Those are not counted until
 // they are decided, which loosens the bound by however many there are.
 // The bound is against an unauthenticated caller filling the disk, and

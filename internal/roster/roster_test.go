@@ -16,7 +16,7 @@ web1.example:
   sudo: true
   sudo_user: root
   timeout: 45
-  thin_dir: /var/tmp/halite
+  thin_dir: /var/tmp/halostat
   identities_only: true
   proxy_jump: bastion.example
   grains:

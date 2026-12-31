@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // groupCase is one client limited to some groups, and what a listener
@@ -101,7 +101,7 @@ func TestTheNodeOffersOnlyTheApprovedGroups(t *testing.T) {
 // enrol from one that allowed only ML-KEM-1024, which Go does not enable
 // by default.
 func TestFetchCAOffersOnlyTheApprovedGroups(t *testing.T) {
-	ca, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", time.Hour)
+	ca, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -12,12 +12,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/safehttp"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/safehttp"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 const (
@@ -122,7 +122,7 @@ func fetchRemoteArchive(c *exec.Context, args *value.Map, source string) (out fe
 		// No cache_dir: a directory of this state's own, removed with
 		// the archive. It is a directory rather than a bare temporary
 		// file because the *name* has to survive -- see below.
-		dir, mkErr := os.MkdirTemp("", "halite-archive-*")
+		dir, mkErr := os.MkdirTemp("", "halostat-archive-*")
 		if mkErr != nil {
 			return out, mkErr
 		}

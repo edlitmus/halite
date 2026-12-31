@@ -14,7 +14,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // What a node meets on the day bundles moved to P-384 and SHA-384

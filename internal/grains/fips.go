@@ -1,8 +1,8 @@
 package grains
 
 import (
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // collectFIPSBuild records what this binary's own cryptography is doing,

@@ -3,7 +3,7 @@ package pki_test
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/render"
+	"github.com/halostat/halostat/internal/render"
 )
 
 // pki cannot import render, so it spells the template key's name itself and

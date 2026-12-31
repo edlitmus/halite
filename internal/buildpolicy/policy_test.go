@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // repoRoot is repotree.Root with a test's error handling.
@@ -120,7 +120,7 @@ var AllowedModules = map[string]string{
 // check has stopped checking.
 func TestDependencyAllowlist(t *testing.T) {
 	root := repoRoot(t)
-	self := "github.com/edlitmus/halite"
+	self := "github.com/halostat/halostat"
 
 	inGraph := map[string]string{}
 	for mod, where := range modulesFromVendor(t, root) {

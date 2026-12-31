@@ -1,11 +1,11 @@
-# halite's authorization, in one file with one grammar. SPEC section 23.5.
+# halostat's authorization, in one file with one grammar. SPEC section 23.5.
 #
 # Install as policy.yaml in the configuration root, or point the hub's
 # `policy` setting at it:
 #
-#   FreeBSD and the other BSDs   /usr/local/etc/halite/policy.yaml
-#   Linux                        /etc/halite/policy.yaml
-#   Windows                      %PROGRAMDATA%\Halite\policy.yaml
+#   FreeBSD and the other BSDs   /usr/local/etc/halostat/policy.yaml
+#   Linux                        /etc/halostat/policy.yaml
+#   Windows                      %PROGRAMDATA%\Halostat\policy.yaml
 #
 # This one file replaces Salt's publisher_acl, external_auth, peer,
 # peer_run, and client_acl — five overlapping mechanisms with different
@@ -18,9 +18,9 @@
 #
 # Check a decision before you deploy it, rather than in production:
 #
-#   halite-hub policy show
-#   halite-hub policy test 'cert:CN=alice' 'web1.prod' state.apply webserver.nginx
-#   halite-hub policy test 'cert:CN=ci' hub state.orchestrate --runner
+#   halostat-hub policy show
+#   halostat-hub policy test 'cert:CN=alice' 'web1.prod' state.apply webserver.nginx
+#   halostat-hub policy test 'cert:CN=ci' hub state.orchestrate --runner
 #
 # `policy test` prints the rule that matched or the reason for the
 # denial, so it belongs in CI.
@@ -48,7 +48,7 @@ roles:
       #
       # allow_mods matches every orchestration name the runner will
       # compile, however it is given: positionally, or as the keyword
-      # `sls` (which is how `halite-hub orch run` sends it), and each
+      # `sls` (which is how `halostat-hub orch run` sends it), and each
       # name of a comma list on its own.
       # deny_kwargs matches keyword arguments, and matters more than it
       # looks: passing `pillar` on the command line overrides pillar
@@ -109,7 +109,7 @@ roles:
   # above does not include them: they have to be named, one at a time,
   # in a role somebody had to write deliberately.
   #
-  # `halite-hub policy show` prints the full list for the build in front
+  # `halostat-hub policy show` prints the full list for the build in front
   # of you. file.write and file.replace are on it because chosen content
   # at a chosen path is code execution by a slower route — a cron file,
   # an authorized_keys, a unit file.
@@ -128,7 +128,7 @@ roles:
   # pillar.get or config.get sent to a node, nor the pillar.show_pillar
   # runner, whichever route the call arrives by. `administrator` above
   # cannot read pillar; this role, bound to the same person, is what
-  # lets it. `halite-hub policy show` prints the list.
+  # lets it. `halostat-hub policy show` prints the list.
   pillar_reader:
     - target: '*'
       functions: ['pillar.items', 'pillar.raw', 'pillar.get', 'config.get']
@@ -146,8 +146,8 @@ roles:
 #   cert:CN=<name>   an operator certificate, from `keys operator create`
 #   node:<node_id>   a node's own certificate — mine writes, relays
 #   local:<name>     a local API account from accounts.yaml
-#   ldap:<username>  an LDAP login through halite-api
-#   oidc:<name>      an OIDC login through halite-api
+#   ldap:<username>  an LDAP login through halostat-api
+#   oidc:<name>      an OIDC login through halostat-api
 #
 # A glob is allowed, so a fleet of relays or load balancers is one line.
 bindings:

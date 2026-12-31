@@ -6,7 +6,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The runtime management of SPEC section 20.1: `schedule.add`,

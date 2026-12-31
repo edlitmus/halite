@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // authselectHere skips anywhere authselect cannot be asked, saying which
@@ -109,15 +109,15 @@ func TestLiveAuthselectReads(t *testing.T) {
 // login confirmed after it (DIVERGENCE 5.173) before it was put here.
 //
 // A node authselect has never configured is only taken over when
-// HALITE_AUTHSELECT_TAKEOVER=1 is also set, because authselect has no
+// HALOSTAT_AUTHSELECT_TAKEOVER=1 is also set, because authselect has no
 // way back from that in 1.2.6 -- `opt-out` arrived in 1.3 -- and the
 // test would leave the node on `minimal`. A node that is configured is
 // put back on the profile and features it started with. A node whose
 // generated files were already edited by hand is skipped: `force`
 // would discard somebody's edit.
 func TestLiveAuthselectSelectAndFeatures(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this rewrite a real /etc/pam.d through authselect")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this rewrite a real /etc/pam.d through authselect")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("authselect select needs root")
@@ -155,9 +155,9 @@ func TestLiveAuthselectSelectAndFeatures(t *testing.T) {
 			t.Logf("put back on profile %q with features %v", startProfile, startFeatures)
 		}()
 	} else {
-		if os.Getenv("HALITE_AUTHSELECT_TAKEOVER") != "1" {
+		if os.Getenv("HALOSTAT_AUTHSELECT_TAKEOVER") != "1" {
 			t.Skip("authselect has never configured this node, and 1.2.6 has no opt-out to undo it; " +
-				"set HALITE_AUTHSELECT_TAKEOVER=1 to let the test leave it on the minimal profile")
+				"set HALOSTAT_AUTHSELECT_TAKEOVER=1 to let the test leave it on the minimal profile")
 		}
 		// Without force the real tool refuses, because the files are
 		// not its own, and the refusal must reach the caller.

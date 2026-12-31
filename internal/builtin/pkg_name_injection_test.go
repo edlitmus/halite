@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A package name is refused before it can become a package manager's
@@ -20,7 +20,7 @@ import (
 // /tmp/pwned" curl` and report success: a dpkg hook, set from pillar,
 // running as root. dnf's `--setopt=` is the same door. The runner here is
 // a recording one, so nothing is executed; what is asserted is the argv
-// halite would have handed the tool, which is where the injection lives.
+// halostat would have handed the tool, which is where the injection lives.
 //
 // # Why the provider is chosen by Lookup rather than called directly
 //

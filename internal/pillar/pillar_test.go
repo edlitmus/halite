@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 type memLoader map[string]string

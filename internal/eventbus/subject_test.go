@@ -10,7 +10,7 @@ import (
 // node list and shown to nobody -- or, worse, by a list read as empty
 // somewhere it should not be (issue 886).
 func TestSubjectOfReadsTheNodesWhicheverWayTheEventWasBuilt(t *testing.T) {
-	built := &Event{Tag: "halite/job/J/new", Data: map[string]any{"nodes": []string{"web1", "db1"}}}
+	built := &Event{Tag: "halostat/job/J/new", Data: map[string]any{"nodes": []string{"web1", "db1"}}}
 
 	raw, err := json.Marshal(built)
 	if err != nil {
@@ -31,21 +31,21 @@ func TestSubjectOfReadsTheNodesWhicheverWayTheEventWasBuilt(t *testing.T) {
 
 func TestSubjectOfKnowsWhichEventsAreAboutAJobOrARun(t *testing.T) {
 	for tag, want := range map[string]bool{
-		"halite/job/J/new":              true,
-		"halite/job/J/kill":             true,
-		"salt/job/J/new":                true, // the event_tag_compat copy
-		"halite/run/R/new":              true,
-		"halite/run/R/ret":              true,
-		"halite/run/R/orch/new":         true,
-		"halite/run/R/orch/ret":         true,
-		"halite/job/J/ret/web1":         false, // names its node in the tag
-		"halite/node/web1/start":        false,
-		"halite/reactor/error":          false,
-		"halite/hook/deploy/github":     false,
-		"halite/job/J":                  false, // too short to be either
-		"other/job/J/new":               false,
-		"halite/presence/change":        false,
-		"halite/error/enrollment/extra": false,
+		"halostat/job/J/new":              true,
+		"halostat/job/J/kill":             true,
+		"salt/job/J/new":                  true, // the event_tag_compat copy
+		"halostat/run/R/new":              true,
+		"halostat/run/R/ret":              true,
+		"halostat/run/R/orch/new":         true,
+		"halostat/run/R/orch/ret":         true,
+		"halostat/job/J/ret/web1":         false, // names its node in the tag
+		"halostat/node/web1/start":        false,
+		"halostat/reactor/error":          false,
+		"halostat/hook/deploy/github":     false,
+		"halostat/job/J":                  false, // too short to be either
+		"other/job/J/new":                 false,
+		"halostat/presence/change":        false,
+		"halostat/error/enrollment/extra": false,
 	} {
 		if _, got := SubjectOf(&Event{Tag: tag}); got != want {
 			t.Errorf("SubjectOf(%q) judged = %v, want %v", tag, got, want)

@@ -1,4 +1,4 @@
-# halite, for an agent picking it up
+# halostat, for an agent picking it up
 
 A reimplementation of Salt in Go: a hub, nodes, an API, a state engine, a
 pillar compiler, and a module library. It manages a real fleet — this is
@@ -200,7 +200,7 @@ does not (`shutdown -c`, `getfacl -s`).
 
 ### Live tests
 
-Named `TestLive*`, gated on `HALITE_SYSTEM_LIVE=1` and usually root.
+Named `TestLive*`, gated on `HALOSTAT_SYSTEM_LIVE=1` and usually root.
 They skip with a message saying *why* on a machine that cannot run them,
 and that message is part of the output people read. A test that skips is
 not a test that ran — if you are relying on one, prove it executed.

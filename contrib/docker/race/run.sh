@@ -25,8 +25,8 @@ set -e
 # populated module cache on every run is most of a minute for nothing.
 for d in /gocache /gomodcache; do
 	mkdir -p "$d"
-	if [ "$(stat -c %u "$d")" != "$(id -u halite)" ]; then
-		chown -R halite:halite "$d"
+	if [ "$(stat -c %u "$d")" != "$(id -u halostat)" ]; then
+		chown -R halostat:halostat "$d"
 	fi
 done
 
@@ -51,8 +51,8 @@ export GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 # HOME so the toolchain has somewhere to put its own state; /src stays
 # read-only in practice because `go test` writes only to the caches and
 # to GOTMPDIR.
-exec setpriv --reuid=halite --regid=halite --init-groups \
-	env HOME=/home/halite \
+exec setpriv --reuid=halostat --regid=halostat --init-groups \
+	env HOME=/home/halostat \
 	GIT_CONFIG_COUNT="$GIT_CONFIG_COUNT" \
 	GIT_CONFIG_KEY_0="$GIT_CONFIG_KEY_0" \
 	GIT_CONFIG_VALUE_0="$GIT_CONFIG_VALUE_0" \

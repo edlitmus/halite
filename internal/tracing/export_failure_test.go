@@ -93,7 +93,7 @@ func TestExportErrorsAreLoggedOncePerMinute(t *testing.T) {
 	}
 }
 
-// Lost is what halite_trace_spans_dropped_total reads, by its label. Each
+// Lost is what halostat_trace_spans_dropped_total reads, by its label. Each
 // reason in LostReasons must answer from its own drop path, or a series
 // is exported that can never move -- an alert on it is silent for ever
 // -- or two reasons report one path between them.

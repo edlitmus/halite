@@ -5,10 +5,10 @@ import (
 	osuser "os/user"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerCron installs the cron module.
@@ -123,17 +123,17 @@ type cronEntry struct {
 	Raw string
 }
 
-// managedMarker is the comment halite writes above an entry it owns.
+// managedMarker is the comment halostat writes above an entry it owns.
 //
 // A crontab Salt manages is adopted: Salt's marker and identifier comments
-// (saltManagedMarker, saltIdentifier) are read as halite's own, so a tree
+// (saltManagedMarker, saltIdentifier) are read as halostat's own, so a tree
 // carried over from Salt finds the jobs Salt wrote and converges on them
 // rather than adding a copy beside each (DIVERGENCE 5.458). On the first
-// change halite rewrites them in its own spelling, so the adoption runs one
+// change halostat rewrites them in its own spelling, so the adoption runs one
 // way.
-const managedMarker = "# Lines below here are managed by halite, do not edit"
+const managedMarker = "# Lines below here are managed by halostat, do not edit"
 
-const identifierPrefix = "#HALITE_CRON_IDENTIFIER:"
+const identifierPrefix = "#HALOSTAT_CRON_IDENTIFIER:"
 
 // saltManagedMarker and saltIdentifier are what Salt writes, captured from
 // `crontab -l` after `cron.present` and `cron.env_present` under Salt
@@ -148,7 +148,7 @@ const identifierPrefix = "#HALITE_CRON_IDENTIFIER:"
 //
 // The comment and the identifier share one line, the comment first; a job
 // given no identifier carries its command as one, which is also what
-// halite takes as the identity of a job with none.
+// halostat takes as the identity of a job with none.
 const (
 	saltManagedMarker = "# Lines below here are managed by Salt, do not edit" // lexicon:allow
 	saltIdentifier    = "SALT_CRON_IDENTIFIER:"                               // lexicon:allow

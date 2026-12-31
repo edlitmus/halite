@@ -17,7 +17,7 @@ import (
 // DIVERGENCE 5.859.
 func TestAnOffsetBelowTheFirstSegmentIsRefusedAtOnce(t *testing.T) {
 	b := newBus(t)
-	put(t, b, "halite/test", nil)
+	put(t, b, "halostat/test", nil)
 	for _, bad := range []string{"-9223372036854775808:0", "-1:0", "0:0", "00000000:0"} {
 		t.Run(bad, func(t *testing.T) {
 			done := make(chan error, 2)
@@ -50,7 +50,7 @@ func TestLagCountsThePrunedSegmentsWithoutWalkingThem(t *testing.T) {
 	b := newBus(t)
 	b.SegmentBytes = 200
 	for i := 0; i < 40; i++ {
-		put(t, b, "halite/test", map[string]any{"i": i, "pad": strings.Repeat("x", 20)})
+		put(t, b, "halostat/test", map[string]any{"i": i, "pad": strings.Repeat("x", 20)})
 	}
 	b.MaxBytes = 300
 	if _, err := b.Prune(); err != nil {

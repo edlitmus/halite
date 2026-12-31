@@ -10,15 +10,15 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These run the real syscalls and the real getfacl and setfacl, as
 // whoever runs the suite: a file's owner may set its ACL, so no root is
 // needed. Each needs a directory on a filesystem of its family, and
 // skips naming that where there is none. NFSv4 uses the temporary
-// directory, which is ZFS on beastie. POSIX.1e uses $HALITE_TEST_UFS_DIR
+// directory, which is ZFS on beastie. POSIX.1e uses $HALOSTAT_TEST_UFS_DIR
 // when it is set, and the temporary directory otherwise -- which is UFS
 // on the lab's freebsd15ufs row, but keeps POSIX.1e ACLs only when
 // mounted with `acls`. On Linux the temporary directory is usually ext4
@@ -38,7 +38,7 @@ func aclFamilyTempTree(t *testing.T, family string) (dir string, tree *os.Root) 
 	}
 	base := ""
 	if family == aclFamilyPOSIX {
-		base = os.Getenv("HALITE_TEST_UFS_DIR")
+		base = os.Getenv("HALOSTAT_TEST_UFS_DIR")
 	}
 	if base == "" {
 		dir = t.TempDir()
@@ -56,7 +56,7 @@ func aclFamilyTempTree(t *testing.T, family string) (dir string, tree *os.Root) 
 	t.Cleanup(func() { tree.Close() })
 	if got := aclFamilyByTool(t, dir); got != family {
 		t.Skipf("%s keeps %q ACLs, not %s: NFSv4 needs FreeBSD with ZFS or UFS mounted with nfsv4acls, "+
-			"POSIX.1e a UFS mounted with acls, named by HALITE_TEST_UFS_DIR, or on Linux a filesystem with ACLs", dir, got, family)
+			"POSIX.1e a UFS mounted with acls, named by HALOSTAT_TEST_UFS_DIR, or on Linux a filesystem with ACLs", dir, got, family)
 	}
 	return dir, tree
 }

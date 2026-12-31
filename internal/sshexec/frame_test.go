@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // What else arrives on a target's stdout: a login banner, a motd, a
@@ -64,7 +64,7 @@ func TestATruncatedFrameIsNotAReturn(t *testing.T) {
 // The one command that cannot go over stdin carries these values, and
 // the POSIX escape for a quote does not survive every login shell.
 func TestAnUnsafeValueIsRefusedRatherThanEscaped(t *testing.T) {
-	safe := []string{"/var/tmp/halite-thin", "root", "/usr/local/bin:/usr/bin", "a.b-c_d"}
+	safe := []string{"/var/tmp/halostat-thin", "root", "/usr/local/bin:/usr/bin", "a.b-c_d"}
 	for _, v := range safe {
 		if err := shellSafe("thin_dir", v); err != nil {
 			t.Errorf("%q was refused: %v", v, err)
@@ -82,9 +82,9 @@ func TestAnUnsafeValueIsRefusedRatherThanEscaped(t *testing.T) {
 // script is POSIX sh whatever the login shell is.
 func TestTheInvocationIsWrappedInPOSIXShell(t *testing.T) {
 	o := &Options{}
-	target := roster.Target{ID: "t", ThinDir: "/var/tmp/halite-thin"}
+	target := roster.Target{ID: "t", ThinDir: "/var/tmp/halostat-thin"}
 
-	command, err := o.invocation(target, "/var/tmp/halite-thin/abc")
+	command, err := o.invocation(target, "/var/tmp/halostat-thin/abc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -98,7 +98,7 @@ func TestTheInvocationIsWrappedInPOSIXShell(t *testing.T) {
 	// sudo never prompts: a run that hangs waiting for a password
 	// nobody will type is worse than one that fails and says so.
 	target.Sudo, target.SudoUser = true, "postgres"
-	command, err = o.invocation(target, "/var/tmp/halite-thin/abc")
+	command, err = o.invocation(target, "/var/tmp/halostat-thin/abc")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +108,7 @@ func TestTheInvocationIsWrappedInPOSIXShell(t *testing.T) {
 
 	// And an unsafe value is refused rather than escaped.
 	target.SudoUser = "post gres"
-	if _, err := o.invocation(target, "/var/tmp/halite-thin/abc"); err == nil {
+	if _, err := o.invocation(target, "/var/tmp/halostat-thin/abc"); err == nil {
 		t.Error("an unsafe sudo_user was accepted")
 	}
 }

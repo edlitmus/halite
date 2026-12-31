@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // proseFiles are the documents a reader plans from. Their tables are

@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-const threadsChildEnv = "HALITE_ATOMICFILE_THREADS_CHILD"
+const threadsChildEnv = "HALOSTAT_ATOMICFILE_THREADS_CHILD"
 
 // Writes that are stuck in the kernel cannot take a process past its
 // thread limit.

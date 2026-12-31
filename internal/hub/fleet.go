@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Fleet is the set of nodes with a live subscribe stream.

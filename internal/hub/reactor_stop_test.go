@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // A reactor that has stopped has no reaction still running.
 //
-// `halite-hub serve` started the reactor as a bare goroutine and its
+// `halostat-hub serve` started the reactor as a bare goroutine and its
 // workers as more, and Run returned the moment its own loop saw the
 // context end, whatever the workers were doing. A runner reaction in
 // flight then finished after the hub had logged "the hub stopped" and
@@ -30,7 +30,7 @@ func TestAReactionInFlightWhenTheHubStopsFinishesBeforeTheReactorReturns(t *test
 		"hold.sls": "hold_it:\n  runner.test.hold: []\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls:
       - $DIR/hold.sls
     principal: 'cert:CN=ed'
@@ -58,7 +58,7 @@ reactor:
 	var handled atomic.Bool
 	r.Handled = func(string, []ReactionResult) { handled.Store(true) }
 
-	l.server.emit("halite/beacon/web1.example/inotify/etc/thing", "web1.example",
+	l.server.emit("halostat/beacon/web1.example/inotify/etc/thing", "web1.example",
 		map[string]any{"path": "/etc/thing"})
 
 	ctx, cancel := context.WithCancel(context.Background())

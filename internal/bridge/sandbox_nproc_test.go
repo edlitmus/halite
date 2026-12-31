@@ -41,9 +41,9 @@ func TestTheProcessLimitIsCarriedOnlyForAnExtensionWithItsOwnAccount(t *testing.
 	}
 
 	own := DefaultSandbox()
-	own.User = "halite-ext"
+	own.User = "halostat-ext"
 	env := strings.Join(own.limitEnvironment(), " ")
-	if !strings.Contains(env, "HALITE_EXT_RLIMIT_NPROC=32") {
+	if !strings.Contains(env, "HALOSTAT_EXT_RLIMIT_NPROC=32") {
 		t.Errorf("an extension with an account of its own was not handed the process limit: %s", env)
 	}
 

@@ -2,7 +2,7 @@
 
 <!-- abstract: Functions that run on the hub rather than on a node, every runner this build ships, and the mine: how nodes publish facts for other nodes to read. -->
 <!-- kind: guide -->
-<!-- index: runner; halite-hub runner; runner list; runner doc; jobs.list_jobs; manage.status; manage.up; manage.down; manage.versions; key.accept; key.revoke; key.list; nodegroups; fileserver.update; pillar.show_pillar; cache.grains; event.send; survey.hash; survey.diff; saltutil.refresh_pillar; saltutil.refresh_grains; mine; mine_functions; mine_interval; allow_tgt; mine.get; mine.valid; peer; load balancer backend list -->
+<!-- index: runner; halostat-hub runner; runner list; runner doc; jobs.list_jobs; manage.status; manage.up; manage.down; manage.versions; key.accept; key.revoke; key.list; nodegroups; fileserver.update; pillar.show_pillar; cache.grains; event.send; survey.hash; survey.diff; saltutil.refresh_pillar; saltutil.refresh_grains; mine; mine_functions; mine_interval; allow_tgt; mine.get; mine.valid; peer; load balancer backend list -->
 
 Everything so far has been done *to nodes*. A **runner** is a function that
 runs on the **hub itself**: asking the hub who is connected, which jobs are
@@ -11,7 +11,7 @@ putting an event on the bus. It is the hub-side counterpart of the
 execution functions.
 
 ```sh
-halite-hub runner <module.function> [arguments]
+halostat-hub runner <module.function> [arguments]
 ```
 
 A runner is a request to the hub even when typed on the hub: you
@@ -30,20 +30,20 @@ runner can reach. A runner rule with no target reaches no node, so
 has the table.
 
 Every runner call gets a JID, is recorded in the job cache with the
-principal who asked, and emits `halite/run/<jid>/new` and
-`halite/run/<jid>/ret` on the event bus. Reactors and orchestrations call
+principal who asked, and emits `halostat/run/<jid>/new` and
+`halostat/run/<jid>/ret` on the event bus. Reactors and orchestrations call
 runners constantly (`runner.event.send`, `salt.runner`).
 
 ```sh
-halite-hub runner list            # every runner, including those not built
-halite-hub runner doc jobs.missing   # one signature
+halostat-hub runner list            # every runner, including those not built
+halostat-hub runner doc jobs.missing   # one signature
 ```
 
 Both answer from the binary, so they work when the hub does not.
 
 ## Every runner
 
-This is the whole inventory this build knows of, taken from `halite-hub
+This is the whole inventory this build knows of, taken from `halostat-hub
 runner list` and grouped by purpose. **Built** ones work. **Not built** ones
 are named so that you know to plan around them: calling one is refused with
 the reason.
@@ -63,7 +63,7 @@ the reason.
 | `cache.clear_grains`, `cache.clear_mine`, `cache.clear_all` | Forget cached grains or mine data. |
 
 ```
-$ halite-hub runner manage.status
+$ halostat-hub runner manage.status
 up:
     - web1.lab
 down: []
@@ -95,9 +95,9 @@ odd ones out.
 | Runner | Does |
 |---|---|
 | `key.list` | Every key request, grouped by lifecycle state. |
-| `key.accept`, `key.reject`, `key.revoke`, `key.delete` | The lifecycle ([chapter 25](25-trust-and-identity.md)). `delete` revokes an accepted node first, so deleting a record can never leave a live certificate behind. `delete` also clears the mine data and the cached grains of the node. Each of these runners publishes its `halite/key/<node>/...` event, and `key.revoke` ends the stream of the node. |
+| `key.accept`, `key.reject`, `key.revoke`, `key.delete` | The lifecycle ([chapter 25](25-trust-and-identity.md)). `delete` revokes an accepted node first, so deleting a record can never leave a live certificate behind. `delete` also clears the mine data and the cached grains of the node. Each of these runners publishes its `halostat/key/<node>/...` event, and `key.revoke` ends the stream of the node. |
 | `key.finger` | One node's key fingerprint. |
-| `key.gen_signature`, `key.token` | **Not built** (the pinning is `--hub-fingerprint`; mint tokens with `halite-hub keys token create`). |
+| `key.gen_signature`, `key.token` | **Not built** (the pinning is `--hub-fingerprint`; mint tokens with `halostat-hub keys token create`). |
 | `manage.safe_accept`, `manage.bootstrap` | **Not built.** |
 
 ### Tree, pillar and files
@@ -156,7 +156,7 @@ an unknown name or a malformed call is a transport failure. An unknown name
 tells you what the namespace *does* have:
 
 ```
-halite: /v1/runners: fileserver.nonesuch is not a runner this hub serves; it has
+halostat: /v1/runners: fileserver.nonesuch is not a runner this hub serves; it has
 fileserver.clear_cache, fileserver.clear_lock, fileserver.dir_list, fileserver.envs, …
 ```
 
@@ -206,8 +206,8 @@ stops being served, rather than lingering.
 ### Reading, as an operator
 
 ```sh
-halite-hub runner mine.get 'web*' ips
-halite-hub runner mine.valid
+halostat-hub runner mine.get 'web*' ips
+halostat-hub runner mine.valid
 ```
 
 ```
@@ -253,7 +253,7 @@ decides what it may read**, deny by default. This replaces the predecessor's
 grant:
 
 ```
-$ halite-hub run db1.lab mine.get 'web*' ips
+$ halostat-hub run db1.lab mine.get 'web*' ips
 db1.lab:
 /v1/mine/get: node:db1.lab is bound to no role in policy.yaml
 ```
@@ -273,7 +273,7 @@ bindings:
 and it can (the answer is the listing above), but only that:
 
 ```
-$ halite-hub run db1.lab mine.get 'web*' roles
+$ halostat-hub run db1.lab mine.get 'web*' roles
 db1.lab:
 /v1/mine/get: no rule in [read-backends] permits roles against "web*"
 ```
@@ -312,16 +312,16 @@ Use a node principal pattern for many readers: `principal: 'node:lb*'`.
   list. Pair it with `watch` on the balancer's service.
 - **Inventory without an inventory.** Publish `grains.get` of a few keys
   and `mine.get('*', 'role')` is a live map of the fleet.
-- **A "who has it?" question.** `halite-hub run '*' pkg.version nginx`
-  followed by `halite-hub runner survey.diff <jid>` groups nodes by the
+- **A "who has it?" question.** `halostat-hub run '*' pkg.version nginx`
+  followed by `halostat-hub runner survey.diff <jid>` groups nodes by the
   version they have and lets you see the stragglers.
-- **Upgrade progress.** `halite-hub runner manage.versions`.
+- **Upgrade progress.** `halostat-hub runner manage.versions`.
 
 ## Key ideas
 
-- A **runner** runs on the **hub**: `halite-hub runner module.function`,
+- A **runner** runs on the **hub**: `halostat-hub runner module.function`,
   authorized by a role's `runners:` list, recorded as a job and an event.
-- `halite-hub runner list` is the authoritative inventory, built and not
+- `halostat-hub runner list` is the authoritative inventory, built and not
   built.
 - The **mine** is a hub-held notice board: nodes publish with
   `mine_functions`, readers use `mine.get` under their own identity and the

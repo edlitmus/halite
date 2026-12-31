@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_softwareupdate reads, against the real `softwareupdate` on this Mac.
@@ -111,8 +111,8 @@ func TestLiveMacSoftwareUpdateDownloadsWithoutInstalling(t *testing.T) {
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_softwareupdate is macOS's, and this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to fetch a real update payload from Apple")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to fetch a real update payload from Apple")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("`softwareupdate --download` needs root; run it under sudo")

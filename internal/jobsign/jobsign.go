@@ -47,7 +47,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // Payload is what a signature covers: SPEC 25.6's list, plus the target's
@@ -404,7 +404,7 @@ func ParseSignerKeys(lines []string) ([]SignerKey, []error) {
 // P-224 is in the standard library and is below the strength everything
 // else here is held to; P-521 is fine cryptographically and is not the
 // one the PKI offers, so accepting it would mean a key an operator cannot
-// generate with `halite-hub keys signer create`. P-256 was accepted until
+// generate with `halostat-hub keys signer create`. P-256 was accepted until
 // the crypto profile became CNSA 1.0 (DIVERGENCE 5.789), and is refused
 // everywhere a key is read -- a node's trusted signer keys, a signing key
 // file, a key about to sign -- so that a job or a tree manifest signed on
@@ -421,7 +421,7 @@ func checkCurve(curve elliptic.Curve) error {
 	}
 	if curve == elliptic.P256() {
 		return fmt.Errorf("the curve is %s, and job and tree signing accept only P-384 (CNSA 1.0, DIVERGENCE 5.789); "+
-			"make a P-384 key with `halite-hub keys signer create` and give nodes its public half", name)
+			"make a P-384 key with `halostat-hub keys signer create` and give nodes its public half", name)
 	}
 	return fmt.Errorf("the curve is %s and job signing accepts only P-384", name)
 }
@@ -521,7 +521,7 @@ func EncodePrivateKey(key *PrivateKey) ([]byte, error) {
 
 // DecodePrivateKey reads the P-384 half of a signing key, ignoring an
 // ML-DSA-87 half beside it. It is what a signer that signs a digest
-// uses -- `halite-ext-signer-local` -- because ML-DSA signs the message,
+// uses -- `halostat-ext-signer-local` -- because ML-DSA signs the message,
 // not a digest of it, and a digest is all such a signer is handed.
 func DecodePrivateKey(data []byte) (*ecdsa.PrivateKey, error) {
 	key, err := DecodeSigningKey(data)
@@ -646,12 +646,12 @@ var ErrNoExpiry = errors.New("a signed job must carry an expiry, and this one ca
 // ErrOldFormat is a signature made over the v1 encoding, which this build
 // refuses because v1 could not tell a boolean from a string.
 var ErrOldFormat = errors.New("the job is signed in the v1 format, which this node refuses because it " +
-	"cannot tell `true` from `\"true\"`; re-sign it with a current halite-hub")
+	"cannot tell `true` from `\"true\"`; re-sign it with a current halostat-hub")
 
 // ErrOldDigest is a signature by a P-384 key over SHA-256, which a signer
 // before 5.786 made and this build refuses: a P-384 key signs SHA-384.
 var ErrOldDigest = errors.New("the job is signed over SHA-256 with a P-384 key, which a signer older than " +
-	"this node makes; re-sign it with a current halite-hub (DIVERGENCE 5.786)")
+	"this node makes; re-sign it with a current halostat-hub (DIVERGENCE 5.786)")
 
 // Verify checks a signature against every trusted key and answers with
 // the name of the one that verified.

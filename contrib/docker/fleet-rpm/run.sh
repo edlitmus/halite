@@ -108,14 +108,14 @@ expect="$expect
 	TestLiveConformanceOnThisMachine/pkg.purged
 	TestLiveConformanceOnThisMachine/what_ran_here"
 
-# HALITE_AUTHSELECT_TAKEOVER: a fresh container has never been configured
+# HALOSTAT_AUTHSELECT_TAKEOVER: a fresh container has never been configured
 # by authselect, and 1.2.6 has no way back, so the test will not select a
 # profile over the image's own /etc/pam.d without being told the machine
 # is disposable. This one is thrown away when the run ends.
-# HALITE_KERNELPKG_LIVE: kernelpkg installs two real kernels and removes one.
+# HALOSTAT_KERNELPKG_LIVE: kernelpkg installs two real kernels and removes one.
 # The container is thrown away, and its kernel is the runner's, so neither
 # is one anything boots.
-export HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 HALITE_AUTHSELECT_TAKEOVER=1 HALITE_KERNELPKG_LIVE=1
+export HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1 HALOSTAT_AUTHSELECT_TAKEOVER=1 HALOSTAT_KERNELPKG_LIVE=1
 
 out=/tmp/live.txt
 : >"$out"

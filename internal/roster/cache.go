@@ -1,7 +1,7 @@
 package roster
 
 import (
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // KnownNode is what the hub knows about a node it has heard from.

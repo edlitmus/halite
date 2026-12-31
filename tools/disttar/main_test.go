@@ -32,7 +32,7 @@ func fixture(t *testing.T) options {
 		}
 	}
 	dist := filepath.Join(root, "dist")
-	for _, b := range []string{"halite-node", "halite-hub"} {
+	for _, b := range []string{"halostat-node", "halostat-hub"} {
 		write(filepath.Join(dist, b+"-linux-amd64"), "ELF "+b, 0o700)
 		write(filepath.Join(dist, b+"-windows-arm64.exe"), "PE "+b, 0o600)
 	}
@@ -40,18 +40,18 @@ func fixture(t *testing.T) options {
 	write(filepath.Join(root, "ex", "hub.yaml"), "hub: {}\n", 0o666)
 	// A tree of example states, which ships with its directories.
 	write(filepath.Join(root, "ex", "tree", "states", "top.sls"), "base: {}\n", 0o600)
-	write(filepath.Join(root, "man", "halite-node.8"), ".Dd\n", 0o600)
-	write(filepath.Join(root, "man", "halite.7"), ".Dd\n", 0o600)
+	write(filepath.Join(root, "man", "halostat-node.8"), ".Dd\n", 0o600)
+	write(filepath.Join(root, "man", "halostat.7"), ".Dd\n", 0o600)
 	write(filepath.Join(root, "hb", "index.html"), "<html>\n", 0o600)
-	write(filepath.Join(root, "rcd", "halite_hub"), "#!/bin/sh\n", 0o600)
-	write(filepath.Join(root, "sd", "halite-hub.service"), "[Unit]\n", 0o600)
-	write(filepath.Join(root, "orc", "halite-node"), "#!/sbin/openrc-run\n", 0o600)
-	write(filepath.Join(root, "sysv", "halite-node"), "#!/bin/sh\n", 0o600)
+	write(filepath.Join(root, "rcd", "halostat_hub"), "#!/bin/sh\n", 0o600)
+	write(filepath.Join(root, "sd", "halostat-hub.service"), "[Unit]\n", 0o600)
+	write(filepath.Join(root, "orc", "halostat-node"), "#!/sbin/openrc-run\n", 0o600)
+	write(filepath.Join(root, "sysv", "halostat-node"), "#!/bin/sh\n", 0o600)
 	write(filepath.Join(root, "LICENSE"), "BSD 2-Clause License\n", 0o600)
 	write(filepath.Join(root, "evidence.md"), "# What has been demonstrated\n", 0o600)
 	return options{
 		dist: dist, version: "0.13.0", epoch: "1790360170",
-		targets: "linux/amd64 windows/arm64", binaries: "halite-node halite-hub",
+		targets: "linux/amd64 windows/arm64", binaries: "halostat-node halostat-hub",
 		examples: filepath.Join(root, "ex"), man: filepath.Join(root, "man"),
 		handbook: filepath.Join(root, "hb"), rcd: filepath.Join(root, "rcd"), systemd: filepath.Join(root, "sd"),
 		openrc: filepath.Join(root, "orc"), sysvinit: filepath.Join(root, "sysv"),
@@ -70,7 +70,7 @@ func TestArchivesAreByteIdenticalAcrossRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	first := map[string][]byte{}
-	for _, n := range []string{"halite-0.13.0-linux-amd64.tar.gz", "halite-0.13.0-windows-arm64.zip"} {
+	for _, n := range []string{"halostat-0.13.0-linux-amd64.tar.gz", "halostat-0.13.0-windows-arm64.zip"} {
 		b, err := os.ReadFile(filepath.Join(o.dist, n))
 		if err != nil {
 			t.Fatal(err)
@@ -104,7 +104,7 @@ func TestTheTarballIsPinned(t *testing.T) {
 	if _, err := run(o); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(filepath.Join(o.dist, "halite-0.13.0-linux-amd64.tar.gz"))
+	f, err := os.Open(filepath.Join(o.dist, "halostat-0.13.0-linux-amd64.tar.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,18 +137,18 @@ func TestTheTarballIsPinned(t *testing.T) {
 			t.Errorf("%s is owned by %d:%d (%q:%q)", h.Name, h.Uid, h.Gid, h.Uname, h.Gname)
 		}
 	}
-	top := "halite-0.13.0-linux-amd64/"
+	top := "halostat-0.13.0-linux-amd64/"
 	wantNames := []string{
 		top, top + "EVIDENCE.md", top + "LICENSE",
-		top + "bin/", top + "bin/halite-hub", top + "bin/halite-node",
+		top + "bin/", top + "bin/halostat-hub", top + "bin/halostat-node",
 		top + "examples/", top + "examples/hub.yaml", top + "examples/node.yaml",
 		top + "examples/tree/", top + "examples/tree/states/", top + "examples/tree/states/top.sls",
 		top + "handbook/", top + "handbook/index.html",
-		top + "man/", top + "man/man7/", top + "man/man7/halite.7", top + "man/man8/", top + "man/man8/halite-node.8",
-		top + "service/", top + "service/openrc/", top + "service/openrc/halite-node",
-		top + "service/rc.d/", top + "service/rc.d/halite_hub",
-		top + "service/systemd/", top + "service/systemd/halite-hub.service",
-		top + "service/sysvinit/", top + "service/sysvinit/halite-node",
+		top + "man/", top + "man/man7/", top + "man/man7/halostat.7", top + "man/man8/", top + "man/man8/halostat-node.8",
+		top + "service/", top + "service/openrc/", top + "service/openrc/halostat-node",
+		top + "service/rc.d/", top + "service/rc.d/halostat_hub",
+		top + "service/systemd/", top + "service/systemd/halostat-hub.service",
+		top + "service/sysvinit/", top + "service/sysvinit/halostat-node",
 	}
 	if strings.Join(names, "\n") != strings.Join(wantNames, "\n") {
 		t.Errorf("entries:\n%s\nwant:\n%s", strings.Join(names, "\n"), strings.Join(wantNames, "\n"))
@@ -157,8 +157,8 @@ func TestTheTarballIsPinned(t *testing.T) {
 		t.Error("entries are not in sorted order")
 	}
 	for n, m := range map[string]int64{
-		top + "bin/halite-node": 0o755, top + "examples/hub.yaml": 0o644, top + "LICENSE": 0o644,
-		top + "man/man8/halite-node.8": 0o644, top + "bin/": 0o755,
+		top + "bin/halostat-node": 0o755, top + "examples/hub.yaml": 0o644, top + "LICENSE": 0o644,
+		top + "man/man8/halostat-node.8": 0o644, top + "bin/": 0o755,
 	} {
 		if modes[n] != m {
 			t.Errorf("%s has mode %o, want %o", n, modes[n], m)
@@ -172,7 +172,7 @@ func TestTheWindowsArchiveIsAPinnedZip(t *testing.T) {
 	if _, err := run(o); err != nil {
 		t.Fatal(err)
 	}
-	zr, err := zip.OpenReader(filepath.Join(o.dist, "halite-0.13.0-windows-arm64.zip"))
+	zr, err := zip.OpenReader(filepath.Join(o.dist, "halostat-0.13.0-windows-arm64.zip"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,8 +186,8 @@ func TestTheWindowsArchiveIsAPinnedZip(t *testing.T) {
 		}
 	}
 	joined := strings.Join(names, " ")
-	for _, n := range []string{"EVIDENCE.md", "LICENSE", "bin/halite-node.exe", "bin/halite-hub.exe", "examples/node.yaml", "man/man8/halite-node.8"} {
-		if !strings.Contains(joined, "halite-0.13.0-windows-arm64/"+n) {
+	for _, n := range []string{"EVIDENCE.md", "LICENSE", "bin/halostat-node.exe", "bin/halostat-hub.exe", "examples/node.yaml", "man/man8/halostat-node.8"} {
+		if !strings.Contains(joined, "halostat-0.13.0-windows-arm64/"+n) {
 			t.Errorf("the zip has no %s: %v", n, names)
 		}
 	}
@@ -219,7 +219,7 @@ func TestItRefusesWhatWouldMakeAnArchiveWrong(t *testing.T) {
 		t.Errorf("a missing licence: %v", err)
 	}
 	o = fixture(t)
-	o.binaries += " halite-api"
+	o.binaries += " halostat-api"
 	if _, err := run(o); err == nil || !strings.Contains(err.Error(), "make cross") {
 		t.Errorf("a missing binary: %v", err)
 	}
@@ -245,15 +245,15 @@ func TestFipsBinariesShipInTheirOwnArchive(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	write("halite-node-fips-linux-amd64")
-	write("halite-hub-fips-linux-amd64")
+	write("halostat-node-fips-linux-amd64")
+	write("halostat-hub-fips-linux-amd64")
 	o.fipsTargets = "linux/amd64"
 
 	made, err := run(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(made, " ") != "halite-0.13.0-linux-amd64.tar.gz halite-0.13.0-windows-arm64.zip halite-0.13.0-linux-amd64-fips.tar.gz" {
+	if strings.Join(made, " ") != "halostat-0.13.0-linux-amd64.tar.gz halostat-0.13.0-windows-arm64.zip halostat-0.13.0-linux-amd64-fips.tar.gz" {
 		t.Fatalf("made %v", made)
 	}
 	names := func(archive string) string {
@@ -280,17 +280,17 @@ func TestFipsBinariesShipInTheirOwnArchive(t *testing.T) {
 		}
 		return strings.Join(out, "\n")
 	}
-	fips := names("halite-0.13.0-linux-amd64-fips.tar.gz")
-	top := "halite-0.13.0-linux-amd64-fips/"
-	for _, want := range []string{top + "bin/halite-node-fips", top + "bin/halite-hub-fips", top + "LICENSE", top + "EVIDENCE.md", top + "service/rc.d/halite_hub"} {
+	fips := names("halostat-0.13.0-linux-amd64-fips.tar.gz")
+	top := "halostat-0.13.0-linux-amd64-fips/"
+	for _, want := range []string{top + "bin/halostat-node-fips", top + "bin/halostat-hub-fips", top + "LICENSE", top + "EVIDENCE.md", top + "service/rc.d/halostat_hub"} {
 		if !strings.Contains(fips, want) {
 			t.Errorf("the FIPS archive lacks %s:\n%s", want, fips)
 		}
 	}
-	if strings.Contains(fips, "bin/halite-node\n") || strings.HasSuffix(fips, "bin/halite-node") {
+	if strings.Contains(fips, "bin/halostat-node\n") || strings.HasSuffix(fips, "bin/halostat-node") {
 		t.Errorf("the FIPS archive carries the ordinary binary:\n%s", fips)
 	}
-	if plain := names("halite-0.13.0-linux-amd64.tar.gz"); strings.Contains(plain, "-fips") && strings.Contains(plain, "bin/halite-node-fips") {
+	if plain := names("halostat-0.13.0-linux-amd64.tar.gz"); strings.Contains(plain, "-fips") && strings.Contains(plain, "bin/halostat-node-fips") {
 		t.Errorf("the ordinary archive carries a FIPS binary:\n%s", plain)
 	}
 
@@ -330,7 +330,7 @@ func TestTheInstallChapterListsWhatTheArchiveHolds(t *testing.T) {
 	if _, err := run(o); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.Open(filepath.Join(o.dist, "halite-0.13.0-linux-amd64.tar.gz"))
+	f, err := os.Open(filepath.Join(o.dist, "halostat-0.13.0-linux-amd64.tar.gz"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -380,7 +380,7 @@ func TestAnUntrackedFileIsNotPackaged(t *testing.T) {
 	}
 	git("init", "-q")
 	git("add", "ex", "man", "rcd", "sd", "orc", "sysv")
-	scratch := filepath.Join(root, "rcd", "halite_hub.orig")
+	scratch := filepath.Join(root, "rcd", "halostat_hub.orig")
 	if err := os.WriteFile(scratch, []byte("scratch\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -391,10 +391,10 @@ func TestAnUntrackedFileIsNotPackaged(t *testing.T) {
 	}
 	var sawTracked bool
 	for _, e := range entries {
-		if strings.HasSuffix(e.path, "halite_hub.orig") {
+		if strings.HasSuffix(e.path, "halostat_hub.orig") {
 			t.Errorf("the untracked file was packaged as %s", e.path)
 		}
-		if strings.HasSuffix(e.path, "service/rc.d/halite_hub") {
+		if strings.HasSuffix(e.path, "service/rc.d/halostat_hub") {
 			sawTracked = true
 		}
 	}
@@ -423,14 +423,14 @@ func TestAnExecutableScriptStaysExecutable(t *testing.T) {
 	}
 	git("init", "-q")
 	git("add", "ex", "man", "rcd", "sd", "orc", "sysv")
-	git("update-index", "--chmod=+x", "rcd/halite_hub", "orc/halite-node")
+	git("update-index", "--chmod=+x", "rcd/halostat_hub", "orc/halostat-node")
 
 	entries, err := sharedEntries(o)
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]int64{"service/rc.d/halite_hub": 0o755, "service/systemd/halite-hub.service": 0o644,
-		"service/openrc/halite-node": 0o755, "service/sysvinit/halite-node": 0o644}
+	want := map[string]int64{"service/rc.d/halostat_hub": 0o755, "service/systemd/halostat-hub.service": 0o644,
+		"service/openrc/halostat-node": 0o755, "service/sysvinit/halostat-node": 0o644}
 	for _, e := range entries {
 		for suffix, mode := range want {
 			if strings.HasSuffix(e.path, suffix) {
@@ -457,7 +457,7 @@ func TestTheRepositorysRcScriptsAreExecutableInGit(t *testing.T) {
 	if modes == nil {
 		t.Skip("not in a git checkout")
 	}
-	for _, name := range []string{"halite_api", "halite_highstate", "halite_hub", "halite_node"} {
+	for _, name := range []string{"halostat_api", "halostat_highstate", "halostat_hub", "halostat_node"} {
 		if got := modes[filepath.Join(dir, name)]; got != 0o755 {
 			t.Errorf("%s: %#o, want 0755", name, got)
 		}
@@ -466,8 +466,8 @@ func TestTheRepositorysRcScriptsAreExecutableInGit(t *testing.T) {
 	// with an explicit mode, so a 0644 one would be hidden the same way.
 	for _, kind := range []string{"openrc", "sysvinit"} {
 		dir := filepath.Join("..", "..", "contrib", kind)
-		if got := trackedUnder(dir)[filepath.Join(dir, "halite-node")]; got != 0o755 {
-			t.Errorf("%s/halite-node: %#o, want 0755", kind, got)
+		if got := trackedUnder(dir)[filepath.Join(dir, "halostat-node")]; got != 0o755 {
+			t.Errorf("%s/halostat-node: %#o, want 0755", kind, got)
 		}
 	}
 }

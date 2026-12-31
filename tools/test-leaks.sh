@@ -7,7 +7,7 @@
 # made its own directory (os.MkdirTemp, os.CreateTemp) and forgot it, or a
 # process that outlived the test. A passing run proves nothing about a
 # package whose leaking tests are skipped on this machine (the TestLive*
-# tests need HALITE_SYSTEM_LIVE=1 and are not exercised here), so a clean
+# tests need HALOSTAT_SYSTEM_LIVE=1 and are not exercised here), so a clean
 # result means "the tests that ran left nothing", not "no test can leak".
 #
 # Usage: tools/test-leaks.sh [go test packages...]   (default ./...)

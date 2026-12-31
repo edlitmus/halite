@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A silent node counts against the safe limit (issue 540, DIVERGENCE 5.496).
@@ -88,7 +88,7 @@ func TestTheDefaultSliceWaitIsBoundedAndStopsAtTheExpiry(t *testing.T) {
 // A batch delivers no slice once its job has expired (issue 540).
 //
 // The node would refuse it (TestANodeRefusesAJobThatHasExpired in
-// cmd/halite-node), so it would change nothing, and each refusal is a
+// cmd/halostat-node), so it would change nothing, and each refusal is a
 // failed return. The hub's clock is moved past the expiry while the first
 // slice is waiting on a silent node; the next two nodes must not be given
 // the job, and the job is closed as Settle closes an expired job with nodes

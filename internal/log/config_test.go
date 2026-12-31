@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // fromFile loads a configuration for role out of text and builds the

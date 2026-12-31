@@ -4,7 +4,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Salt's leading-dot include, and the difference an `init.sls` makes.
@@ -84,8 +84,8 @@ func TestIsPackageIsAboutInitSLS(t *testing.T) {
 		"base/initial.sls":      false,
 		"base/init.sls.jinja":   false,
 		// fileserver.Remote reports a URI.
-		"halite://base/base/cleanup/init.sls": true,
-		"halite://base/base/cleanup.sls":      false,
+		"halostat://base/base/cleanup/init.sls": true,
+		"halostat://base/base/cleanup.sls":      false,
 	} {
 		if got := isPackage(path); got != want {
 			t.Errorf("isPackage(%q) = %v, want %v", path, got, want)

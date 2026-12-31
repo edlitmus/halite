@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The buffers below were captured from ReadDirectoryChangesW on Windows

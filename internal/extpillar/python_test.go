@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/bridge"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/bridge"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The Python example, driven through the real host.

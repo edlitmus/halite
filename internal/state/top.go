@@ -4,9 +4,9 @@ import (
 	"errors"
 	"sort"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TopName is the file every environment's top file lives in.

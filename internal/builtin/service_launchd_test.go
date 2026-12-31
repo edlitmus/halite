@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // launchdPrintCapture is a real `launchctl print` answer, captured

@@ -1,6 +1,6 @@
 # Writing states
 
-A state describes how part of a machine should be. halite reads the
+A state describes how part of a machine should be. halostat reads the
 description, compares it with the machine, and changes only the
 difference. This page is the shape of that description.
 
@@ -32,7 +32,7 @@ thing, and it is how most trees are written:
 ### Quote your modes
 
 `mode: 0644` is an integer in YAML, and an octal one at that: it means
-420. halite refuses it rather than writing the wrong permissions, and the
+420. halostat refuses it rather than writing the wrong permissions, and the
 error says to quote it. This is the single most common way a Salt tree is
 subtly wrong, and it is silent there.
 
@@ -85,16 +85,16 @@ A requisite names a target by module and ID:
       - sls: common.users   # every state in that SLS file
 ```
 
-`halite-node state show_lowstate --local` prints the ordered run before
+`halostat-node state show_lowstate --local` prints the ordered run before
 anything happens. It is the fastest way to find out why something ran
 where it did.
 
 ### `prereq` is the awkward one
 
 `prereq` inverts the direction: the state carrying it runs *before* its
-target, and only if the target would make a change. That means halite has
+target, and only if the target would make a change. That means halostat has
 to run the target in test mode first to find out. A target whose test
-mode is unreliable makes `prereq` unreliable too, and halite warns when a
+mode is unreliable makes `prereq` unreliable too, and halostat warns when a
 tree does that rather than letting it be discovered in production.
 
 ## Test mode
@@ -102,7 +102,7 @@ tree does that rather than letting it be discovered in production.
 `--test` runs everything and changes nothing:
 
 ```sh
-halite-node state apply --local --test
+halostat-node state apply --local --test
 ```
 
 Every state function is held to a contract:
@@ -214,7 +214,7 @@ compared against the file it produced differs from it on every run.
 
 ### Undefined names are an error
 
-This is halite's most visible departure from Salt. In Salt,
+This is halostat's most visible departure from Salt. In Salt,
 `{{ pillar_value_that_does_not_exist }}` renders as an empty string, and
 the state that results silently does the wrong thing. Here it is an error
 naming the file, the line, and the identifier.
@@ -234,7 +234,7 @@ switch back.
 
 ### `set` does not leak out of a loop
 
-Jinja's rule, and halite follows it: an assignment inside a `for` body
+Jinja's rule, and halostat follows it: an assignment inside a `for` body
 does not survive to the next iteration and does not escape the loop. Use
 a namespace to carry a value out:
 

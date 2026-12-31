@@ -10,7 +10,7 @@ import (
 // **A minted token never begins with a hyphen** (DIVERGENCE 5.674).
 //
 // Before the prefix, the secret was bare base64url and began with `-`
-// one time in 64, which `halite-node enroll --token SECRET` reads as a
+// one time in 64, which `halostat-node enroll --token SECRET` reads as a
 // flag. Sixty-four mints would catch that only about 63% of the time, so
 // the deterministic half of this test is the prefix itself; the count is
 // there so that a change that keeps a prefix but puts something else in

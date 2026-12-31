@@ -2,9 +2,9 @@
 # the hub host manages the hub and the API as well; the signer signs.
 base:
   '*':
-    - halite.node
+    - halostat.node
   'hub.example.com':
-    - halite.hub
-    - halite.api
+    - halostat.hub
+    - halostat.api
   'signer.example.com':
-    - halite.signer
+    - halostat.signer

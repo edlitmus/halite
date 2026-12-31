@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // order arranges chunks into their run order: a stable topological sort

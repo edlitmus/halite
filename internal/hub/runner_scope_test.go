@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // runnerScopePolicy grants alice runners against the web nodes alone,

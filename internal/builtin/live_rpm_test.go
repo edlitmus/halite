@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // requireRpm skips, with the reason, anywhere the rpm module cannot run.
-// The reads need neither root nor HALITE_SYSTEM_LIVE, the way
+// The reads need neither root nor HALOSTAT_SYSTEM_LIVE, the way
 // `modprobe.list` and `pro.status` do not: they change nothing.
 func requireRpm(t *testing.T) {
 	t.Helper()
@@ -132,7 +132,7 @@ func TestLiveRpmReadsTheRealDatabase(t *testing.T) {
 	if got, _ := owners.Get(self); len(got.([]any)) != 0 {
 		t.Errorf("owner of this test binary = %#v, want nobody", got)
 	}
-	if _, err := r.Exec.Call(c, "rpm.owner", value.MapOf("paths", []any{"/halite/no/such/path"})); err == nil ||
+	if _, err := r.Exec.Call(c, "rpm.owner", value.MapOf("paths", []any{"/halostat/no/such/path"})); err == nil ||
 		!strings.Contains(err.Error(), "No such file") {
 		t.Errorf("owner of an absent path: err = %v", err)
 	}
@@ -219,13 +219,13 @@ func TestLiveRpmVersionCmpAgreesWithRpm(t *testing.T) {
 
 // TestLiveRpmVerifySeesARealModification changes files a package owns
 // and asks rpm.verify to find them: a config file with a line appended,
-// and a doc file moved away. Gated on root and HALITE_SYSTEM_LIVE because
+// and a doc file moved away. Gated on root and HALOSTAT_SYSTEM_LIVE because
 // it edits /etc; each file is put back byte for byte, mode and mtime
 // included, and the test then asks rpm.verify again to prove it.
 func TestLiveRpmVerifySeesARealModification(t *testing.T) {
 	requireRpm(t)
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this modify and restore a packaged config file")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this modify and restore a packaged config file")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("modifying a packaged config file needs root")
@@ -262,18 +262,18 @@ func TestLiveRpmVerifySeesARealModification(t *testing.T) {
 			t.Errorf("restoring %s's mtime: %v", config, err)
 		}
 		if _, err := os.Stat(doc); os.IsNotExist(err) {
-			if err := os.Rename(doc+".halite-moved", doc); err != nil {
+			if err := os.Rename(doc+".halostat-moved", doc); err != nil {
 				t.Errorf("restoring %s: %v", doc, err)
 			}
 		}
 	}
 	t.Cleanup(restore)
 
-	if err := os.WriteFile(config, append(bytes.Clone(original), []byte("# halite rpm.verify live test\n")...),
+	if err := os.WriteFile(config, append(bytes.Clone(original), []byte("# halostat rpm.verify live test\n")...),
 		info.Mode().Perm()); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Rename(doc, doc+".halite-moved"); err != nil {
+	if err := os.Rename(doc, doc+".halostat-moved"); err != nil {
 		t.Fatal(err)
 	}
 

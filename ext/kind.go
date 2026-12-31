@@ -50,6 +50,6 @@ const (
 	// to the unprivileged account the host names.
 	DeclareRoot = "root"
 	// DeclareNetwork permits it to dial. Without this the host sets
-	// HALITE_EXT_NETWORK=deny, which NetworkDenied reports.
+	// HALOSTAT_EXT_NETWORK=deny, which NetworkDenied reports.
 	DeclareNetwork = "network"
 )

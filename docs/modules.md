@@ -6,14 +6,14 @@ Every function this build ships: 694 execution functions across 98
 modules, and 152 state functions across 55.
 
 The same information is available on a node without reading anything:
-`halite-node call sys.list_modules`, `sys.doc` for one function, and
+`halostat-node call sys.list_modules`, `sys.doc` for one function, and
 `sys.argspec` for its parameters. SPEC section 15.6.
 
 A parameter is written `name: type`, with a default after `=` when it has
 one. An argument is a string unless its type says otherwise, which is what
 stops a package version of `1.0` becoming a float — SPEC section 9.2.
 
-What is **not** here is as important as what is: halite ships a subset of
+What is **not** here is as important as what is: halostat ships a subset of
 Salt's roughly 400 modules, chosen by what a real estate applies. The gaps
 are listed, module by module, in [DIVERGENCE.md](DIVERGENCE.md).
 
@@ -27,7 +27,7 @@ naming the provider that node does have, since `aptpkg.install` on a RHEL
 node is the wrong module for the machine rather than a mistake in the tree.
 
 An alias is a name, not a copy: the functions are the virtual module's and
-are documented under it. `halite-node call sys.list_aliases` reports this
+are documented under it. `halostat-node call sys.list_aliases` reports this
 table and says which of them the node in hand can use.
 
 | Name | Resolves to | Provider |
@@ -666,7 +666,7 @@ cmd.exec_code(lang: string, code: string, args: list, cwd: path = , runas: strin
 | `timeout` | duration | — | How long it may run. |
 | `max_output` | int | `67108864` | The most bytes of stdout, and of stderr, the command may write before it is stopped and the call fails. 0 means no limit. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.has_exec`
 
@@ -705,7 +705,7 @@ cmd.retcode(name: string, args: list, shell: any, cwd: path = , runas: string = 
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.run`
 
@@ -730,7 +730,7 @@ cmd.run(name: string, args: list, shell: any, cwd: path = , runas: string = , um
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.run_all`
 
@@ -755,7 +755,7 @@ cmd.run_all(name: string, args: list, shell: any, cwd: path = , runas: string = 
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.run_bg`
 
@@ -773,7 +773,7 @@ cmd.run_bg(name: string, args: list, cwd: path = , runas: string = , env: map)
 | `runas` | string | `` | Account to run as. |
 | `env` | map | — | Environment, replacing the clean default. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.run_stderr`
 
@@ -798,7 +798,7 @@ cmd.run_stderr(name: string, args: list, shell: any, cwd: path = , runas: string
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.run_stdout`
 
@@ -823,7 +823,7 @@ cmd.run_stdout(name: string, args: list, shell: any, cwd: path = , runas: string
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.script`
 
@@ -846,7 +846,7 @@ cmd.script(source: string, args: list, shell: string = , cwd: path = , runas: st
 | `max_output` | int | `67108864` | The most bytes of stdout, and of stderr, the command may write before it is stopped and the call fails. 0 means no limit. |
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.script_retcode`
 
@@ -866,7 +866,7 @@ cmd.script_retcode(source: string, args: list, shell: string = , cwd: path = , r
 | `timeout` | duration | — | How long it may run. |
 | `max_output` | int | `67108864` | The most bytes of stdout, and of stderr, the command may write before it is stopped and the call fails. 0 means no limit. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.shell`
 
@@ -888,7 +888,7 @@ cmd.shell(cmd: string, cwd: path = , runas: string = , umask: string = , env: ma
 | `max_output` | int | `67108864` | The most bytes of stdout, and of stderr, the command may write before it is stopped and the call fails. 0 means no limit. |
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.2*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.2*
 
 #### `cmd.which`
 
@@ -1336,7 +1336,7 @@ dnf_module.disable(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `dnf_module.enable`
 
@@ -1350,7 +1350,7 @@ dnf_module.enable(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `dnf_module.install`
 
@@ -1364,7 +1364,7 @@ dnf_module.install(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `dnf_module.list`
 
@@ -1393,7 +1393,7 @@ dnf_module.remove(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `dnf_module.reset`
 
@@ -1407,7 +1407,7 @@ dnf_module.reset(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `dnf_module.status`
 
@@ -1435,7 +1435,7 @@ dnf_module.switch_to(modules: list)
 |---|---|---|---|
 | `modules` | list | *required* | Module specs in dnf's own syntax: `name`, `name:stream`, or `name:stream/profile`. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 ### `dnsutil`
 
@@ -1630,7 +1630,7 @@ dpkg.verify(name: string = )
 
 #### `environ.get`
 
-Return an environment variable of the halite process.
+Return an environment variable of the halostat process.
 
 ```
 environ.get(key: string, default: string = )
@@ -1659,7 +1659,7 @@ environ.has_value(key: string)
 
 #### `environ.items`
 
-Return the halite process's environment.
+Return the halostat process's environment.
 
 ```
 environ.items()
@@ -3421,7 +3421,7 @@ http.query(url: string, method: string = GET, data: string = , header_dict: map,
 | `verify_ssl` | bool | `true` | Salt's switch for turning certificate verification off. True is what this build always does; False is refused, because SPEC 15.2 makes verification mandatory. |
 | `cert` | string | `` | Salt's client certificate. Not implemented: SPEC 15.2 names only the server side of the contract. |
 
-***test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.2*
+***test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.2*
 
 ### `iptables`
 
@@ -5317,7 +5317,7 @@ maven.run(dir: path, goals: list, properties: map)
 | `goals` | list | *required* | Goals, such as `clean` and `package`. |
 | `properties` | map | — | Properties passed as -Dname=value. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.4*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.4*
 
 #### `maven.version`
 
@@ -6991,7 +6991,7 @@ pro.attach(token: string, no_auto_enable: bool = false)
 | `token` | string | *required* | The contract token. |
 | `no_auto_enable` | bool | `false` | Do not enable the subscription's recommended services automatically. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `pro.detach`
 
@@ -7001,7 +7001,7 @@ Detach this node from its Ubuntu Pro subscription.
 pro.detach()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `pro.disable`
 
@@ -7016,7 +7016,7 @@ pro.disable(services: list, purge: bool = false)
 | `services` | list | *required* | The Ubuntu Pro service name(s), such as `esm-infra`, `fips` or `usg`. |
 | `purge` | bool | `false` | Also remove or downgrade the packages the service installed. Experimental. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `pro.enable`
 
@@ -7033,7 +7033,7 @@ pro.enable(services: list, variant: string = , access_only: bool = false, beta: 
 | `access_only` | bool | `false` | Do not auto-install packages. Valid for cc-eal, cis and realtime-kernel. |
 | `beta` | bool | `false` | Allow a beta service to be enabled. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 15.3*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 15.3*
 
 #### `pro.is_attached`
 
@@ -7502,7 +7502,7 @@ Fetch the signed, pinned extension bundles this node is entitled to. It fetches 
 saltutil.sync_all()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_beacons`
 
@@ -7512,7 +7512,7 @@ Fetch the beacon extensions this node is entitled to. It fetches and does not lo
 saltutil.sync_beacons()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_grains`
 
@@ -7522,7 +7522,7 @@ Fetch the grain extensions this node is entitled to. It fetches and does not loa
 saltutil.sync_grains()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_modules`
 
@@ -7532,7 +7532,7 @@ Fetch the module extensions this node is entitled to. It fetches and does not lo
 saltutil.sync_modules()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_renderers`
 
@@ -7542,7 +7542,7 @@ Fetch the renderer extensions this node is entitled to. It fetches and does not 
 saltutil.sync_renderers()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_returners`
 
@@ -7552,7 +7552,7 @@ Fetch the returner extensions this node is entitled to. It fetches and does not 
 saltutil.sync_returners()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_states`
 
@@ -7562,7 +7562,7 @@ Fetch the state extensions this node is entitled to. It fetches and does not loa
 saltutil.sync_states()
 ```
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 ### `schedule`
 
@@ -7579,7 +7579,7 @@ schedule.add(name: string, job: map)
 | `name` | string | *required* | The scheduled job. |
 | `job` | map | — | The job definition. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 20.1*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 20.1*
 
 #### `schedule.delete`
 
@@ -7666,7 +7666,7 @@ schedule.modify(name: string, job: map)
 | `name` | string | *required* | The scheduled job. |
 | `job` | map | — | The job definition. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 20.1*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 20.1*
 
 #### `schedule.reload`
 
@@ -7690,7 +7690,7 @@ schedule.run_job(name: string)
 |---|---|---|---|
 | `name` | string | *required* | The scheduled job. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 20.1*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 20.1*
 
 #### `schedule.save`
 
@@ -9018,7 +9018,7 @@ test.sleep(length: int = 1)
 
 #### `test.version`
 
-Return this node's halite version.
+Return this node's halostat version.
 
 ```
 test.version()
@@ -9729,7 +9729,7 @@ win_task.create(name: string, command: string = , arguments: string = , working_
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 | `command` | string | `` | The program to run. |
 | `arguments` | string | `` | Its arguments. |
 | `working_directory` | string | `` | Where it runs. |
@@ -9752,7 +9752,7 @@ win_task.delete(name: string)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 
@@ -9766,7 +9766,7 @@ win_task.exists(name: string)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 
 *SPEC section 15.3*
 
@@ -9780,7 +9780,7 @@ win_task.info(name: string)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 
 *SPEC section 15.3*
 
@@ -9804,7 +9804,7 @@ win_task.run(name: string)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 
@@ -9818,7 +9818,7 @@ win_task.set_enabled(name: string, enabled: bool)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 | `enabled` | bool | *required* | Whether the scheduler will run it. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
@@ -9833,7 +9833,7 @@ win_task.stop(name: string)
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The task, including its folder: \halite\nightly. |
+| `name` | string | *required* | The task, including its folder: \halostat\nightly. |
 
 *changes the system · honours `--test` · SPEC section 15.3*
 
@@ -10286,7 +10286,7 @@ archive.extracted(name: path, source: path, source_hash: string = , skip_verify:
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | path | — | The destination directory. Defaults to the state ID. |
-| `source` | path | *required* | The archive: a local path, a halite:// or salt:// URI, or an http(s) URL. |
+| `source` | path | *required* | The archive: a local path, a halostat:// or salt:// URI, or an http(s) URL. |
 | `source_hash` | string | `` | Expected digest of the archive, as `algorithm=digest`. Required for an http(s) source unless skip_verify is set. |
 | `skip_verify` | bool | `false` | Skip the source_hash check. Only a source that cannot publish a digest justifies it. |
 | `if_missing` | path | `` | Skip when this path already exists. |
@@ -10390,7 +10390,7 @@ cmd.run(name: string, args: list, shell: any, cwd: path = , runas: string = , um
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.5*
 
 #### `cmd.script`
 
@@ -10402,7 +10402,7 @@ cmd.script(name: string, source: string = , args: list, shell: string = , cwd: p
 
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
-| `name` | string | *required* | The script source: a halite:// or salt:// URI, or a local path. |
+| `name` | string | *required* | The script source: a halostat:// or salt:// URI, or a local path. |
 | `source` | string | `` | The source, when it differs from the state ID. |
 | `args` | list | — | Arguments passed to the script. |
 | `shell` | string | `` | Interpreter to run it with. Empty honours the script's shebang. |
@@ -10414,7 +10414,7 @@ cmd.script(name: string, source: string = , args: list, shell: string = , cwd: p
 | `max_output` | int | `67108864` | The most bytes of stdout, and of stderr, the command may write before it is stopped and the call fails. 0 means no limit. |
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.5*
 
 #### `cmd.wait`
 
@@ -10439,7 +10439,7 @@ cmd.wait(name: string, args: list, shell: any, cwd: path = , runas: string = , u
 | `ignore_retcode` | bool | `false` | Treat a non-zero exit as success. |
 | `bg` | bool | `false` | Start the command and do not wait for it. Nothing collects its output or its exit status. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.5*
 
 ### `cron`
 
@@ -10683,7 +10683,7 @@ file.managed(name: path, source: string = , source_hash: string = , skip_verify:
 | Parameter | Type | Default | Meaning |
 |---|---|---|---|
 | `name` | path | — | The file to manage. Defaults to the state ID. |
-| `source` | string | `` | A halite:// or salt:// URI, an http(s) URL, or a local path. |
+| `source` | string | `` | A halostat:// or salt:// URI, an http(s) URL, or a local path. |
 | `source_hash` | string | `` | Expected digest of the source, as `algorithm=digest`. Required for an http(s) source unless skip_verify is set. |
 | `skip_verify` | bool | `false` | Skip the source_hash check. Only a source that cannot publish a digest justifies it. |
 | `keep_source` | any | — | Accepted for compatibility with Salt, which uses it to decide whether a fetched source stays in the node's cache. |
@@ -11613,7 +11613,7 @@ module.run(name: string, args: list, kwargs: map)
 | `args` | list | — | Positional arguments. |
 | `kwargs` | map | — | Keyword arguments. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.5*
 
 #### `module.wait`
 
@@ -11629,7 +11629,7 @@ module.wait(name: string, args: list, kwargs: map)
 | `args` | list | — | Positional arguments. |
 | `kwargs` | map | — | Keyword arguments. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · **runs arbitrary code** · SPEC section 15.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · **runs arbitrary code** · SPEC section 15.5*
 
 ### `mount`
 
@@ -11935,7 +11935,7 @@ pkg.installed(name: string, pkgs: list, version: string = , refresh: bool = fals
 | `pkgs` | list | — | Several packages, optionally with pinned versions. |
 | `version` | string | `` | A version to pin. |
 | `refresh` | bool | `false` | Refresh the package metadata before installing. |
-| `allow_updates` | bool | `false` | Treat a pinned version as a floor rather than an exact match, so a package updated outside halite is left alone. |
+| `allow_updates` | bool | `false` | Treat a pinned version as a floor rather than an exact match, so a package updated outside halostat is left alone. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 
@@ -11953,7 +11953,7 @@ pkg.latest(name: string, pkgs: list, version: string = , refresh: bool = false, 
 | `pkgs` | list | — | Several packages, optionally with pinned versions. |
 | `version` | string | `` | A version to pin. |
 | `refresh` | bool | `false` | Refresh the package metadata before installing. |
-| `allow_updates` | bool | `false` | Treat a pinned version as a floor rather than an exact match, so a package updated outside halite is left alone. |
+| `allow_updates` | bool | `false` | Treat a pinned version as a floor rather than an exact match, so a package updated outside halostat is left alone. |
 
 *changes the system · honours `--test` · SPEC section 15.5*
 
@@ -12063,7 +12063,7 @@ saltutil.sync_all(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_beacons`
 
@@ -12078,7 +12078,7 @@ saltutil.sync_beacons(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_grains`
 
@@ -12093,7 +12093,7 @@ saltutil.sync_grains(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_modules`
 
@@ -12108,7 +12108,7 @@ saltutil.sync_modules(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_renderers`
 
@@ -12123,7 +12123,7 @@ saltutil.sync_renderers(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_returners`
 
@@ -12138,7 +12138,7 @@ saltutil.sync_returners(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 #### `saltutil.sync_states`
 
@@ -12153,7 +12153,7 @@ saltutil.sync_states(name: string, refresh: bool = true)
 | `name` | string | — | Unused; Salt's sync states take a name and ignore it. |
 | `refresh` | bool | `true` | Accepted for Salt's spelling. This build has no separate module cache to invalidate, so a fetch is the whole of it. |
 
-*changes the system · **test mode is unreliable here**: what the function does depends on something halite cannot predict · SPEC section 24.5*
+*changes the system · **test mode is unreliable here**: what the function does depends on something halostat cannot predict · SPEC section 24.5*
 
 ### `schedule`
 

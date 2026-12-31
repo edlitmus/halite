@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A followed event stream ends when the certificate that opened it
@@ -50,7 +50,7 @@ func TestAFollowedEventStreamEndsWhenItsCertificateExpires(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	began := time.Now()
-	err = op.FollowEvents(ctx, []string{"halite/**"}, eventbus.Earliest, true, 50,
+	err = op.FollowEvents(ctx, []string{"halostat/**"}, eventbus.Earliest, true, 50,
 		func(json.RawMessage) error { return nil })
 	ended := time.Now()
 	// Judged against the certificate's own NotAfter, not a second after

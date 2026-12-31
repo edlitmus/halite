@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // The ML-DSA-87 CA reaches a node the way a rotation's new CA does: the

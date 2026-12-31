@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/certreload"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/certreload"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // twoPairs writes a P-384 and an ML-DSA-87 serving pair, each under its
@@ -162,7 +162,7 @@ func TestALeafIsChosenByWhatTheClientCanVerify(t *testing.T) {
 // nothing unless the same client is seen to fail where there is no
 // ML-DSA-87 pair to show it.
 func TestAClientUnderTLSAuthPQIsShownTheMLDSA87Pair(t *testing.T) {
-	if addr := os.Getenv("HALITE_TEST_PQ_CLIENT"); addr != "" {
+	if addr := os.Getenv("HALOSTAT_TEST_PQ_CLIENT"); addr != "" {
 		pqClientChild(addr)
 		return
 	}
@@ -172,8 +172,8 @@ func TestAClientUnderTLSAuthPQIsShownTheMLDSA87Pair(t *testing.T) {
 
 	dial := func(addr string) (string, error) {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestAClientUnderTLSAuthPQIsShownTheMLDSA87Pair$", "-test.count=1")
-		cmd.Env = append(os.Environ(), "GODEBUG=tlsauth=pq", "HALITE_TEST_PQ_CLIENT="+addr,
-			"HALITE_TEST_PQ_ROOTS="+p.ecCert+string(os.PathListSeparator)+p.pqCert)
+		cmd.Env = append(os.Environ(), "GODEBUG=tlsauth=pq", "HALOSTAT_TEST_PQ_CLIENT="+addr,
+			"HALOSTAT_TEST_PQ_ROOTS="+p.ecCert+string(os.PathListSeparator)+p.pqCert)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -188,10 +188,10 @@ func TestAClientUnderTLSAuthPQIsShownTheMLDSA87Pair(t *testing.T) {
 }
 
 // pqClientChild is the client half: it trusts the CAs at the end of each
-// file in HALITE_TEST_PQ_ROOTS, dials, and prints what it was shown.
+// file in HALOSTAT_TEST_PQ_ROOTS, dials, and prints what it was shown.
 func pqClientChild(addr string) {
 	var roots []*x509.Certificate
-	for _, path := range filepath.SplitList(os.Getenv("HALITE_TEST_PQ_ROOTS")) {
+	for _, path := range filepath.SplitList(os.Getenv("HALOSTAT_TEST_PQ_ROOTS")) {
 		raw, err := os.ReadFile(path)
 		if err != nil {
 			fmt.Println("refused:", err)

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // sampleOf reads one unlabelled series out of the hub's own registry.
@@ -62,11 +62,11 @@ func lateReturn(t *testing.T, client *transport.Client, jid, nodeID string) {
 // A job that reaches its time to live with nodes that never answered is
 // finished, and finished owes nothing.
 //
-// Before this, `halite_jobs_expired_total` was declared and never
-// incremented by anything, and `halite_jobs_missing_returns` was lowered
+// Before this, `halostat_jobs_expired_total` was declared and never
+// incremented by anything, and `halostat_jobs_missing_returns` was lowered
 // only by a return -- so the two nodes here, one connected and silent
 // and one never connected at all, stayed counted until the hub
-// restarted, and the documented `HaliteJobsUnanswered` alert fired for
+// restarted, and the documented `HalostatJobsUnanswered` alert fired for
 // ever on a job that had been over for an hour.
 func TestAnExpiredJobLeavesNothingOwed(t *testing.T) {
 	l := metricsLab(t, metricsPolicy)
@@ -82,15 +82,15 @@ func TestAnExpiredJobLeavesNothingOwed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 2, "in flight")
-	wantSample(t, l, "halite_jobs_expired_total", 0, "in flight")
+	wantSample(t, l, "halostat_jobs_missing_returns", 2, "in flight")
+	wantSample(t, l, "halostat_jobs_expired_total", 0, "in flight")
 
 	l.advance(time.Hour)
 	if n, err := l.server.Settle(); err != nil || n != 1 {
 		t.Fatalf("settled %d jobs (%v)", n, err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after expiry")
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after expiry")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after expiry")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after expiry")
 
 	// The node that was silent answers after all. The return is still
 	// filed -- it is the only evidence of what ran -- but the job has
@@ -98,13 +98,13 @@ func TestAnExpiredJobLeavesNothingOwed(t *testing.T) {
 	// a gauge of nodes that cannot be negative must not read -1.
 	lateReturn(t, quiet, res.JID, "quiet.example")
 	waitForReturns(t, op, res.JID, 1)
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after a late return")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after a late return")
 
 	// Settling is idempotent, and so is counting it.
 	if _, err := l.server.Settle(); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after settling again")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after settling again")
 }
 
 // A killed job is over by an operator's decision, and the alert for
@@ -124,17 +124,17 @@ func TestAKilledJobLeavesNothingOwed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 1, "in flight")
+	wantSample(t, l, "halostat_jobs_missing_returns", 1, "in flight")
 
 	if _, err := op.KillJob(context.Background(), res.JID); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after the kill")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after the kill")
 
 	// A node that was already running it can still answer.
 	lateReturn(t, quiet, res.JID, "quiet.example")
 	waitForReturns(t, op, res.JID, 1)
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after a late return")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after a late return")
 
 	// Killing expires the job, and settling it later must count no
 	// expiry for it: the kill already closed it.
@@ -142,13 +142,13 @@ func TestAKilledJobLeavesNothingOwed(t *testing.T) {
 	if _, err := l.server.Settle(); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_expired_total", 0, "after settling a killed job")
+	wantSample(t, l, "halostat_jobs_expired_total", 0, "after settling a killed job")
 
 	// Killing it twice does not subtract twice.
 	if _, err := op.KillJob(context.Background(), res.JID); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after a second kill")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after a second kill")
 }
 
 // A batch stopped at its safe limit has nodes it will never deliver to,
@@ -170,8 +170,8 @@ func TestABatchStoppedAtItsSafeLimitLeavesNothingOwed(t *testing.T) {
 	if len(status.Delivered) >= 6 {
 		t.Fatalf("the safe limit let the job reach all %d nodes", len(status.Delivered))
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after the abort")
-	wantSample(t, l, "halite_jobs_expired_total", 0, "after the abort")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after the abort")
+	wantSample(t, l, "halostat_jobs_expired_total", 0, "after the abort")
 }
 
 // A return for a job this process never dispatched -- one from before a
@@ -190,9 +190,9 @@ func TestAReturnForAJobThisHubDidNotCountMovesNothing(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "before the return")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "before the return")
 	lateReturn(t, client, string(jid), "web1.example")
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after a return for an uncounted job")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after a return for an uncounted job")
 }
 
 // The ordinary case still works: every node answers, and the gauge is
@@ -210,8 +210,8 @@ func TestAnAnsweredJobOwesNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForState(t, op, res.JID, string(job.Complete))
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after every return")
-	wantSample(t, l, "halite_jobs_expired_total", 0, "after every return")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after every return")
+	wantSample(t, l, "halostat_jobs_expired_total", 0, "after every return")
 }
 
 // A batch resumed by a hub that did not dispatch it -- the restart
@@ -233,19 +233,19 @@ func TestAResumedBatchOwesWhoItHasNotHeardFrom(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "before the resume")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "before the resume")
 
 	if _, err := l.server.Resume(l.server.batchContext(), jid); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 4, "after the resume")
+	wantSample(t, l, "halostat_jobs_missing_returns", 4, "after the resume")
 
 	l.advance(2 * time.Hour)
 	if _, err := l.server.Settle(); err != nil {
 		t.Fatal(err)
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after it expired")
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after it expired")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after it expired")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after it expired")
 }
 
 // Settle reads only its five hundred most recent records, and a job it
@@ -260,7 +260,7 @@ func TestAnExpiredJobSettleCannotListStillComesOff(t *testing.T) {
 	}
 	// Counted as dispatched, with no record for the listing to find.
 	l.server.countDispatch(gone, []string{"web1.example", "web2.example"})
-	wantSample(t, l, "halite_jobs_missing_returns", 2, "in flight")
+	wantSample(t, l, "halostat_jobs_missing_returns", 2, "in flight")
 
 	l.advance(time.Hour)
 	for range 2 {
@@ -268,6 +268,6 @@ func TestAnExpiredJobSettleCannotListStillComesOff(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after the sweep")
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after sweeping twice")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after the sweep")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after sweeping twice")
 }

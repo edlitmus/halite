@@ -5,18 +5,18 @@
 # seconds. Whoever approves -- a person, a chat bot, a ticketing system
 # through the API's webhook -- sends the event:
 #
-#     halite-hub runner event.send tag=halite/audit/approved data='{"by":"ed"}'
+#     halostat-hub runner event.send tag=halostat/audit/approved data='{"by":"ed"}'
 request_approval:
   salt.runner:
     - name: event.send
     - kwarg:
-        tag: halite/audit/approval_requested
+        tag: halostat/audit/approval_requested
         data:
           change: "widen the connection pool"
 
 wait_for_approval:
   salt.wait_for_event:
-    - name: halite/audit/approved
+    - name: halostat/audit/approved
     - timeout: 120
     - require:
       - salt: request_approval

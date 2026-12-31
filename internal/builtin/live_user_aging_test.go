@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Password ageing, set through `user.present` and read back out of the
@@ -23,14 +23,14 @@ import (
 // all five, and asks `chage -l` what happened.
 //
 // It needs root and it edits the shadow file, so it is gated on
-// HALITE_SYSTEM_LIVE like the other mutating live tests, and it removes
+// HALOSTAT_SYSTEM_LIVE like the other mutating live tests, and it removes
 // the account it made.
 func TestAgeingIsWhatChageReportsBack(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and this is not root; user.present declares it needs root")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and this is not root; user.present declares it needs root")
 	}
 	for _, tool := range []string{"useradd", "userdel", "chage"} {
 		if _, err := exec.LookPath(tool); err != nil {
@@ -38,7 +38,7 @@ func TestAgeingIsWhatChageReportsBack(t *testing.T) {
 		}
 	}
 
-	const name = "halite-ageing-probe"
+	const name = "halostat-ageing-probe"
 	_ = exec.Command("userdel", "-r", name).Run()
 	t.Cleanup(func() { _ = exec.Command("userdel", "-r", name).Run() })
 

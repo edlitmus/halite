@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `nftables` module, driven against a real nft inside a throwaway
@@ -92,14 +92,14 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 
 	// a rule, idempotent on its comment.
 	if !changed(call("nftables.append", "table", "filter", "chain", "input",
-		"rule", "tcp dport 22 accept", "comment", "halite:ssh")) {
+		"rule", "tcp dport 22 accept", "comment", "halostat:ssh")) {
 		t.Fatal("append reported no change")
 	}
-	if nftFindRuleByComment(list(), "inet", "filter", "input", "halite:ssh") == nil {
+	if nftFindRuleByComment(list(), "inet", "filter", "input", "halostat:ssh") == nil {
 		t.Fatal("the appended rule is not in the chain")
 	}
 	if changed(call("nftables.append", "table", "filter", "chain", "input",
-		"rule", "tcp dport 22 accept", "comment", "halite:ssh")) {
+		"rule", "tcp dport 22 accept", "comment", "halostat:ssh")) {
 		t.Error("a second append of the same comment reported a change")
 	}
 	if n := nftRuleCount(list(), "inet", "filter", "input"); n != 1 {
@@ -119,7 +119,7 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 
 	// insert goes before the rest.
 	call("nftables.insert", "table", "filter", "chain", "input",
-		"rule", "ct state established,related accept", "comment", "halite:ct")
+		"rule", "ct state established,related accept", "comment", "halostat:ct")
 	rs := list()
 	// The inserted rule should have the lowest handle-order position: nft
 	// lists rules in chain order, so it is rules[0] of this chain.
@@ -130,7 +130,7 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 			break
 		}
 	}
-	if firstComment != "halite:ct" {
+	if firstComment != "halostat:ct" {
 		t.Errorf("insert did not go to the front; first rule comment = %q", firstComment)
 	}
 
@@ -143,19 +143,19 @@ func TestLiveNFTablesManagesARealRuleset(t *testing.T) {
 	if v, _ := chk.GetString("valid"); v != false {
 		t.Errorf("check on nonsense returned valid: %v", chk)
 	}
-	chk = call("nftables.check", "table", "filter", "chain", "input", "comment", "halite:ssh")
+	chk = call("nftables.check", "table", "filter", "chain", "input", "comment", "halostat:ssh")
 	if v, _ := chk.GetString("present"); v != true {
 		t.Errorf("check for a present comment: %v", chk)
 	}
 
 	// delete by comment.
-	if !changed(call("nftables.delete", "table", "filter", "chain", "input", "comment", "halite:ssh")) {
+	if !changed(call("nftables.delete", "table", "filter", "chain", "input", "comment", "halostat:ssh")) {
 		t.Error("delete reported no change")
 	}
-	if nftFindRuleByComment(list(), "inet", "filter", "input", "halite:ssh") != nil {
+	if nftFindRuleByComment(list(), "inet", "filter", "input", "halostat:ssh") != nil {
 		t.Error("the rule is still there after delete")
 	}
-	if changed(call("nftables.delete", "table", "filter", "chain", "input", "comment", "halite:ssh")) {
+	if changed(call("nftables.delete", "table", "filter", "chain", "input", "comment", "halostat:ssh")) {
 		t.Error("a second delete reported a change")
 	}
 
@@ -235,11 +235,11 @@ func TestLiveNFTablesStatesConverge(t *testing.T) {
 		t.Errorf("set_policy: first=%v second=%v", f, s)
 	}
 	if f, s := st("nftables.append", "name", "ssh", "table", "haltest", "chain", "input",
-		"rule", "tcp dport 22 accept", "comment", "halite:ssh"); !f || s {
+		"rule", "tcp dport 22 accept", "comment", "halostat:ssh"); !f || s {
 		t.Errorf("append: first=%v second=%v", f, s)
 	}
 	if f, s := st("nftables.delete", "name", "ssh", "table", "haltest", "chain", "input",
-		"comment", "halite:ssh"); !f || s {
+		"comment", "halostat:ssh"); !f || s {
 		t.Errorf("delete: first=%v second=%v", f, s)
 	}
 	if f, s := st("nftables.chain_absent", "name", "input", "table", "haltest"); !f || s {
@@ -263,14 +263,14 @@ func TestLiveNFTablesReadOnlyFunctionsRunNothingElse(t *testing.T) {
 	c := &exec.Context{}
 
 	secret := filepath.Join(t.TempDir(), "secret")
-	if err := os.WriteFile(secret, []byte("halite-secret-line one two\n"), 0o600); err != nil {
+	if err := os.WriteFile(secret, []byte("halostat-secret-line one two\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	out, err := r.Exec.Call(c, "nftables.check", value.MapOf(
 		"family", "inet t c accept\ninclude \""+secret+"\"\nadd rule inet",
 		"table", "t", "chain", "c", "rule", "accept"))
 	if m, ok := out.(*value.Map); ok {
-		if e, _ := m.GetString("error"); strings.Contains(value.KeyString(e), "halite-secret-line") {
+		if e, _ := m.GetString("error"); strings.Contains(value.KeyString(e), "halostat-secret-line") {
 			t.Fatalf("nftables.check returned the included file's line:\n%v", e)
 		}
 	}
@@ -279,10 +279,10 @@ func TestLiveNFTablesReadOnlyFunctionsRunNothingElse(t *testing.T) {
 	}
 
 	probes := map[string][]any{
-		"halite_probe_list_family": {"nftables.list", "family", "inet; add table inet halite_probe_list_family"},
-		"halite_probe_list_table":  {"nftables.list", "family", "inet", "table", "t; add table inet halite_probe_list_table"},
-		"halite_probe_list_chain":  {"nftables.list", "family", "inet", "table", "t", "chain", "c; add table inet halite_probe_list_chain"},
-		"halite_probe_check":       {"nftables.check", "family", "inet; add table inet halite_probe_check", "table", "t", "chain", "c", "comment", "x"},
+		"halostat_probe_list_family": {"nftables.list", "family", "inet; add table inet halostat_probe_list_family"},
+		"halostat_probe_list_table":  {"nftables.list", "family", "inet", "table", "t; add table inet halostat_probe_list_table"},
+		"halostat_probe_list_chain":  {"nftables.list", "family", "inet", "table", "t", "chain", "c; add table inet halostat_probe_list_chain"},
+		"halostat_probe_check":       {"nftables.check", "family", "inet; add table inet halostat_probe_check", "table", "t", "chain", "c", "comment", "x"},
 	}
 	for _, call := range probes {
 		if _, err := r.Exec.Call(c, call[0].(string), value.MapOf(call[1:]...)); err == nil {

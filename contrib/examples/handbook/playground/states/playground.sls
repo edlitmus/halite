@@ -12,7 +12,7 @@ playground_motd:
     - require:
       - file: playground_dir
     - contents: |
-        This directory is managed by halite.
+        This directory is managed by halostat.
         Host:  {{ grains['id'] }}
         OS:    {{ grains['os'] }} {{ grains['osrelease'] }}
         Owner: {{ pillar['playground']['owner'] }}

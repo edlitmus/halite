@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/winjob"
+	"github.com/halostat/halostat/internal/winjob"
 )
 
 // Variables so that a test can make the assignment fail, and can look
@@ -57,7 +57,7 @@ func (s *Sandbox) applyPlatform(cmd *exec.Cmd) (func() error, func(), error) {
 		// more authority than was asked for, not less.
 		return nil, nothing, fmt.Errorf(
 			"this extension asks to run as %q, and starting a process as another "+
-				"account on Windows needs that account's credentials, which halite "+
+				"account on Windows needs that account's credentials, which halostat "+
 				"does not hold; SPEC 24.3's restricted token is not built", s.User)
 	}
 

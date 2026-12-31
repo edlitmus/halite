@@ -5,12 +5,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 func keyEvents(t *testing.T, l *lab, node string) []string {
 	t.Helper()
-	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halite/key/" + node + "/*"}, 50)
+	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halostat/key/" + node + "/*"}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -23,10 +23,10 @@ func keyEvents(t *testing.T, l *lab, node string) []string {
 
 // `key.revoke` is what an orchestration, a reactor or the API calls to
 // withdraw a node. It called the key store directly, so unlike `Server.Revoke`
-// (which nothing called) it published no `halite/key/<node>/revoke` event and
+// (which nothing called) it published no `halostat/key/<node>/revoke` event and
 // did not end the node's stream: the node stayed connected until the 2-second
 // reconcile loop noticed, and a hub embedded without that loop never
-// disconnected it. The handbook sells `halite/key/**` as the audit trail of
+// disconnected it. The handbook sells `halostat/key/**` as the audit trail of
 // "acceptances, revocations". DIVERGENCE 5.511.
 func TestKeyRevokeEndsTheStreamAndAnnouncesItself(t *testing.T) {
 	l := newLab(t).withJobs(t).withEvents(t)
@@ -53,7 +53,7 @@ func TestKeyRevokeEndsTheStreamAndAnnouncesItself(t *testing.T) {
 	})
 	eventually(t, "the revoke event", func() bool {
 		for _, tag := range keyEvents(t, l, "web1.example") {
-			if tag == "halite/key/web1.example/revoke" {
+			if tag == "halostat/key/web1.example/revoke" {
 				return true
 			}
 		}
@@ -84,8 +84,8 @@ func TestKeyAcceptRejectAndDeleteAnnounceThemselves(t *testing.T) {
 	run("key.delete", "web2.example")
 
 	want := map[string][]string{
-		"web1.example": {"halite/key/web1.example/accept"},
-		"web2.example": {"halite/key/web2.example/reject", "halite/key/web2.example/delete"},
+		"web1.example": {"halostat/key/web1.example/accept"},
+		"web2.example": {"halostat/key/web2.example/reject", "halostat/key/web2.example/delete"},
 	}
 	for node, tags := range want {
 		got := keyEvents(t, l, node)

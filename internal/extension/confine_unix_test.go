@@ -121,7 +121,7 @@ func TestNoExtensionUserConfinesNothing(t *testing.T) {
 }
 
 func TestTheConfinedRootIsBesideTheStateDirectoryNotInsideIt(t *testing.T) {
-	if got := ConfinedRoot("/var/db/halite/"); got != "/var/db/halite-ext" {
+	if got := ConfinedRoot("/var/db/halostat/"); got != "/var/db/halostat-ext" {
 		t.Fatalf("ConfinedRoot = %q", got)
 	}
 }
@@ -132,8 +132,8 @@ func TestTheConfinedRootIsBesideTheStateDirectoryNotInsideIt(t *testing.T) {
 // write there. Before 5.862 the first call failed `fork/exec ...:
 // permission denied`.
 func TestLiveAnExtensionRunsAsExtensionUser(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("HALITE_SYSTEM_LIVE is not 1; this drops a real extension to the nobody account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("HALOSTAT_SYSTEM_LIVE is not 1; this drops a real extension to the nobody account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("not root, and only root can start a process as another account")
@@ -146,7 +146,7 @@ func TestLiveAnExtensionRunsAsExtensionUser(t *testing.T) {
 	// Under /tmp rather than t.TempDir(): every directory above the
 	// extension's has to be searchable by nobody, and TMPDIR may sit in
 	// a private home.
-	base, err := os.MkdirTemp("/tmp", "halite-confine-*")
+	base, err := os.MkdirTemp("/tmp", "halostat-confine-*")
 	if err != nil {
 		t.Fatal(err)
 	}

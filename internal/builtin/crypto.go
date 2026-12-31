@@ -13,11 +13,11 @@ import (
 	"os"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerCrypto installs hashutil and random.
@@ -241,7 +241,7 @@ func registerDataStore(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "environ", Function: "get",
-				Doc: "Return an environment variable of the halite process.",
+				Doc: "Return an environment variable of the halostat process.",
 				Params: []signature.Param{
 					req("key", signature.String, "The variable."),
 					opt("default", signature.String, "", "What to return when it is unset."),
@@ -272,7 +272,7 @@ func registerDataStore(r *Registries) {
 		exec.Module{
 			Sig: signature.Signature{
 				Module: "environ", Function: "items",
-				Doc: "Return the halite process's environment.",
+				Doc: "Return the halostat process's environment.",
 				// The environment of the agent is not the environment of a
 				// child it spawns: SPEC section 25.4 gives a child a clean
 				// one. This reports what the agent itself sees.

@@ -7,7 +7,7 @@ import "syscall"
 // Free reports the bytes available to an unprivileged writer.
 //
 // `Bavail` rather than `Bfree`: the difference is the reserve a
-// filesystem keeps for root, and a hub running as the halite account
+// filesystem keeps for root, and a hub running as the halostat account
 // cannot use it. Reporting free space this process cannot have is how a
 // check passes on a disk that is full for the purpose it is checked
 // for.

@@ -3,7 +3,7 @@ package target
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A glob target is Salt's glob, fnmatch, not Go's path.Match.

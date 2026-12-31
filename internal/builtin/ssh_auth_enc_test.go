@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Public keys made by ssh-keygen (OpenSSH_10.5p1, macOS, 2026-12-16) for

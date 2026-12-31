@@ -23,8 +23,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Token is one issued token, as it is stored.
@@ -371,7 +371,7 @@ func (s *Store) Get(id string) (*Token, error) {
 // Redeem never writes the token's record. It used to: it set LastUsed
 // and wrote the whole record back, on every authenticated request. A
 // revocation landing between that read and that write -- from
-// `halite-api token revoke`, a separate process, or from a logout in
+// `halostat-api token revoke`, a separate process, or from a logout in
 // this one -- was then overwritten by the stale copy with Revoked
 // false, and the revoked token worked again with nothing in any log to
 // say so. DIVERGENCE 5.303. The idle clock now goes to its own file

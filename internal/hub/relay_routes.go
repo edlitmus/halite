@@ -7,7 +7,7 @@ import (
 	"os"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // restoredRouteGrace is how long a node remembered from the last stop is

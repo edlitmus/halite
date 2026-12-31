@@ -47,7 +47,7 @@ import (
 
 // The wording, both platforms, on whichever this is.
 func TestAdviceWordingForBothPlatforms(t *testing.T) {
-	const path = "/var/db/halite/pki"
+	const path = "/var/db/halostat/pki"
 
 	// unix. 600 on a directory removes the execute bit, which is what permits
 	// traversal, so the two must differ and the directory must be 700.

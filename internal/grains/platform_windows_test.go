@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The Windows grains were a stub: `os` was the literal "Windows",
@@ -15,7 +15,7 @@ import (
 // an empty string. A template asking
 // `{% if grains['osrelease'] >= '10' %}` got an empty string,
 // `osmajorrelease` could not be compared, and
-// `halite-node grains item osrelease` answered with nothing.
+// `halostat-node grains item osrelease` answered with nothing.
 //
 // This runs against the machine it is on, because the point is that the
 // facts are read rather than declared. It asserts shapes and

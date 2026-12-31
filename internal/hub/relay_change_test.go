@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 func relayedBy(f *Fleet, relayID string) string {

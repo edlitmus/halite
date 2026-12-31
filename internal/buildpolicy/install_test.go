@@ -78,7 +78,7 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 				"installing for FreeBSD",
 				"for f in contrib/rc.d/*; do",
 				"install -m 0555 $f",
-				"pw useradd halite -d /nonexistent -s /usr/sbin/nologin",
+				"pw useradd halostat -d /nonexistent -s /usr/sbin/nologin",
 				"/svc",
 			},
 			notWant: []string{"contrib/systemd", "systemctl", "useradd --system", "sysadminctl", "launchd"},
@@ -90,7 +90,7 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 				"for f in contrib/systemd/*.service contrib/systemd/*.timer; do",
 				"install -m 0644 $f",
 				"run systemctl daemon-reload before enabling anything",
-				"useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halite",
+				"useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halostat",
 				"/svc",
 			},
 			notWant: []string{"contrib/rc.d", "contrib/openrc", "contrib/sysvinit",
@@ -100,10 +100,10 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 			name: "Linux-openrc", os: "Linux", init: "openrc",
 			want: []string{
 				"installing for Linux",
-				"install -m 0755 contrib/openrc/halite-node",
-				"rc-update add halite-node default",
-				"no OpenRC script ships for halite-hub or halite-api",
-				"adduser -S -D -H -h /nonexistent -s /sbin/nologin halite",
+				"install -m 0755 contrib/openrc/halostat-node",
+				"rc-update add halostat-node default",
+				"no OpenRC script ships for halostat-hub or halostat-api",
+				"adduser -S -D -H -h /nonexistent -s /sbin/nologin halostat",
 				"/svc",
 			},
 			notWant: []string{"contrib/systemd", "contrib/rc.d", "contrib/sysvinit",
@@ -113,10 +113,10 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 			name: "Linux-sysvinit", os: "Linux", init: "sysvinit",
 			want: []string{
 				"installing for Linux",
-				"install -m 0755 contrib/sysvinit/halite-node",
-				"update-rc.d halite-node defaults",
-				"no sysvinit script ships for halite-hub or halite-api",
-				"useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halite",
+				"install -m 0755 contrib/sysvinit/halostat-node",
+				"update-rc.d halostat-node defaults",
+				"no sysvinit script ships for halostat-hub or halostat-api",
+				"useradd --system --home-dir /nonexistent --shell /usr/sbin/nologin halostat",
 				"/svc",
 			},
 			notWant: []string{"contrib/systemd", "contrib/rc.d", "contrib/openrc",
@@ -130,7 +130,7 @@ func TestInstallOnDarwinInstallsNoSystemdUnits(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			stage := t.TempDir()
 			args := []string{"-n", "install", "install-service", "install-man",
-				"INSTALL_OS=" + tc.os, "HALITE_USER=halite", "INSTALL_PROBE_ROOT=" + t.TempDir()}
+				"INSTALL_OS=" + tc.os, "HALOSTAT_USER=halostat", "INSTALL_PROBE_ROOT=" + t.TempDir()}
 			if tc.init != "" {
 				args = append(args, "INSTALL_INIT="+tc.init)
 			}
@@ -229,8 +229,8 @@ func TestInstallManStagesIntoADirectoryThatDoesNotExistYet(t *testing.T) {
 	if len(makes) == 0 {
 		t.Skip("no make on this machine")
 	}
-	want := []string{"man5/halite-policy.5", "man5/halite-sls.5", "man7/halite.7",
-		"man8/halite-api.8", "man8/halite-hub.8", "man8/halite-node.8"}
+	want := []string{"man5/halostat-policy.5", "man5/halostat-sls.5", "man7/halostat.7",
+		"man8/halostat-api.8", "man8/halostat-hub.8", "man8/halostat-node.8"}
 	ran := 0
 	for _, mk := range makes {
 		t.Run(filepath.Base(mk), func(t *testing.T) {
@@ -267,7 +267,7 @@ func TestInstallManStagesIntoADirectoryThatDoesNotExistYet(t *testing.T) {
 //
 // A FreeBSD host with no packages has an empty /usr/local: no bin, no
 // etc, no etc/rc.d. `make install` run as root in a fresh 14.5-RELEASE
-// jail refused with "cannot write /usr/local/etc/halite — run make install
+// jail refused with "cannot write /usr/local/etc/halostat — run make install
 // as root", because it asked only whether a directory or its parent was
 // writable; and where the parent was, it went on to `install` a file into
 // a directory that did not exist ("No such file or directory"). The
@@ -279,7 +279,7 @@ func TestInstallManStagesIntoADirectoryThatDoesNotExistYet(t *testing.T) {
 // has to be built, into a staged root where every path is two or more
 // directories below anything that exists. The staged root is what makes it
 // runnable unprivileged; what it cannot show is root on a real /usr/local,
-// which the jail run did. HALITE_USER names an account that does not
+// which the jail run did. HALOSTAT_USER names an account that does not
 // exist, so the directories are left to the user running the test, as the
 // target says it does.
 func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
@@ -304,7 +304,7 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(src, "bin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, b := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, b := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		if err := os.WriteFile(filepath.Join(src, "bin", b), []byte("#!/bin/sh\n"), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -316,10 +316,10 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 			os, host, servicedir string
 			services             []string
 		}{
-			{"FreeBSD", "", "usr/local/etc/rc.d", []string{"halite_hub", "halite_node", "halite_api"}},
-			{"Linux", "systemd", "etc/systemd/system", []string{"halite-hub.service", "halite-node.service", "halite-api.service"}},
-			{"Linux", "openrc", "etc/init.d", []string{"halite-node"}},
-			{"Linux", "sysvinit", "etc/init.d", []string{"halite-node"}},
+			{"FreeBSD", "", "usr/local/etc/rc.d", []string{"halostat_hub", "halostat_node", "halostat_api"}},
+			{"Linux", "systemd", "etc/systemd/system", []string{"halostat-hub.service", "halostat-node.service", "halostat-api.service"}},
+			{"Linux", "openrc", "etc/init.d", []string{"halostat-node"}},
+			{"Linux", "sysvinit", "etc/init.d", []string{"halostat-node"}},
 		} {
 			t.Run(filepath.Base(mk)+"/"+tc.os+tc.host, func(t *testing.T) {
 				probe := exec.Command(mk, "make-supports-bang")
@@ -328,16 +328,16 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 					t.Skipf("%s cannot evaluate the Makefile: %v\n%s", mk, err, out)
 				}
 				stage := filepath.Join(t.TempDir(), "fresh")
-				args := []string{"install", "INSTALL_OS=" + tc.os, "HALITE_USER=halite-test-no-such-account"}
+				args := []string{"install", "INSTALL_OS=" + tc.os, "HALOSTAT_USER=halostat-test-no-such-account"}
 				if tc.host != "" {
 					// Probed, not overridden: this is the path a real
 					// install on that host takes.
 					args = append(args, "INSTALL_PROBE_ROOT="+fakeInitRoot(t, tc.host))
 				}
-				for _, v := range [][2]string{{"BINDIR", "usr/local/bin"}, {"CONFDIR", "usr/local/etc/halite"},
-					{"STATEDIR", "var/db/halite"}, {"CACHEDIR", "var/cache/halite"}, {"LOGDIR", "var/log/halite"},
+				for _, v := range [][2]string{{"BINDIR", "usr/local/bin"}, {"CONFDIR", "usr/local/etc/halostat"},
+					{"STATEDIR", "var/db/halostat"}, {"CACHEDIR", "var/cache/halostat"}, {"LOGDIR", "var/log/halostat"},
 					{"SERVICEDIR", tc.servicedir}, {"MANDIR", "usr/local/share/man/man8"},
-					{"NODESTATEDIR", "var/db/halite-node"}, {"NODECACHEDIR", "var/cache/halite-node"}} {
+					{"NODESTATEDIR", "var/db/halostat-node"}, {"NODECACHEDIR", "var/cache/halostat-node"}} {
 					args = append(args, v[0]+"="+filepath.Join(stage, v[1]))
 				}
 				cmd := exec.Command(mk, args...)
@@ -347,8 +347,8 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 					t.Fatalf("%s install into a root with nothing in it: %v\n%s", mk, err, out)
 				}
 				ran++
-				want := []string{"usr/local/bin/halite-hub", "usr/local/bin/halite-node", "usr/local/bin/halite-api",
-					"usr/local/share/man/man8/halite-hub.8"}
+				want := []string{"usr/local/bin/halostat-hub", "usr/local/bin/halostat-node", "usr/local/bin/halostat-api",
+					"usr/local/share/man/man8/halostat-hub.8"}
 				for _, s := range tc.services {
 					want = append(want, filepath.Join(tc.servicedir, s))
 				}
@@ -361,11 +361,11 @@ func TestInstallMakesTheDirectoriesItInstallsInto(t *testing.T) {
 					// Both kinds install to the same name, so the name
 					// alone cannot tell which script landed; the bytes and
 					// the mode can.
-					checkInstalledScript(t, filepath.Join(src, "contrib", tc.host, "halite-node"),
-						filepath.Join(stage, tc.servicedir, "halite-node"))
+					checkInstalledScript(t, filepath.Join(src, "contrib", tc.host, "halostat-node"),
+						filepath.Join(stage, tc.servicedir, "halostat-node"))
 				}
-				for _, d := range []string{"usr/local/etc/halite/pki", "var/db/halite", "var/cache/halite", "var/log/halite",
-					"var/db/halite-node", "var/cache/halite-node"} {
+				for _, d := range []string{"usr/local/etc/halostat/pki", "var/db/halostat", "var/cache/halostat", "var/log/halostat",
+					"var/db/halostat-node", "var/cache/halostat-node"} {
 					if fi, err := os.Stat(filepath.Join(stage, d)); err != nil || !fi.IsDir() {
 						t.Errorf("the directory %s was not made: %v", d, err)
 					}
@@ -454,8 +454,8 @@ func TestInstallPicksTheServiceFilesByTheHostsInit(t *testing.T) {
 	}
 	marks := map[string]string{
 		"systemd":  "for f in contrib/systemd/*.service contrib/systemd/*.timer; do",
-		"openrc":   "install -m 0755 contrib/openrc/halite-node",
-		"sysvinit": "install -m 0755 contrib/sysvinit/halite-node",
+		"openrc":   "install -m 0755 contrib/openrc/halostat-node",
+		"sysvinit": "install -m 0755 contrib/sysvinit/halostat-node",
 	}
 	ran := 0
 	for _, mk := range makes {
@@ -490,7 +490,7 @@ func TestInstallPicksTheServiceFilesByTheHostsInit(t *testing.T) {
 					}
 				}
 				dirs := map[string]string{"systemd": `install -d -m 0755 "/etc/systemd/system"`,
-					"openrc": `"/etc/init.d/halite-node"`, "sysvinit": `"/etc/init.d/halite-node"`}
+					"openrc": `"/etc/init.d/halostat-node"`, "sysvinit": `"/etc/init.d/halostat-node"`}
 				if !strings.Contains(string(out), dirs[want]) {
 					t.Errorf("a %s host: the dry run does not install into %s\n%s", host, dirs[want], out)
 				}

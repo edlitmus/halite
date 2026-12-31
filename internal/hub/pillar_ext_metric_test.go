@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // failingSource is an external pillar source that always fails.
@@ -88,8 +88,8 @@ func TestAFailedExternalPillarSourceIsCountedAndNotAPanic(t *testing.T) {
 			if err := reg.Write(&buf); err != nil {
 				t.Fatal(err)
 			}
-			if want := `halite_pillar_ext_failures_total{source="vault"} 1`; !strings.Contains(buf.String(), want) {
-				t.Errorf("exposition does not have %s:\n%s", want, grepLines(buf.String(), "halite_pillar_ext"))
+			if want := `halostat_pillar_ext_failures_total{source="vault"} 1`; !strings.Contains(buf.String(), want) {
+				t.Errorf("exposition does not have %s:\n%s", want, grepLines(buf.String(), "halostat_pillar_ext"))
 			}
 		})
 	}

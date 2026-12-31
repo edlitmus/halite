@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `reboot`, driven against the real `shutdown` on a machine that must
@@ -25,7 +25,7 @@ import (
 // be undone if it goes wrong, because what goes wrong is that a machine
 // reboots -- and the machine this was written on runs the fleet.
 //
-// So it needs `HALITE_SYSTEM_LIVE=1` **and** `HALITE_REBOOT_LIVE=1`, a
+// So it needs `HALOSTAT_SYSTEM_LIVE=1` **and** `HALOSTAT_REBOOT_LIVE=1`, a
 // variable no other test reads and which exists only to make this
 // impossible to run by accident while running everything else.
 //
@@ -60,7 +60,7 @@ func TestLiveRebootSchedulesAndCancelsWithoutRebooting(t *testing.T) {
 	// the broadcast knows exactly what did it.
 	const delay = int64(120)
 	out, err := r.Exec.Call(c, "reboot.schedule",
-		value.MapOf("delay", delay, "message", "halite live test -- being cancelled immediately"))
+		value.MapOf("delay", delay, "message", "halostat live test -- being cancelled immediately"))
 	// The cleanup is registered before the error is checked, because a
 	// schedule that returned an error may still have scheduled.
 	t.Cleanup(func() {
@@ -107,8 +107,8 @@ func TestLiveRebootCancelOnAQuietMachineIsNotAnError(t *testing.T) {
 	if runtime.GOOS != "freebsd" && runtime.GOOS != "linux" {
 		t.Skipf("this drives the real shutdown; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this run the real cancel")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this run the real cancel")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("cancelling a shutdown needs root")
@@ -174,13 +174,13 @@ func liveRebootSetup(t *testing.T) *exec.Context {
 	if runtime.GOOS != "freebsd" && runtime.GOOS != "linux" {
 		t.Skipf("this drives the real shutdown; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this run the real shutdown")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this run the real shutdown")
 	}
 	// The second gate, which nothing else in this package reads.
-	if os.Getenv("HALITE_REBOOT_LIVE") != "1" {
-		t.Skip("set HALITE_REBOOT_LIVE=1 as well to let this schedule a real reboot and " +
-			"cancel it; it is deliberately not covered by HALITE_SYSTEM_LIVE alone")
+	if os.Getenv("HALOSTAT_REBOOT_LIVE") != "1" {
+		t.Skip("set HALOSTAT_REBOOT_LIVE=1 as well to let this schedule a real reboot and " +
+			"cancel it; it is deliberately not covered by HALOSTAT_SYSTEM_LIVE alone")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("scheduling a reboot needs root")
@@ -463,7 +463,7 @@ func TestTheFreeBSDCancelMechanismWorksAgainstARealProcess(t *testing.T) {
 
 // rebootStandInEnv gates the helper below, so that an ordinary run of
 // this package never sits in it.
-const rebootStandInEnv = "HALITE_REBOOT_STANDIN"
+const rebootStandInEnv = "HALOSTAT_REBOOT_STANDIN"
 
 // TestRebootStandInSleeps is not a test. It is the long-lived process
 // TestTheFreeBSDCancelMechanismWorksAgainstARealProcess needs to find

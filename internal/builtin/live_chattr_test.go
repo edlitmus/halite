@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // lsattrTool reads a path's flag column with lsattr directly, bypassing
@@ -47,8 +47,8 @@ func TestLiveChattrSetsAndClearsImmutableAndAppend(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("chattr is e2fsprogs on Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this set and clear real file attributes")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this set and clear real file attributes")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("setting `i` and `a` needs CAP_LINUX_IMMUTABLE, which means root")

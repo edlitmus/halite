@@ -10,10 +10,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SELinuxFSPath is where selinuxfs is mounted. A variable so a test can
@@ -69,7 +69,7 @@ var SELinuxConfigPath = "/etc/selinux/config"
 // those spellings are refused before semanage sees them, because
 // semanage stores a rule that can never match anything: a relative
 // specification, and one ending in `/` (captured: with
-// `/srv/halite-ts/` added, `matchpathcon /srv/halite-ts` still answered
+// `/srv/halostat-ts/` added, `matchpathcon /srv/halostat-ts` still answered
 // `var_t`).
 func registerSELinux(r *Registries) {
 	r.Exec.Add(selinuxExecModules()...)

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `sysrc`, driven for real against the real `sysrc(8)`.
@@ -30,8 +30,8 @@ import (
 // only because the module declares it, not because anything here writes
 // outside the temporary directory.
 func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to drive the real sysrc")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to drive the real sysrc")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)
@@ -59,14 +59,14 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	// written from an assumption tests the assumption.
 	//
 	// Worth knowing rather than fixing: because absence is flattened to
-	// the empty string, `sysrc.get` cannot tell `halite_probe_enable` unset
-	// from `halite_probe_enable=""`, and on FreeBSD the second is a real
+	// the empty string, `sysrc.get` cannot tell `halostat_probe_enable` unset
+	// from `halostat_probe_enable=""`, and on FreeBSD the second is a real
 	// and meaningful state -- `ifconfig_em0=""` is how an interface is
 	// declared with no options. The state functions read `sysrcGet`'s
 	// second return value and do tell them apart; only the exec function
 	// discards it.
 	before, err := r.Exec.Call(c, "sysrc.get",
-		value.MapOf("name", "halite_probe_enable", "file", rc))
+		value.MapOf("name", "halostat_probe_enable", "file", rc))
 	if err != nil {
 		t.Fatalf("sysrc.get on a setting that is not there: %v", err)
 	}
@@ -78,10 +78,10 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	// Set it, and read it back with the real tool rather than with the
 	// module — a module that agrees with itself proves nothing.
 	if _, err := r.Exec.Call(c, "sysrc.set",
-		value.MapOf("name", "halite_probe_enable", "value", "YES", "file", rc)); err != nil {
+		value.MapOf("name", "halostat_probe_enable", "value", "YES", "file", rc)); err != nil {
 		t.Fatalf("sysrc.set: %v", err)
 	}
-	out, err := c.Run(exec.Command{Argv: []string{"sysrc", "-f", rc, "-n", "halite_probe_enable"}})
+	out, err := c.Run(exec.Command{Argv: []string{"sysrc", "-f", rc, "-n", "halostat_probe_enable"}})
 	if err != nil {
 		t.Fatalf("reading it back with sysrc: %v", err)
 	}
@@ -94,12 +94,12 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(body), `halite_probe_enable="YES"`) {
+	if !strings.Contains(string(body), `halostat_probe_enable="YES"`) {
 		t.Errorf("the rc.conf does not carry the setting:\n%s", body)
 	}
 
 	// The module's own reader agrees with the tool.
-	got, err := r.Exec.Call(c, "sysrc.get", value.MapOf("name", "halite_probe_enable", "file", rc))
+	got, err := r.Exec.Call(c, "sysrc.get", value.MapOf("name", "halostat_probe_enable", "file", rc))
 	if err != nil {
 		t.Fatalf("sysrc.get after set: %v", err)
 	}
@@ -113,10 +113,10 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	dry := newCtx(true)
 	dry.Runner = &exec.OSRunner{}
 	if _, err := r.Exec.Call(dry, "sysrc.set",
-		value.MapOf("name", "halite_probe_enable", "value", "NO", "file", rc)); err != nil {
+		value.MapOf("name", "halostat_probe_enable", "value", "NO", "file", rc)); err != nil {
 		t.Fatalf("sysrc.set under test mode: %v", err)
 	}
-	after, err := c.Run(exec.Command{Argv: []string{"sysrc", "-f", rc, "-n", "halite_probe_enable"}})
+	after, err := c.Run(exec.Command{Argv: []string{"sysrc", "-f", rc, "-n", "halostat_probe_enable"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +128,7 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	// module has no `remove` execution function, and a test that assumed
 	// one would have been testing its own assumption.
 	res, err := r.States.Call(c, "sysrc.absent",
-		value.MapOf("name", "halite_probe_enable", "file", rc))
+		value.MapOf("name", "halostat_probe_enable", "file", rc))
 	if err != nil {
 		t.Fatalf("sysrc.absent: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(body), "halite_probe_enable") {
+	if strings.Contains(string(body), "halostat_probe_enable") {
 		t.Errorf("the setting survived removal:\n%s", body)
 	}
 }
@@ -149,8 +149,8 @@ func TestLiveSysrcWritesAndReadsBackARealRCConf(t *testing.T) {
 // one that sets foo_enable and then breaks a quote. FreeBSD only; no root
 // needed, since the file is the test's own.
 func TestLiveSysrcTellsUnsetFromABrokenFile(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run the real sysrc")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run the real sysrc")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)
@@ -189,8 +189,8 @@ func TestLiveSysrcTellsUnsetFromABrokenFile(t *testing.T) {
 // drives both against a file the test owns and requires the file to be
 // byte-for-byte what it was.
 func TestLiveSysrcReadsCannotWrite(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run the real sysrc")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run the real sysrc")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)
@@ -236,8 +236,8 @@ func TestLiveSysrcReadsCannotWrite(t *testing.T) {
 // This plants that file somewhere `file` may not name, calls both, and
 // requires the marker never to appear.
 func TestLiveSysrcFileOutsideRCConfIsNotRun(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run the real sysrc")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run the real sysrc")
 	}
 	if runtime.GOOS != "freebsd" {
 		t.Skipf("sysrc is FreeBSD's, and this is %s", runtime.GOOS)

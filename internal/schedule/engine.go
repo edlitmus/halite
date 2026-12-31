@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Run is one execution of a scheduled job, handed to the node to

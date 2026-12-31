@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `cron.present` and `cron.absent` writing another account's crontab, as
@@ -47,10 +47,10 @@ import (
 //
 // An account `halcr<pid>` with its home under /tmp, and that account's
 // crontab, both removed in cleanups. Root's crontab is read, never
-// written. Root and `HALITE_SYSTEM_LIVE=1`.
+// written. Root and `HALOSTAT_SYSTEM_LIVE=1`.
 func TestLiveCronForAnotherAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("writing another account's crontab needs root; run it under sudo")
@@ -90,7 +90,7 @@ func TestLiveCronForAnotherAccount(t *testing.T) {
 		os.RemoveAll(home)
 	})
 	res, err := r.States.Call(c, "user.present", value.MapOf("name", account, "home", home,
-		"createhome", true, "shell", "/bin/sh", "fullname", "halite cron test"))
+		"createhome", true, "shell", "/bin/sh", "fullname", "halostat cron test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("user.present: %v %+v", err, res)
 	}
@@ -106,7 +106,7 @@ func TestLiveCronForAnotherAccount(t *testing.T) {
 	})
 
 	const (
-		command    = "/usr/bin/true # halite cron account test"
+		command    = "/usr/bin/true # halostat cron account test"
 		identifier = "halite-live-cron-account"
 	)
 	jobArgs := func() *value.Map {

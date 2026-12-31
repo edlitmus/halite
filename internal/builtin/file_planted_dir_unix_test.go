@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // plantedDirLink is the shape of audit finding 5: home-deploy, an

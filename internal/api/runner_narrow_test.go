@@ -5,7 +5,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **A runner called through the API carries the operator's scope** (issue

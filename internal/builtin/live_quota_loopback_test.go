@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `quota`, driven for real against a filesystem that has quotas.
@@ -32,7 +32,7 @@ import (
 //
 // # It is gated, and it is meant to be
 //
-// `HALITE_SYSTEM_LIVE=1` and root, the same gate as `hostname` and
+// `HALOSTAT_SYSTEM_LIVE=1` and root, the same gate as `hostname` and
 // `sysctl`. Mounting a filesystem is not a thing to do because somebody
 // typed `go test ./...`, and the loop driver is shared with the rest of
 // the machine.
@@ -94,8 +94,8 @@ func liveQuotaSetup(t *testing.T) liveQuotaImage {
 	if runtime.GOOS != "linux" {
 		t.Skipf("this leg makes an ext4 loopback filesystem, which is Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this mount a loopback filesystem")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this mount a loopback filesystem")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("mounting a filesystem and setting a quota both need root")

@@ -87,7 +87,7 @@ func TestMuMatchesOpenSSLsRecipe(t *testing.T) {
 	if err := os.WriteFile(spkiPath, spki, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	message := bytes.Repeat([]byte("halite μ "), 1000)
+	message := bytes.Repeat([]byte("halostat μ "), 1000)
 	msgPath := filepath.Join(dir, "message")
 	if err := os.WriteFile(msgPath, message, 0o600); err != nil {
 		t.Fatal(err)

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A step waits for the nodes its job was sent to, not for the ones a

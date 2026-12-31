@@ -10,7 +10,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // DeletedCert is a certificate whose record was deleted while it could

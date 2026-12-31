@@ -5,7 +5,7 @@
 # rather than only printing: a probe whose output has to be read by a
 # person is one nobody runs twice.
 exec 2>&1
-echo "=== HALITE-PROBE-START ==="
+echo "=== HALOSTAT-PROBE-START ==="
 
 fail() { echo "PROBE-FAILED: $*"; }
 want() { # want <description> <expected substring> <actual>
@@ -24,8 +24,8 @@ wantnot() {
 modprobe zfs || { apt-get install -y -qq "linux-modules-extra-$(uname -r)" >/dev/null 2>&1; modprobe zfs; }
 zfs version | head -2
 
-HN=/root/halite-node
-cp /payload/halite-node $HN && chmod +x $HN
+HN=/root/halostat-node
+cp /payload/halostat-node $HN && chmod +x $HN
 mkdir -p /vdevs /root/sls
 rm -f /vdevs/*
 for d in a b c d e f g; do truncate -s 256M /vdevs/$d; done
@@ -95,11 +95,11 @@ cat > /root/sls/z.sls <<'SLS'
 tank:
   zpool.present:
     - properties:
-        comment: managed-by-halite
+        comment: managed-by-halostat
 SLS
 want "the property is set" "properties comment of tank were set" "$(apply)"
 want "and stays set" "exists with the requested properties" "$(apply)"
-want "the pool really carries it" "managed-by-halite" "$(zpool get -H -p -o value comment tank)"
+want "the pool really carries it" "managed-by-halostat" "$(zpool get -H -p -o value comment tank)"
 
 echo "--- absent exports, and present imports rather than creating over ---"
 zfs create tank/data && dd if=/dev/urandom of=/tank/data/file bs=1M count=8 status=none
@@ -131,4 +131,4 @@ SLS
 want "the pool is destroyed" "was destroyed" "$(apply)"
 want "and the run after that is satisfied" "is not attached to this node" "$(apply)"
 
-echo "=== HALITE-PROBE-END ==="
+echo "=== HALOSTAT-PROBE-END ==="

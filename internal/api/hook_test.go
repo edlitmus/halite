@@ -13,11 +13,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/log"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/log"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 func parseHooks(t *testing.T, src string) []*Hook {
@@ -137,12 +137,12 @@ func TestASignedDeliveryReachesTheBus(t *testing.T) {
 	if res.StatusCode != http.StatusAccepted {
 		t.Fatalf("a signed delivery answered %d: %s", res.StatusCode, out)
 	}
-	if !strings.Contains(out, "halite/hook/deploy") {
+	if !strings.Contains(out, "halostat/hook/deploy") {
 		t.Errorf("the answer is %s", out)
 	}
 
 	// It reached the hub as the API's own call. With no delegation,
-	// because the hub refuses a `halite/hook/` tag from a delegated
+	// because the hub refuses a `halostat/hook/` tag from a delegated
 	// event.send (issue 649), and with no `_principal` in the payload,
 	// because the hub stamps `_principal` with the connection's
 	// certificate over whatever a payload says. The hook's principal
@@ -359,7 +359,7 @@ func TestADeliveryThatFailedDownstreamCanBeRetried(t *testing.T) {
 // operator and must not receive them; the log must.
 func TestAHubDeclinedDeliveryDoesNotReachTheSenderWithItsDetail(t *testing.T) {
 	l, hub := hookLab(t, hmacHook)
-	hub.runnerDeclines = "open /var/lib/halite/bus/ring.db: disk I/O error"
+	hub.runnerDeclines = "open /var/lib/halostat/bus/ring.db: disk I/O error"
 
 	body := `{"a":1}`
 	stamp := time.Now().UTC().Format(time.RFC3339)

@@ -3,8 +3,8 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `defaults.merge`, and the in-place semantics that are the whole point.

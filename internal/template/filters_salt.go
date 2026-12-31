@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // addSaltFilters installs the filters Salt adds on top of Jinja's, from

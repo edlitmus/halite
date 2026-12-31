@@ -12,7 +12,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 func main() {

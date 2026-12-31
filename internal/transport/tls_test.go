@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 type fixture struct {

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // TestLedgerTestCitationsResolve holds the ledger to naming tests that
@@ -98,7 +98,7 @@ func TestLedgerMetricGapMatchesTheBuild(t *testing.T) {
 	}
 
 	// A family is written with its label set; the name is what matters.
-	named := regexp.MustCompile("`(halite_[a-z0-9_]+)(?:\\{[^}]*\\})?`")
+	named := regexp.MustCompile("`(halostat_[a-z0-9_]+)(?:\\{[^}]*\\})?`")
 	inSpec := map[string]bool{}
 	for _, m := range named.FindAllStringSubmatch(spec[start:start+end], -1) {
 		inSpec[m[1]] = true
@@ -131,7 +131,7 @@ func TestLedgerMetricGapMatchesTheBuild(t *testing.T) {
 	if cut := strings.Index(section[len("### 5.23"):], "\n### "); cut > 0 {
 		section = section[:len("### 5.23")+cut]
 	}
-	for _, m := range regexp.MustCompile("`(halite_[a-z0-9_]+)`").
+	for _, m := range regexp.MustCompile("`(halostat_[a-z0-9_]+)`").
 		FindAllStringSubmatch(section, -1) {
 		if registered[m[1]] {
 			t.Errorf("5.23 records %s as not registered, and it is", m[1])
@@ -147,7 +147,7 @@ func TestLedgerMetricGapMatchesTheBuild(t *testing.T) {
 func registeredMetricFamilies(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	name := regexp.MustCompile(`"(halite_[a-z0-9_]+)"`)
+	name := regexp.MustCompile(`"(halostat_[a-z0-9_]+)"`)
 	root := filepath.Join("..", "..")
 	err := repotree.Walk(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {

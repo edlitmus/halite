@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // The fifteen states that `unconformed` described as applying "to this
@@ -26,7 +26,7 @@ import (
 //
 // # Why the real collector, and not a fake one
 //
-// `nodeRoots` below is a miniature of `cmd/halite-node`, and a miniature
+// `nodeRoots` below is a miniature of `cmd/halostat-node`, and a miniature
 // that disagrees with the original is a defect generator rather than a test.
 // So the part where a disagreement would matter most — *which file wins when
 // two of them name the same grain* — is not reimplemented: `reload` calls
@@ -35,12 +35,12 @@ import (
 // directory.
 //
 // The remaining gap is stated rather than papered over: this is
-// `cmd/halite-node/runtimeconfig.go`'s behaviour written a second time, and
+// `cmd/halostat-node/runtimeconfig.go`'s behaviour written a second time, and
 // the two could drift. The filename is the thing to watch —
 // `99-runtime.yaml`, whose number is load-bearing.
 
 // runtimeFragment is the file a node writes its own changes to. The real
-// one is `runtimeFile` in cmd/halite-node, and the number matters: it
+// one is `runtimeFile` in cmd/halostat-node, and the number matters: it
 // orders this file last within its directory.
 const runtimeFragment = "99-runtime.yaml"
 
@@ -87,7 +87,7 @@ func (n *nodeRoots) fragment(kind string) string {
 }
 
 // reload re-collects the grains through the real collector, with the
-// options `cmd/halite-node/grainopts.go` builds.
+// options `cmd/halostat-node/grainopts.go` builds.
 func (n *nodeRoots) reload() {
 	opts := grains.Options{
 		NodeID:    "conformance.node",
@@ -106,7 +106,7 @@ func (n *nodeRoots) save(kind string, running *value.Map) (string, error) {
 		return "", err
 	}
 	path := n.fragment(kind)
-	body := "# Written by a test standing in for halite-node.\n" +
+	body := "# Written by a test standing in for halostat-node.\n" +
 		yaml.Encode(running, yaml.EncodeOptions{Indent: 2})
 	if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
 		return "", err
@@ -347,7 +347,7 @@ func nodeConformanceCases(t *testing.T) []conformanceCase {
 	// that managed it would be writing to the machine running the suite.
 	// `environ_unix_test.go` and `environ_windows_test.go` cover that half
 	// by redirecting `EtcEnvironmentPath` and by using a test key.
-	const envVar = "HALITE_CONFORMANCE_PROBE"
+	const envVar = "HALOSTAT_CONFORMANCE_PROBE"
 	t.Cleanup(func() { _ = os.Unsetenv(envVar) })
 	cases = append(cases, conformanceCase{
 		Conformance: states.Conformance{
@@ -487,7 +487,7 @@ func watcherProbe(n *nodeRoots, name string) func() (string, error) {
 // held by nothing at all. DIVERGENCE 5.157.
 func TestEnvironExecFunctionsChangeNothingInTestMode(t *testing.T) {
 	r := New()
-	const key = "HALITE_EXEC_TESTMODE_PROBE"
+	const key = "HALOSTAT_EXEC_TESTMODE_PROBE"
 	t.Cleanup(func() { _ = os.Unsetenv(key) })
 	if err := os.Unsetenv(key); err != nil {
 		t.Fatal(err)

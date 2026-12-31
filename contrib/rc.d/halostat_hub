@@ -1,0 +1,135 @@
+#!/bin/sh
+
+# PROVIDE: halostat_hub
+# REQUIRE: LOGIN FILESYSTEMS
+# KEYWORD: shutdown
+#
+# halostat-hub, the central service.
+#
+#   halostat_hub_enable (bool):  Set to "NO" by default.
+#   halostat_hub_config (str):   Configuration file.
+#                              Default /usr/local/etc/halostat/hub.yaml
+#   halostat_hub_flags (str):    Extra arguments to `halostat-hub serve`.
+#   halostat_hub_user (str):     Account to run as. Default halostat: the hub
+#                              serves files and compiles pillar, and needs
+#                              no privilege beyond reading its own tree.
+#
+# `serve` runs the control plane: enrollment, the key lifecycle, and the
+# subscribe stream. It creates the enrollment CA under pki_dir on first
+# run, so that directory must be writable by halostat_hub_user.
+
+. /etc/rc.subr
+
+name=halostat_hub
+rcvar=halostat_hub_enable
+desc="halostat hub"
+
+load_rc_config $name
+
+: ${halostat_hub_enable="NO"}
+: ${halostat_hub_config="/usr/local/etc/halostat/hub.yaml"}
+: ${halostat_hub_flags=""}
+: ${halostat_hub_user="halostat"}
+# rc.subr runs `$command $rc_flags $command_args`, and rc_flags is the value
+# of ${name}_flags. Here `command` is daemon(8), so an operator's
+# halostat_hub_flags="--names hub.example.com" was handed to daemon, which
+# stopped with "unrecognized option", and the same value was also repeated at
+# the end of command_args. The documented knob therefore never worked: it
+# only "worked" while empty. The operator's value is moved to halostat_hub_args,
+# which only command_args reads, and the variable rc.subr reads is emptied.
+# The knob keeps its name and its meaning. DIVERGENCE 5.283.
+halostat_hub_args="${halostat_hub_flags}"
+halostat_hub_flags=""
+# The FIPS deployment of SPEC 27.4. Setting halostat_hub_fips="YES" in
+# rc.conf runs the -fips artifact with FIPS mode stated rather than
+# inherited, so a GODEBUG in the environment cannot quietly turn it off.
+#
+# Named _binary and not _program: rc.subr reserves `${name}_program` and
+# uses it to replace `command`, so calling it that silently bypassed
+# daemon(8) and ran the binary with daemon's own flags as arguments.
+: ${halostat_hub_fips="NO"}
+if checkyesno halostat_hub_fips; then
+	: ${halostat_hub_binary="/usr/local/bin/halostat-hub-fips"}
+	: ${halostat_hub_env="GODEBUG=fips140=on"}
+else
+	: ${halostat_hub_binary="/usr/local/bin/halostat-hub"}
+	: ${halostat_hub_env=""}
+fi
+
+pidfile="/var/run/halostat/${name}.pid"
+# The pid in that file is the program's, not daemon(8)'s: `-p` records the
+# child. rc.subr matches the pidfile's process against `procname`, which
+# defaults to `command` — so without this it looked for `daemon` at a pid
+# belonging to halostat-hub , found nothing, and reported the
+# service as not running. `stop` and `restart` then did nothing at all.
+procname="${halostat_hub_binary}"
+logfile="/var/log/halostat/hub.log"
+
+command="/usr/sbin/daemon"
+command_args="-c -f -p ${pidfile} -o ${logfile} \
+	${halostat_hub_env:+env ${halostat_hub_env}} ${halostat_hub_binary} serve --config ${halostat_hub_config} ${halostat_hub_args}"
+
+required_files="${halostat_hub_config}"
+start_precmd="halostat_hub_prestart"
+
+halostat_hub_prestart()
+{
+	# Create the log directory if it is missing. An existing one is left
+	# exactly as it is: a site that has given it to another account, or
+	# pointed it at a separate filesystem, meant to, and refusing to start
+	# over that would be this script second-guessing the operator.
+	if [ ! -d /var/log/halostat ]; then
+		install -d -o "${halostat_hub_user}" -m 0750 /var/log/halostat || return 1
+	fi
+	# And a directory for the pidfile that the account can write. This
+	# runs as root; by the time daemon(8) runs, rc.subr has already
+	# dropped to halostat_hub_user, so /var/run itself is not writable to
+	# it and the pidfile never appeared.
+	if [ ! -d /var/run/halostat ]; then
+		install -d -o "${halostat_hub_user}" -m 0755 /var/run/halostat || return 1
+	fi
+
+	# The log file itself, created here as root and owned by the account
+	# rather than left to daemon(8). A log directory surviving an earlier
+	# install is usually root-owned, and this script deliberately leaves
+	# an existing one alone — so daemon, already dropped to
+	# halostat_hub_user, could not create the file inside it and failed
+	# with `open: Permission denied`, naming no file at all.
+	#
+	# Created only when missing, so a restart never truncates the log,
+	# and given to the account either way. Taking ownership of the file
+	# this service writes is not the same as reaching into the
+	# operator's directory, which is left exactly as it is.
+	halostat_prepare_log "${logfile}" "${halostat_hub_user}" || return 1
+	return 0
+}
+
+# halostat_prepare_log LOGFILE USER creates the log file as root, owned by
+# USER, or gives an existing one to USER.
+#
+# The directory it is in may be writable by USER, so USER can put a
+# symbolic link where the log should be, pointing at /etc/passwd or
+# an rc.d script. `chown` follows a link, so root used to give that file
+# to USER at the next start: the service account became root (findings
+# 27 and 62 of the 2026-12-10 audit). A link, or anything that is not a
+# regular file, is refused, and `chown -h` changes a link that appears
+# after the check rather than what it points at.
+halostat_prepare_log()
+{
+	local logfile user
+	logfile="$1"
+	user="$2"
+	if [ -L "${logfile}" ] || { [ -e "${logfile}" ] && [ ! -f "${logfile}" ]; }; then
+		warn "${logfile} is a symbolic link or not a regular file; not starting." \
+		    "Remove it, and check who can write to $(dirname "${logfile}")."
+		return 1
+	fi
+	if [ ! -e "${logfile}" ]; then
+		install -o "${user}" -m 0640 /dev/null "${logfile}" || return 1
+	else
+		chown -h "${user}" "${logfile}" || return 1
+	fi
+	return 0
+}
+
+run_rc_command "$1"

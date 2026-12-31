@@ -7,12 +7,12 @@ import (
 	"os"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // UseFIPSEnv is the variable every AWS SDK reads to choose the `-fips`
-// endpoints. halite reads the same one, so an operator who has set it
-// for the AWS CLI on a machine has set it for halite too.
+// endpoints. halostat reads the same one, so an operator who has set it
+// for the AWS CLI on a machine has set it for halostat too.
 const UseFIPSEnv = "AWS_USE_FIPS_ENDPOINT"
 
 // UseFIPSEndpoint reports whether a client for an AWS service should
@@ -27,7 +27,7 @@ const UseFIPSEnv = "AWS_USE_FIPS_ENDPOINT"
 //
 // Before DIVERGENCE 5.796 no client asked: every AWS host was the
 // standard one, in FIPS mode too, and SPEC 27.4's FIPS claims stopped at
-// halite's own process while the KMS signature, the STS exchange, the
+// halostat's own process while the KMS signature, the STS exchange, the
 // secret and the state tree crossed a TLS endpoint AWS does not offer
 // as FIPS-validated. Decided 2026-12-07: in FIPS mode use the FIPS host,
 // and where there is none, refuse rather than fall back.
@@ -51,7 +51,7 @@ func UseFIPSEndpoint(getenv func(string) string) (bool, error) {
 
 // FIPSService is the host label for a service's FIPS endpoint: `kms`
 // becomes `kms-fips`, and so on for sts, secretsmanager and s3. That is
-// the shape AWS uses for all four in every partition halite reaches.
+// the shape AWS uses for all four in every partition halostat reaches.
 func FIPSService(service string, use bool) string {
 	if use {
 		return service + "-fips"
@@ -78,7 +78,7 @@ func ExplainFIPSHost(err error, host string) error {
 	if !errors.As(err, &dns) || !dns.IsNotFound {
 		return err
 	}
-	return fmt.Errorf("%w: AWS publishes no FIPS endpoint at %s, and in FIPS mode halite does not "+
+	return fmt.Errorf("%w: AWS publishes no FIPS endpoint at %s, and in FIPS mode halostat does not "+
 		"fall back to the standard one; set %s=false to use it, or name an endpoint explicitly",
 		err, Bounded(host), UseFIPSEnv)
 }

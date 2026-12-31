@@ -14,12 +14,12 @@
 #      and behaves on this distribution's libc and kernel -- the "build"
 #      half of what the lab is for, and the only half that means anything
 #      on a row whose provider is not written yet.
-#   2. The live tests, as root, with HALITE_SYSTEM_LIVE=1. This is the
+#   2. The live tests, as root, with HALOSTAT_SYSTEM_LIVE=1. This is the
 #      half no runner and no container gives: a real dnf, a real apk, a
 #      real zypper, a real systemd or a real OpenRC, driven by the
 #      modules that claim to drive them.
 #
-# The reboot gate is **not** set. HALITE_REBOOT_LIVE is the one that
+# The reboot gate is **not** set. HALOSTAT_REBOOT_LIVE is the one that
 # schedules a real reboot, and a machine that reboots mid-run takes its
 # own results with it. A lab instance is the right place to run it
 # eventually -- it is disposable in a way beastie is not -- but it is an
@@ -47,7 +47,7 @@ SSH_OPTS="-n -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$TOFU_DIR
 # For the two calls that genuinely need stdin: the tar stream, and an
 # interactive shell.
 SSH_STDIN_OPTS="-o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$TOFU_DIR/.known_hosts -o ConnectTimeout=10 -o BatchMode=yes"
-REMOTE_DIR=/root/halite
+REMOTE_DIR=/root/halostat
 
 usage() {
     cat >&2 <<'EOF'
@@ -216,14 +216,14 @@ wait_for_ready() {
     tries=60
     while [ "$tries" -gt 0 ]; do
         # shellcheck disable=SC2086
-        if ssh $SSH_OPTS "root@$addr" 'test -f /var/lib/halite-lab/ready' 2>/dev/null; then
+        if ssh $SSH_OPTS "root@$addr" 'test -f /var/lib/halostat-lab/ready' 2>/dev/null; then
             return 0
         fi
         tries=$((tries - 1))
         sleep 10
     done
     echo "$name ($addr) never finished its bootstrap." >&2
-    echo "  /var/log/halite-lab-bootstrap.log on the host says why; a checksum" >&2
+    echo "  /var/log/halostat-lab-bootstrap.log on the host says why; a checksum" >&2
     echo "  mismatch or a failed Go download stops it deliberately." >&2
     return 1
 }
@@ -236,7 +236,7 @@ hosts)
     while IFS="$(printf '\t')" read -r name addr <&3; do
         [ -n "$name" ] || continue
         # shellcheck disable=SC2086
-        if ssh $SSH_OPTS "root@$addr" 'test -f /var/lib/halite-lab/ready' 2>/dev/null; then
+        if ssh $SSH_OPTS "root@$addr" 'test -f /var/lib/halostat-lab/ready' 2>/dev/null; then
             state=ready
         else
             state="not ready"
@@ -267,7 +267,7 @@ facts)
         [ -n "$name" ] || continue
         echo "=== $name ($addr)"
         # shellcheck disable=SC2086
-        ssh $SSH_OPTS "root@$addr" 'cat /var/lib/halite-lab/facts 2>/dev/null || echo "no facts: the bootstrap did not get far enough"'
+        ssh $SSH_OPTS "root@$addr" 'cat /var/lib/halostat-lab/facts 2>/dev/null || echo "no facts: the bootstrap did not get far enough"'
         echo
     done 3<"$tmp"
     ;;
@@ -311,7 +311,7 @@ test)
 
         echo "---- what this machine is"
         # shellcheck disable=SC2086
-        ssh $SSH_OPTS "root@$addr" 'cat /var/lib/halite-lab/facts'
+        ssh $SSH_OPTS "root@$addr" 'cat /var/lib/halostat-lab/facts'
 
         echo "---- shipping the tree"
         # `git archive HEAD` sends committed files only. A dirty tree is
@@ -358,19 +358,19 @@ test)
         fi
         labReport unit "$out"
 
-        # HALITE_CONFORMANCE_LIVE as well as HALITE_SYSTEM_LIVE.
+        # HALOSTAT_CONFORMANCE_LIVE as well as HALOSTAT_SYSTEM_LIVE.
         #
         # The conformance suite of live_conformance_test.go applies state
         # modules for real and then runs each one three more times, so it
         # asks for a second variable rather than treating
-        # HALITE_SYSTEM_LIVE as blanket consent -- that one has been set by
+        # HALOSTAT_SYSTEM_LIVE as blanket consent -- that one has been set by
         # hand on real machines to answer a question about one module. These
         # instances are raised to be destroyed, which is exactly the machine
         # it wants, so the lab sets both.
-        echo "---- live suite (root, HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1)"
+        echo "---- live suite (root, HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1)"
         # shellcheck disable=SC2086,SC2029
         if ! ssh $SSH_OPTS "root@$addr" \
-            "cd $REMOTE_DIR && PATH=\$PATH:/usr/local/go/bin CGO_ENABLED=0 HALITE_SYSTEM_LIVE=1 HALITE_CONFORMANCE_LIVE=1 go test -count=1 -v -run TestLive ./internal/builtin/" \
+            "cd $REMOTE_DIR && PATH=\$PATH:/usr/local/go/bin CGO_ENABLED=0 HALOSTAT_SYSTEM_LIVE=1 HALOSTAT_CONFORMANCE_LIVE=1 go test -count=1 -v -run TestLive ./internal/builtin/" \
             >"$out" 2>&1; then
             host_failed="$host_failed live"
         fi
@@ -444,7 +444,7 @@ untaint)
     # and build another.
     #
     # Untainting every instance is safe *here* because taint is not what
-    # this lab trusts for health: `/var/lib/halite-lab/ready` is, it is
+    # this lab trusts for health: `/var/lib/halostat-lab/ready` is, it is
     # written only on a complete bootstrap, and `wait` and `test` both
     # refuse a host that lacks it. A genuinely broken instance therefore
     # still fails, loudly, at the point where it would have been tested.

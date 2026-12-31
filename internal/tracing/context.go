@@ -74,7 +74,7 @@ const TraceParentHeader = "traceparent"
 // This build propagates it unchanged and never writes to it. W3C
 // requires a system that does not understand tracestate to pass it
 // through rather than drop it, because dropping it silently breaks
-// whatever put it there — and halite has nothing to add to it.
+// whatever put it there — and halostat has nothing to add to it.
 const TraceStateHeader = "tracestate"
 
 // version00 is the only traceparent version this build writes.

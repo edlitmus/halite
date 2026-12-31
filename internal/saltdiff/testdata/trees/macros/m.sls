@@ -5,8 +5,8 @@
     - mode: '0600'
 {% endmacro %}
 
-{{ managed_file('/tmp/halite-diff-macro-1', 'alpha') }}
-{{ managed_file('/tmp/halite-diff-macro-2', 'beta') }}
+{{ managed_file('/tmp/halostat-diff-macro-1', 'alpha') }}
+{{ managed_file('/tmp/halostat-diff-macro-2', 'beta') }}
 
 filters:
   cmd.run:

@@ -3,8 +3,8 @@
 # value only the hub host may read lives in a file only it is given.
 base:
   '*':
-    - halite.common
+    - halostat.common
   'hub.example.com':
-    - halite.hub
+    - halostat.hub
   'signer.example.com':
-    - halite.signer
+    - halostat.signer

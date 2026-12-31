@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `ps`, against the real process table on the machine running the
@@ -57,7 +57,7 @@ func psSkipUnlessUnix(t *testing.T) {
 // children.
 func psMarker(t *testing.T) string {
 	t.Helper()
-	return "halite-ps-test-" + strconv.Itoa(os.Getpid()) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+	return "halostat-ps-test-" + strconv.Itoa(os.Getpid()) + "-" + strconv.FormatInt(time.Now().UnixNano(), 36)
 }
 
 // startMarkedChild runs a shell that sleeps with the marker in its

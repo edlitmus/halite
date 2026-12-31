@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // **One node cannot flood the bus** (issue 321, M-13). The bus is
@@ -38,7 +38,7 @@ func TestANodeOverItsEventBudgetIsRefusedAndOthersAreNot(t *testing.T) {
 		t.Errorf("another node was refused for web1's flood: %v", err)
 	}
 
-	got := readEvents(t, l.operator(t, "ed"), []string{"halite/node/*/flood"})
+	got := readEvents(t, l.operator(t, "ed"), []string{"halostat/node/*/flood"})
 	if len(got) != 2 {
 		t.Errorf("the bus holds %d flood events, want web1's first and web2's", len(got))
 	}
@@ -46,7 +46,7 @@ func TestANodeOverItsEventBudgetIsRefusedAndOthersAreNot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `halite_events_dropped_total{reason="node_rate"} 1`) {
+	if !strings.Contains(out, `halostat_events_dropped_total{reason="node_rate"} 1`) {
 		t.Errorf("the refusal was not counted:\n%s", grepLines(out, "events_dropped"))
 	}
 }
@@ -145,7 +145,7 @@ func TestAReturnOfExactlyTheLimitIsTaken(t *testing.T) {
 	// The deadline a real node has, not the lab's. The lab gives its
 	// clients 5 s, which is ample for the short requests it was chosen
 	// for; this is the one test that sends the largest body the hub
-	// takes and waits for the hub to read and store all of it. halite-node
+	// takes and waits for the hub to read and store all of it. halostat-node
 	// sets no Timeout on its hub client, so its returns get the 30 s
 	// default of transport.Client. Under -race on a shared ubuntu-24.04
 	// runner the first post here ran past 5 s (PR 701's race job,

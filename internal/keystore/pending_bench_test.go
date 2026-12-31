@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // filledStore is a manual-mode Authority over a store already holding n

@@ -7,14 +7,14 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A fetch returns the status, the headers and the body.
 func TestHTTPQueryReturnsWhatTheServerSaid(t *testing.T) {
 	r := New()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
-		w.Header().Set("X-Halite", "seen")
+		w.Header().Set("X-Halostat", "seen")
 		w.WriteHeader(http.StatusCreated)
 		fmt.Fprint(w, "hello")
 	}))
@@ -39,7 +39,7 @@ func TestHTTPQueryReturnsWhatTheServerSaid(t *testing.T) {
 	if hm == nil {
 		t.Fatalf("headers = %#v", headers)
 	}
-	if v, _ := hm.Get("X-Halite"); v != "seen" {
+	if v, _ := hm.Get("X-Halostat"); v != "seen" {
 		t.Errorf("the response headers were not carried: %#v", v)
 	}
 }

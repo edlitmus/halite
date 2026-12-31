@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // **A P-384 key signs a manifest over SHA-384** (DIVERGENCE 5.786),

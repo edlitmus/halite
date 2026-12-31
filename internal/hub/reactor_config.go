@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // ReactorEntry is one tag glob and the reaction files it runs, with the

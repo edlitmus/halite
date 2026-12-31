@@ -8,10 +8,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // RelayDepth is how many relays a connection may be behind. Zero takes
@@ -99,7 +99,7 @@ func (s *Server) acceptRelay(relayID string, req transport.SubscribeRequest) (in
 	}
 	s.info("relay connected",
 		"relay", relayID, "subordinates", len(names), "depth", depth+1)
-	s.emit("halite/relay/"+relayID+"/connected", relayID, map[string]any{
+	s.emit("halostat/relay/"+relayID+"/connected", relayID, map[string]any{
 		"subordinates": len(names), "depth": depth + 1,
 	})
 	return depth, nil
@@ -190,7 +190,7 @@ func (s *Server) relayMayClaim(relayID, nodeID string) bool {
 		return true
 	}
 	s.warn("a relay named a node it may not claim", "relay", relayID, "node_id", nodeID, "reason", why)
-	s.emit("halite/relay/"+relayID+"/refused", relayID, map[string]any{
+	s.emit("halostat/relay/"+relayID+"/refused", relayID, map[string]any{
 		"node_id": nodeID, "reason": why,
 	})
 	return false

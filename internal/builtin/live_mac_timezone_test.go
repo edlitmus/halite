@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `timezone` module on a real Mac.
@@ -30,9 +30,9 @@ import (
 //
 // The first only reads, needs nothing, and runs wherever the suite runs
 // on a Mac. The second changes the machine's time zone and puts it back,
-// so it wants root and `HALITE_SYSTEM_LIVE=1`:
+// so it wants root and `HALOSTAT_SYSTEM_LIVE=1`:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacTimezone -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacTimezone -v ./internal/builtin/
 //
 // The restore goes through `systemsetup` directly rather than through the
 // module, so a module that cannot set a zone still cannot leave the
@@ -107,8 +107,8 @@ func TestLiveMacTimezoneReadsThisMac(t *testing.T) {
 }
 
 func TestLiveMacTimezoneSetsTheZoneAndPutsItBack(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to change this Mac's time zone")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to change this Mac's time zone")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("this is the macOS branch, and this is %s", runtime.GOOS)
@@ -118,7 +118,7 @@ func TestLiveMacTimezoneSetsTheZoneAndPutsItBack(t *testing.T) {
 	}
 	c := realCtx(t)
 	if c.Which("systemsetup") == "" {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and there is no `systemsetup`; this is not a Mac")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and there is no `systemsetup`; this is not a Mac")
 	}
 
 	// Captured as the link target and put back as the link target, not
@@ -163,7 +163,7 @@ func TestLiveMacTimezoneSetsTheZoneAndPutsItBack(t *testing.T) {
 		t.Errorf("list_zones as root offers US/Pacific; the first run found systemsetup refuses the backward aliases")
 	}
 	t.Cleanup(func() {
-		tmp := "/etc/localtime.halite-restore"
+		tmp := "/etc/localtime.halostat-restore"
 		_ = os.Remove(tmp)
 		if err := os.Symlink(originalTarget, tmp); err != nil {
 			t.Errorf("RESTORE FAILED: %v", err)

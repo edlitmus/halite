@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The acl states, driven against the real getfacl and setfacl.
@@ -34,8 +34,8 @@ import (
 
 func liveACLStateGate(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to drive the acl states against the real getfacl and setfacl")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to drive the acl states against the real getfacl and setfacl")
 	}
 	if runtime.GOOS != "linux" && runtime.GOOS != "freebsd" {
 		t.Skipf("acl runs on Linux and FreeBSD; this is %s", runtime.GOOS)
@@ -98,7 +98,7 @@ func TestLiveACLStatesOnPOSIXOneACLs(t *testing.T) {
 	case "linux":
 		t.Run("tmp", func(t *testing.T) { liveACLPOSIXStates(t, c, t.TempDir()) })
 		t.Run("var-tmp", func(t *testing.T) {
-			dir, err := os.MkdirTemp("/var/tmp", "halite-acl-")
+			dir, err := os.MkdirTemp("/var/tmp", "halostat-acl-")
 			if err != nil {
 				t.Skipf("/var/tmp could not be used: %v", err)
 			}

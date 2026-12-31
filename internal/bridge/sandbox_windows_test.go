@@ -81,12 +81,12 @@ func TestTheDescriptionNamesTheJobObject(t *testing.T) {
 // manifest asked for.
 func TestRunningAsAnotherAccountIsRefusedRatherThanIgnored(t *testing.T) {
 	sandbox := DefaultSandbox()
-	sandbox.User = "halite-ext"
+	sandbox.User = "halostat-ext"
 	_, err := startEchoErr(t, func(o *Options) { o.Sandbox = sandbox })
 	if err == nil {
 		t.Fatal("an extension asking for another account was started as the host's")
 	}
-	if !strings.Contains(err.Error(), "halite-ext") {
+	if !strings.Contains(err.Error(), "halostat-ext") {
 		t.Errorf("the refusal does not name the account: %v", err)
 	}
 	if !strings.Contains(err.Error(), "restricted token") {

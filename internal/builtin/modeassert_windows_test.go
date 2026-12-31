@@ -4,7 +4,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // assertMode checks a path's permissions against the mode that was

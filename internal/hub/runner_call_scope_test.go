@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A runner call reaches the targets of the rules that accept its

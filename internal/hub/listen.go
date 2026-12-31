@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Listen opens the hub's one TCP port with the transport's TLS

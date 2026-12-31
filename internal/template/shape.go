@@ -3,7 +3,7 @@ package template
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A value is walked recursively wherever it is turned into text or

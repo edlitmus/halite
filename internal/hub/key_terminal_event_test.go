@@ -4,12 +4,12 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 func keyEventsFull(t *testing.T, l *lab, node string) []eventbus.Event {
 	t.Helper()
-	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halite/key/" + node + "/*"}, 50)
+	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halostat/key/" + node + "/*"}, 50)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -18,9 +18,9 @@ func keyEventsFull(t *testing.T, l *lab, node string) []eventbus.Event {
 
 // A key decision made at a terminal is announced.
 //
-// `halite-hub keys accept|reject|revoke|delete` is another process. It changed
+// `halostat-hub keys accept|reject|revoke|delete` is another process. It changed
 // the store and published nothing, so the bus held no record of a key being
-// revoked that way, and a reaction on `halite/key/*/revoke` never fired for it.
+// revoked that way, and a reaction on `halostat/key/*/revoke` never fired for it.
 // The reconcile loop reads the store, so it announces what it finds changed.
 // DIVERGENCE 5.536.
 func TestAKeyChangedAtATerminalIsAnnounced(t *testing.T) {
@@ -41,7 +41,7 @@ func TestAKeyChangedAtATerminalIsAnnounced(t *testing.T) {
 		}
 	}
 
-	// As `halite-hub keys` would: straight to the store, never the runner.
+	// As `halostat-hub keys` would: straight to the store, never the runner.
 	steps := []struct {
 		node, action string
 		do           func() error
@@ -61,7 +61,7 @@ func TestAKeyChangedAtATerminalIsAnnounced(t *testing.T) {
 		}
 		got := keyEventsFull(t, l, step.node)
 		n := seen[step.node]
-		if len(got) != n+1 || got[n].Tag != "halite/key/"+step.node+"/"+step.action {
+		if len(got) != n+1 || got[n].Tag != "halostat/key/"+step.node+"/"+step.action {
 			t.Fatalf("after %s of %s the key events are %v", step.action, step.node, got)
 		}
 		if got[n].Data["via"] != "terminal" {

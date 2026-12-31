@@ -23,10 +23,10 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // The file server row of SPEC 30: "Saturate a 10 Gb link on `roots`
@@ -47,7 +47,7 @@ import (
 // digest the hub sent is the manifest's, so that a byte counted is a byte
 // of the file asked for. TCP, TLS and HTTP framing are not counted, so
 // the figure is slightly under what the link carried. The hub's own
-// halite_fileserver_bytes_total, read before and after, is the same
+// halostat_fileserver_bytes_total, read before and after, is the same
 // payload counted at the other end.
 //
 // "Saturate" needs a figure for the link. -link-gbps is that figure, and
@@ -409,7 +409,7 @@ func filesCmd(args []string) error {
 		Seconds: r.elapsed.Seconds(), Fetches: r.fetches.Load(), Bytes: r.bytes.Load(), Failed: r.failed.Load(),
 		Cut: r.cut.Load(), OldestCutSeconds: r.oldestCut.Seconds(),
 		FetchLatency: dist(r.latencies()), Errors: r.errs,
-		HubBytes: after["halite_fileserver_bytes_total"] - before["halite_fileserver_bytes_total"]}
+		HubBytes: after["halostat_fileserver_bytes_total"] - before["halostat_fileserver_bytes_total"]}
 	if cpuKnown {
 		used := cpuAfter - cpuBefore
 		res.DriverCPU = &used

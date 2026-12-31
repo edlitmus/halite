@@ -21,6 +21,16 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **halite is now halostat, and nothing reads the old names.** The binaries, services, `rc.conf`
+  variables, directories, account, `HALITE_*` variables, event tags, metrics, `X-Halite-*` headers,
+  `haliteversion` grains, `halite://` sources, crontab and `at` markers, and the pf anchor all take the
+  new name, with no fallback. Go code imports `github.com/halostat/halostat`. **Move each host's
+  directories before starting the new binaries:** a hub that finds none makes a new CA. Follow
+  [Upgrading from halite](docs/upgrading-from-halite.md). Certificates, signatures, stored jobs and
+  evidence keep working, because the identifiers inside them did not change. DIVERGENCE 5.1008.
+- **The shipped extensions are `halostat-ext-*`, with new major versions.** Rebuild, sign and pin them.
+  An extension built before the rename does not see the limits or the denied network that halostat
+  sends it.
 - **The hub, the API and a node now export their CPU time and start time.** New families, each with the `component` label: `process_cpu_seconds_total` (a counter of user plus system CPU seconds, so `rate()` of it is the share of a core) and `process_start_time_seconds` (when the kernel started the process, so a restart inside one build shows as a change, which `halite_build_info` cannot). Before this a node's idle CPU over days could not be read from Prometheus at all. The example dashboard has a CPU panel and an uptime panel under both the hub and API section and the node section. The start time is read on Linux, FreeBSD (amd64, arm64), macOS and Windows and is absent elsewhere. DIVERGENCE 5.1005.
 - **The hub, the API and the node close every descriptor they inherit from whatever started them.** FreeBSD's `daemon(8)`, which the rc.d scripts use, hands its child every open file of the shell that ran `service restart`, `-f` or not, and a daemon restarted from a busy shell held them until it exited (beastie's three daemons held about 250 for nine days). `serve` and `connect` now close each descriptor from 3 up that is not close-on-exec, at the first moment, and log `closed descriptors inherited from the process that started the ...` with the count. Nothing is passed to these daemons on purpose, so nothing is lost; a descriptor of their own is never touched. The one-shot commands, `halite_highstate` included, are unchanged. Windows is unaffected. (5.1006, issue 1303)
 - **`halite-node connect` can serve its runtime profiles, as the hub can.** Set `debug_socket` in the node's configuration to a path and the agent serves Go's pprof profiles on a Unix socket of mode 600 for as long as it runs, and removes the socket when it stops; `debug_mutex_fraction` and `debug_block_rate` turn on the mutex and block profiles. Off by default. Read one with `curl --unix-socket <path> http://node/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. A node does not stop over these settings as the hub does: a rate without a socket, or a socket it cannot bind, is a warning in its log and the agent runs, because a node that will not start is one no highstate can reach to take the setting out. A one-shot `halite-node call` has no socket. It is for issue 1055, where about 18 ms of node CPU a job could not be accounted for without a profile (5.808.26).

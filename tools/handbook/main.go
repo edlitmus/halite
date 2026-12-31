@@ -1,4 +1,4 @@
-// Command handbook builds, checks and generates the halite Handbook.
+// Command handbook builds, checks and generates the halostat Handbook.
 //
 //	handbook check            hold docs/handbook to its rules
 //	handbook gen              write the generated chapters and the contents
@@ -15,7 +15,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/handbook"
+	"github.com/halostat/halostat/internal/handbook"
 )
 
 func main() {
@@ -115,5 +115,5 @@ func repoURL(version string) string {
 	if strings.HasPrefix(version, "v") || (version != "" && version[0] >= '0' && version[0] <= '9' && !strings.Contains(version, "-")) {
 		ref = "v" + strings.TrimPrefix(version, "v")
 	}
-	return "https://github.com/edlitmus/halite/blob/" + ref + "/"
+	return "https://github.com/halostat/halostat/blob/" + ref + "/"
 }

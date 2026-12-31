@@ -69,8 +69,8 @@ run "one_hub_and_drivers_with_the_checked_settings" {
   }
   assert {
     condition = alltrue([for i in concat([aws_instance.hub], aws_instance.relay, aws_instance.driver) :
-      can(i.tags["ExpiresAt"]) && i.tags["Project"] == "halite-simfleet" && i.tags["Owner"] == "test-owner" &&
-    i.root_block_device[0].tags["Project"] == "halite-simfleet" && can(i.root_block_device[0].tags["ExpiresAt"])])
+      can(i.tags["ExpiresAt"]) && i.tags["Project"] == "halostat-simfleet" && i.tags["Owner"] == "test-owner" &&
+    i.root_block_device[0].tags["Project"] == "halostat-simfleet" && can(i.root_block_device[0].tags["ExpiresAt"])])
     error_message = "an instance or its root volume is missing ExpiresAt, Project or Owner"
   }
   assert {
@@ -144,8 +144,8 @@ run "two_tiers_of_relays" {
       i.root_block_device[0].delete_on_termination && i.root_block_device[0].volume_type == "gp3" &&
       i.vpc_security_group_ids == toset(["sg-0000000000000000a"]) && i.subnet_id == "subnet-0000000000000000a" &&
       can(regex("shutdown -h \\+240 ", i.user_data)) &&
-      i.tags["Project"] == "halite-simfleet" && can(i.tags["ExpiresAt"]) &&
-    i.root_block_device[0].tags["Project"] == "halite-simfleet" && can(i.root_block_device[0].tags["ExpiresAt"])])
+      i.tags["Project"] == "halostat-simfleet" && can(i.tags["ExpiresAt"]) &&
+    i.root_block_device[0].tags["Project"] == "halostat-simfleet" && can(i.root_block_device[0].tags["ExpiresAt"])])
     error_message = "a leaf relay does not have the settings RunInstances was checked with: terminate on halt, no public address, IMDSv2, a gp3 root deleted with it, the given subnet and group, the dead man's switch, and the tags"
   }
   assert {

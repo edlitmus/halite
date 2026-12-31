@@ -5,7 +5,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/tracing"
+	"github.com/halostat/halostat/internal/tracing"
 )
 
 // SPEC 26.3's span per state, checked against what actually ran.
@@ -91,19 +91,19 @@ broken:
 	var changed, converged, failed int
 	for _, s := range exported.all() {
 		attrs := s.Attributes()
-		switch attrs["halite.state.id"] {
+		switch attrs["halostat.state.id"] {
 		case "changed":
 			changed++
-			if attrs["halite.state.changed"] != true {
-				t.Errorf("the state that changed something reports %v", attrs["halite.state.changed"])
+			if attrs["halostat.state.changed"] != true {
+				t.Errorf("the state that changed something reports %v", attrs["halostat.state.changed"])
 			}
 			if s.Status != tracing.StatusOk {
 				t.Errorf("status = %v", s.Status)
 			}
 		case "converged":
 			converged++
-			if attrs["halite.state.changed"] != false {
-				t.Errorf("the state that changed nothing reports %v", attrs["halite.state.changed"])
+			if attrs["halostat.state.changed"] != false {
+				t.Errorf("the state that changed nothing reports %v", attrs["halostat.state.changed"])
 			}
 		case "broken":
 			failed++
@@ -114,7 +114,7 @@ broken:
 				t.Error("a failed state's span carries no message")
 			}
 		default:
-			t.Errorf("a span names state %v", attrs["halite.state.id"])
+			t.Errorf("a span names state %v", attrs["halostat.state.id"])
 		}
 	}
 	if changed != 1 || converged != 1 || failed != 1 {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `service` module's **OpenRC** provider, driven against a real
@@ -41,7 +41,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root: this writes an init script, edits
+// `HALOSTAT_SYSTEM_LIVE=1` and root: this writes an init script, edits
 // runlevels and starts a process. The lab's Alpine row is where it runs
 // (`make lab-up LAB_DISTROS='["alpine"]'`, then `make lab-test`).
 
@@ -51,12 +51,12 @@ const liveOpenRCScriptPath = "/etc/init.d/" + liveOpenRCName
 
 // The probe service, in the shape Alpine's own scripts use.
 const liveOpenRCScript = `#!/sbin/openrc-run
-# A throwaway service written by halite's live test. If this file is
+# A throwaway service written by halostat's live test. If this file is
 # still here, the test that wrote it did not finish; it is safe to
 # remove, and nothing starts it unless a runlevel says so.
 
 name="` + liveOpenRCName + `"
-description="halite live-test probe"
+description="halostat live-test probe"
 command="/bin/sleep"
 command_args="3600"
 command_background="yes"
@@ -67,8 +67,8 @@ pidfile="/run/${RC_SVCNAME}.pid"
 // module actually choosing the provider this file is about.
 func openrcLive(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this writes an init script and edits runlevels")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this writes an init script and edits runlevels")
 	}
 	if runtime.GOOS != "linux" {
 		t.Skipf("OpenRC is Linux's, and this is %s", runtime.GOOS)
@@ -78,7 +78,7 @@ func openrcLive(t *testing.T) *exec.Context {
 		t.Skip("this host does not run OpenRC; the lab's Alpine row is where this leg belongs")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set on an OpenRC host and this is not root; runlevels and init.d both need it")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set on an OpenRC host and this is not root; runlevels and init.d both need it")
 	}
 	p, err := pickServiceProvider(c)
 	if err != nil {

@@ -7,7 +7,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/winjob"
+	"github.com/halostat/halostat/internal/winjob"
 )
 
 // confineTree puts the child in a job object, so that cancelling the
@@ -21,7 +21,7 @@ import (
 // has in place of a process group, and the unix side has killed the
 // group since the timeout was fixed.
 //
-// JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE means the tree also dies if halite
+// JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE means the tree also dies if halostat
 // itself is killed, rather than being left orphaned.
 //
 // The child is created suspended, assigned, and only then resumed. It
@@ -59,7 +59,7 @@ func confineTree(c *exec.Cmd) (afterStart func() error, cleanup func(), err erro
 	}
 
 	// Its own process group as well, so a console signal aimed at
-	// halite is not delivered to the child by the console host.
+	// halostat is not delivered to the child by the console host.
 	if c.SysProcAttr == nil {
 		c.SysProcAttr = &windows.SysProcAttr{}
 	}

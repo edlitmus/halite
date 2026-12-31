@@ -12,8 +12,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/awskms"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/awskms"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // pqLocalSigner signs μ with an ML-DSA-87 key in memory, standing in for
@@ -70,7 +70,7 @@ func (s *pqLocalSigner) pubFile(t *testing.T, dir string) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(dir, "halite-release-mldsa87.pub")
+	path := filepath.Join(dir, "halostat-release-mldsa87.pub")
 	if err := os.WriteFile(path, pub.PEM(), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -150,7 +150,7 @@ func TestSignWithBothKeysWritesBothHalvesThatVerifyAccepts(t *testing.T) {
 }
 
 // **OpenSSL accepts the ML-DSA half** with the public key file and
-// nothing of halite's, as docs/releasing.md tells an operator to check
+// nothing of halostat's, as docs/releasing.md tells an operator to check
 // it, and refuses a signature over another file. Skipped where openssl
 // has no ML-DSA-87 (before 3.5; the CI runners' are older), with the
 // reason, as the other OpenSSL ML-DSA checks are (5.805).
@@ -165,7 +165,7 @@ func TestTheMLDSAHalfVerifiesInOpenSSL(t *testing.T) {
 		t.Skipf("this openssl has no ML-DSA-87, so the foreign check cannot run here: %s", first)
 	}
 	b := signBoth(t, threeFiles)
-	archive := "halite-0.1.0-linux-amd64.tar.gz"
+	archive := "halostat-0.1.0-linux-amd64.tar.gz"
 	for _, c := range []struct {
 		file, sig string
 		ok        bool
@@ -186,7 +186,7 @@ func TestTheMLDSAHalfVerifiesInOpenSSL(t *testing.T) {
 // set whose ML-DSA half is missing or wrong anywhere, though every P-384
 // signature is good -- the release gate checks both halves (5.807).
 func TestVerifyWithTheMLDSAKeyRefusesEachFault(t *testing.T) {
-	archive := "halite-0.1.0-linux-amd64.tar.gz"
+	archive := "halostat-0.1.0-linux-amd64.tar.gz"
 	for name, fault := range map[string]func(dist string){
 		"an archive without its ML-DSA-87 signature": func(dist string) {
 			os.Remove(filepath.Join(dist, archive+pqSuffix))
@@ -205,8 +205,8 @@ func TestVerifyWithTheMLDSAKeyRefusesEachFault(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			b := signBoth(t, map[string]string{
-				archive:                             "archive",
-				"halite-0.1.0-linux-amd64.cdx.json": "sbom",
+				archive:                               "archive",
+				"halostat-0.1.0-linux-amd64.cdx.json": "sbom",
 			})
 			if err := verifyPublished(b.dist, b.pub, b.pqPub, &bytes.Buffer{}); err != nil {
 				t.Fatalf("before the fault: %v", err)
@@ -226,13 +226,13 @@ func TestVerifyWithTheMLDSAKeyRefusesEachFault(t *testing.T) {
 // ML-DSA-87 signatures -- they are named for files the manifest lists --
 // but one named for a file it does not list is a file nobody summed.
 func TestAPublishedReleaseAccountsForItsMLDSASignatures(t *testing.T) {
-	b := signBoth(t, map[string]string{"halite-0.1.0-linux-amd64.tar.gz": "archive"})
+	b := signBoth(t, map[string]string{"halostat-0.1.0-linux-amd64.tar.gz": "archive"})
 	if err := verifyPublished(b.dist, b.pub, "", &bytes.Buffer{}); err != nil {
 		t.Fatalf("a release with both halves, checked with the P-384 key: %v", err)
 	}
-	os.WriteFile(filepath.Join(b.dist, "halite-0.1.0-extra.tar.gz"+pqSuffix), []byte("x"), 0o644)
+	os.WriteFile(filepath.Join(b.dist, "halostat-0.1.0-extra.tar.gz"+pqSuffix), []byte("x"), 0o644)
 	err := verifyPublished(b.dist, b.pub, "", &bytes.Buffer{})
-	if err == nil || !strings.Contains(err.Error(), "halite-0.1.0-extra.tar.gz"+pqSuffix+": in the release and not in the manifest") {
+	if err == nil || !strings.Contains(err.Error(), "halostat-0.1.0-extra.tar.gz"+pqSuffix+": in the release and not in the manifest") {
 		t.Errorf("a stray ML-DSA-87 signature gave %v", err)
 	}
 }
@@ -274,7 +274,7 @@ func TestSignRefusesAP384KeyFileAsTheMLDSAOne(t *testing.T) {
 // changed between the read μ was taken from and the read that checks
 // the answer.
 func TestSignDoesNotWriteAnMLDSASignatureThatDoesNotVerify(t *testing.T) {
-	archive := "halite-0.1.0-linux-amd64.tar.gz"
+	archive := "halostat-0.1.0-linux-amd64.tar.gz"
 	for name, spoil := range map[string]func(dist string, pq *pqLocalSigner){
 		"another key's signature": func(_ string, pq *pqLocalSigner) {
 			pq.lie = newPQLocalSigner(t).key

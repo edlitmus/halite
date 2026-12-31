@@ -7,9 +7,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/websocket"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/websocket"
 )
 
 // wsEventStream is `GET /v1/ws/events`: the same stream as `/v1/events`

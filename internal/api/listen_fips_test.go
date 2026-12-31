@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // **The API listener allows only the transport's key exchange groups**,

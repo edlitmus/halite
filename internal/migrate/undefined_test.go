@@ -20,7 +20,7 @@ func undefinedSubjects(t *testing.T, sls string) []string {
 
 // SPEC 28.5 asks the report for every name that would fail under strict
 // undefined, and `CatUndefined` was declared and never emitted — so no
-// report could tell an estate what halite's default costs it, which is
+// report could tell an estate what halostat's default costs it, which is
 // what SPEC 33 question 4 is waiting on.
 //
 // Decided statically. Rendering would need this estate's pillar and

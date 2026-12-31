@@ -17,7 +17,7 @@ import (
 // and the signature's shape are what the service does rather than what
 // its documentation says (DIVERGENCE 5.806).
 //
-// It needs an ML_DSA_87 SIGN_VERIFY key named by HALITE_KMS_PQ_KEY in
+// It needs an ML_DSA_87 SIGN_VERIFY key named by HALOSTAT_KMS_PQ_KEY in
 // AWS_REGION, with credentials that may call GetPublicKey and Sign on it.
 // Each run makes one billed Sign call. The message is 8 KiB, over RAW's
 // 4 KB, so μ is the only way the service can have signed it.
@@ -28,12 +28,12 @@ import (
 // over the message -- which is how a release's ML-DSA signature will be
 // checked by somebody holding only the public key file.
 func TestLiveKMSSignsWithMLDSA(t *testing.T) {
-	if os.Getenv("HALITE_KMS_LIVE") != "1" {
-		t.Skip("set HALITE_KMS_LIVE=1, HALITE_KMS_PQ_KEY and AWS_REGION, with credentials that may Sign with that key; each run makes one billed KMS call")
+	if os.Getenv("HALOSTAT_KMS_LIVE") != "1" {
+		t.Skip("set HALOSTAT_KMS_LIVE=1, HALOSTAT_KMS_PQ_KEY and AWS_REGION, with credentials that may Sign with that key; each run makes one billed KMS call")
 	}
-	keyID, region := os.Getenv("HALITE_KMS_PQ_KEY"), os.Getenv("AWS_REGION")
+	keyID, region := os.Getenv("HALOSTAT_KMS_PQ_KEY"), os.Getenv("AWS_REGION")
 	if keyID == "" || region == "" {
-		t.Skip("HALITE_KMS_LIVE=1 but HALITE_KMS_PQ_KEY or AWS_REGION is empty, so the ML-DSA key was not checked")
+		t.Skip("HALOSTAT_KMS_LIVE=1 but HALOSTAT_KMS_PQ_KEY or AWS_REGION is empty, so the ML-DSA key was not checked")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()

@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/config"
-	"github.com/edlitmus/halite/internal/ratelimit"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/config"
+	"github.com/halostat/halostat/internal/ratelimit"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Hook is one configured webhook path, per SPEC 22.2.
@@ -38,7 +38,7 @@ type Hook struct {
 	// Secret is the shared secret for `hmac`, or the expected bearer
 	// value for `token`.
 	Secret string
-	// SignatureHeader carries the HMAC, default X-Halite-Signature.
+	// SignatureHeader carries the HMAC, default X-Halostat-Signature.
 	SignatureHeader string
 	// TimestampHeader carries the replay window's timestamp.
 	TimestampHeader string
@@ -60,8 +60,8 @@ type Hook struct {
 
 // The defaults SPEC 22.2 leaves to the implementation.
 const (
-	DefaultSignatureHeader = "X-Halite-Signature"
-	DefaultTimestampHeader = "X-Halite-Timestamp"
+	DefaultSignatureHeader = "X-Halostat-Signature"
+	DefaultTimestampHeader = "X-Halostat-Timestamp"
 	DefaultReplayWindow    = 5 * time.Minute
 	DefaultHookBody        = 1 << 20
 	DefaultHookRate        = 10
@@ -212,7 +212,7 @@ func ParseHooks(v any) ([]*Hook, error) {
 			// only that one was presented, so it was either dead or open
 			// (DIVERGENCE 5.327). It loads now only with a name to
 			// match, and the API refuses to start one without
-			// `hook_client_ca` to verify against (cmd/halite-api).
+			// `hook_client_ca` to verify against (cmd/halostat-api).
 			if hook.Client == "" {
 				return nil, fmt.Errorf("hook %s: `auth: mtls` needs a `client`, the name the sender's certificate "+
 					"must carry; a certificate from the CA alone would admit every holder of one", path)
@@ -343,11 +343,11 @@ func (s *Server) hook(w http.ResponseWriter, r *http.Request) {
 	// hook's own principal that used to be set here never reached the
 	// bus, and the docs that said it did were describing this line
 	// rather than the event. A delivery is sent with no delegation, and
-	// the hub refuses a `halite/hook/` tag from a delegated event.send,
+	// the hub refuses a `halostat/hook/` tag from a delegated event.send,
 	// so a hook event whose `_principal` is this API's certificate is
 	// one this API verified. A direct caller granted event.send can
 	// still write the tag, under its own certificate (issue 649).
-	tag := "halite/hook/" + path
+	tag := "halostat/hook/" + path
 	payload := map[string]any{
 		"_remote": remoteHost(r),
 	}

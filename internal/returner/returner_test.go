@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/job"
 )
 
 func aReturn(jid, node string, ok bool) *job.Return {
@@ -292,7 +292,7 @@ func TestTheSyslogReturnerWritesRFC5424(t *testing.T) {
 
 	r, err := New("syslog", Options{
 		SyslogAddress: ln.Addr().String(), SyslogNetwork: "tcp",
-		SyslogFacility: "local3", SyslogTag: "halite-node", NodeID: "web1.example",
+		SyslogFacility: "local3", SyslogTag: "halostat-node", NodeID: "web1.example",
 		Now: func() time.Time { return time.Date(2026, 8, 24, 12, 0, 0, 0, time.UTC) },
 	})
 	if err != nil {
@@ -306,7 +306,7 @@ func TestTheSyslogReturnerWritesRFC5424(t *testing.T) {
 	line := <-lines
 	// local3 is 19, and a failed return is a warning, which is 4:
 	// 19*8 + 4 = 156.
-	if !strings.HasPrefix(line, "<156>1 2026-08-24T12:00:00.000000Z web1.example halite-node ") {
+	if !strings.HasPrefix(line, "<156>1 2026-08-24T12:00:00.000000Z web1.example halostat-node ") {
 		t.Errorf("the header is wrong: %s", line)
 	}
 	if !strings.Contains(line, `"jid":"20260824T1"`) {
@@ -360,7 +360,7 @@ func TestLocalCacheRefusesTheEventStream(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Event(context.Background(), &eventbus.Event{Tag: "halite/x"}); err == nil {
+	if err := r.Event(context.Background(), &eventbus.Event{Tag: "halostat/x"}); err == nil {
 		t.Error("local_cache accepted an event")
 	}
 	if _, err := New("local_cache", Options{}); err == nil {
@@ -393,7 +393,7 @@ func TestAMailSubjectCannotInjectHeaders(t *testing.T) {
 		SMTPFrom: "a@example.com", SMTPTo: []string{"b@example.com"},
 		Now: time.Now,
 	}}
-	msg := string(r.message("halite: test\r\nBcc: attacker@example.com", []byte("{}")))
+	msg := string(r.message("halostat: test\r\nBcc: attacker@example.com", []byte("{}")))
 	head, _, _ := strings.Cut(msg, "\r\n\r\n")
 	// The text may still appear inside the subject's value, which is
 	// harmless. What must not happen is a header line of its own.
@@ -552,7 +552,7 @@ func TestABridgedReturnerIsFoundByName(t *testing.T) {
 
 	// An extension that does not provide `returner.event` says so
 	// rather than dropping the event stream.
-	if err := built.Event(context.Background(), &eventbus.Event{Tag: "halite/x"}); err == nil {
+	if err := built.Event(context.Background(), &eventbus.Event{Tag: "halostat/x"}); err == nil {
 		t.Error("a returner extension with no event function accepted an event")
 	}
 }
@@ -627,7 +627,7 @@ func TestAnUnavailableReturnerFailsRatherThanRedirecting(t *testing.T) {
 			t.Errorf("the failure does not mention %q: %v", want, err)
 		}
 	}
-	if err := r.Event(context.Background(), &eventbus.Event{Tag: "halite/x"}); err == nil {
+	if err := r.Event(context.Background(), &eventbus.Event{Tag: "halostat/x"}); err == nil {
 		t.Error("an unavailable returner accepted an event")
 	}
 }

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/dbus"
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/dbus"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The systemd provider of `service` speaks to systemd over its D-Bus API,

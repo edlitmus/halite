@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // event.send is held to its caller's scope: a caller granted it against
@@ -42,10 +42,10 @@ bindings:
 		return err == nil && res.Success
 	}
 	for _, tag := range []string{
-		"halite/node/db1.example/start",
-		"halite/key/db1.example/revoked",
-		"halite/job/20261217T000000000000/ret/db1.example",
-		"halite/job/20261217T000000000000/new",
+		"halostat/node/db1.example/start",
+		"halostat/key/db1.example/revoked",
+		"halostat/job/20261217T000000000000/ret/db1.example",
+		"halostat/job/20261217T000000000000/new",
 	} {
 		if send(carol, tag) {
 			t.Errorf("a caller bound to web nodes sent %s", tag)
@@ -54,7 +54,7 @@ bindings:
 			t.Errorf("a caller whose scope is everything could not send %s", tag)
 		}
 	}
-	for _, tag := range []string{"halite/node/web1.example/note", "halite/custom/deploy"} {
+	for _, tag := range []string{"halostat/node/web1.example/note", "halostat/custom/deploy"} {
 		if !send(carol, tag) {
 			t.Errorf("a caller bound to web nodes could not send %s", tag)
 		}

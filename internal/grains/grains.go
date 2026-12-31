@@ -19,10 +19,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Options control collection.
@@ -132,7 +132,7 @@ func shortHost(h string) string {
 }
 
 func collectVersion(g *value.Map) {
-	g.Set("haliteversion", version.Version)
+	g.Set("halostatversion", version.Version)
 	// saltversion reports the compatibility level this build targets, so
 	// that `{% if saltversion >= ... %}` guards in an existing tree
 	// evaluate sensibly. SPEC section 10.2.7.
@@ -153,7 +153,7 @@ func collectVersion(g *value.Map) {
 		}
 		info = append(info, p)
 	}
-	g.Set("haliteversioninfo", info)
+	g.Set("halostatversioninfo", info)
 }
 
 // versionInfoList splits a dotted version into the list of integers a
@@ -450,7 +450,7 @@ func mergeStaticFile(g *value.Map, path string) *Warning {
 	return nil
 }
 
-// mergeGrainsDir reads /etc/halite/grains.d/: an executable file is run
+// mergeGrainsDir reads /etc/halostat/grains.d/: an executable file is run
 // and its JSON output merged, and a non-executable file is parsed as YAML.
 // This is the low-ceremony path that most Salt `_grains/` modules actually
 // needed. SPEC section 14.2.
@@ -535,7 +535,7 @@ func runGrainProvider(path string, timeout time.Duration) (*value.Map, *Warning)
 		Argv: argv,
 		// The same clean environment every other child gets: an
 		// explicit search path, a fixed locale, and nothing of
-		// halite's own. A grain provider must not see the hub's
+		// halostat's own. A grain provider must not see the hub's
 		// credentials any more than a cmd.run may.
 		Env:     exec.CleanEnv(),
 		Timeout: timeout,

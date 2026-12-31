@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A node cannot push the drop counter to any value it likes, nor put any
@@ -29,10 +29,10 @@ func TestANodeCannotSetTheBeaconDropCountOrLabel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `halite_beacon_dropped_total{beacon="diskusage"} 10000`) {
-		t.Errorf("one event's drop count was not capped:\n%s", section(out, "halite_beacon"))
+	if !strings.Contains(out, `halostat_beacon_dropped_total{beacon="diskusage"} 10000`) {
+		t.Errorf("one event's drop count was not capped:\n%s", section(out, "halostat_beacon"))
 	}
-	if !strings.Contains(out, `halite_beacon_dropped_total{beacon="other"} 3`) || strings.Contains(out, "disk usage") {
-		t.Errorf("a malformed beacon name reached a label:\n%s", section(out, "halite_beacon"))
+	if !strings.Contains(out, `halostat_beacon_dropped_total{beacon="other"} 3`) || strings.Contains(out, "disk usage") {
+		t.Errorf("a malformed beacon name reached a label:\n%s", section(out, "halostat_beacon"))
 	}
 }

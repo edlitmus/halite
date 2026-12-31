@@ -6,7 +6,7 @@
 
 A **beacon** is a small watcher that runs on a node and fires an event
 when something it watches changes. It is the *senses* of the automation
-half of halite: the disk is filling, a configuration file was edited, a
+half of halostat: the disk is filling, a configuration file was edited, a
 service stopped, a certificate is about to expire. The event goes onto the
 bus ([chapter 18](18-events.md)); what happens next is up to a **reactor**
 ([chapter 20](20-reactors.md)) or to a person reading the stream.
@@ -33,7 +33,7 @@ beacons:
     - onchangeonly: True
   filechanges:
     - files:
-        - /tmp/halite-watched.txt
+        - /tmp/halostat-watched.txt
     - interval: 2
   proc:
     - processes:
@@ -89,7 +89,7 @@ machine.
 A beacon fires under
 
 ```
-halite/beacon/<node ID>/<beacon>/<what>
+halostat/beacon/<node ID>/<beacon>/<what>
 ```
 
 where `<what>` is the thing watched with its leading slash removed. So a
@@ -97,15 +97,15 @@ reactor can listen to exactly one filesystem, one file or one service:
 
 | Beacon event | Tag |
 |---|---|
-| root filesystem | `halite/beacon/db1.lab/diskusage/root` |
-| the file `/tmp/halite-watched.txt` | `halite/beacon/db1.lab/filechanges/tmp/halite-watched.txt` |
-| the service `ssh` | `halite/beacon/db1.lab/service/ssh` |
-| the process `sshd` | `halite/beacon/db1.lab/proc/sshd` |
-| load, one minute | `halite/beacon/db1.lab/load/1m` |
-| the status beacon | `halite/beacon/db1.lab/status` |
+| root filesystem | `halostat/beacon/db1.lab/diskusage/root` |
+| the file `/tmp/halostat-watched.txt` | `halostat/beacon/db1.lab/filechanges/tmp/halostat-watched.txt` |
+| the service `ssh` | `halostat/beacon/db1.lab/service/ssh` |
+| the process `sshd` | `halostat/beacon/db1.lab/proc/sshd` |
+| load, one minute | `halostat/beacon/db1.lab/load/1m` |
+| the status beacon | `halostat/beacon/db1.lab/status` |
 
 The root filesystem is `root`, not an empty string, because a tag that ends
-at the beacon's own name could not be reached by `halite/beacon/*/diskusage/**`.
+at the beacon's own name could not be reached by `halostat/beacon/*/diskusage/**`.
 
 A tag cannot hold `..`, so a file called `v1..2.txt` has `v1__2.txt` in its tag.
 Take the name from the event's data, not from the tag.
@@ -150,7 +150,7 @@ filechanges:
 
 ```json
 {"exists": true, "hash": "2c8b08da5ce6…", "mode": "0664",
- "path": "/tmp/halite-watched.txt", "size": 4}
+ "path": "/tmp/halostat-watched.txt", "size": 4}
 ```
 
 `filechanges` watches by **polling**, so very short intervals on large file
@@ -189,7 +189,7 @@ An event, in the shape a lab node put on the bus (the path is this example's):
 ```
 
 The tag is the directory the change happened in:
-`halite/beacon/<node>/kqueue/usr/local/etc/nginx`. A watched directory
+`halostat/beacon/<node>/kqueue/usr/local/etc/nginx`. A watched directory
 reports its entries arriving (`create`) and leaving (`delete`), and changes
 to the files directly in it. A rename inside a watched directory is a
 `delete` and a `create`.
@@ -242,7 +242,7 @@ this example's):
 {"change": "create", "path": "/srv/www/index.html"}
 ```
 
-The tag is the configured path: `halite/beacon/<node>/fanotify/srv`. A
+The tag is the configured path: `halostat/beacon/<node>/fanotify/srv`. A
 directory's own events carry `"dir": true`.
 
 - **`mask`**: which changes to report. The default is `create`, `delete`
@@ -293,7 +293,7 @@ An event, in the shape the tests read on a Linux host:
 ```
 
 The tag is the directory the change happened in:
-`halite/beacon/<node>/inotify/etc/nginx`. `change` is the name Salt's beacon
+`halostat/beacon/<node>/inotify/etc/nginx`. `change` is the name Salt's beacon
 reports, from pyinotify: `IN_CREATE`, `IN_MODIFY`, `IN_DELETE`, and
 `IN_CREATE|IN_ISDIR` for a directory.
 
@@ -313,7 +313,7 @@ that does not exist yet is watched once it appears.
 
 **The kernel keeps a bounded queue between polls**, 16384 events by default
 (`fs.inotify.max_queued_events`). When it fills, events are lost, and the
-beacon reports that as one event tagged `halite/beacon/<node>/inotify/overflow`,
+beacon reports that as one event tagged `halostat/beacon/<node>/inotify/overflow`,
 with `change: IN_Q_OVERFLOW` and `gap: True`, then watches every path again. A
 busy tree wants a short `interval`. A watch the kernel refuses because the
 account has used `fs.inotify.max_user_watches` is reported as `watch_limit`,
@@ -356,7 +356,7 @@ watchdirs:
   `_count: 2`.
 - Without `recurse: True`, only the directory's own entries are watched.
 - Paths must be absolute. The tag uses forward slashes:
-  `halite/beacon/web1.lab/watchdirs/C:/inetpub/conf/a b.txt`. A tag cannot hold
+  `halostat/beacon/web1.lab/watchdirs/C:/inetpub/conf/a b.txt`. A tag cannot hold
   `..` or run on for ever, so those dots become underscores and a very deep
   path is cut short. Take the file name from `path`, not from the tag.
 - The default interval is one second. It is how often changes are collected,
@@ -509,12 +509,12 @@ while it is healthy.
 
 On OpenBSD, NetBSD, DragonFly and Solaris no formula is built. There the
 node logs the warning "a beacon failed" on every interval, and the beacon
-fires `halite/beacon/<node>/memusage/error`, with an error that names the
+fires `halostat/beacon/<node>/memusage/error`, with an error that names the
 platform.
 
 ## Not built
 
-`halite-node call beacons.list available=True` prints every beacon the
+`halostat-node call beacons.list available=True` prints every beacon the
 build knows of and, for each that is not usable, **why**. At the time of
 writing these are named but not built, and listing one in the configuration
 stops the node starting:
@@ -531,7 +531,7 @@ lives in `node.yaml` and `beacons.d/`, which you can manage with a state.
 ## Preventing the self-inflicted loop
 
 Beacons invite one classic accident: a file that changes in a loop fires a
-beacon that fires a reactor that changes the file. halite addresses it at
+beacon that fires a reactor that changes the file. halostat addresses it at
 every point on the path:
 
 | Control | What it does |
@@ -568,7 +568,7 @@ kernel tells of changes as well:
 - An edit somebody else makes *while the run is going*, or for `filechanges` in
   the fraction of a second after it, is not reported. None of these beacons can
   tell it from the run's.
-- **It does not cover `halite-node call state.apply` or `halite-node state
+- **It does not cover `halostat-node call state.apply` or `halostat-node state
   apply` typed on the machine.** That is a separate program, which the running
   node knows nothing of, so its edits are reported. Runs from the hub and from
   the node's own schedule are covered.
@@ -581,9 +581,9 @@ kernel tells of changes as well:
 From the hub, with the usual functions:
 
 ```sh
-halite-hub run db1.lab beacons.list
-halite-hub run db1.lab beacons.disable_beacon name=memusage
-halite-hub run db1.lab beacons.add name=load beacon_data='{"5m": [">", 99.0], "interval": 30}'
+halostat-hub run db1.lab beacons.list
+halostat-hub run db1.lab beacons.disable_beacon name=memusage
+halostat-hub run db1.lab beacons.add name=load beacon_data='{"5m": [">", 99.0], "interval": 30}'
 ```
 
 | Function | Does |
@@ -619,7 +619,7 @@ reviewed, versioned and applied to every node that should have it.
 
 ## Key ideas
 
-- A **beacon** watches on the node and fires `halite/beacon/<node>/<beacon>/<what>`
+- A **beacon** watches on the node and fires `halostat/beacon/<node>/<beacon>/<what>`
   when its condition holds.
 - Configured in `node.yaml` or `beacons.d/` as a **list of single-key
   mappings**; common settings `interval`, `onchangeonly`,

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `pkg`'s Homebrew provider, driven as root against the real brew on
@@ -43,10 +43,10 @@ import (
 //
 // Run it:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacBrewPkgAsRoot -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacBrewPkgAsRoot -v ./internal/builtin/
 func TestLiveMacBrewPkgAsRoot(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to install and remove a Homebrew formula on this Mac")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to install and remove a Homebrew formula on this Mac")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_brew_pkg is macOS's, and this is %s", runtime.GOOS)

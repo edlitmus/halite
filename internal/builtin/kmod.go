@@ -9,10 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The kmod module: kernel modules, loaded and persisted.
@@ -35,14 +35,14 @@ import (
 // grain is present and `/etc/modules` otherwise, and this picks the same
 // two places for the same reason -- systemd reads the drop-in directory
 // and Debian's own init reads `/etc/modules`. The file is named for this
-// build rather than for Salt: it records what halite persisted, and a
+// build rather than for Salt: it records what halostat persisted, and a
 // file called `salt_managed.conf` written by something that is not Salt
 // would be a lie to the next person reading the directory.
 // The two paths are variables so a test can point them at a temporary
 // directory, as HostsPath is for the same reason.
 var (
 	ModulesPath     = "/etc/modules"
-	ModulesLoadPath = "/etc/modules-load.d/halite_managed.conf"
+	ModulesLoadPath = "/etc/modules-load.d/halostat_managed.conf"
 )
 
 func modulesConf(c *exec.Context) string {

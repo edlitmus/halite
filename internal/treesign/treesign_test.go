@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 var issued = time.Date(2026, 11, 22, 18, 4, 5, 123456789, time.UTC)

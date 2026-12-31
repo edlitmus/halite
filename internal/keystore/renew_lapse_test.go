@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // loopToTheLimit enrols a node at t0 and renews it MaxSuperseded times,
@@ -62,7 +62,7 @@ func TestABurstOfRenewalsIsRefusedUntilTheCertificateItHoldsExpires(t *testing.T
 	}
 	if err := renewAgain(t, a, "web1.example"); !strings.Contains(err.Error(), "so waiting alone would leave it without a working one") ||
 		!strings.Contains(err.Error(), "renewal is allowed again at "+expiry.Format(time.RFC3339)) ||
-		!strings.Contains(err.Error(), "halite-hub keys delete") {
+		!strings.Contains(err.Error(), "halostat-hub keys delete") {
 		t.Errorf("the refusal does not give the date and the way out:\n%v", err)
 	}
 	*now = expiry

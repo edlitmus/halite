@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These run from any host. AppArmor is a Linux LSM and the module is
@@ -208,8 +208,8 @@ func TestStatusCountsEveryMode(t *testing.T) {
 // stdout about the system path list.
 var (
 	apparmorProbeWorks = exec.Result{Code: 0, Stdout: "" +
-		"Can't find halite-probe-does-not-exist in the system path list. If the name of the application\n" +
-		"is correct, please run 'which halite-probe-does-not-exist' as a user with correct PATH\n" +
+		"Can't find halostat-probe-does-not-exist in the system path list. If the name of the application\n" +
+		"is correct, please run 'which halostat-probe-does-not-exist' as a user with correct PATH\n" +
 		"environment set up in order to find the fully-qualified path and\n" +
 		"use the full path as parameter.\n"}
 
@@ -248,8 +248,8 @@ func TestStatusAsksWhetherTheToolsWorkRatherThanWhetherTheyExist(t *testing.T) {
 		{"two Firefox files defining one profile (5.133)", apparmorProbeFirefox,
 			[]string{"/etc/apparmor.d/usr.bin.firefox", "/etc/apparmor.d/firefox"}},
 		{"a duplicate attachment built on purpose (5.133)", exec.Result{Code: 1,
-			Stderr: "\nERROR: Profile for /halite/dup/target exists in /etc/apparmor.d/halite-dup-a and " +
-				"{'f': '/etc/apparmor.d/halite-dup-b', 'p': 'halite-dup-b', 're': AARE('/halite/dup/target')}\n"},
+			Stderr: "\nERROR: Profile for /halostat/dup/target exists in /etc/apparmor.d/halite-dup-a and " +
+				"{'f': '/etc/apparmor.d/halite-dup-b', 'p': 'halite-dup-b', 're': AARE('/halostat/dup/target')}\n"},
 			[]string{"halite-dup-a", "halite-dup-b"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

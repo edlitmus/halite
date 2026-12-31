@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `mac_power`'s setters, driven against the real `pmset` on this Mac.
@@ -41,11 +41,11 @@ import (
 //
 // # Why it skips without root
 //
-// `pmset -a` needs it. `HALITE_SYSTEM_LIVE=1` on top, because a
+// `pmset -a` needs it. `HALOSTAT_SYSTEM_LIVE=1` on top, because a
 // `go test ./...` on a Mac somebody is working on should not rewrite
 // its power policy even briefly. Run it:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacPowerSet -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacPowerSet -v ./internal/builtin/
 //
 // # What it establishes
 //
@@ -67,8 +67,8 @@ var macPowerSourceFlags = map[string]string{
 
 func macPowerLiveRoot(t *testing.T) (*exec.Context, map[string]map[string]string) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to rewrite this Mac's power policy")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to rewrite this Mac's power policy")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_power is macOS's, and this is %s", runtime.GOOS)
@@ -78,7 +78,7 @@ func macPowerLiveRoot(t *testing.T) (*exec.Context, map[string]map[string]string
 	}
 	c := realCtx(t)
 	if c.Which("pmset") == "" {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and there is no `pmset`; this is not a Mac")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and there is no `pmset`; this is not a Mac")
 	}
 
 	res, err := c.Run(exec.Command{Argv: []string{"pmset", "-g", "custom"}, IgnoreExitCode: true})

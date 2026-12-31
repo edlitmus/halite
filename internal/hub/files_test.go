@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/halostat/halostat/internal/fileserver"
 )
 
 // withFiles gives the lab a state tree to serve.
@@ -268,7 +268,7 @@ func (c *countingFetch) FetchFile(ctx context.Context, env, path, etag string) (
 // because the entity tag it sends names sha384 too.
 //
 // And what a fleet looks like half-way through the change. The node
-// checks the body against the algorithm the hub names in X-Halite-Hash,
+// checks the body against the algorithm the hub names in X-Halostat-Hash,
 // not its own setting, so a node still on sha256 is served and verifies
 // correctly; but the entity tag it sends is a sha256 digest the hub
 // never matches, so it is sent the whole body on every fetch. Correct

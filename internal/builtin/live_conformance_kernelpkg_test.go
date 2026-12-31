@@ -8,9 +8,9 @@ import (
 	"strings"
 	"sync"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `kernelpkg.latest_installed` and `kernelpkg.latest_wait` through SPEC
@@ -79,8 +79,8 @@ func kernelpkgConformanceCases() []liveCase {
 			platforms: kernelpkgPlatforms,
 			needs:     []string{"apt-get", "dpkg-query"},
 			unavailable: func(c *hexec.Context) string {
-				if os.Getenv("HALITE_KERNELPKG_LIVE") != "1" {
-					return "this case removes and reinstalls a kernel; set HALITE_KERNELPKG_LIVE=1 as well to allow that"
+				if os.Getenv("HALOSTAT_KERNELPKG_LIVE") != "1" {
+					return "this case removes and reinstalls a kernel; set HALOSTAT_KERNELPKG_LIVE=1 as well to allow that"
 				}
 				_, why := newest()
 				return why

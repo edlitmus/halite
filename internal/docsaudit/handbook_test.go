@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/beacon"
-	"github.com/edlitmus/halite/internal/handbook"
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/state"
+	"github.com/halostat/halostat/internal/beacon"
+	"github.com/halostat/halostat/internal/handbook"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/state"
 )
 
 // The handbook is documentation that ships in every release, so it is held
@@ -145,7 +145,7 @@ func TestEveryCommandIsInTheHandbook(t *testing.T) {
 	root := repoRoot(t)
 	prose := allProse(t)
 	found := 0
-	for _, binary := range []string{"halite-node", "halite-hub", "halite-api"} {
+	for _, binary := range []string{"halostat-node", "halostat-hub", "halostat-api"} {
 		for _, sub := range subcommandsOf(t, root, binary) {
 			if _, deliberate := undocumented[binary+" "+sub]; deliberate {
 				continue
@@ -227,7 +227,7 @@ func TestEveryEventTagIsInTheEventReference(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(tags) == 0 {
-		t.Fatal("`halite-hub event tags` printed no tags; this audit has stopped checking")
+		t.Fatal("`halostat-hub event tags` printed no tags; this audit has stopped checking")
 	}
 	norm := func(s string) string {
 		s = regexp.MustCompile(`<[^>]+>`).ReplaceAllString(s, "<>")
@@ -236,7 +236,7 @@ func TestEveryEventTagIsInTheEventReference(t *testing.T) {
 	}
 	chapter := norm(proseOf(t, "45-event-reference.md"))
 	for _, tag := range tags {
-		// halite/state/<jid>/<node>/<result> is written in the chapter with
+		// halostat/state/<jid>/<node>/<result> is written in the chapter with
 		// its two results; match on the family up to the result.
 		probe := norm(tag)
 		probe = strings.TrimSuffix(probe, "/<>")
@@ -244,7 +244,7 @@ func TestEveryEventTagIsInTheEventReference(t *testing.T) {
 			probe = strings.TrimSuffix(probe, "...")
 		}
 		if !strings.Contains(chapter, probe) {
-			t.Errorf("the event tag %s (from `halite-hub event tags`) is not in "+
+			t.Errorf("the event tag %s (from `halostat-hub event tags`) is not in "+
 				"docs/handbook/45-event-reference.md", tag)
 		}
 	}
@@ -268,16 +268,16 @@ func TestTheIndexFindsWhatTheBookIsAbout(t *testing.T) {
 		have[e.Kind+"|"+e.Term] = true
 	}
 	for _, want := range []string{
-		handbook.KindCommand + "|halite-hub keys accept",
-		handbook.KindCommand + "|halite-node state apply",
+		handbook.KindCommand + "|halostat-hub keys accept",
+		handbook.KindCommand + "|halostat-node state apply",
 		handbook.KindFunction + "|file.managed",
 		handbook.KindSetting + "|node_id",
 		handbook.KindSetting + "|enrollment_mode",
 		handbook.KindRunner + "|manage.status",
 		handbook.KindBeacon + "|filechanges",
 		handbook.KindRequisite + "|onchanges",
-		handbook.KindMetric + "|halite_hub_nodes_connected",
-		handbook.KindEvent + "|halite/node/<node>/start",
+		handbook.KindMetric + "|halostat_hub_nodes_connected",
+		handbook.KindEvent + "|halostat/node/<node>/start",
 		handbook.KindPackage + "|internal/state",
 		handbook.General + "|idempotency",
 	} {

@@ -18,17 +18,17 @@ func render(t *testing.T, r *Registry) string {
 
 func TestACounterIsExposedWithItsHelpAndType(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_jobs_dispatched_total", "Jobs dispatched.", "fun")
+	c := r.Counter("halostat_jobs_dispatched_total", "Jobs dispatched.", "fun")
 	c.With("test.ping").Inc()
 	c.With("test.ping").Inc()
 	c.With("state.apply").Add(3)
 
 	out := render(t, r)
 	for _, want := range []string{
-		"# HELP halite_jobs_dispatched_total Jobs dispatched.",
-		"# TYPE halite_jobs_dispatched_total counter",
-		`halite_jobs_dispatched_total{fun="state.apply"} 3`,
-		`halite_jobs_dispatched_total{fun="test.ping"} 2`,
+		"# HELP halostat_jobs_dispatched_total Jobs dispatched.",
+		"# TYPE halostat_jobs_dispatched_total counter",
+		`halostat_jobs_dispatched_total{fun="state.apply"} 3`,
+		`halostat_jobs_dispatched_total{fun="test.ping"} 2`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the exposition is missing %q:\n%s", want, out)
@@ -41,19 +41,19 @@ func TestACounterIsExposedWithItsHelpAndType(t *testing.T) {
 // only one of them is what "nothing has gone wrong yet" means.
 func TestAnUnobservedUnlabelledCounterIsZeroRatherThanAbsent(t *testing.T) {
 	r := NewRegistry()
-	r.Counter("halite_events_dropped_total", "Events dropped.")
+	r.Counter("halostat_events_dropped_total", "Events dropped.")
 	out := render(t, r)
-	if !strings.Contains(out, "halite_events_dropped_total 0") {
+	if !strings.Contains(out, "halostat_events_dropped_total 0") {
 		t.Errorf("an unobserved counter is not exposed:\n%s", out)
 	}
 }
 
 func TestAGaugeGoesUpAndDown(t *testing.T) {
 	r := NewRegistry()
-	g := r.Gauge("halite_hub_nodes_connected", "Nodes connected.")
+	g := r.Gauge("halostat_hub_nodes_connected", "Nodes connected.")
 	g.Set(4)
 	g.Add(-1)
-	if out := render(t, r); !strings.Contains(out, "halite_hub_nodes_connected 3") {
+	if out := render(t, r); !strings.Contains(out, "halostat_hub_nodes_connected 3") {
 		t.Errorf("the gauge reads wrong:\n%s", out)
 	}
 }
@@ -62,10 +62,10 @@ func TestAGaugeGoesUpAndDown(t *testing.T) {
 // restart, which would misreport an estate rather than a metric.
 func TestACounterRefusesToGoBackwards(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_authz_decisions_total", "Decisions.")
+	c := r.Counter("halostat_authz_decisions_total", "Decisions.")
 	c.Add(5)
 	c.Add(-3)
-	if out := render(t, r); !strings.Contains(out, "halite_authz_decisions_total 5") {
+	if out := render(t, r); !strings.Contains(out, "halostat_authz_decisions_total 5") {
 		t.Errorf("the counter moved backwards:\n%s", out)
 	}
 }
@@ -138,18 +138,18 @@ func TestLabelValuesContainingTheSeparatorStayDistinct(t *testing.T) {
 
 func TestAHistogramBucketsCumulatively(t *testing.T) {
 	r := NewRegistry()
-	h := r.Histogram("halite_job_duration_seconds", "Job duration.", []float64{0.1, 1, 10}, "fun")
+	h := r.Histogram("halostat_job_duration_seconds", "Job duration.", []float64{0.1, 1, 10}, "fun")
 	for _, v := range []float64{0.05, 0.5, 5, 50} {
 		h.With("test.ping").Observe(v)
 	}
 	out := render(t, r)
 	for _, want := range []string{
-		`halite_job_duration_seconds_bucket{fun="test.ping",le="0.1"} 1`,
-		`halite_job_duration_seconds_bucket{fun="test.ping",le="1"} 2`,
-		`halite_job_duration_seconds_bucket{fun="test.ping",le="10"} 3`,
-		`halite_job_duration_seconds_bucket{fun="test.ping",le="+Inf"} 4`,
-		`halite_job_duration_seconds_sum{fun="test.ping"} 55.55`,
-		`halite_job_duration_seconds_count{fun="test.ping"} 4`,
+		`halostat_job_duration_seconds_bucket{fun="test.ping",le="0.1"} 1`,
+		`halostat_job_duration_seconds_bucket{fun="test.ping",le="1"} 2`,
+		`halostat_job_duration_seconds_bucket{fun="test.ping",le="10"} 3`,
+		`halostat_job_duration_seconds_bucket{fun="test.ping",le="+Inf"} 4`,
+		`halostat_job_duration_seconds_sum{fun="test.ping"} 55.55`,
+		`halostat_job_duration_seconds_count{fun="test.ping"} 4`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the histogram is missing %q:\n%s", want, out)
@@ -162,11 +162,11 @@ func TestAHistogramBucketsCumulatively(t *testing.T) {
 // can parse; a newline would produce a line the sender chose.
 func TestALabelValueCannotBreakOutOfItsLine(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_events_published_total", "Events.", "tag_prefix")
-	c.With("halite/\"odd\"\nhalite_injected 99").Inc()
+	c := r.Counter("halostat_events_published_total", "Events.", "tag_prefix")
+	c.With("halostat/\"odd\"\nhalostat_injected 99").Inc()
 
 	out := render(t, r)
-	if strings.Contains(out, "\nhalite_injected") {
+	if strings.Contains(out, "\nhalostat_injected") {
 		t.Errorf("a label value produced its own line:\n%s", out)
 	}
 	if !strings.Contains(out, `\"odd\"`) || !strings.Contains(out, `\n`) {
@@ -182,15 +182,15 @@ func TestALabelValueCannotBreakOutOfItsLine(t *testing.T) {
 // than an observation.
 func TestSeriesPastTheBoundAreCountedUnderOverflow(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_ext_invocations_total", "Invocations.", "name")
+	c := r.Counter("halostat_ext_invocations_total", "Invocations.", "name")
 	for i := 0; i < MaxSeries+50; i++ {
 		c.With("ext" + itoa(i)).Inc()
 	}
 	out := render(t, r)
-	if !strings.Contains(out, `halite_ext_invocations_total{name="__overflow__"} 51`) {
+	if !strings.Contains(out, `halostat_ext_invocations_total{name="__overflow__"} 51`) {
 		t.Errorf("the overflow series is wrong:\n%s", firstLines(out, 4))
 	}
-	if got := strings.Count(out, "halite_ext_invocations_total{"); got != MaxSeries {
+	if got := strings.Count(out, "halostat_ext_invocations_total{"); got != MaxSeries {
 		t.Errorf("the family holds %d series, want %d", got, MaxSeries)
 	}
 }
@@ -199,14 +199,14 @@ func TestSeriesPastTheBoundAreCountedUnderOverflow(t *testing.T) {
 // an unchanged registry must render identically.
 func TestTheOrderIsStable(t *testing.T) {
 	r := NewRegistry()
-	r.Counter("halite_zzz_total", "Z.", "k").With("b").Inc()
-	r.Counter("halite_zzz_total", "Z.", "k").With("a").Inc()
-	r.Counter("halite_aaa_total", "A.").Inc()
+	r.Counter("halostat_zzz_total", "Z.", "k").With("b").Inc()
+	r.Counter("halostat_zzz_total", "Z.", "k").With("a").Inc()
+	r.Counter("halostat_aaa_total", "A.").Inc()
 	first := render(t, r)
 	if second := render(t, r); first != second {
 		t.Errorf("two renders differ:\n%s\n---\n%s", first, second)
 	}
-	if strings.Index(first, "halite_aaa_total") > strings.Index(first, "halite_zzz_total") {
+	if strings.Index(first, "halostat_aaa_total") > strings.Index(first, "halostat_zzz_total") {
 		t.Errorf("families are not in name order:\n%s", first)
 	}
 	if strings.Index(first, `k="a"`) > strings.Index(first, `k="b"`) {
@@ -218,10 +218,10 @@ func TestTheOrderIsStable(t *testing.T) {
 // nothing must still be able to run every line of it.
 func TestANilRegistryIsUsable(t *testing.T) {
 	var r *Registry
-	c := r.Counter("halite_x_total", "X.", "k")
-	g := r.Gauge("halite_y", "Y.")
-	h := r.Histogram("halite_z_seconds", "Z.", nil, "k")
-	r.GaugeFunc("halite_w", "W.", func() float64 { return 1 })
+	c := r.Counter("halostat_x_total", "X.", "k")
+	g := r.Gauge("halostat_y", "Y.")
+	h := r.Histogram("halostat_z_seconds", "Z.", nil, "k")
+	r.GaugeFunc("halostat_w", "W.", func() float64 { return 1 })
 	r.BuildInfo("hub")
 
 	c.With("a").Inc()
@@ -239,12 +239,12 @@ func TestANilRegistryIsUsable(t *testing.T) {
 func TestAGaugeFuncIsReadAtExpositionTime(t *testing.T) {
 	r := NewRegistry()
 	depth := 0
-	r.GaugeFunc("halite_reactor_queue_depth", "Queue depth.", func() float64 { return float64(depth) })
-	if out := render(t, r); !strings.Contains(out, "halite_reactor_queue_depth 0") {
+	r.GaugeFunc("halostat_reactor_queue_depth", "Queue depth.", func() float64 { return float64(depth) })
+	if out := render(t, r); !strings.Contains(out, "halostat_reactor_queue_depth 0") {
 		t.Fatalf("wrong at first:\n%s", out)
 	}
 	depth = 7
-	if out := render(t, r); !strings.Contains(out, "halite_reactor_queue_depth 7") {
+	if out := render(t, r); !strings.Contains(out, "halostat_reactor_queue_depth 7") {
 		t.Errorf("the gauge did not follow its source:\n%s", out)
 	}
 }
@@ -266,18 +266,18 @@ func TestBuildInfoCarriesTheIdentityInItsLabels(t *testing.T) {
 // it was meant to explain.
 func TestARedeclarationWithADifferentShapePanics(t *testing.T) {
 	r := NewRegistry()
-	r.Counter("halite_jobs_total", "Jobs.", "fun")
+	r.Counter("halostat_jobs_total", "Jobs.", "fun")
 	defer func() {
 		if recover() == nil {
 			t.Error("redeclaring with different labels was accepted")
 		}
 	}()
-	r.Counter("halite_jobs_total", "Jobs.", "node")
+	r.Counter("halostat_jobs_total", "Jobs.", "node")
 }
 
 func TestTheWrongNumberOfLabelValuesPanics(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_jobs_total", "Jobs.", "fun", "result")
+	c := r.Counter("halostat_jobs_total", "Jobs.", "fun", "result")
 	defer func() {
 		if recover() == nil {
 			t.Error("a short label set was accepted")
@@ -299,8 +299,8 @@ func firstLines(s string, n int) string {
 // concurrent by construction.
 func TestConcurrentObservationsAreNotLost(t *testing.T) {
 	r := NewRegistry()
-	c := r.Counter("halite_job_returns_total", "Returns.", "result")
-	h := r.Histogram("halite_job_duration_seconds", "Duration.", []float64{1}, "fun")
+	c := r.Counter("halostat_job_returns_total", "Returns.", "result")
+	h := r.Histogram("halostat_job_duration_seconds", "Duration.", []float64{1}, "fun")
 
 	const workers, each = 8, 500
 	var wg sync.WaitGroup
@@ -317,52 +317,52 @@ func TestConcurrentObservationsAreNotLost(t *testing.T) {
 	wg.Wait()
 
 	out := render(t, r)
-	if !strings.Contains(out, `halite_job_returns_total{result="ok"} `+itoa(workers*each)) {
+	if !strings.Contains(out, `halostat_job_returns_total{result="ok"} `+itoa(workers*each)) {
 		t.Errorf("observations were lost:\n%s", out)
 	}
-	if !strings.Contains(out, `halite_job_duration_seconds_count{fun="test.ping"} `+itoa(workers*each)) {
+	if !strings.Contains(out, `halostat_job_duration_seconds_count{fun="test.ping"} `+itoa(workers*each)) {
 		t.Errorf("histogram observations were lost:\n%s", out)
 	}
 }
 
 // The text format allows one HELP and one TYPE per metric name in a
-// document. Two components that both expose `halite_build_info` — which
+// document. Two components that both expose `halostat_build_info` — which
 // is what its `component` label is for — produce two of each when their
 // expositions are concatenated, and a scraper rejects the whole body.
 func TestMergingTwoExpositionsDeclaresEachFamilyOnce(t *testing.T) {
-	api := "# HELP halite_build_info Build identity.\n" +
-		"# TYPE halite_build_info gauge\n" +
-		`halite_build_info{component="api"} 1` + "\n" +
-		"# HELP halite_api_requests_total Requests.\n" +
-		"# TYPE halite_api_requests_total counter\n" +
-		`halite_api_requests_total{route="/v1/run"} 3` + "\n"
-	hub := "# HELP halite_build_info Build identity.\n" +
-		"# TYPE halite_build_info gauge\n" +
-		`halite_build_info{component="hub"} 1` + "\n" +
-		"# HELP halite_hub_nodes_connected Nodes.\n" +
-		"# TYPE halite_hub_nodes_connected gauge\n" +
-		"halite_hub_nodes_connected 4\n"
+	api := "# HELP halostat_build_info Build identity.\n" +
+		"# TYPE halostat_build_info gauge\n" +
+		`halostat_build_info{component="api"} 1` + "\n" +
+		"# HELP halostat_api_requests_total Requests.\n" +
+		"# TYPE halostat_api_requests_total counter\n" +
+		`halostat_api_requests_total{route="/v1/run"} 3` + "\n"
+	hub := "# HELP halostat_build_info Build identity.\n" +
+		"# TYPE halostat_build_info gauge\n" +
+		`halostat_build_info{component="hub"} 1` + "\n" +
+		"# HELP halostat_hub_nodes_connected Nodes.\n" +
+		"# TYPE halostat_hub_nodes_connected gauge\n" +
+		"halostat_hub_nodes_connected 4\n"
 
 	out := Merge(api, hub)
-	if got := strings.Count(out, "# HELP halite_build_info"); got != 1 {
-		t.Errorf("halite_build_info is declared %d times:\n%s", got, out)
+	if got := strings.Count(out, "# HELP halostat_build_info"); got != 1 {
+		t.Errorf("halostat_build_info is declared %d times:\n%s", got, out)
 	}
-	if got := strings.Count(out, "# TYPE halite_build_info"); got != 1 {
-		t.Errorf("halite_build_info has %d type lines:\n%s", got, out)
+	if got := strings.Count(out, "# TYPE halostat_build_info"); got != 1 {
+		t.Errorf("halostat_build_info has %d type lines:\n%s", got, out)
 	}
 	for _, want := range []string{
-		`halite_build_info{component="api"} 1`,
-		`halite_build_info{component="hub"} 1`,
-		"halite_hub_nodes_connected 4",
-		`halite_api_requests_total{route="/v1/run"} 3`,
+		`halostat_build_info{component="api"} 1`,
+		`halostat_build_info{component="hub"} 1`,
+		"halostat_hub_nodes_connected 4",
+		`halostat_api_requests_total{route="/v1/run"} 3`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the merge lost %q:\n%s", want, out)
 		}
 	}
 	// Every series line still sits under its own declaration.
-	if strings.Index(out, "# TYPE halite_api_requests_total") >
-		strings.Index(out, `halite_api_requests_total{route="/v1/run"} 3`) {
+	if strings.Index(out, "# TYPE halostat_api_requests_total") >
+		strings.Index(out, `halostat_api_requests_total{route="/v1/run"} 3`) {
 		t.Errorf("a series is above its declaration:\n%s", out)
 	}
 }
@@ -370,24 +370,24 @@ func TestMergingTwoExpositionsDeclaresEachFamilyOnce(t *testing.T) {
 // A comment explaining that a component's metrics are absent is the most
 // important line in the body when it is there.
 func TestMergingKeepsAnExplanatoryComment(t *testing.T) {
-	out := Merge("# HELP halite_x A.\n# TYPE halite_x gauge\nhalite_x 1\n",
+	out := Merge("# HELP halostat_x A.\n# TYPE halostat_x gauge\nhalostat_x 1\n",
 		"# the hub's metrics are absent: connection refused\n")
 	if !strings.Contains(out, "# the hub's metrics are absent") {
 		t.Errorf("the comment was dropped:\n%s", out)
 	}
-	if !strings.Contains(out, "halite_x 1") {
+	if !strings.Contains(out, "halostat_x 1") {
 		t.Errorf("the metric was dropped:\n%s", out)
 	}
 }
 
 func TestMergingIsStable(t *testing.T) {
-	a := "# HELP halite_z Z.\n# TYPE halite_z counter\nhalite_z 1\n"
-	b := "# HELP halite_a A.\n# TYPE halite_a counter\nhalite_a 2\n"
+	a := "# HELP halostat_z Z.\n# TYPE halostat_z counter\nhalostat_z 1\n"
+	b := "# HELP halostat_a A.\n# TYPE halostat_a counter\nhalostat_a 2\n"
 	first := Merge(a, b)
 	if second := Merge(a, b); first != second {
 		t.Errorf("two merges differ:\n%s\n---\n%s", first, second)
 	}
-	if strings.Index(first, "halite_a") > strings.Index(first, "halite_z") {
+	if strings.Index(first, "halostat_a") > strings.Index(first, "halostat_z") {
 		t.Errorf("families are not in name order:\n%s", first)
 	}
 }
@@ -399,14 +399,14 @@ func TestMergingIsStable(t *testing.T) {
 func TestACounterFuncExportsEveryValueAndFollowsItsSource(t *testing.T) {
 	r := NewRegistry()
 	lost := map[string]float64{}
-	r.CounterFunc("halite_trace_spans_dropped_total", "Spans lost.", "reason",
+	r.CounterFunc("halostat_trace_spans_dropped_total", "Spans lost.", "reason",
 		[]string{"queue_full", "export_failed"}, func(reason string) float64 { return lost[reason] })
 
 	out := render(t, r)
 	for _, want := range []string{
-		"# TYPE halite_trace_spans_dropped_total counter\n",
-		"halite_trace_spans_dropped_total{reason=\"export_failed\"} 0\n",
-		"halite_trace_spans_dropped_total{reason=\"queue_full\"} 0\n",
+		"# TYPE halostat_trace_spans_dropped_total counter\n",
+		"halostat_trace_spans_dropped_total{reason=\"export_failed\"} 0\n",
+		"halostat_trace_spans_dropped_total{reason=\"queue_full\"} 0\n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("before the first event, no %q:\n%s", strings.TrimSpace(want), out)
@@ -425,7 +425,7 @@ func TestACounterFuncExportsEveryValueAndFollowsItsSource(t *testing.T) {
 
 	// A nil registry declares nothing and does not call the source.
 	var none *Registry
-	none.CounterFunc("halite_x_total", "x", "reason", []string{"a"}, func(string) float64 {
+	none.CounterFunc("halostat_x_total", "x", "reason", []string{"a"}, func(string) float64 {
 		t.Fatal("a nil registry read its source")
 		return 0
 	})

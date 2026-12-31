@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	halexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	halexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The self-restart guard of issue 728, driven against the real
@@ -48,7 +48,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveFreeBSDServiceSelf -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveFreeBSDServiceSelf -v ./internal/builtin/
 const liveSelfRCName = "haliteprobeself"
 
 const liveChildRCName = "haliteprobechild"
@@ -64,7 +64,7 @@ const liveSelfRCScript = `#!/bin/sh
 # PROVIDE: %[1]s
 # REQUIRE: LOGIN
 #
-# A throwaway service written by halite's live test for issue 728. If
+# A throwaway service written by halostat's live test for issue 728. If
 # this file is still here, the test that wrote it did not finish; it is
 # safe to remove. It starts nothing: it has no ` + "`command`" + `.
 

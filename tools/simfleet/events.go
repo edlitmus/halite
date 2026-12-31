@@ -19,8 +19,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // The reactor row of SPEC 30: "5,000 events per second sustained, with
@@ -43,10 +43,10 @@ import (
 // The harness counts what it offered and what the hub accepted. The
 // hub's own counters, read with the operator certificate before and
 // after, say what the reactor made of them: reactions finished
-// (halite_reactor_duration_seconds_count), dropped from a full queue
-// (halite_reactor_dropped_total), failed to dispatch
-// (halite_reactor_failures_total), and events refused at the door by
-// node_event_rate (halite_events_dropped_total). The queue depth is
+// (halostat_reactor_duration_seconds_count), dropped from a full queue
+// (halostat_reactor_dropped_total), failed to dispatch
+// (halostat_reactor_failures_total), and events refused at the door by
+// node_event_rate (halostat_events_dropped_total). The queue depth is
 // sampled every second during the run, and the run waits for the queue
 // to drain before the after-reading, so that a reaction still queued is
 // not counted as lost.
@@ -54,16 +54,16 @@ import (
 // reactionsFinished is the series that counts finished reactions: the
 // count of the reactor's duration histogram. It is spelled as the
 // family and its suffix, not as one string, because internal/metrics
-// reads every quoted halite_ name in the source as a family the hub
+// reads every quoted halostat_ name in the source as a family the hub
 // registers, and _count is a series of the histogram, not a family.
-const reactionsFinished = "halite_reactor_duration_seconds" + "_count"
+const reactionsFinished = "halostat_reactor_duration_seconds" + "_count"
 
 // reactorPrincipal is who the harness's reactions run as. SPEC 18.3: a
 // reactor is subject to the policy like any caller, so setup binds it.
 const reactorPrincipal = "reactor:simfleet"
 
 // The tags a node posts. The hub files a node's event under
-// halite/node/<id>/, which is what the reactor globs match.
+// halostat/node/<id>/, which is what the reactor globs match.
 var reactionTags = map[string]string{
 	"noop": "simfleet/noop",
 	"ping": "simfleet/ping",
@@ -94,7 +94,7 @@ func writeReactions(dir string) (string, error) {
 		if err := os.WriteFile(path, []byte(reactionFiles[name]), 0o644); err != nil {
 			return "", err
 		}
-		fmt.Fprintf(&b, "  - tag: 'halite/node/*/%s'\n    sls:\n      - %s\n    principal: '%s'\n",
+		fmt.Fprintf(&b, "  - tag: 'halostat/node/*/%s'\n    sls:\n      - %s\n    principal: '%s'\n",
 			reactionTags[name], path, reactorPrincipal)
 	}
 	return b.String(), nil
@@ -143,7 +143,7 @@ type eventsResult struct {
 	NodeRateDropped float64 `json:"node_rate_dropped"`
 	MaxQueueDepth   float64 `json:"max_queue_depth"`
 	// The hub's own time answering POST /v1/event over the run, from
-	// halite_hub_request_duration_seconds: how many requests, their total
+	// halostat_hub_request_duration_seconds: how many requests, their total
 	// seconds, and how many took over 100 ms and over 500 ms. The hub's
 	// clock starts when its handler does, so a post that waited before
 	// the hub read it, the hub or its machine not running, shows in post
@@ -230,7 +230,7 @@ func eventsCmd(args []string) error {
 		WarmSeconds: warmed.Seconds()}
 	r := postEvents(ctx, clients, tag, *rate, *duration, *concurrency, func() (float64, error) {
 		m, err := scrape(ctx, op)
-		return m["halite_reactor_queue_depth"], err
+		return m["halostat_reactor_queue_depth"], err
 	})
 	res.Offered, res.NotOffered = r.offered, r.busy+r.late
 	res.NotOfferedLate, res.ScheduleLongestGap = r.late, r.longestGap.Seconds()
@@ -251,10 +251,10 @@ func eventsCmd(args []string) error {
 		if err != nil {
 			return fmt.Errorf("reading the hub's metrics after the run: %w", err)
 		}
-		res.MaxQueueDepth = max(res.MaxQueueDepth, after["halite_reactor_queue_depth"])
+		res.MaxQueueDepth = max(res.MaxQueueDepth, after["halostat_reactor_queue_depth"])
 		done := after[reactionsFinished] - before[reactionsFinished] +
-			after["halite_reactor_dropped_total"] - before["halite_reactor_dropped_total"]
-		if after["halite_reactor_queue_depth"] == 0 && done >= float64(res.Accepted) {
+			after["halostat_reactor_dropped_total"] - before["halostat_reactor_dropped_total"]
+		if after["halostat_reactor_queue_depth"] == 0 && done >= float64(res.Accepted) {
 			res.Drained = true
 			break
 		}
@@ -265,11 +265,11 @@ func eventsCmd(args []string) error {
 	}
 	res.DrainSeconds = time.Since(drainStart).Seconds()
 	delta := func(name string) float64 { return after[name] - before[name] }
-	res.Published = delta("halite_events_published_total")
+	res.Published = delta("halostat_events_published_total")
 	res.Reacted = delta(reactionsFinished)
-	res.ReactorDropped = delta("halite_reactor_dropped_total")
-	res.ReactorFailures = delta("halite_reactor_failures_total")
-	res.NodeRateDropped = delta("halite_events_dropped_total")
+	res.ReactorDropped = delta("halostat_reactor_dropped_total")
+	res.ReactorFailures = delta("halostat_reactor_failures_total")
+	res.NodeRateDropped = delta("halostat_events_dropped_total")
 	if err := res.hubEventTime(before, after); err != nil {
 		return err
 	}
@@ -564,7 +564,7 @@ func hubEventSeries(suffix, le string) string {
 	if le != "" {
 		labels += `,le="` + le + `"`
 	}
-	return "halite_hub_request_duration_seconds" + suffix + "{" + labels + "}"
+	return "halostat_hub_request_duration_seconds" + suffix + "{" + labels + "}"
 }
 
 // hubEventTime fills in the hub's own time for the run's posts, after

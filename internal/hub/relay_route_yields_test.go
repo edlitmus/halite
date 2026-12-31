@@ -3,7 +3,7 @@ package hub
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A relay's route to a node ends when the node enrolls or connects here

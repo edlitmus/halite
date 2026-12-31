@@ -45,7 +45,7 @@ func aclXattr(namedUID uint32) []byte {
 // takes neither.
 func plantAttributes(t *testing.T, path string) {
 	t.Helper()
-	if err := syscall.Setxattr(path, "user.halite-planted", []byte("chosen"), 0); err != nil {
+	if err := syscall.Setxattr(path, "user.halostat-planted", []byte("chosen"), 0); err != nil {
 		if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EPERM) {
 			t.Skipf("this filesystem takes no user extended attributes: %v", err)
 		}

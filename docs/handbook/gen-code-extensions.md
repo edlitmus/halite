@@ -17,7 +17,7 @@ purpose: they say why, and why the obvious alternative is wrong.
 
 ## `ext`
 
-Import path `github.com/edlitmus/halite/ext`.
+Import path `github.com/halostat/halostat/ext`.
 
 Package ext is what an extension is written against.
 
@@ -66,7 +66,7 @@ Everything for a person goes to stderr. A stray \`fmt.Println\` in a handler is 
 
 ## `internal/bridge`
 
-Import path `github.com/edlitmus/halite/internal/bridge`.
+Import path `github.com/halostat/halostat/internal/bridge`.
 
 Package bridge is the host side of the extension protocol of SPEC section 24: it starts an extension as a separate process, speaks length-prefixed JSON to it over standard input and output, and keeps it inside the sandbox its manifest declared.
 
@@ -95,7 +95,7 @@ The wire format and the author's half of the protocol are in package ext, which 
 
 ## `internal/extension`
 
-Import path `github.com/edlitmus/halite/internal/extension`.
+Import path `github.com/halostat/halostat/internal/extension`.
 
 Package extension is the distribution and trust half of SPEC section 24: a signed bundle, verified on every load, pinned so that a file server change cannot silently swap it.
 
@@ -149,7 +149,7 @@ SPEC 24.4's claim is that this is materially better than Salt, and the reasons a
 
 ## `internal/extpillar`
 
-Import path `github.com/edlitmus/halite/internal/extpillar`.
+Import path `github.com/halostat/halostat/internal/extpillar`.
 
 Package extpillar connects the external pillar sources of SPEC 12.7 to the extension model of SPEC 24.
 
@@ -167,9 +167,9 @@ Salt's external pillar is a Python file on the file server that the master impor
 
 ## `internal/extsigner`
 
-Import path `github.com/edlitmus/halite/internal/extsigner`.
+Import path `github.com/halostat/halostat/internal/extsigner`.
 
-Package extsigner connects SPEC 25.6's optional detached job signing to the extension model of SPEC 24: the bridged \`signer\` extension that section 25.6 names as an alternative to a key held directly on the machine invoking \`halite-hub run\`.
+Package extsigner connects SPEC 25.6's optional detached job signing to the extension model of SPEC 24: the bridged \`signer\` extension that section 25.6 names as an alternative to a key held directly on the machine invoking \`halostat-hub run\`.
 
 ### Why signing needs a kind of its own
 
@@ -185,11 +185,11 @@ Package extsigner connects SPEC 25.6's optional detached job signing to the exte
 
 ## `internal/extconform`
 
-Import path `github.com/edlitmus/halite/internal/extconform`.
+Import path `github.com/halostat/halostat/internal/extconform`.
 
 Package extconform checks an extension against the protocol.
 
-SPEC 24.2 specifies the bridge, \`docs/extensions.md\` writes it out in enough detail to implement, and \`github.com/edlitmus/halite/ext\` implements it for a Go author. None of that tells somebody who wrote one in another language whether they got it right. They find out from whatever the host happens to complain about, which is a different thing from being checked: the host is written to run extensions, not to diagnose them, and its complaints surface a long way from their cause.
+SPEC 24.2 specifies the bridge, \`docs/extensions.md\` writes it out in enough detail to implement, and \`github.com/halostat/halostat/ext\` implements it for a Go author. None of that tells somebody who wrote one in another language whether they got it right. They find out from whatever the host happens to complain about, which is a different thing from being checked: the host is written to run extensions, not to diagnose them, and its complaints surface a long way from their cause.
 
 So this drives a candidate through the protocol deliberately — a good call, a call that cannot succeed, a version it should refuse, a shutdown it should honour — and reports each rule by name with what happened and why the rule is there.
 
@@ -208,7 +208,7 @@ It speaks the wire directly rather than going through the host's pool, for two r
 
 ## `internal/awsauth`
 
-Import path `github.com/edlitmus/halite/internal/awsauth`.
+Import path `github.com/halostat/halostat/internal/awsauth`.
 
 Package awsauth signs AWS requests with Signature Version 4.
 
@@ -235,7 +235,7 @@ The algorithm is specified precisely and its failure mode is a signature that do
 
 ## `internal/awskms`
 
-Import path `github.com/edlitmus/halite/internal/awskms`.
+Import path `github.com/halostat/halostat/internal/awskms`.
 
 Package awskms signs digests with an asymmetric key held in AWS KMS.
 
@@ -243,7 +243,7 @@ SPEC 4.3 asks for a detached signature per release artifact and deferred it on o
 
 ### Two operations, no SDK
 
-Sign and GetPublicKey are each one JSON 1.1 POST with a target header, signed with SigV4 by internal/awsauth. That is the whole protocol, and the reasoning is cmd/halite-ext-aws-secrets's: one operation is not a reason to link an SDK, and SPEC 4.2's allowlist would not admit one.
+Sign and GetPublicKey are each one JSON 1.1 POST with a target header, signed with SigV4 by internal/awsauth. That is the whole protocol, and the reasoning is cmd/halostat-ext-aws-secrets's: one operation is not a reason to link an SDK, and SPEC 4.2's allowlist would not admit one.
 
 ### The signature is checked before it is returned
 
@@ -251,15 +251,15 @@ Sign verifies what KMS answered against the key's public half before handing it 
 
 ### SHA-384 digests and P-384 keys only
 
-KMS pairs each elliptic curve with exactly one signing algorithm: an ECC\_NIST\_P256 key signs ECDSA\_SHA\_256 and an ECC\_NIST\_P384 key signs ECDSA\_SHA\_384, and the digest handed to it must be the one that algorithm names. This package asks for ECC\_NIST\_P384 and ECDSA\_SHA\_384 and nothing else, because that is CNSA 1.0's pair -- P-384 with SHA-384 -- and the project's crypto profile is CNSA 1.0 wherever halite chooses (pki.SignatureHash pairs a P-384 key with SHA-384 in the same way for every other signature halite makes).
+KMS pairs each elliptic curve with exactly one signing algorithm: an ECC\_NIST\_P256 key signs ECDSA\_SHA\_256 and an ECC\_NIST\_P384 key signs ECDSA\_SHA\_384, and the digest handed to it must be the one that algorithm names. This package asks for ECC\_NIST\_P384 and ECDSA\_SHA\_384 and nothing else, because that is CNSA 1.0's pair -- P-384 with SHA-384 -- and the project's crypto profile is CNSA 1.0 wherever halostat chooses (pki.SignatureHash pairs a P-384 key with SHA-384 in the same way for every other signature halostat makes).
 
-It was P-256 and SHA-256 only until December 2026, and the change was a flag day rather than a transition, chosen as one: a P-256 key is refused by name, at GetPublicKey and at ParsePEM alike, with what to do about it, rather than accepted alongside. Accepting both would have meant a verifier choosing the hash from the key, and a release key is one key, so there is nothing for a second curve to be kept for but a release signed at the weaker strength. The cost is paid once and on purpose: until an ECC\_NIST\_P384 key existed and its public half was committed, \`make release-sign\` refused, and so did \`release-verify\` against the old P-256 key. The P-384 key was made on 2026-12-07 and is contrib/keys/halite-release.pub; the P-256 one is kept as halite-release-p256.pub for the releases it signed (5.789.1).
+It was P-256 and SHA-256 only until December 2026, and the change was a flag day rather than a transition, chosen as one: a P-256 key is refused by name, at GetPublicKey and at ParsePEM alike, with what to do about it, rather than accepted alongside. Accepting both would have meant a verifier choosing the hash from the key, and a release key is one key, so there is nothing for a second curve to be kept for but a release signed at the weaker strength. The cost is paid once and on purpose: until an ECC\_NIST\_P384 key existed and its public half was committed, \`make release-sign\` refused, and so did \`release-verify\` against the old P-256 key. The P-384 key was made on 2026-12-07 and is contrib/keys/halostat-release.pub; the P-256 one is kept as halostat-release-p256.pub for the releases it signed (5.789.1).
 
 Refusing a P-256 key here, rather than letting the request reach the service, is also what keeps the message about the key: by its API reference KMS refuses a digest whose length is not the one the algorithm names, and a message about message length says nothing about which key was wrong. (That refusal is the reference's claim; nobody here has watched the service give it.)
 
 ### What has and has not been demonstrated
 
-The request and response shapes here are from the KMS API reference. The unit tests drive a fake that was written from the same reference, so they hold this code to the documentation and not to the service. TestLiveKMS\* in live\_test.go is what holds it to the service, and it needs a real key. TestLiveKMSSignsADigestThisBuildVerifies has run on the P-384 path: 2026-12-07, on beastie (FreeBSD 15.1), against the release key in us-west-2. KMS signed a 48-byte SHA-384 digest, the 103-byte DER signature verified here, and OpenSSL 3.5.9 said "Verified OK" (DIVERGENCE 5.789.1). What that did not cover: a refusal from the service (the P-256 and digest-length ones are the fake's, from the reference), and halite-ext-signer-kms's own live test, which was skipped for want of its key variable.
+The request and response shapes here are from the KMS API reference. The unit tests drive a fake that was written from the same reference, so they hold this code to the documentation and not to the service. TestLiveKMS\* in live\_test.go is what holds it to the service, and it needs a real key. TestLiveKMSSignsADigestThisBuildVerifies has run on the P-384 path: 2026-12-07, on beastie (FreeBSD 15.1), against the release key in us-west-2. KMS signed a 48-byte SHA-384 digest, the 103-byte DER signature verified here, and OpenSSL 3.5.9 said "Verified OK" (DIVERGENCE 5.789.1). What that did not cover: a refusal from the service (the P-256 and digest-length ones are the fake's, from the reference), and halostat-ext-signer-kms's own live test, which was skipped for want of its key variable.
 
 **Files:** `awskms.go`, `mldsa.go`; with tests.
 
@@ -274,7 +274,7 @@ The request and response shapes here are from the KMS API reference. The unit te
 
 ## `internal/safehttp`
 
-Import path `github.com/edlitmus/halite/internal/safehttp`.
+Import path `github.com/halostat/halostat/internal/safehttp`.
 
 Package safehttp is the outbound HTTP client SPEC section 15.2 gives the \`http\` module, and the contract it has to keep.
 

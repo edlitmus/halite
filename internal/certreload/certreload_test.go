@@ -237,10 +237,10 @@ func writePairOn(t *testing.T, curve elliptic.Curve, certPath, keyPath string) s
 	return serial.String()
 }
 
-const p256Child = "HALITE_TEST_CERTRELOAD_P256_CHILD"
+const p256Child = "HALOSTAT_TEST_CERTRELOAD_P256_CHILD"
 
 // In a process that refuses P-256 certificates (tlsauth=no256ecc, the
-// default of halite-hub and halite-api), a P-256 pair is refused at start
+// default of halostat-hub and halostat-api), a P-256 pair is refused at start
 // and, written over a working pair, is refused at the reload too: the
 // working pair is kept, and the refusal is said once. It used to be taken
 // up, and the process then served nobody (DIVERGENCE 5.804.14, issue

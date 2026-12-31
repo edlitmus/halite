@@ -3,7 +3,7 @@ package fileperm
 import (
 	"os"
 
-	"github.com/edlitmus/halite/internal/winsec"
+	"github.com/halostat/halostat/internal/winsec"
 )
 
 // Apply carries out what the mode asks for.

@@ -5,14 +5,14 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // PillarOptions is what the hub needs to compile pillar for a node.
@@ -165,7 +165,7 @@ func (s *Server) compilePillar(nodeID, env string, all bool, grains *value.Map) 
 // is told to redact. opts.OnSecret still hears each of them first.
 //
 // The one compilation, for every caller that compiles a pillar on the
-// hub's behalf: the server for an enrolled node, and `halite-hub ssh` for
+// hub's behalf: the server for an enrolled node, and `halostat-hub ssh` for
 // a roster target. The agentless path built its own compiler with a
 // subset of the options -- no external pillar sources, no `salt`
 // dispatcher, the default merge strategy and renderer whatever the hub

@@ -16,20 +16,20 @@ func TestDefaultRootFollowsTheLocalConvention(t *testing.T) {
 	// puts three sets of files where no BSD administrator looks.
 	switch runtime.GOOS {
 	case "freebsd", "openbsd", "netbsd", "dragonfly":
-		if DefaultRoot != "/usr/local/etc/halite" {
+		if DefaultRoot != "/usr/local/etc/halostat" {
 			t.Errorf("DefaultRoot = %q on %s", DefaultRoot, runtime.GOOS)
 		}
-		if DefaultStateDir != "/var/db/halite" {
+		if DefaultStateDir != "/var/db/halostat" {
 			t.Errorf("DefaultStateDir = %q; a BSD has no /var/lib", DefaultStateDir)
 		}
-		if DefaultSocketDir != "/var/run/halite" {
+		if DefaultSocketDir != "/var/run/halostat" {
 			t.Errorf("DefaultSocketDir = %q; a BSD has no /run", DefaultSocketDir)
 		}
 	case "windows":
 		// SPEC 27.3 puts Windows configuration under %PROGRAMDATA%,
 		// which is what the .msi registers. The FHS paths used to be
-		// taken literally here, and filepath.Join turns "/etc/halite"
-		// into "\\etc\\halite": configuration, keys, and cache in
+		// taken literally here, and filepath.Join turns "/etc/halostat"
+		// into "\\etc\\halostat": configuration, keys, and cache in
 		// three directories off the root of whatever drive the process
 		// happened to start on.
 		want := windowsRoot()
@@ -45,10 +45,10 @@ func TestDefaultRootFollowsTheLocalConvention(t *testing.T) {
 			}
 		}
 	default:
-		if DefaultRoot != "/etc/halite" {
+		if DefaultRoot != "/etc/halostat" {
 			t.Errorf("DefaultRoot = %q on %s", DefaultRoot, runtime.GOOS)
 		}
-		if DefaultStateDir != "/var/lib/halite" {
+		if DefaultStateDir != "/var/lib/halostat" {
 			t.Errorf("DefaultStateDir = %q", DefaultStateDir)
 		}
 	}
@@ -61,8 +61,8 @@ func TestDefaultRootFollowsTheLocalConvention(t *testing.T) {
 }
 
 // TestServiceFilesAgreeWithTheDefaultRoot is the check that would have
-// caught this: contrib/rc.d already said /usr/local/etc/halite while the
-// binary defaulted to /etc/halite, so on FreeBSD a service and a
+// caught this: contrib/rc.d already said /usr/local/etc/halostat while the
+// binary defaulted to /etc/halostat, so on FreeBSD a service and a
 // hand-run command read different configuration.
 func TestServiceFilesAgreeWithTheDefaultRoot(t *testing.T) {
 	cases := []struct {
@@ -71,10 +71,10 @@ func TestServiceFilesAgreeWithTheDefaultRoot(t *testing.T) {
 		wrong    string
 		platform string
 	}{
-		{"../../contrib/rc.d", "/usr/local/etc/halite", "/etc/halite", "FreeBSD"},
-		{"../../contrib/systemd", "/etc/halite", "/usr/local/etc/halite", "systemd"},
-		{"../../contrib/openrc", "/etc/halite", "/usr/local/etc/halite", "OpenRC"},
-		{"../../contrib/sysvinit", "/etc/halite", "/usr/local/etc/halite", "sysvinit"},
+		{"../../contrib/rc.d", "/usr/local/etc/halostat", "/etc/halostat", "FreeBSD"},
+		{"../../contrib/systemd", "/etc/halostat", "/usr/local/etc/halostat", "systemd"},
+		{"../../contrib/openrc", "/etc/halostat", "/usr/local/etc/halostat", "OpenRC"},
+		{"../../contrib/sysvinit", "/etc/halostat", "/usr/local/etc/halostat", "sysvinit"},
 	}
 	for _, c := range cases {
 		// Walked rather than listed: the FIPS drop-ins live in a
@@ -101,7 +101,7 @@ func TestServiceFilesAgreeWithTheDefaultRoot(t *testing.T) {
 			}
 			text := string(body)
 			// One root is inside the other, in a different direction on
-			// each side. On FreeBSD the wrong root (/etc/halite) is inside
+			// each side. On FreeBSD the wrong root (/etc/halostat) is inside
 			// the right one, so the right one is taken out of the line
 			// before the wrong one is looked for. On Linux the right root
 			// is inside the wrong one, and the check used to be the
@@ -139,23 +139,23 @@ func TestServiceFilesAgreeWithTheDefaultRoot(t *testing.T) {
 // rather than whatever the host's filepath.Join would have produced.
 func TestWindowsRootFollowsProgramData(t *testing.T) {
 	t.Setenv("PROGRAMDATA", `D:\Data`)
-	if got, want := windowsRoot(), `D:\Data\Halite`; got != want {
+	if got, want := windowsRoot(), `D:\Data\Halostat`; got != want {
 		t.Errorf("windowsRoot() = %q, want %q", got, want)
 	}
 
 	// A bare drive keeps its root separator rather than naming that
 	// drive's working directory.
 	t.Setenv("PROGRAMDATA", "D:")
-	if got, want := windowsRoot(), `D:\Halite`; got != want {
+	if got, want := windowsRoot(), `D:\Halostat`; got != want {
 		t.Errorf("windowsRoot() with a bare drive = %q, want %q", got, want)
 	}
 
 	t.Setenv("PROGRAMDATA", "")
 	got := windowsRoot()
-	if !strings.Contains(got, "ProgramData") || !strings.HasSuffix(got, "Halite") {
+	if !strings.Contains(got, "ProgramData") || !strings.HasSuffix(got, "Halostat") {
 		t.Errorf("with no PROGRAMDATA, windowsRoot() = %q", got)
 	}
-	if got == "Halite" {
+	if got == "Halostat" {
 		t.Error("windowsRoot() fell back to a relative path")
 	}
 }
@@ -239,12 +239,12 @@ func TestAPortablePathPrefersTheLongestMatchAndOneSeparator(t *testing.T) {
 // Every platform's layout is computed from the target, so all four can
 // be checked from one host. filepath.Join takes the separator from the
 // machine it runs on, which made this test vacuous on Windows: it
-// asserted \etc\halite and got it.
+// asserted \etc\halostat and got it.
 func TestALayoutIsInItsOwnPlatformsConvention(t *testing.T) {
 	cases := []struct{ goos, root, lib, run string }{
-		{"linux", "/etc/halite", "/var/lib/halite", "/run/halite"},
-		{"darwin", "/etc/halite", "/var/lib/halite", "/run/halite"},
-		{"freebsd", "/usr/local/etc/halite", "/var/db/halite", "/var/run/halite"},
+		{"linux", "/etc/halostat", "/var/lib/halostat", "/run/halostat"},
+		{"darwin", "/etc/halostat", "/var/lib/halostat", "/run/halostat"},
+		{"freebsd", "/usr/local/etc/halostat", "/var/db/halostat", "/var/run/halostat"},
 	}
 	for _, c := range cases {
 		if got := RootFor(c.goos); got != c.root {
@@ -260,9 +260,9 @@ func TestALayoutIsInItsOwnPlatformsConvention(t *testing.T) {
 
 	t.Setenv("PROGRAMDATA", `C:\ProgramData`)
 	for _, c := range []struct{ got, want string }{
-		{RootFor("windows"), `C:\ProgramData\Halite`},
-		{VarPathFor("windows", "lib"), `C:\ProgramData\Halite\lib`},
-		{RunPathFor("windows"), `C:\ProgramData\Halite\run`},
+		{RootFor("windows"), `C:\ProgramData\Halostat`},
+		{VarPathFor("windows", "lib"), `C:\ProgramData\Halostat\lib`},
+		{RunPathFor("windows"), `C:\ProgramData\Halostat\run`},
 	} {
 		if c.got != c.want {
 			t.Errorf("the Windows layout gave %q, want %q", c.got, c.want)

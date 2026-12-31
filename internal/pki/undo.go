@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // UndoStep is one thing UndoLayout did, or in a dry run would do, to one file.

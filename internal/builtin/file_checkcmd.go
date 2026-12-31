@@ -6,10 +6,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // checkCmdParams are the arguments the file states that own `check_cmd`
@@ -58,7 +58,7 @@ func checkCmdParams() []signature.Param {
 // is a command and its flags, and the flag it ends on takes the path.
 func runFileCheckCmd(c *exec.Context, args *value.Map, path string, want []byte) (states.Result, bool) {
 	dir := states.Str(args, "tmp_dir", "")
-	pattern := "halite-check-*" + states.Str(args, "tmp_ext", "")
+	pattern := "halostat-check-*" + states.Str(args, "tmp_ext", "")
 	// A checker run as another account is handed the file, and needs to
 	// reach it: $TMPDIR is often the caller's own and private (5.352).
 	if dir == "" && c.RunAs != "" && runtime.GOOS != "windows" {

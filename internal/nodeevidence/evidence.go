@@ -63,8 +63,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Schema is the version of a record's shape.
@@ -303,7 +303,7 @@ func (l *Log) recover() error {
 			// writable rule job.Job.Schema settled on.
 			return fmt.Errorf(
 				"the evidence chain in %s was written by a build using schema %q and this build writes %q; "+
-					"`halite-node verify-evidence` still reads it",
+					"`halostat-node verify-evidence` still reads it",
 				l.dir, tail.Schema, Schema)
 		}
 	}

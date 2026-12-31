@@ -6,9 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The twelve storage states, through SPEC 11.6's harness, on storage this
@@ -644,7 +644,7 @@ func mountCases() []liveCase {
 				if err != nil {
 					return err
 				}
-				if err := os.WriteFile(table, []byte("# halite conformance\n"), 0o644); err != nil {
+				if err := os.WriteFile(table, []byte("# halostat conformance\n"), 0o644); err != nil {
 					return err
 				}
 				upArgs.Set("name", point)
@@ -685,7 +685,7 @@ func mountCases() []liveCase {
 				if err != nil {
 					return err
 				}
-				if err := os.WriteFile(table, []byte("# halite conformance\n"), 0o644); err != nil {
+				if err := os.WriteFile(table, []byte("# halostat conformance\n"), 0o644); err != nil {
 					return err
 				}
 				if _, err := down.run("mount", "-t", "tmpfs", "-o", "size=1m", "tmpfs", point); err != nil {

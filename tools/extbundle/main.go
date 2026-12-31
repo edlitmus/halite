@@ -2,7 +2,7 @@
 //
 // For the lab and for whoever publishes an extension: it digests a
 // directory, writes the manifest, and signs the Merkle root. It is a
-// thin front on extension.SignBundle, which `halite-hub extensions sign`
+// thin front on extension.SignBundle, which `halostat-hub extensions sign`
 // uses too; unlike that command it generates the key the first time.
 package main
 
@@ -12,8 +12,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/edlitmus/halite/internal/extension"
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/extension"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 func main() {

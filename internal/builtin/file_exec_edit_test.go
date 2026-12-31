@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // callFileExec runs one of the file edit execution functions.
@@ -19,7 +19,7 @@ func callFileExec(t *testing.T, name string, args *value.Map) (any, error) {
 }
 
 // Six file edits were states and not execution functions, so
-// `salt['file.line'](…)` in a template and `halite-node call
+// `salt['file.line'](…)` in a template and `halostat-node call
 // file.comment` both failed where Salt succeeds.
 //
 // `file.managed`, `file.absent` and `file.directory` are deliberately

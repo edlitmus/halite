@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/runner"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/runner"
+	"github.com/halostat/halostat/internal/value"
 )
 
-// halite renders a state run as Salt's highstate outputter does, and the
+// halostat renders a state run as Salt's highstate outputter does, and the
 // proof is Salt's own outputter.
 //
 // Salt runs a tree that draws every shape the outputter treats
@@ -23,7 +23,7 @@ import (
 // included, so the outputs must be identical, byte for byte. Once for a
 // real run and once in test mode.
 //
-// halite's node printed `Result: succeeded` and a one-line summary of
+// halostat's node printed `Result: succeeded` and a one-line summary of
 // its own, and the hub indented each block under the node's name; the
 // owner asked for both to match Salt. DIVERGENCE 5.244, 5.245.
 func TestHighstateMatchesSalt(t *testing.T) {
@@ -66,7 +66,7 @@ func TestHighstateMatchesSalt(t *testing.T) {
 		got := runner.Highstate(value.KeyString(e.Key), returns, nil)
 
 		if got != want {
-			t.Errorf("test=%v: halite's highstate output differs from Salt's for the same return.\n%s",
+			t.Errorf("test=%v: halostat's highstate output differs from Salt's for the same return.\n%s",
 				test, lineDiff(want, got))
 		}
 	}
@@ -97,7 +97,7 @@ func saltPython(t *testing.T, saltcall string) string {
 	}
 	// In the container, Salt is there by construction, so not finding
 	// its interpreter is a broken gate rather than an absent one.
-	if os.Getenv("HALITE_SALTDIFF_RESULTS") != "" {
+	if os.Getenv("HALOSTAT_SALTDIFF_RESULTS") != "" {
 		t.Fatalf("no Python that can import salt beside %s; tried %v", saltcall, candidates)
 	}
 	t.Skipf("no Python that can import salt beside %s; tried %v", saltcall, candidates)
@@ -156,7 +156,7 @@ func lineDiff(want, got string) string {
 		}
 		b.WriteString(mark + "salt:   " + strings.ReplaceAll(wl, " ", "·") + "\n")
 		if wl != gl {
-			b.WriteString(mark + "halite: " + strings.ReplaceAll(gl, " ", "·") + "\n")
+			b.WriteString(mark + "halostat: " + strings.ReplaceAll(gl, " ", "·") + "\n")
 		}
 	}
 	return b.String()

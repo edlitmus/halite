@@ -17,7 +17,7 @@ import (
 // same in both hives.
 func scratch(t *testing.T) string {
 	t.Helper()
-	const path = `Software\halite-test`
+	const path = `Software\halostat-test`
 	if _, err := CreateKey("HKCU", path, Native); err != nil {
 		t.Fatalf("creating the scratch key: %v", err)
 	}
@@ -258,7 +258,7 @@ func TestHiveNamesAreUnderstoodInBothSpellings(t *testing.T) {
 // value written to one is not in the other. Getting this wrong writes an
 // application's settings where the application will never look.
 func TestTheTwoViewsAreDifferentRegistries(t *testing.T) {
-	const path = `Software\halite-test-views`
+	const path = `Software\halostat-test-views`
 	if _, err := CreateKey("HKCU", path, Bits64); err != nil {
 		t.Fatalf("creating in the 64-bit view: %v", err)
 	}

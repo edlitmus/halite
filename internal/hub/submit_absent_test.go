@@ -5,10 +5,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
-// `halite-hub run` waits for one return from each node the hub says the job
+// `halostat-hub run` waits for one return from each node the hub says the job
 // reached: the submit response's nodes less its absent ones. Dispatch decided
 // who was reached from one look at the connected set and the sends it made;
 // the handler then worked out `absent` again from a second look, after

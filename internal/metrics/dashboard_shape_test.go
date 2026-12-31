@@ -182,14 +182,14 @@ func TestTheDashboardVariablesAndTheQueriesAgree(t *testing.T) {
 // carries. A node panel filtered by the API's job variable draws an
 // empty graph on every estate.
 //
-// Only the families no other process records. `halite_beacon_dropped_total`,
-// `halite_beacon_events_total` and the two state-duration histograms are
+// Only the families no other process records. `halostat_beacon_dropped_total`,
+// `halostat_beacon_events_total` and the two state-duration histograms are
 // recorded on both sides deliberately -- the hub's are the estate, the
 // node's are one machine -- so a query naming those under either job is
 // correct.
 func TestNodePanelsUseTheNodeScrapeJob(t *testing.T) {
 	nodeOnly := regexp.MustCompile(
-		`halite_(node_|ext_|beacon_(rate_limited|failures|queue_depth))`)
+		`halostat_(node_|ext_|beacon_(rate_limited|failures|queue_depth))`)
 	for _, p := range allPanels(readDashboard(t).Panels) {
 		for _, target := range p.Targets {
 			if !nodeOnly.MatchString(target.Expr) {

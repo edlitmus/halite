@@ -1,4 +1,4 @@
-// Package yaml is halite's YAML parser: the subset of YAML 1.1 that real
+// Package yaml is halostat's YAML parser: the subset of YAML 1.1 that real
 // Salt state and pillar trees contain, and nothing beyond it.
 //
 // There is no YAML parser in the Go standard library and importing one
@@ -16,7 +16,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Error is a parse failure with a source position. Every rejection in SPEC
@@ -106,8 +106,8 @@ func (w WarnKind) String() string {
 	}
 }
 
-// Warning is a diagnostic that does not stop parsing. `halite-node lint`
-// and `halite-hub lint` report these; a normal parse collects them so a
+// Warning is a diagnostic that does not stop parsing. `halostat-node lint`
+// and `halostat-hub lint` report these; a normal parse collects them so a
 // caller can log them.
 type Warning struct {
 	Kind WarnKind

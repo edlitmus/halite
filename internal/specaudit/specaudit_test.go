@@ -16,9 +16,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 const (

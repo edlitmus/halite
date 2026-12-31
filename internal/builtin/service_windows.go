@@ -3,8 +3,8 @@ package builtin
 import (
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/winsvc"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/winsvc"
 )
 
 // windowsProvider is the service control manager, and it is what

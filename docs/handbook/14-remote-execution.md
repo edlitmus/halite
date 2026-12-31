@@ -2,7 +2,7 @@
 
 <!-- abstract: Running functions and states on many machines from the hub: arguments, output, exit codes, batching, canaries, asynchronous jobs and offline nodes. -->
 <!-- kind: guide -->
-<!-- index: remote execution; halite-hub run; arguments; key=value; output format; exit code 3; batch; batch-safe-limit; batch-wait; subset; canary; progress; async; timeout; ttl; offline; queue; require; operator certificate; state.apply; test mode fleet; drift report -->
+<!-- index: remote execution; halostat-hub run; arguments; key=value; output format; exit code 3; batch; batch-safe-limit; batch-wait; subset; canary; progress; async; timeout; ttl; offline; queue; require; operator certificate; state.apply; test mode fleet; drift report -->
 
 Configuration management keeps machines in a described state over time.
 **Remote execution** is the other half: you ask a set of machines a
@@ -10,7 +10,7 @@ question, or tell them to do something, *now*, and see the answers come
 back together.
 
 ```sh
-halite-hub run <target> <function> [arguments] [flags]
+halostat-hub run <target> <function> [arguments] [flags]
 ```
 
 That one command is everything in this chapter. The target is from
@@ -19,24 +19,24 @@ from [chapter 11](11-modules.md) or `state.apply`.
 
 ## Before you can run anything
 
-`halite-hub run` authenticates with an **operator certificate** and is
+`halostat-hub run` authenticates with an **operator certificate** and is
 authorized against the **policy**, which denies by default. Being logged in
 to the hub host is not authority. Create yourself a certificate, and the
 first time, a starting policy:
 
 ```sh
 # on the hub
-halite-hub keys operator create ed --admin
+halostat-hub keys operator create ed --admin
 ```
 
 ```
-policy    /etc/halite/policy.yaml (administrator)
+policy    /etc/halostat/policy.yaml (administrator)
 operator  ed
 principal cert:CN=ed
-cert      /etc/halite/pki/hub/operator-ed.crt
-key       /etc/halite/pki/hub/operator-ed.key
-cert      /etc/halite/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
-key       /etc/halite/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
+cert      /etc/halostat/pki/hub/operator-ed.crt
+key       /etc/halostat/pki/hub/operator-ed.key
+cert      /etc/halostat/pki/hub/operator-ed-mldsa87.crt (ML-DSA-87)
+key       /etc/halostat/pki/hub/operator-ed-mldsa87.key (ML-DSA-87)
 expires   2026-11-10T18:24:35Z
 ```
 
@@ -44,11 +44,11 @@ expires   2026-11-10T18:24:35Z
 if there is no policy yet. It is a bootstrap, not a destination: narrow it
 before anyone else has access ([chapter 26](26-authorization.md)). The
 certificate is good for 30 days by default (`--lifetime` changes that);
-`halite-hub doctor` warns before it expires. Pass it with `--as ed`
+`halostat-hub doctor` warns before it expires. Pass it with `--as ed`
 (the name), or `--cert` and `--key` (the files):
 
 ```sh
-halite-hub run '*' test.ping --as ed
+halostat-hub run '*' test.ping --as ed
 ```
 
 The two `(ML-DSA-87)` lines are a second pair for the same operator, under
@@ -61,16 +61,16 @@ The examples below leave off `--as ed` for readability.
 
 > **Note:** a hub with no policy file starts, says so, and authorizes
 > nothing. That is deliberate: security that depends on a file existing is
-> not security. `halite-hub run` against it fails with `this hub has no
+> not security. `halostat-hub run` against it fails with `this hub has no
 > policy, so nothing is authorized`.
 
 ## The shape of a command
 
 ```sh
-halite-hub run web1.lab test.ping
-halite-hub run '*' status.uptime
-halite-hub run -G 'os:Ubuntu' pkg.version curl
-halite-hub run -L web1,web2 service.restart nginx
+halostat-hub run web1.lab test.ping
+halostat-hub run '*' status.uptime
+halostat-hub run -G 'os:Ubuntu' pkg.version curl
+halostat-hub run -L web1,web2 service.restart nginx
 ```
 
 ```
@@ -103,11 +103,11 @@ otherwise**. A package version of `1.0` stays `1.0`; `no` stays `no`. This
 removes a family of surprises from older tools that interpreted every
 argument as YAML.
 
-Quote for **the shell first**, and then for halite:
+Quote for **the shell first**, and then for halostat:
 
 ```sh
-halite-hub run web1.lab cmd.run 'systemctl is-active nginx || true'
-halite-hub run web1.lab cmd.run echo args='["a b","c"]' shell=false
+halostat-hub run web1.lab cmd.run 'systemctl is-active nginx || true'
+halostat-hub run web1.lab cmd.run echo args='["a b","c"]' shell=false
 ```
 
 ```
@@ -130,7 +130,7 @@ hardened style.)
 | `quiet` | Nothing; only the exit status | Conditions in scripts |
 
 ```sh
-halite-hub run '*' test.ping --out json
+halostat-hub run '*' test.ping --out json
 ```
 
 ```json
@@ -147,7 +147,7 @@ exactly the states that changed or failed.
 
 ### Exit codes
 
-`halite-hub run` tells a script what kind of outcome it had without
+`halostat-hub run` tells a script what kind of outcome it had without
 parsing:
 
 | Exit | Meaning |
@@ -158,16 +158,16 @@ parsing:
 | `64` | The command line was not understood. |
 
 "It said no" and "it said nothing" are different problems with different
-remedies, so they are different codes. (Note that `halite-hub run
+remedies, so they are different codes. (Note that `halostat-hub run
 state.apply` exits `0` for a converged fleet as well as for one that
-changed; the `0`/`2` distinction is `halite-node`'s. The hub's question is
+changed; the `0`/`2` distinction is `halostat-node`'s. The hub's question is
 only "did every node succeed?".)
 
 A function that returns an error, such as a command that exits non-zero,
 is reported as a failure from that node:
 
 ```
-$ halite-hub run web1.lab cmd.run 'exit 3'
+$ halostat-hub run web1.lab cmd.run 'exit 3'
 web1.lab:
 command exited 3:
 $ echo $?
@@ -188,13 +188,13 @@ $ echo $?
 ## Running states from the hub
 
 `state.apply` is the function that applies the highstate, exactly as
-`halite-node state apply` does on the machine, but to many at once:
+`halostat-node state apply` does on the machine, but to many at once:
 
 ```sh
-halite-hub run '*' state.apply --test           # rehearse everywhere
-halite-hub run 'web*' state.apply               # apply to the web tier
-halite-hub run web1.lab state.apply webserver   # only one SLS file
-halite-hub run web1.lab state.sls playground --test
+halostat-hub run '*' state.apply --test           # rehearse everywhere
+halostat-hub run 'web*' state.apply               # apply to the web tier
+halostat-hub run web1.lab state.apply webserver   # only one SLS file
+halostat-hub run web1.lab state.sls playground --test
 ```
 
 Each node returns the same per-state report as in the tour, then a
@@ -205,10 +205,10 @@ anything you do not fully understand.
 The read-only inspection functions work from the hub too:
 
 ```sh
-halite-hub run web1.lab state.show_top
-halite-hub run web1.lab state.show_states
-halite-hub run web1.lab pillar.items     # needs an explicit permission
-halite-hub run '*' grains.item osrelease
+halostat-hub run web1.lab state.show_top
+halostat-hub run web1.lab state.show_states
+halostat-hub run web1.lab pillar.items     # needs an explicit permission
+halostat-hub run '*' grains.item osrelease
 ```
 
 ## An ad-hoc cookbook
@@ -238,21 +238,21 @@ write this handbook:
 `cmd.run` is the answer to everything and should be your last resort: it
 is the most dangerous function, a separate permission in the policy, and
 the one a wildcard never grants ([chapter 26](26-authorization.md)). Every
-module function is also documented from the hub: `halite-hub run web1
+module function is also documented from the hub: `halostat-hub run web1
 sys.doc pkg.install`.
 
 ## Changing a lot of machines safely
 
 The first rule of running a change across a fleet is: **do not**. Run it
-on one, then a few, then the rest, stopping if it goes wrong. halite builds
+on one, then a few, then the rest, stopping if it goes wrong. halostat builds
 that into the command line, and *the hub owns the process*.
 
 ### Batches
 
 ```sh
-halite-hub run '*' state.apply --batch 25% --batch-wait 30s
-halite-hub run 'web*' state.apply --batch 10 --batch-safe-limit 3
-halite-hub run '*' state.apply --batch 1 --progress
+halostat-hub run '*' state.apply --batch 25% --batch-wait 30s
+halostat-hub run 'web*' state.apply --batch 10 --batch-safe-limit 3
+halostat-hub run '*' state.apply --batch 1 --progress
 ```
 
 | Flag | Meaning |
@@ -264,9 +264,9 @@ halite-hub run '*' state.apply --batch 1 --progress
 | `--progress` | Show nodes dispatched, returned and outstanding as it goes. |
 
 The batch belongs to the **hub**, not to your terminal. Close the laptop
-or lose the SSH session and the batch carries on; `halite-hub jobs active`
+or lose the SSH session and the batch carries on; `halostat-hub jobs active`
 says what is in flight and how far it has got, and if the hub itself
-restarts, `halite-hub jobs resume <jid>` picks the batch up where it
+restarts, `halostat-hub jobs resume <jid>` picks the batch up where it
 stopped. (In the predecessor, `--batch` is a client-
 side loop, and a dropped connection abandons half an estate with nothing
 recording where it stopped.)
@@ -277,7 +277,7 @@ A change that hangs, reboots or cuts off the first node it reaches therefore
 stops the run, the same as one that fails on it. A node that was not connected
 when its batch was sent counts too: the hub cannot tell it from one that went
 quiet. If the run stopped for a node that was only slow, and that node has
-answered since, `halite-hub jobs resume <jid>` carries on from where it stopped.
+answered since, `halostat-hub jobs resume <jid>` carries on from where it stopped.
 A node that is still silent counts again, so the resumed run stops after its
 next batch; and a job that has expired cannot be resumed.
 
@@ -296,7 +296,7 @@ first node will usually fail on the next hundred, and you want to stop at
 two. Here, with a command that fails everywhere:
 
 ```
-$ halite-hub run '*' cmd.run 'exit 1' --batch 1 --batch-safe-limit 1
+$ halostat-hub run '*' cmd.run 'exit 1' --batch 1 --batch-safe-limit 1
 3 nodes, 1 at a time; the hub owns the batch, so this can be interrupted
 
 the batch was stopped by its safe limit with 2 node(s) never reached
@@ -311,7 +311,7 @@ $ echo $?
 and the job record names who was never reached:
 
 ```
-$ halite-hub jobs show <jid>
+$ halostat-hub jobs show <jid>
 batch     1 at a time, 1 delivered
 to go     web1.lab, web2.lab
 missing   web1.lab, web2.lab
@@ -325,9 +325,9 @@ db1.lab: FAILED (retcode 1, 1 ms)
 `crypto/rand`, so a canary set cannot be predicted and arranged to miss.
 
 ```sh
-halite-hub run 'web*' state.apply --subset 2 --test   # rehearse on two
-halite-hub run 'web*' state.apply --subset 2          # change two
-halite-hub run 'web*' state.apply --batch 25% --batch-safe-limit 2   # the rest
+halostat-hub run 'web*' state.apply --subset 2 --test   # rehearse on two
+halostat-hub run 'web*' state.apply --subset 2          # change two
+halostat-hub run 'web*' state.apply --batch 25% --batch-safe-limit 2   # the rest
 ```
 
 For a fixed canary (always the same machine), give it a nodegroup:
@@ -339,14 +339,14 @@ Putting it together, the shape of a careful change to a service tier:
 
 ```sh
 # 1. Rehearse everywhere. Read the diffs.
-halite-hub run 'web*' state.apply --test
+halostat-hub run 'web*' state.apply --test
 
 # 2. Change one, chosen at random. Check it.
-halite-hub run 'web*' state.apply --subset 1
-halite-hub run 'web*' cmd.run 'curl -fsS localhost/healthz'   # or your check
+halostat-hub run 'web*' state.apply --subset 1
+halostat-hub run 'web*' cmd.run 'curl -fsS localhost/healthz'   # or your check
 
 # 3. Change the rest, a quarter at a time, stopping at two failures.
-halite-hub run 'web*' state.apply --batch 25% --batch-wait 30s --batch-safe-limit 2
+halostat-hub run 'web*' state.apply --batch 25% --batch-wait 30s --batch-safe-limit 2
 ```
 
 For a rollout that needs steps between batches (take it out of the load
@@ -356,7 +356,7 @@ balancer, check health, put it back), that is a job for
 ## Asynchronous jobs
 
 ```sh
-halite-hub run '*' status.uptime --async
+halostat-hub run '*' status.uptime --async
 ```
 
 ```
@@ -367,8 +367,8 @@ prints the **JID** and returns at once. The job runs; everything is
 recorded as it returns. Read it later:
 
 ```sh
-halite-hub jobs show 20261011T185329068766
-halite-hub jobs missing 20261011T185329068766
+halostat-hub jobs show 20261011T185329068766
+halostat-hub jobs missing 20261011T185329068766
 ```
 
 Useful for long runs, for scripts that fire many jobs and collect later,
@@ -390,15 +390,15 @@ decides what to do about the others:
 The three, run against a stopped node:
 
 ```
-$ halite-hub run web1.lab test.ping
+$ halostat-hub run web1.lab test.ping
 web1.lab: not connected
 web1.lab: no answer                     (exit 3)
 
-$ halite-hub run web1.lab test.ping --offline require
-halite: /v1/jobs: 1 of 1 matched nodes are not connected ([web1.lab]) and the
+$ halostat-hub run web1.lab test.ping --offline require
+halostat: /v1/jobs: 1 of 1 matched nodes are not connected ([web1.lab]) and the
 offline policy is "require"             (exit 1)
 
-$ halite-hub run web1.lab test.ping --offline queue --async
+$ halostat-hub run web1.lab test.ping --offline queue --async
 web1.lab: not connected
 20261011T184928102545
 ```
@@ -407,9 +407,9 @@ and when the node came back, the bus recorded the queued job being
 delivered and answered:
 
 ```
-halite/node/web1.lab/start
-halite/job/20261011T184928102545/queued/web1.lab
-halite/job/20261011T184928102545/ret/web1.lab
+halostat/node/web1.lab/start
+halostat/job/20261011T184928102545/queued/web1.lab
+halostat/job/20261011T184928102545/ret/web1.lab
 ```
 
 **A queued job expires.** `--ttl` is the lifetime of a job: 15 minutes by
@@ -417,7 +417,7 @@ default, and **one hour** for a queued job, since it is waiting for a
 machine that is off. A node that returns after the expiry does not run a
 stale instruction, and the hub records that it did not — a node coming
 back to find nothing happened, with no reason, is the failure that bound
-exists to prevent. `halite-hub jobs missing <jid>` lists the nodes a job was sent to that have
+exists to prevent. `halostat-hub jobs missing <jid>` lists the nodes a job was sent to that have
 not answered.
 
 ## Safety habits
@@ -441,7 +441,7 @@ not answered.
 
 ## Key ideas
 
-- `halite-hub run <target> <function> [args]`, authorized by **operator
+- `halostat-hub run <target> <function> [args]`, authorized by **operator
   certificate + deny-by-default policy**.
 - Arguments are strings; use `key=value` and JSON for structure; `--out
   json` for scripts.

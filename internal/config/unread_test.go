@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // A declared setting that nothing reads is the defect this project keeps
@@ -60,7 +60,7 @@ func TestEveryDeclaredKeyIsReadOrRecorded(t *testing.T) {
 		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		// keys.go declares them and shim.go names the halite spelling a
+		// keys.go declares them and shim.go names the halostat spelling a
 		// Salt key maps onto. Neither reads one, and counting either as
 		// a use is how `log_level_file` looked read when nothing reads
 		// it.

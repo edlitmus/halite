@@ -10,7 +10,7 @@ typed_arguments:
 
 a_file:
   file.managed:
-    - name: /tmp/halite-diff-types
+    - name: /tmp/halostat-diff-types
     - mode: '0644'
     - makedirs: yes
     - replace: no

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 func parseConfig(t *testing.T, src string) []*Instance {
@@ -187,7 +187,7 @@ func TestABeaconFiresUnderItsOwnName(t *testing.T) {
 
 	waitFor(t, rec, 1, 3*time.Second)
 	// The prefix is what tells the hub this is a beacon event, so it
-	// lands under `halite/beacon/<node_id>/` and not the node's general
+	// lands under `halostat/beacon/<node_id>/` and not the node's general
 	// namespace. SPEC 17.1 names that tag, and SPEC 18.1's own reactor
 	// example matches on it.
 	if got := rec.tags()[0]; got != TagPrefix+"diskusage/var" {

@@ -16,7 +16,7 @@ import (
 // `contrib/docker/fleet/run.sh` drives `-run TestLive` in a real Debian
 // and then requires that each test it claims printed `--- PASS`. That
 // check is worth exactly as much as its list: a fourteenth test gated on
-// `HALITE_FLEET_LIVE` would run in the container, could skip for any
+// `HALOSTAT_FLEET_LIVE` would run in the container, could skip for any
 // reason, and the leg would stay green because nothing named it.
 //
 // So the list is held to the tree here, in the direction the script
@@ -28,7 +28,7 @@ import (
 //
 // Two gates mean "this container or nowhere":
 //
-//   - `live(t)` reads `HALITE_FLEET_LIVE`, which `run.sh` alone sets.
+//   - `live(t)` reads `HALOSTAT_FLEET_LIVE`, which `run.sh` alone sets.
 //   - `requireDpkg(t)` needs a dpkg, and `fleet.yml`'s `linux` leg does
 //     not select the `TestLiveDpkg` family, so the container is the only
 //     place in CI one executes (DIVERGENCE 5.633).
@@ -116,13 +116,13 @@ func debianOnlyLiveTests(t *testing.T, root string) map[string]string {
 		t.Fatal(err)
 	}
 	// `\blive\(t\)` and not `live(t)`, so that `pkgLive(t)` -- the
-	// HALITE_SYSTEM_LIVE gate the apt tests share with hostname and
+	// HALOSTAT_SYSTEM_LIVE gate the apt tests share with hostname and
 	// sysctl, which run on the `linux` leg -- is not mistaken for it.
 	gates := []struct {
 		call *regexp.Regexp
 		name string
 	}{
-		{regexp.MustCompile(`\blive\(t\)`), "live(t), the HALITE_FLEET_LIVE gate"},
+		{regexp.MustCompile(`\blive\(t\)`), "live(t), the HALOSTAT_FLEET_LIVE gate"},
 		{regexp.MustCompile(`\brequireDpkg\(t\)`), "requireDpkg(t)"},
 	}
 	out := map[string]string{}

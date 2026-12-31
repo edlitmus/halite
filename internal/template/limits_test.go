@@ -160,7 +160,7 @@ func TestStatementNestingLimitEdge(t *testing.T) {
 
 // ---- the stack ----
 
-const stackHelperEnv = "HALITE_TEMPLATE_STACK_HELPER"
+const stackHelperEnv = "HALOSTAT_TEMPLATE_STACK_HELPER"
 
 // childStack is the stack the child runs with. It has two jobs that pull
 // in opposite directions. It must be small enough that every hostile
@@ -431,7 +431,7 @@ func TestAllocatingBuiltinsAreBounded(t *testing.T) {
 		// (DIVERGENCE 5.895), and 2+4+...+256 is 510 of the 1,000.
 		"list concat at limit": {`{% set ns = namespace(l=[1]) %}{% for i in range(8) %}{% set ns.l = ns.l + ns.l %}{% endfor %}{{ ns.l | length }}`, "256"},
 		// Twelve is past Jinja's leeway of five over the length, which
-		// halite does not implement; this case is the same either way.
+		// halostat does not implement; this case is the same either way.
 		"truncate": {`{{ 'abcdefghijkl' | truncate(3, true) }}`, "..."},
 	}
 	// The operands of the cases at a limit come from the context, so

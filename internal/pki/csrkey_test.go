@@ -54,7 +54,7 @@ func foreignKeys(t *testing.T) map[string]crypto.Signer {
 }
 
 // rawCSR signs a well-formed node request with any key, as a node that
-// does not run halite-node could.
+// does not run halostat-node could.
 func rawCSR(t *testing.T, key crypto.Signer, nodeID string) []byte {
 	t.Helper()
 	der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{
@@ -148,7 +148,7 @@ func legacyP256CA(t *testing.T, commonName string, lifetime time.Duration) *CA {
 // (5.789): it refuses a P-256 request like any hub, and certifies a
 // P-384 one with its P-256 signature.
 func TestAP256CAStillIssuesButOnlyForP384Keys(t *testing.T) {
-	ca := legacyP256CA(t, "halite enrollment CA", time.Hour)
+	ca := legacyP256CA(t, "halostat enrollment CA", time.Hour)
 	p256, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	csr, err := x509.ParseCertificateRequest(rawCSR(t, p256, "web1.example"))
 	if err != nil {

@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 // What the collector receives is held to the redactor, as a log line is.
@@ -41,7 +41,7 @@ func TestASpanIsRedactedBeforeItIsExported(t *testing.T) {
 	secrets.Add(secret)
 	tr, err := TracerFrom(Settings{
 		Mode: ModeOTLP, Endpoint: srv.URL, SampleRate: 1, SampleRateSet: true,
-		Service: "halite-node", Version: "test", Secrets: secrets,
+		Service: "halostat-node", Version: "test", Secrets: secrets,
 	})
 	if err != nil {
 		t.Fatal(err)

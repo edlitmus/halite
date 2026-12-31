@@ -5,14 +5,14 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Issue 649: PR 647 made the hub judge an API runner call as the
 // operator, and record the operator on the jobs and runs it makes. Two
 // records still named only the API's certificate: an event sent with
-// `event.send`, and the `halite/key/<node>/<action>` audit trail. Both
+// `event.send`, and the `halostat/key/<node>/<action>` audit trail. Both
 // tests drive a real api.Server in front of this package's hub, as
 // api_delegation_test.go does.
 
@@ -34,13 +34,13 @@ func TestEventSendThroughTheAPIRecordsTheOperator(t *testing.T) {
 	bob := a.login(t, "bob")
 
 	code, _, raw := a.runner(t, bob, "event.send", nil, map[string]any{
-		"tag":  "halite/audit/deployed",
+		"tag":  "halostat/audit/deployed",
 		"data": map[string]any{"_on_behalf_of": "local:alice", "_principal": "local:alice"},
 	})
 	if code != http.StatusOK {
 		t.Fatalf("bob could not send an event through the API: %d %s", code, raw)
 	}
-	sent := busEvents(t, a.lab, "halite/audit/**")
+	sent := busEvents(t, a.lab, "halostat/audit/**")
 	if len(sent) != 1 {
 		t.Fatalf("the bus has %d audit events, want 1", len(sent))
 	}
@@ -52,13 +52,13 @@ func TestEventSendThroughTheAPIRecordsTheOperator(t *testing.T) {
 	}
 
 	// A webhook's namespace is the API's own, for a delivery it verified.
-	for _, tag := range []string{"halite/hook/github/push", "halite/hook"} {
+	for _, tag := range []string{"halostat/hook/github/push", "halostat/hook"} {
 		code, _, raw = a.runner(t, bob, "event.send", nil, map[string]any{"tag": tag})
 		if code == http.StatusOK {
 			t.Errorf("an operator through the API put %s on the bus: %s", tag, raw)
 		}
 	}
-	if got := busEvents(t, a.lab, "halite/hook/**"); len(got) > 0 {
+	if got := busEvents(t, a.lab, "halostat/hook/**"); len(got) > 0 {
 		t.Errorf("an operator's event reached the webhook namespace: %v", got)
 	}
 
@@ -67,14 +67,14 @@ func TestEventSendThroughTheAPIRecordsTheOperator(t *testing.T) {
 	// own undelegated call is what a webhook delivery is, so the
 	// webhook namespace stays open to it.
 	op := a.operator(t, "api")
-	for _, tag := range []string{"halite/audit/direct", "halite/hook/manual"} {
+	for _, tag := range []string{"halostat/audit/direct", "halostat/hook/manual"} {
 		res, err := op.Runner(context.Background(), transport.RunnerRequest{Fun: "event.send",
 			Kwarg: map[string]any{"tag": tag, "data": map[string]any{"_on_behalf_of": "local:alice"}}})
 		if err != nil || !res.Success {
 			t.Fatalf("a direct event.send of %s failed: %v %+v", tag, err, res)
 		}
 	}
-	direct := busEvents(t, a.lab, "halite/audit/direct")
+	direct := busEvents(t, a.lab, "halostat/audit/direct")
 	if len(direct) != 1 {
 		t.Fatalf("the bus has %d direct events, want 1", len(direct))
 	}
@@ -108,12 +108,12 @@ func TestKeyActionsThroughTheAPIRecordTheOperator(t *testing.T) {
 		}
 	}
 	want := map[string]bool{
-		"halite/key/new1.example/accept": false,
-		"halite/key/new1.example/revoke": false,
-		"halite/key/new2.example/reject": false,
-		"halite/key/new2.example/delete": false,
+		"halostat/key/new1.example/accept": false,
+		"halostat/key/new1.example/revoke": false,
+		"halostat/key/new2.example/reject": false,
+		"halostat/key/new2.example/delete": false,
 	}
-	for _, e := range busEvents(t, a.lab, "halite/key/**") {
+	for _, e := range busEvents(t, a.lab, "halostat/key/**") {
 		if _, ok := want[e.Tag]; !ok {
 			continue
 		}

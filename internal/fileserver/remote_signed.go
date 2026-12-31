@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // signedRevision is this run's accepted manifest for an environment of

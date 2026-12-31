@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The gpg renderer decrypts an existing Salt tree's encrypted pillar.
@@ -82,7 +82,7 @@ const pgpFooter = "-----END PGP MESSAGE-----"
 // the hub's pillar key -- another node's secret, from the repository, a
 // backup or a log -- had it decrypted into its own pillar (finding 86 of
 // the 2026-12-10 audit, DIVERGENCE 5.922). Salt's gpg renderer does the
-// same, and this is a place halite does not follow it.
+// same, and this is a place halostat does not follow it.
 func sourceMessages(source string) map[string]bool {
 	out := map[string]bool{}
 	for _, m := range pgpMessages(source) {
@@ -183,7 +183,7 @@ func pathOf(at []string) string {
 // 5.856): an RSA-2048 key failed from nine at once and an RSA-4096 key from
 // six; and the agent decrypts no faster beyond two at once with RSA-2048,
 // or four with RSA-4096, so a fifth would only wait in the agent instead
-// of here. The bound is per process: `halite-hub serve`, `halite-hub ssh`
+// of here. The bound is per process: `halostat-hub serve`, `halostat-hub ssh`
 // and a lint share one agent, which is why the agent's own option is still
 // worth setting.
 const maxConcurrentDecrypts = 4

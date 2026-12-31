@@ -16,8 +16,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // These drive the kqueue beacon against the real kernel in a temporary
@@ -391,7 +391,7 @@ func TestReleasingAKqueueBeaconClosesEveryDescriptor(t *testing.T) {
 // The limit is lowered in a child process, so this test's own process
 // keeps its descriptors.
 func TestAKqueueWatchThatCannotBeOpenedIsReported(t *testing.T) {
-	if dir := os.Getenv("HALITE_KQUEUE_LIMIT_DIR"); dir != "" {
+	if dir := os.Getenv("HALOSTAT_KQUEUE_LIMIT_DIR"); dir != "" {
 		kqueueLimitChild(dir)
 		return
 	}
@@ -400,7 +400,7 @@ func TestAKqueueWatchThatCannotBeOpenedIsReported(t *testing.T) {
 		write(t, filepath.Join(dir, fmt.Sprintf("f%02d", i)), "x")
 	}
 	cmd := osexec.Command(os.Args[0], "-test.run=^TestAKqueueWatchThatCannotBeOpenedIsReported$")
-	cmd.Env = append(os.Environ(), "HALITE_KQUEUE_LIMIT_DIR="+dir)
+	cmd.Env = append(os.Environ(), "HALOSTAT_KQUEUE_LIMIT_DIR="+dir)
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("child: %v\n%s", err, out)

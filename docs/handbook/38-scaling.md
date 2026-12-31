@@ -2,7 +2,7 @@
 
 <!-- abstract: How big a hub needs to be, what has and has not been measured, the knobs that matter, and how to add a relay for a distant or isolated segment. -->
 <!-- kind: runbook -->
-<!-- index: scaling; sizing; capacity; performance; performance targets; relay; halite-hub serve --relay; accept_relays; relay.proxy; relay_upstream; relay_pki_dir; relay_spool_dir; relay_event_tags; relay_max_depth; relay_subordinates; reactor_workers; job_queue_depth; splay; simfleet; make perf; thundering herd; hub high availability -->
+<!-- index: scaling; sizing; capacity; performance; performance targets; relay; halostat-hub serve --relay; accept_relays; relay.proxy; relay_upstream; relay_pki_dir; relay_spool_dir; relay_event_tags; relay_max_depth; relay_subordinates; reactor_workers; job_queue_depth; splay; simfleet; make perf; thundering herd; hub high availability -->
 
 **Use this runbook to** size a hub, spread a fleet's load, and add a **relay**
 for a segment that cannot reach the main hub or whose returns must survive a
@@ -63,10 +63,10 @@ Before sizing, measure the two costs that are yours:
 
 ```sh
 # pillar: how long does the hub take to compile one node's?
-time halite-hub runner pillar.show_pillar web1.example.com > /dev/null
+time halostat-hub runner pillar.show_pillar web1.example.com > /dev/null
 
 # states: how long does a node take to compile and rehearse?
-time halite-node state show_lowstate --local --file-root … --pillar-root … > /dev/null
+time halostat-node state show_lowstate --local --file-root … --pillar-root … > /dev/null
 ```
 
 Multiply the first by (nodes ÷ the interval between highstates) to get the
@@ -87,7 +87,7 @@ the order of effect:
 - **`RandomizedDelaySec`** in the systemd timer, or `sleep` with a random
   delay in cron (`jot` on FreeBSD; `$RANDOM` does not exist in its `sh`).
 - **Batches** for operator-driven runs: `--batch 10%`.
-- **A reactor on `halite/node/*/start`** applies to every node when the hub
+- **A reactor on `halostat/node/*/start`** applies to every node when the hub
   restarts and the whole fleet reconnects. Rate-limit it
   (`rate_limit: 100/m`) or use `startup_states` on the node instead.
 - **Stagger enrolment** so certificates do not all fall due on the same day.
@@ -101,7 +101,7 @@ A starting point, to be replaced by your measurements:
 | Fleet | Hub | Notes |
 |---|---|---|
 | up to ~500 nodes | 2 cores, 2 GiB, any disk | Comfortable; the lab-style hub with a few nodes is far under this |
-| ~500 to ~5,000 | 4 to 8 cores, 4 to 8 GiB, SSD for `state_dir` | Watch `halite_hub_requests_total` and pillar duration. On an 8-core, 16 GiB hub, a `test.ping` to 5,000 simulated nodes peaked at 1.61 GB with every return in under 2 s (ledger 5.279). Builds before the return-path fix (#689) re-read every earlier return on each return, and the same job took that hub past 14 GiB and the host down. Do not run a fleet-wide job on those builds at this size. |
+| ~500 to ~5,000 | 4 to 8 cores, 4 to 8 GiB, SSD for `state_dir` | Watch `halostat_hub_requests_total` and pillar duration. On an 8-core, 16 GiB hub, a `test.ping` to 5,000 simulated nodes peaked at 1.61 GB with every return in under 2 s (ledger 5.279). Builds before the return-path fix (#689) re-read every earlier return on each return, and the same job took that hub past 14 GiB and the host down. Do not run a fleet-wide job on those builds at this size. |
 | beyond | measure; add relays | The design target is 20,000 on 16 cores and 4 GiB. 20,000 simulated nodes on 16 cores has been run on Linux and on FreeBSD with ZFS, and the job rows were met. The hub peaked at 4.3 to 4.9 GiB before ledger 5.661, at 3.7 to 3.8 GiB after it on Linux and on FreeBSD with ZFS or UFS, and at 2.1 to 2.4 GiB on Linux once nodes post returns on their streams (5.768), so plan on at least 4 GiB while older nodes remain. On FreeBSD, put `state_dir` and `cache_dir` on ZFS, not UFS (below) (ledger 5.279, 5.661) |
 
 Disk: the **job cache** and **event log** are bounded by retention and size
@@ -161,14 +161,14 @@ nears `max_node_connections`, and raise the two together.
 A node past `max_node_connections` is refused with a 503 (`hub_full`). It runs
 on from what it last received and keeps reconnecting, so a full hub looks like
 an outage to those nodes. It does not look like a revocation. Watch
-`halite_hub_node_connect_refused_total`: if it rises, a node is not
+`halostat_hub_node_connect_refused_total`: if it rises, a node is not
 connected. Add a relay or raise the cap.
 
 Watch, in the order that matters ([chapter 34](34-monitoring.md)):
-`halite_hub_request_duration_seconds` and `halite_pillar_compile_duration_seconds`
-(CPU saturation shows first), `halite_event_subscriber_lag_seconds` and
-`halite_reactor_dropped_total` (the bus falling behind),
-`halite_jobs_missing_returns` (returns not arriving), and the connected gap.
+`halostat_hub_request_duration_seconds` and `halostat_pillar_compile_duration_seconds`
+(CPU saturation shows first), `halostat_event_subscriber_lag_seconds` and
+`halostat_reactor_dropped_total` (the bus falling behind),
+`halostat_jobs_missing_returns` (returns not arriving), and the connected gap.
 
 ### 5. Know the knobs
 
@@ -232,7 +232,7 @@ bindings:
 Restart the hub (no reload), then confirm:
 
 ```sh
-halite-hub policy test 'node:relay1.example' '*' relay.proxy --runner
+halostat-hub policy test 'node:relay1.example' '*' relay.proxy --runner
 # allowed by role "relay" rule 0
 ```
 
@@ -244,16 +244,16 @@ own (a separate `--root`, `pki_dir` and `node_id`) so it does not collide with t
 host's own node identity:
 
 ```yaml
-# /etc/halite/relay/node.yaml
+# /etc/halostat/relay/node.yaml
 hub: hub.example
 node_id: relay1.example
-pki_dir: /var/lib/halite/relay-pki
+pki_dir: /var/lib/halostat/relay-pki
 hub_fingerprint: '3e:3e:…'
 ```
 ```sh
-halite-node enroll --root /etc/halite/relay --config /etc/halite/relay/node.yaml
-halite-hub keys accept relay1.example            # on the upstream
-halite-node enroll --root /etc/halite/relay --config /etc/halite/relay/node.yaml   # collect it
+halostat-node enroll --root /etc/halostat/relay --config /etc/halostat/relay/node.yaml
+halostat-hub keys accept relay1.example            # on the upstream
+halostat-node enroll --root /etc/halostat/relay --config /etc/halostat/relay/node.yaml   # collect it
 ```
 
 **3. Run the relay**, with a hub configuration that names the upstream:
@@ -262,13 +262,13 @@ halite-node enroll --root /etc/halite/relay --config /etc/halite/relay/node.yaml
 # the relay's hub.yaml
 relay: true
 relay_upstream: hub.example
-relay_pki_dir: /var/lib/halite/relay-pki         # the enrolment's pki_dir
-relay_spool_dir: /var/lib/halite/relay-spool     # returns during an outage
+relay_pki_dir: /var/lib/halostat/relay-pki         # the enrolment's pki_dir
+relay_spool_dir: /var/lib/halostat/relay-spool     # returns during an outage
 relay_event_tags:
-  - halite/job/**                                # empty forwards nothing
+  - halostat/job/**                                # empty forwards nothing
 ```
 
-then `halite-hub serve --relay --upstream hub.example`, or set the service's
+then `halostat-hub serve --relay --upstream hub.example`, or set the service's
 flags. **Nodes behind the relay enrol with the relay**, not the upstream; their
 keys are accepted there. The upstream never holds a key for them, but
 `manage.up` and targeting see them, and a job submitted upstream reaches them
@@ -277,7 +277,7 @@ through the relay's stream.
 The relay renews its upstream certificate itself, at half its life, and
 reconnects. While the upstream is unreachable it keeps serving its segment and
 **spools returns** to `relay_spool_dir`, draining them oldest first when the
-link returns; watch it with `halite-hub metrics --filter relay`.
+link returns; watch it with `halostat-hub metrics --filter relay`.
 
 Things to know before deploying one:
 
@@ -324,24 +324,24 @@ away from the last known good pillar and the cached tree.
 - [ ] You have measured your pillar compile and your highstate compile and
       written the numbers down.
 - [ ] Every scheduled job has `splay` (check
-      `halite-hub run '*' schedule.list`).
+      `halostat-hub run '*' schedule.list`).
 - [ ] The hub's dashboards show request duration, pillar duration, bus lag and
       the connected gap, with alerts.
 - [ ] A rehearsed worst case: restart the hub in a lab with N simulated or real
       nodes and watch reconnection, the start-event reactor and CPU.
 - [ ] If you run a relay: `policy test` allows `relay.proxy`; a node behind it
       shows in `manage.up`; stopping the upstream for a minute and starting it
-      drains the spool (watch `halite-hub metrics --filter relay`).
+      drains the spool (watch `halostat-hub metrics --filter relay`).
 
 ## If it goes wrong
 
 | Symptom | Cause | Fix |
 |---|---|---|
 | The hub's CPU pegs every half hour | Everyone converging in the same second | `splay`; random delay in timers |
-| `halite/reactor/overflow` events | A burst larger than `reactor_queue_depth` | Rate-limit/debounce the reactor; raise depth |
-| Returns arrive slowly or go missing | The hub is saturated; or `halite_jobs_missing_returns` rising | Cores; fewer simultaneous jobs; batches |
+| `halostat/reactor/overflow` events | A burst larger than `reactor_queue_depth` | Rate-limit/debounce the reactor; raise depth |
+| Returns arrive slowly or go missing | The hub is saturated; or `halostat_jobs_missing_returns` rising | Cores; fewer simultaneous jobs; batches |
 | A relay does not connect upstream | The relay's node was not accepted, `accept_relays` is off, or the binding is missing | Steps 1 and 2; `policy test` |
-| A relay connects and its nodes are untargetable | `relay_subordinates` has no entry for it, or its globs miss them, or a name is enrolled with the upstream directly | `halite/relay/<relay>/refused` events say which and why |
+| A relay connects and its nodes are untargetable | `relay_subordinates` has no entry for it, or its globs miss them, or a name is enrolled with the upstream directly | `halostat/relay/<relay>/refused` events say which and why |
 | The relay's spool does not shrink | Returns are being **refused** upstream, not lost | The relay's log says which JID and why |
 | `serve` refuses a relay start | `relay_upstream` is an address not in the upstream's certificate | Set `relay_server_name` to a name that is |
 

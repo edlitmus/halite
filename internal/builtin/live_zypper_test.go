@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `pkg` module's **zypper** provider, and `zypperpkg`, driven against
@@ -33,7 +33,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root, plus zypper and rpm. On a node whose
+// `HALOSTAT_SYSTEM_LIVE=1` and root, plus zypper and rpm. On a node whose
 // os_family is not Suse and has no zypper, it skips saying so.
 
 const liveZypperPackage = "tree"

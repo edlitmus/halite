@@ -13,8 +13,8 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // randomKey is the secret every render in this process keys its template
@@ -42,7 +42,7 @@ var loader atomic.Pointer[keyLoader]
 
 // UseRandomKeyFile names the file this process's key is kept in, to be
 // read -- or made, the first time -- on the first render that needs it,
-// and not before: `halite-node enroll`, `--help`, and a `call` run by a
+// and not before: `halostat-node enroll`, `--help`, and a `call` run by a
 // user who cannot read pki_dir have no business making key material.
 // A node and a hub call it as they start. warn hears why there is no
 // key, when there is none; the render then goes on, unrepeatably.

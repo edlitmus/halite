@@ -9,20 +9,20 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Role names which binary a configuration belongs to.
 type Role int
 
 const (
-	// Node is `halite-node`.
+	// Node is `halostat-node`.
 	Node Role = iota
-	// Hub is `halite-hub`.
+	// Hub is `halostat-hub`.
 	Hub
-	// API is `halite-api`.
+	// API is `halostat-api`.
 	API
 )
 
@@ -75,7 +75,7 @@ type LoadOptions struct {
 	Path string
 	// DropInDir overrides the drop-in directory. Empty means the default.
 	DropInDir string
-	// Root is the configuration root, default /etc/halite.
+	// Root is the configuration root, default /etc/halostat.
 	Root string
 	// Overrides are applied last, above every file, which is how a command
 	// line flag beats a file.
@@ -103,7 +103,7 @@ func Load(role Role, opts LoadOptions) (*Config, error) {
 		// A Salt configuration file read in place keeps Salt's drop-ins
 		// beside it -- `/etc/salt/minion` reads `/etc/salt/minion.d/` -- // lexicon:allow
 		// which is where a Salt estate keeps `id:` and `master:`. SPEC // lexicon:allow
-		// 27.5 promises such a file "runs", and `halite-hub migrate` has
+		// 27.5 promises such a file "runs", and `halostat-hub migrate` has
 		// always read the directory and reported its keys as translated.
 		// The running node and hub did not, so a node configured that way
 		// started as its hostname rather than as the id in its drop-in,
@@ -203,7 +203,7 @@ func dropInFiles(dir string) ([]string, error) {
 
 // isSaltConfigName reports whether a configuration file is named as
 // Salt names its own, `minion` or `master`, with no extension. Only those // lexicon:allow
-// read their drop-ins from beside them: a halite file passed with
+// read their drop-ins from beside them: a halostat file passed with
 // --config keeps `<config root>/<role>.d`, which is where its fragments
 // are, and `node.yaml.d` is nowhere anyone keeps anything.
 func isSaltConfigName(path string) bool {
@@ -253,9 +253,9 @@ func (c *Config) Root() string {
 // `<config root>/policy.yaml`, and both were written in the code as
 // `config.DefaultPKIDir` and `config.DefaultPolicy` -- constants fixed at
 // build time from the *platform's* root, not from the root this
-// configuration was loaded with. So `halite-hub policy show --root
+// configuration was loaded with. So `halostat-hub policy show --root
 // /opt/staging` read production's `policy.yaml` and said so in its own
-// output, and `halite-hub keys list --root /opt/staging` reached for
+// output, and `halostat-hub keys list --root /opt/staging` reached for
 // production's enrollment CA. Both measured on a live host.
 //
 // The two things that had to agree were the flag and every default
@@ -604,7 +604,7 @@ func (c *Config) SecretValues() []any {
 func isSecretKey(key string) bool {
 	// A key that names a location holds a path, and the path is not the
 	// secret — the file's contents are. Redacting it turns "the secret
-	// at /etc/halite/deploy.secret is mode 644" into a diagnostic with
+	// at /etc/halostat/deploy.secret is mode 644" into a diagnostic with
 	// the one fact an operator needed taken out of it.
 	if strings.HasSuffix(key, "_file") || strings.HasSuffix(key, "_path") {
 		return false

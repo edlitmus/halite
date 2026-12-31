@@ -33,7 +33,7 @@ session.
 
 Every instance has no public address, requires IMDSv2, and is reached
 only through SSM. Its root volume is gp3 and is deleted with it. Every
-resource and volume is tagged `Project=halite-simfleet`, `Environment`,
+resource and volume is tagged `Project=halostat-simfleet`, `Environment`,
 `Owner` and `ExpiresAt`. These are the settings `RunInstances` was
 dry-run with on 2026-11-08 (plan §3.1). `tests/` holds them against a
 mocked provider, so an edit that drops one fails `tofu test`.
@@ -79,7 +79,7 @@ tofu destroy                   # in the same session
 After `destroy`, check that nothing is left with the tag:
 
 ```sh
-aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=halite-simfleet
+aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=halostat-simfleet
 ```
 
 ## The run kit
@@ -87,7 +87,7 @@ aws resourcegroupstaggingapi get-resources --tag-filters Key=Project,Values=hali
 `kit/sampler.sh NAME OUT [SECONDS]` is H6 of the plan: every few seconds
 it appends the RSS, descriptors, threads and CPU of the newest process
 named NAME, the host's established and TIME_WAIT sockets, and the ENA
-allowance counters. Run it on the hub for `halite-hub` and on each driver
+allowance counters. Run it on the hub for `halostat-hub` and on each driver
 for `simfleet`. It reads `/proc`, so it is Linux only; a FreeBSD hub
 (step 3F) needs its own.
 

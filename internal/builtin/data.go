@@ -7,12 +7,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // dataStoreFileName is the file a node's `data` store lives in, under
@@ -42,16 +42,16 @@ const dataStoreFileName = "datastore.json"
 // Real Salt's `data` module keeps a pickle (or msgpack, on newer
 // installs); a Go reimplementation has no reason to add a serialization
 // format when SPEC section 6.4 already settled on JSON as the form a
-// halite component uses whenever structured data goes to disk, and
+// halostat component uses whenever structured data goes to disk, and
 // value.EncodeJSON/DecodeJSON already exist and are what every other
-// on-disk mapping in this tree uses. A store that only halite ever reads
+// on-disk mapping in this tree uses. A store that only halostat ever reads
 // gets nothing from a second format, and loses the ability for an
 // operator to `cat` it.
 //
 // # There is no in-memory session
 //
 // Real Salt's `dump` writes out a dict its long-running agent process has
-// been accumulating in memory since it started; a halite exec module call is
+// been accumulating in memory since it started; a halostat exec module call is
 // one process invocation with no such lifetime, so `set`, `update`, and
 // `pop` write straight through to disk on every call rather than
 // deferring to a `dump` that a caller might never make. `load` and

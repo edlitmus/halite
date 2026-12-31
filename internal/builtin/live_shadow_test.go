@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The shadow module, driven against the real chage, passwd and chpasswd.
@@ -33,11 +33,11 @@ import (
 // care, but a locked root is still a changed host -- fails the test
 // rather than passing it.
 func TestLiveShadowDrivesAThrowawayAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account and changes its /etc/shadow line")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account and changes its /etc/shadow line")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and this is not root; every shadow function reads or writes /etc/shadow")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and this is not root; every shadow function reads or writes /etc/shadow")
 	}
 	for _, tool := range []string{"useradd", "userdel", "chage", "passwd", "chpasswd", "getent"} {
 		if _, err := exec.LookPath(tool); err != nil {

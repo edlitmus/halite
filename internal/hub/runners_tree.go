@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerPillarRunner installs `pillar`, which answers what a node
@@ -289,7 +289,7 @@ func registerFileserverRunner(r *Runners) {
 // hubOwnedEventRoots are the namespaces only the hub writes: a job's and
 // a run's lifecycle, and a webhook delivery the API verified. They name
 // no node, so a scope cannot be asked of them.
-var hubOwnedEventRoots = []string{"halite/job/", "halite/run/", "halite/hook/"}
+var hubOwnedEventRoots = []string{"halostat/job/", "halostat/run/", "halostat/hook/"}
 
 // eventSendWithinScope refuses, for a caller whose event.send scope is
 // not everything, a tag about a node outside that scope, and a tag in a
@@ -297,8 +297,8 @@ var hubOwnedEventRoots = []string{"halite/job/", "halite/run/", "halite/hook/"}
 //
 // The tag is what a reaction matches on and what every reader of the bus
 // takes as fact. A caller granted event.send against `web*` could send
-// `halite/node/db1/start`, `halite/key/db1/revoked` or
-// `halite/job/<jid>/ret/db1`, and a reaction matching it ran with the
+// `halostat/node/db1/start`, `halostat/key/db1/revoked` or
+// `halostat/job/<jid>/ret/db1`, and a reaction matching it ran with the
 // reactor's principal against db1 (finding 81 of the 2026-12-10 audit,
 // DIVERGENCE 5.912). A caller whose scope is everything is the hub's
 // operator, and may still send any tag.
@@ -325,7 +325,7 @@ func registerEventRunner(r *Runners) {
 		RunnerModule{
 			Reach: ReachHub,
 			Sig: runnerSig("event", "send", "Put an event on this hub's bus.", "19.2",
-				runnerArg("tag", signature.String, "The tag, rooted at halite/."),
+				runnerArg("tag", signature.String, "The tag, rooted at halostat/."),
 				runnerOpt("data", signature.Map, nil, "The payload."),
 			),
 			Fn: func(c *RunnerContext) (any, error) {
@@ -338,7 +338,7 @@ func registerEventRunner(r *Runners) {
 				}
 				if c.OnBehalfOf != nil && isHookTag(tag) {
 					return nil, fmt.Errorf("%s acts here for %s, and %q is a webhook delivery's tag; "+
-						"halite/hook/ is written by the API for a delivery it verified, "+
+						"halostat/hook/ is written by the API for a delivery it verified, "+
 						"never by an operator through it (issue 649)", c.Principal, c.OnBehalfOf.Principal, tag)
 				}
 				if err := eventSendWithinScope(c, tag); err != nil {
@@ -381,7 +381,7 @@ func registerEventRunner(r *Runners) {
 			Reach: ReachNodes,
 			Sig: runnerSig("event", "replay",
 				"Read events already on the bus, from an offset.", "19.2",
-				runnerOpt("tag", signature.String, "halite/**", "A tag glob, or a comma list of them."),
+				runnerOpt("tag", signature.String, "halostat/**", "A tag glob, or a comma list of them."),
 				runnerOpt("from", signature.String, "earliest", "earliest, latest, or an offset."),
 				runnerOpt("limit", signature.Int, 100, "How many events at most."),
 			),
@@ -401,7 +401,7 @@ func registerEventRunner(r *Runners) {
 			Reach: ReachNodes,
 			Sig: runnerSig("event", "listen",
 				"Wait for events on the bus and return what arrived.", "19.2",
-				runnerOpt("tag", signature.String, "halite/**", "A tag glob, or a comma list of them."),
+				runnerOpt("tag", signature.String, "halostat/**", "A tag glob, or a comma list of them."),
 				runnerOpt("timeout", signature.Duration, "30s", "How long to wait for the first event."),
 				runnerOpt("limit", signature.Int, 100, "How many events at most."),
 			),
@@ -581,20 +581,20 @@ func eventData(args *value.Map) (map[string]any, error) {
 }
 
 // isHookTag reports whether a tag is in the namespace the API writes a
-// verified webhook delivery to (SPEC 17.1, `halite/hook/<path>`).
+// verified webhook delivery to (SPEC 17.1, `halostat/hook/<path>`).
 //
 // The hub refuses one from a delegated `event.send`. A delivery reaches
 // the hub as the API's own call with no delegation, carrying
 // `_principal: cert:CN=api`; an operator's `event.send` through the API
 // carried exactly the same, so an operator granted `event.send` could
-// put `halite/hook/github/push` on the bus and nothing told it from a
+// put `halostat/hook/github/push` on the bus and nothing told it from a
 // delivery the API had verified (DIVERGENCE 5.582, "Not changed"). With
 // the operator now recorded as `_on_behalf_of` a careful reaction could
 // tell, but a reaction that matches the tag and nothing else, which is
 // what the handbook's examples do, could not. A direct caller is not
 // refused: its `_principal` is its own certificate, never the API's.
 func isHookTag(tag string) bool {
-	return tag == "halite/hook" || strings.HasPrefix(tag, "halite/hook/")
+	return tag == "halostat/hook" || strings.HasPrefix(tag, "halostat/hook/")
 }
 
 func tagGlobs(spec string) []string {

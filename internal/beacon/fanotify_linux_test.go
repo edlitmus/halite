@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The fanotify beacon against the real kernel (issue 1270).
@@ -32,8 +32,8 @@ func fanotifyInstance(mounts *value.Map) *Instance {
 // before unmounting it.
 func liveTmpfs(t *testing.T) string {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to mark a real filesystem with fanotify")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to mark a real filesystem with fanotify")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("fanotify needs CAP_SYS_ADMIN; run as root")

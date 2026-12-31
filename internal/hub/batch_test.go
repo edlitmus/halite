@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // fleetOf enrols and connects n nodes that answer every job.
@@ -184,7 +184,7 @@ func TestABatchIsDeliveredASliceAtATime(t *testing.T) {
 
 	// The last return is recorded before the state is updated, so a
 	// batched job is finished when the hub says so and not when the
-	// count reaches the total. `halite-hub run` polls on exactly this.
+	// count reaches the total. `halostat-hub run` polls on exactly this.
 	status := waitForState(t, op, res.JID, string(job.Complete))
 	if len(status.Delivered) != 4 {
 		t.Errorf("delivered to %v", status.Delivered)
@@ -474,7 +474,7 @@ func TestAQueuedJobThatExpiredIsNotRunAndIsRecorded(t *testing.T) {
 	}
 
 	// Not in silence: an event and a log line, per SPEC 9.5.
-	events := readEvents(t, op, []string{"halite/job/**"})
+	events := readEvents(t, op, []string{"halostat/job/**"})
 	found := false
 	for _, e := range events {
 		if strings.HasSuffix(e.Tag, "/expired") {

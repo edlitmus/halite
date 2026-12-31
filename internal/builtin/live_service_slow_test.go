@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 const liveSlowServiceName = "halite-live-slow"
@@ -16,7 +16,7 @@ const liveSlowServiceName = "halite-live-slow"
 // Longer than systemd's own default start timeout, 90 s, and allowed to be
 // by the unit, as a database's or a migration's is.
 const liveSlowServiceUnit = `[Unit]
-Description=halite live-test probe that takes 95 s to start
+Description=halostat live-test probe that takes 95 s to start
 
 [Service]
 Type=oneshot

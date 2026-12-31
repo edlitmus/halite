@@ -3,7 +3,7 @@ package keystore
 import (
 	"slices"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // Behind reports how a node's record stands against the hub's CAs:

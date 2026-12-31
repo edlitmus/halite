@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func collect(t *testing.T, opts Options) *value.Map {
@@ -50,7 +50,7 @@ func TestCoreGrainsArePresent(t *testing.T) {
 		"biosreleasedate", "uuid", "chassis", "efi", "disks", "ssds",
 		// Platform.
 		"init", "systemd", "shell", "path", "systempath", "locale_info",
-		"saltversion", "haliteversion", "haliteversioninfo",
+		"saltversion", "halostatversion", "halostatversioninfo",
 		// Security.
 		"selinux", "apparmor", "fips_mode", "secure_boot", "tpm", "lockdown",
 	}

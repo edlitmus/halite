@@ -9,11 +9,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/varlink"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/varlink"
 )
 
 // JournaldVarlinkSocket is systemd-journald's own varlink endpoint. A

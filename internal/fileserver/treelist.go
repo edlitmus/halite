@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // TreeEntries is an environment as the hub would list it, in the form a

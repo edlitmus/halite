@@ -1,6 +1,6 @@
-# halite-specs
+# halostat-specs
 
-Specification for **Halite**, a replacement for SaltStack written in Go with a near-zero
+Specification for **Halostat**, a replacement for SaltStack written in Go with a near-zero
 third-party dependency surface.
 
 | Document | Contents |
@@ -13,13 +13,13 @@ third-party dependency surface.
 |---|---|
 | Keep state and pillar | An in-house YAML 1.1 parser and a Jinja2-compatible template engine, so existing SLS trees compile unchanged. Sections 10 to 12. |
 | Eliminate the supply chain | Go standard library only, plus an allowlist of one module (`golang.org/x/sys`). Vendored, offline, reproducible builds. Section 4. |
-| Three binaries | `halite-node`, `halite-hub`, `halite-api`, all static, no interpreter, no plugin loading. Section 2.2. |
+| Three binaries | `halostat-node`, `halostat-hub`, `halostat-api`, all static, no interpreter, no plugin loading. Section 2.2. |
 | Drop master/minion | hub and node, plus a lexicon policy enforced in CI. Section 2. |
 | Priority features | State, pillar, reactors, orchestration, beacons, remote execution. Sections 11, 12, 18, 19, 16, 9. |
 
 ## Where third-party code was avoided, and how
 
-| Salt needs | Halite uses |
+| Salt needs | Halostat uses |
 |---|---|
 | PyYAML | An in-house parser restricted to nine types, section 10.1 |
 | Jinja2 | An in-house engine, section 10.2 |

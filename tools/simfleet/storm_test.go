@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Manual mode, from one address: the hub's limiter admits
@@ -96,9 +96,9 @@ func stormHub(t *testing.T, mode string, setupArgs ...string) (sf, root, addr st
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	for _, pkg := range []string{"cmd/halite-hub", "tools/simfleet"} {
+	for _, pkg := range []string{"cmd/halostat-hub", "tools/simfleet"} {
 		out, err := exec.Command("go", "build", "-o", filepath.Join(bin, filepath.Base(pkg)+exe),
-			"github.com/edlitmus/halite/"+pkg).CombinedOutput()
+			"github.com/halostat/halostat/"+pkg).CombinedOutput()
 		if err != nil {
 			t.Fatalf("building %s: %v\n%s", pkg, err, out)
 		}
@@ -116,7 +116,7 @@ func stormHub(t *testing.T, mode string, setupArgs ...string) (sf, root, addr st
 	addr = l.Addr().String()
 	l.Close()
 	var hubLog bytes.Buffer
-	hub := exec.Command(filepath.Join(bin, "halite-hub"+exe), "serve", "--root", root, "--config", filepath.Join(root, "hub.yaml"),
+	hub := exec.Command(filepath.Join(bin, "halostat-hub"+exe), "serve", "--root", root, "--config", filepath.Join(root, "hub.yaml"),
 		"--listen", addr, "--names", "127.0.0.1,localhost")
 	hub.Stdout, hub.Stderr = &hubLog, &hubLog
 	if err := hub.Start(); err != nil {

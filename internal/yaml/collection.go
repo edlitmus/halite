@@ -1,7 +1,7 @@
 package yaml
 
 import (
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // lineIsMappingEntry looks ahead, without consuming, for the ": " that

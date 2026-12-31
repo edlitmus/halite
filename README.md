@@ -1,8 +1,9 @@
-# halite
+# halostat
 
 A replacement for SaltStack, written in Go against the standard library.
+Formerly halite: [moving a host over](docs/upgrading-from-halite.md).
 
-halite keeps the parts of Salt that carry operational value — the state
+halostat keeps the parts of Salt that carry operational value — the state
 system, pillar, the YAML and Jinja dialects, remote execution, reactors,
 orchestration, beacons — and replaces the parts that carry risk: the Python
 interpreter, the several-hundred-package dependency tree, the bespoke
@@ -24,38 +25,38 @@ the binary on your path. The archive also holds the licence (BSD
 
 ```sh
 v=X.Y.Z; p=linux-amd64    # set these: the release, and your platform
-curl -LO https://github.com/edlitmus/halite/releases/download/v$v/halite-$v-$p.tar.gz
-curl -LO https://github.com/edlitmus/halite/releases/download/v$v/SHA256SUMS
+curl -LO https://github.com/halostat/halostat/releases/download/v$v/halostat-$v-$p.tar.gz
+curl -LO https://github.com/halostat/halostat/releases/download/v$v/SHA256SUMS
 sha256sum --ignore-missing -c SHA256SUMS
-gh attestation verify halite-$v-$p.tar.gz --repo edlitmus/halite \
-    --signer-workflow edlitmus/halite/.github/workflows/release.yml \
+gh attestation verify halostat-$v-$p.tar.gz --repo halostat/halostat \
+    --signer-workflow halostat/halostat/.github/workflows/release.yml \
     --source-ref refs/tags/v$v
-tar -xzf halite-$v-$p.tar.gz
-sudo install -m 0755 halite-$v-$p/bin/halite-node /usr/local/bin/
+tar -xzf halostat-$v-$p.tar.gz
+sudo install -m 0755 halostat-$v-$p/bin/halostat-node /usr/local/bin/
 ```
 
 To build from source instead:
 
 ```sh
 make build        # on a Mac, gmake or bmake; see Building below
-sudo install -m 0755 bin/halite-node /usr/local/bin/
+sudo install -m 0755 bin/halostat-node /usr/local/bin/
 
-sudo mkdir -p /srv/halite/states
-sudo tee /srv/halite/states/top.sls >/dev/null <<'EOT'
+sudo mkdir -p /srv/halostat/states
+sudo tee /srv/halostat/states/top.sls >/dev/null <<'EOT'
 base:
   '*':
     - motd
 EOT
-sudo tee /srv/halite/states/motd.sls >/dev/null <<'EOT'
+sudo tee /srv/halostat/states/motd.sls >/dev/null <<'EOT'
 /etc/motd:
   file.managed:
     - contents: |
-        Managed by halite on {{ grains['os'] }} {{ grains['osrelease'] }}.
+        Managed by halostat on {{ grains['os'] }} {{ grains['osrelease'] }}.
     - mode: '0644'
 EOT
 
-sudo halite-node state apply --local --file-root /srv/halite/states --test
-sudo halite-node state apply --local --file-root /srv/halite/states
+sudo halostat-node state apply --local --file-root /srv/halostat/states --test
+sudo halostat-node state apply --local --file-root /srv/halostat/states
 ```
 
 Run it twice: the second run reports nothing to do and exits 2. That is
@@ -83,6 +84,7 @@ create: put the tree in a directory you own and pass that to
 | [Configuration reference](docs/configuration.md) | Every setting, grouped by topic and explained, generated from the code. |
 | [Module reference](docs/modules.md) | Every function this build ships, generated from the code. |
 | [Evidence](docs/evidence.md) | What has been run against a real tool and what has not, per module, generated from the code. |
+| [Upgrading from halite](docs/upgrading-from-halite.md) | Moving a host from halite, this project's name until 0.9.0, to halostat. |
 | [Upgrading from 0.2.0](docs/upgrading-from-0.2.0.md) | The changes since 0.2.0 that need an operator, in the order an estate must take them. |
 | [Releasing](docs/releasing.md) | What a tag does, how to check a download, and how a release is signed. |
 | [DIVERGENCE.md](docs/DIVERGENCE.md) | What is not built, what differs from the spec, and every test layer's real state. |
@@ -112,10 +114,10 @@ Delivery follows the phases in SPEC section 32.
 | Phase | Contents | State |
 |---|---|---|
 | 0. Foundations | YAML parser, template engine, ordered model, module signatures, configuration and compatibility shim, migration report, build policy | **Done** |
-| 1. Local state and pillar | Standalone `halite-node`: state compiler with all requisites, pillar, core modules, grains, `--local`, test-mode conformance harness | **Done** |
-| 2. Hub, transport, enrollment | `halite-hub serve`, mutual TLS, targeting over the wire, job cache, file server, RBAC, event bus | **Done**: every item the phase lists is built, and its exit criterion is met |
+| 1. Local state and pillar | Standalone `halostat-node`: state compiler with all requisites, pillar, core modules, grains, `--local`, test-mode conformance harness | **Done** |
+| 2. Hub, transport, enrollment | `halostat-hub serve`, mutual TLS, targeting over the wire, job cache, file server, RBAC, event bus | **Done**: every item the phase lists is built, and its exit criterion is met |
 | 3. The automation loop | Beacons, scheduler, reactors, orchestration, runners, mine | **Done**: runners, orchestration, reactors, beacons, the scheduler, and the mine, with the runtime management of all of them |
-| 4. API and integration | `halite-api`, OIDC, LDAP, webhooks, returners, the bridge protocol | **Done**: authentication, the execution and event endpoints, webhooks, OIDC, LDAP, returners, and the bridge protocol with its extension model |
+| 4. API and integration | `halostat-api`, OIDC, LDAP, webhooks, returners, the bridge protocol | **Done**: authentication, the execution and event endpoints, webhooks, OIDC, LDAP, returners, and the bridge protocol with its extension model |
 | 5. Breadth | gitfs with signature verification, s3fs, Windows and macOS parity, agentless mode, relays, FIPS artifacts | **Started**: gitfs, s3fs, agentless mode, relays, and the FIPS artifact set are built. Windows runs the suite natively and has been verified against a real host; four of its eighteen modules ship, and `win_pkg` resolves to `pkg` over Chocolatey. macOS has the package and service providers and seven `mac_*` modules, including `mac_user`/`mac_group`/`mac_shadow` so `user.present` works there. **All seven are `hardware`**, and a CI leg drives them as root nightly and on every change to them. An eighth, `mac_assistive`, was taken out of the build: its writes go to a database SIP keeps readonly to root, and the only way to demonstrate them is a manual grant re-given on every rebuild (DIVERGENCE 5.119). |
 | 6. Hardening to 1.0 | Scale harness, chaos suite, external review, detached job signing, backtracking regex engine | **Started**: the chaos suite and SPEC 31's upgrade layer are built, CI runs the suite on Linux, Windows, macOS and FreeBSD, metrics are nearly complete, and `doctor` ships. Tracing is built and wired, and detached job signing landed with node-side evidence. The scale harness, external review, packaging and the backtracking regex engine are not. |
 
@@ -129,7 +131,7 @@ runs on demand against any tree.
 
 A fleet can now be enrolled and driven. A hub issues certificates, an
 operator accepts after comparing a fingerprint out of band, and a node
-holds a key it generated itself; `halite-hub run '*' state.apply` then
+holds a key it generated itself; `halostat-hub run '*' state.apply` then
 resolves the target, records the job, delivers it, and gathers the
 returns. A highstate has been driven from a hub across two nodes and run
 again to convergence.
@@ -145,12 +147,12 @@ event bus is a durable log a subscriber resumes from rather than Salt's
 in-memory one.
 
 Functions that run on the hub came next, and with them the start of
-phase 3. `halite-hub runner` is the old `salt-run`, granted by a role's
+phase 3. `halostat-hub runner` is the old `salt-run`, granted by a role's
 `runners:` list rather than by its `functions:` list, because permission
 to ask the hub a question and permission to run a command on every node
 are different permissions.
 
-Orchestration followed. `halite-hub orch run <sls>` compiles an
+Orchestration followed. `halostat-hub orch run <sls>` compiles an
 orchestration on the hub and drives it across the fleet, using the same
 state compiler and runner a node uses — so `require` and `onfail` mean
 what they mean in a highstate, and a rollback step is expressible. A run
@@ -191,7 +193,7 @@ under `beacons.d` or `schedule.d`, beside — never over — what a package
 manager put there.
 
 Phase 4 has started with the part everything else in it stands on:
-`halite-api serve` knows who is asking. It is a client of the hub rather
+`halostat-api serve` knows who is asking. It is a client of the hub rather
 than a component of it, so compromising it yields one certificate
 bounded by one policy rather than the control plane. Local accounts are
 PBKDF2-HMAC-SHA-512, tokens are 256 bits stored as a digest, and every
@@ -260,7 +262,7 @@ until the node restarts. SPEC 20.3's sixteen bridged returners —
 postgres, redis, kafka — are extensions of kind `returner`, found by
 name.
 
-`halite-hub migrate --bridge-skeleton` closes the loop for a formula
+`halostat-hub migrate --bridge-skeleton` closes the loop for a formula
 that carries custom Python: it reads the modules and writes a Go bridge
 per module with the signatures filled in. The porting job stays, and it
 becomes a bounded one.
@@ -281,7 +283,7 @@ get it. Credentials resolve through the environment, the container
 endpoint, and the instance metadata service — IMDSv2 only, with no
 fallback to the version any process on the instance can call.
 
-Agentless mode followed. `halite-hub ssh` replaces `salt-ssh` and is
+Agentless mode followed. `halostat-hub ssh` replaces `salt-ssh` and is
 simpler for one reason: it pushes a static binary, where Salt ships a
 Python tarball and then has to find a compatible Python on the target.
 The connection is the system `ssh`, so an estate's `ssh_config`, jump
@@ -319,7 +321,7 @@ every code change, and its platform modules — `pf`, `jail`, `sysrc`, the
 rc service provider and others — are driven as root on the `freebsd`
 leg; see [Evidence](docs/evidence.md).
 [DIVERGENCE 6.1](docs/DIVERGENCE.md) is the accounting, and it names
-what is still absent from phase 2: `halite-hub files`, and every
+what is still absent from phase 2: `halostat-hub files`, and every
 external pillar source SPEC 12.7 names (one source,
 `aws_secrets_manager`, is built).
 DIVERGENCE [5.11](docs/DIVERGENCE.md) through 5.15 say what the lab runs
@@ -354,9 +356,9 @@ count has drifted.
 
 | | | Salt's equivalent |
 |---|---|---|
-| `halite-node` | The managed endpoint agent and local executor | `salt-minion`, `salt-call` | <!-- lexicon:allow -->
-| `halite-hub` | The central service and operator command line | `salt-master`, `salt`, `salt-run`, `salt-key` | <!-- lexicon:allow -->
-| `halite-api` | HTTP API service | `salt-api` |
+| `halostat-node` | The managed endpoint agent and local executor | `salt-minion`, `salt-call` | <!-- lexicon:allow -->
+| `halostat-hub` | The central service and operator command line | `salt-master`, `salt`, `salt-run`, `salt-key` | <!-- lexicon:allow -->
+| `halostat-api` | HTTP API service | `salt-api` |
 
 ## What is different from Salt, on purpose
 
@@ -365,7 +367,7 @@ These are the departures a tree will notice. Several have a switch
 `legacy_arg_parse`, `cmd_default_shell`), and each is described where
 the last column says.
 
-| Behaviour | Salt | halite | Section |
+| Behaviour | Salt | halostat | Section |
 |---|---|---|---|
 | Undefined template names | Render as empty string | Error naming file, line, and identifier | 10.2.6 |
 | `cmd.run` | Shell by default | Shell by default too; `cmd_default_shell: false` takes an argument vector | 15.2 |
@@ -384,7 +386,7 @@ the last column says.
 ## Building
 
 ```sh
-make build      # bin/halite-node, halite-hub, halite-api
+make build      # bin/halostat-node, halostat-hub, halostat-api
 make test
 make check      # fmt, vet, build-all, test, race, the build policy, fips-test
 make race       # the race detector; needs a C compiler, so cgo is on
@@ -432,8 +434,8 @@ only if the release gate passed, it signs SLSA build provenance for those
 digests through Sigstore, with no long-lived key. A release archive is
 checked with:
 
-    gh attestation verify halite-$v-linux-amd64.tar.gz --repo edlitmus/halite \
-        --signer-workflow edlitmus/halite/.github/workflows/release.yml \
+    gh attestation verify halostat-$v-linux-amd64.tar.gz --repo halostat/halostat \
+        --signer-workflow halostat/halostat/.github/workflows/release.yml \
         --source-ref refs/tags/v$v
 
 `--repo` alone accepts an attestation made by any workflow, from any
@@ -447,19 +449,19 @@ manual pages and the evidence report, and SHA256SUMS. The archives are
 pinned the way the binaries are, so the two builders agree on them too.
 [Releasing](docs/releasing.md) walks through it, and through the
 detached signatures of SPEC 4.3, which `tools/relsign` makes with a key
-held in AWS KMS, with the public key in `contrib/keys/halite-release.pub`,
+held in AWS KMS, with the public key in `contrib/keys/halostat-release.pub`,
 and since DIVERGENCE 5.807 an ML-DSA-87 half of each by a second, with
-its public key in `contrib/keys/halite-release-mldsa87.pub`.
+its public key in `contrib/keys/halostat-release-mldsa87.pub`.
 v0.1.0 is the first release, and the first signed one.
 
 `make check` runs the specification's own build rules as tests: the
 lexicon policy of section 2.3, the dependency allowlist of section 4.2,
 and the import restrictions of section 25.3.
 
-It also runs two differentials against the implementations halite is
+It also runs two differentials against the implementations halostat is
 specified in terms of, where they are installed: the same trees compiled
-by Salt and by halite, and the same documents parsed by PyYAML and by
-halite. Both skip loudly rather than passing quietly when the reference
+by Salt and by halostat, and the same documents parsed by PyYAML and by
+halostat. Both skip loudly rather than passing quietly when the reference
 is absent — SPEC section 31 calls the first the primary correctness
 gate, so a skip there is a gap and not a pass. It runs against Salt 3008
 only (3008.3), and refuses any other release; it was also run against
@@ -467,30 +469,30 @@ only (3008.3), and refuses any other release; it was also run against
 
 ```sh
 python3 -m venv /tmp/salt && /tmp/salt/bin/pip install salt PyYAML
-HALITE_SALT_CALL=/tmp/salt/bin/salt-call \
-HALITE_PYYAML_PYTHON=/tmp/salt/bin/python make test
+HALOSTAT_SALT_CALL=/tmp/salt/bin/salt-call \
+HALOSTAT_PYYAML_PYTHON=/tmp/salt/bin/python make test
 ```
 
 Two further switches point the Salt gate at more than its own corpus:
-`HALITE_SALTDIFF_TREES=/srv/salt:/srv/pillar` compiles your tree with
+`HALOSTAT_SALTDIFF_TREES=/srv/salt:/srv/pillar` compiles your tree with
 both implementations and compares the result, and
-`HALITE_SALTDIFF_RESULTS=1` compares what each predicts every state
+`HALOSTAT_SALTDIFF_RESULTS=1` compares what each predicts every state
 would do. Neither writes anything.
 
 ## Service files
 
 `contrib/rc.d/` and `contrib/systemd/` hold service definitions for
-FreeBSD and systemd. The periodic-highstate ones and the `halite-hub` and
-`halite-node` daemons work today, and `halite-api` serves the fleet over
+FreeBSD and systemd. The periodic-highstate ones and the `halostat-hub` and
+`halostat-node` daemons work today, and `halostat-api` serves the fleet over
 HTTP. See
 [Operations](docs/operations.md).
 
 ## Layout
 
 ```
-cmd/halite-node      the agent and local executor
-cmd/halite-hub       the central service and operator command line
-cmd/halite-api       the HTTP API service
+cmd/halostat-node      the agent and local executor
+cmd/halostat-hub       the central service and operator command line
+cmd/halostat-api       the HTTP API service
 
 internal/value       the nine-type ordered data model and its JSON codec
 internal/yaml        the YAML 1.1 subset parser and encoder
@@ -502,7 +504,7 @@ internal/config      configuration loading and the Salt compatibility shim
 internal/target      target expressions and the compound grammar
 internal/state       the state compiler
 internal/pillar      the pillar compiler
-internal/fileserver  halite:// and salt:// resolution with path containment
+internal/fileserver  halostat:// and salt:// resolution with path containment
 internal/exec        the execution module surface
 internal/states      the state module surface and the conformance harness
 internal/builtin     the modules that ship

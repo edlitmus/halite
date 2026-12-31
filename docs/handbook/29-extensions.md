@@ -1,17 +1,17 @@
 # Extensions
 
-<!-- abstract: How halite is extended without ever loading code into the agent: signed bundles run as separate processes, the kinds, the trust and pinning model, and the commands to build, check, sign and publish one. -->
+<!-- abstract: How halostat is extended without ever loading code into the agent: signed bundles run as separate processes, the kinds, the trust and pinning model, and the commands to build, check, sign and publish one. -->
 <!-- kind: concept -->
 <!-- index: extension; extensions; bundle; manifest; extension_trust_keys; extension_pins; extension_require_signature; extensions verify; extensions sign; extensions key create; extensions sync; extensions list; sys.list_extensions; saltutil.sync_all; signer extension; bridge; migrate --bridge-skeleton; pillar extension; returner extension; sandbox; declares; _ext -->
 
-No halite program ever imports code at run time. There is no `_modules/`
+No halostat program ever imports code at run time. There is no `_modules/`
 directory of scripts that nodes fetch and execute in their own process. In
-the systems halite descends from, that mechanism is a code-distribution
+the systems halostat descends from, that mechanism is a code-distribution
 channel in which the agent, as root, runs arbitrary code from the file
 server with no signature requirement, and it is also how third-party
 formulas ship helper modules, so it is load-bearing.
 
-halite's replacement keeps the usefulness and removes the danger. An
+halostat's replacement keeps the usefulness and removes the danger. An
 **extension** is:
 
 - a **separate executable**, speaking a small JSON protocol over standard
@@ -48,8 +48,8 @@ Each extension provides exactly one **kind**:
 | `fileserver` | A file server backend | the hub |
 | `signer` | A job signer (a KMS, a token) | the operator's side |
 
-What ships with halite: `aws_secrets_manager` (a `pillar` extension),
-`halite-ext-signer-local` and `halite-ext-signer-kms` (`signer` extensions),
+What ships with halostat: `aws_secrets_manager` (a `pillar` extension),
+`halostat-ext-signer-local` and `halostat-ext-signer-kms` (`signer` extensions),
 and an example `pillar` extension written in Python. The sixteen returner
 destinations that are not compiled in (`postgres`, `kafka`, `redis`, and so
 on) are extensions of kind `returner`: `returner: postgres` finds the
@@ -64,7 +64,7 @@ extension cannot ask for more at handshake than somebody signed off on.
 | Declaration | Grants |
 |---|---|
 | (none) | The default: an unprivileged account, no network. |
-| `network` | Permission to dial out. Without it the host sets `HALITE_EXT_NETWORK=deny`. |
+| `network` | Permission to dial out. Without it the host sets `HALOSTAT_EXT_NETWORK=deny`. |
 | `root` | Keep the extension's own identity instead of dropping to the unprivileged account. |
 
 Declare the minimum. An extension that asks for root because it might one
@@ -93,7 +93,7 @@ cache keeps it at `<name>/<version>`. If the name or version in the manifest
 differs from that path, the host refuses the bundle. So you cannot copy a
 signed bundle to another name to avoid its pin.
 
-Fetching is not loading. `halite-hub extensions sync` (and
+Fetching is not loading. `halostat-hub extensions sync` (and
 `saltutil.sync_all` on a node) copies bundles from `_ext/` into the cache;
 what a running hub or node *runs* changes only when it is restarted. So
 publishing an extension into the tree cannot change a running process's
@@ -105,7 +105,7 @@ behaviour, which is the difference that matters: in the older systems,
 The whole path, with the commands that were run to check each step:
 
 **1. Write it.** In Go, against the `ext` package; or in anything, against the
-protocol. `halite-hub extensions run <path> [<function>]` starts the file
+protocol. `halostat-hub extensions run <path> [<function>]` starts the file
 where it lies — no bundle, no signature, no cache, no restart — for the write-
 and-try loop. It verifies nothing about where the file came from and is not
 how an extension reaches a node.
@@ -114,11 +114,11 @@ how an extension reaches a node.
 another language earns its keep:
 
 ```sh
-halite-hub extensions verify contrib/extensions/python/example_pillar.py
+halostat-hub extensions verify contrib/extensions/python/example_pillar.py
 ```
 
 ```
-halite-hub extensions verify — contrib/extensions/python/example_pillar.py
+halostat-hub extensions verify — contrib/extensions/python/example_pillar.py
 
   pass  handshake/answers                              it answers hello with hello_ok
   pass  handshake/names-itself                         it names itself
@@ -147,7 +147,7 @@ exists.
 **3. Make a signing key, once, on the signing machine:**
 
 ```sh
-halite-hub extensions key create release
+halostat-hub extensions key create release
 ```
 
 It writes `extension-release.key` (readable by its owner alone, refusing to
@@ -160,9 +160,9 @@ signed again with a key like this one (DIVERGENCE 5.802).
 **4. Sign a bundle:**
 
 ```sh
-halite-hub extensions sign ./build --name aws_secrets_manager \
+halostat-hub extensions sign ./build --name aws_secrets_manager \
   --ext-version 1.3.0 --kind pillar --exe aws-secrets --declares network \
-  --key release --publish /srv/halite/states
+  --key release --publish /srv/halostat/states
 ```
 
 `--platform <os/arch>` is checked against the executable. If you omit it,
@@ -191,13 +191,13 @@ extension_pins:
 **6. Fetch and look:**
 
 ```sh
-halite-hub extensions sync        # copy from _ext/ into the cache; load nothing
-halite-hub extensions list        # what is installed, what it provides
-halite-node call sys.list_extensions --local
+halostat-hub extensions sync        # copy from _ext/ into the cache; load nothing
+halostat-hub extensions list        # what is installed, what it provides
+halostat-node call sys.list_extensions --local
 ```
 
 then restart to pick it up. A node syncs its bundle with
-`halite-hub run '*' saltutil.sync_all` (or the per-kind
+`halostat-hub run '*' saltutil.sync_all` (or the per-kind
 `sync_modules`, `sync_states`, `sync_grains`, `sync_beacons`,
 `sync_returners`, `sync_renderers`).
 
@@ -233,7 +233,7 @@ them as they are; there is no way around that. The migration tool bounds the
 work:
 
 ```sh
-halite-hub migrate /srv/salt --bridge-skeleton ./bridges
+halostat-hub migrate /srv/salt --bridge-skeleton ./bridges
 ```
 
 writes one Go command per Python module, with function names, parameters and

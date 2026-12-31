@@ -9,9 +9,9 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/winsec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/winsec"
 )
 
 // win_dacl.present declares what an account has, and a state that

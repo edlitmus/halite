@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/state"
+	"github.com/halostat/halostat/internal/state"
 )
 
 func write(t *testing.T, path, body string) {
@@ -189,9 +189,9 @@ func TestSLSNameResolution(t *testing.T) {
 func TestURISchemeHandling(t *testing.T) {
 	cases := []struct{ uri, want string }{
 		{"salt://web/nginx.conf", "web/nginx.conf"},
-		{"halite://web/nginx.conf", "web/nginx.conf"},
+		{"halostat://web/nginx.conf", "web/nginx.conf"},
 		{"salt://web/nginx.conf?saltenv=prod", "web/nginx.conf"},
-		{"halite://web/nginx.conf?env=prod", "web/nginx.conf"},
+		{"halostat://web/nginx.conf?env=prod", "web/nginx.conf"},
 		{"/plain/path", "/plain/path"},
 	}
 	for _, c := range cases {
@@ -205,7 +205,7 @@ func TestURISchemeHandling(t *testing.T) {
 	if got := EnvFromURI("salt://f?saltenv=prod", "base"); got != "prod" {
 		t.Errorf("saltenv = %q", got)
 	}
-	if got := EnvFromURI("halite://f?env=staging", "base"); got != "staging" {
+	if got := EnvFromURI("halostat://f?env=staging", "base"); got != "staging" {
 		t.Errorf("env = %q", got)
 	}
 	if got := EnvFromURI("salt://f", "base"); got != "base" {
@@ -215,7 +215,7 @@ func TestURISchemeHandling(t *testing.T) {
 		t.Errorf("unrelated query = %q", got)
 	}
 
-	if !IsManagedURI("salt://x") || !IsManagedURI("halite://x") {
+	if !IsManagedURI("salt://x") || !IsManagedURI("halostat://x") {
 		t.Error("a managed URI was not recognised")
 	}
 	if IsManagedURI("http://x") || IsManagedURI("/local") {

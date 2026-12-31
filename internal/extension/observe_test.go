@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/bridge"
+	"github.com/halostat/halostat/internal/bridge"
 )
 
 // call is one observation.
@@ -113,7 +113,7 @@ func TestAnExtensionCallIsObserved(t *testing.T) {
 }
 
 // A timeout is counted apart from a failure, because SPEC 26.2 asks for
-// `halite_ext_timeouts_total` separately: an extension that is slow and
+// `halostat_ext_timeouts_total` separately: an extension that is slow and
 // one that is broken need different answers, and both arrive here as a
 // non-nil error.
 func TestATimeoutIsToldFromAFailure(t *testing.T) {

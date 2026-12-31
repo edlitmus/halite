@@ -21,9 +21,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // State is a key's position in the lifecycle of SPEC 7.4.
@@ -193,7 +193,7 @@ var ErrNotFound = errors.New("no such node in the key store")
 type Store struct {
 	dir string
 	// mu serialises this Store's own goroutines. It does nothing about
-	// another process, and there always is one: `halite-hub keys
+	// another process, and there always is one: `halostat-hub keys
 	// accept|reject|revoke|delete` and `keys token` open the same
 	// directory from the operator's shell while the hub is serving. This
 	// comment used to say a lock file guarded against a second process.
@@ -211,7 +211,7 @@ type Store struct {
 	// window in which, before DIVERGENCE 5.323, another process's
 	// decision could land and then be overwritten. It lets a test put a
 	// second Store over the same directory -- which is what the hub and
-	// `halite-hub keys` are -- into exactly that window, instead of
+	// `halostat-hub keys` are -- into exactly that window, instead of
 	// hoping a loop finds it. Nil in production.
 	between func(op, id string)
 
@@ -347,7 +347,7 @@ func Open(dir string) (*Store, error) {
 //
 // Files in the store already take their directory's owner (inheritOwner),
 // which is correct, and is exactly what made a directory created wrongly
-// into a trap: `halite-hub keys token create` run as root made
+// into a trap: `halostat-hub keys token create` run as root made
 // state_dir/keys/tokens as root:root 0700 inside the hub account's `keys`,
 // every token file written into it then inherited root, and the hub could
 // read none of them. Every token enrolment was refused with `permission
@@ -530,7 +530,7 @@ func (s *Store) delete(nodeID string, now time.Time) ([]DeletedCert, error) {
 //
 // The directory's mtime is the signal, because every change to a record
 // is visible there: put writes a new file beside the record and renames
-// it over, delete removes it, and so does `halite-hub keys`, which
+// it over, delete removes it, and so does `halostat-hub keys`, which
 // writes this directory from another process while the hub serves. A
 // record rewritten in place by hand would not be seen; nothing in this
 // project writes one that way. A snapshot is kept only when it was read

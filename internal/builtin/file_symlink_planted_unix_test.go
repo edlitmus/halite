@@ -9,7 +9,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The planted-link cases need an account other than the one running the

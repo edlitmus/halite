@@ -40,7 +40,7 @@ that owns the file. The result is an audit event.
 beacons:
   filechanges:
     - files:
-        - /tmp/halite-lab/web1.lab/motd
+        - /tmp/halostat-lab/web1.lab/motd
     - interval: 2
     - onchangeonly: True
     - disable_during_state_run: True
@@ -79,9 +79,9 @@ heal_{{ node }}:
 # edit made a few seconds after another could be dropped with nothing
 # arriving later to repair it.
 reactor:
-  - tag: 'halite/beacon/*/filechanges/tmp/halite-lab/*/motd'
+  - tag: 'halostat/beacon/*/filechanges/tmp/halostat-lab/*/motd'
     sls:
-      - /etc/halite/reactor/self-heal.sls
+      - /etc/halostat/reactor/self-heal.sls
     principal: 'reactor:heal'
     debounce: 3s
 ```
@@ -112,11 +112,11 @@ Check the permission before you rely on it. `policy test` is the same
 evaluator the hub uses:
 
 ```
-$ halite-hub policy test reactor:heal web1.lab state.apply playground
+$ halostat-hub policy test reactor:heal web1.lab state.apply playground
 allowed by role "heal" rule 0
-$ halite-hub policy test reactor:heal web1.lab state.apply other
+$ halostat-hub policy test reactor:heal web1.lab state.apply other
 denied: other is not in the SLS names this role may apply (playground)
-$ halite-hub policy test reactor:heal web1.lab state.apply playground --kwarg pillar=x
+$ halostat-hub policy test reactor:heal web1.lab state.apply playground --kwarg pillar=x
 denied: state.apply may not be called with "pillar" by this role
 ```
 
@@ -128,8 +128,8 @@ the file was overwritten by hand and then polled once a second:
 12:14:29: edited by hand
 12:14:30: edited by hand
 12:14:32: edited by hand
-12:14:33: This directory is managed by halite.
-12:14:35: This directory is managed by halite.
+12:14:33: This directory is managed by halostat.
+12:14:35: This directory is managed by halostat.
 ```
 
 The repair arrived about six seconds after the edit: two seconds for the
@@ -166,7 +166,7 @@ by construction.
 **Goal.** When a node connects, check that its configuration matches the
 tree, and say so, without an operator remembering to.
 
-**Parts.** The `halite/node/<id>/start` event, which every connecting node
+**Parts.** The `halostat/node/<id>/start` event, which every connecting node
 causes; a reaction that rehearses the highstate.
 
 <!-- example: handbook/automation/reactor/node-started.sls -->
@@ -187,19 +187,19 @@ with the entry, as the principal `reactor:start` (a role that may call
 
 ```yaml
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls:
-      - /etc/halite/reactor/node-started.sls
+      - /etc/halostat/reactor/node-started.sls
     principal: 'reactor:start'
 ```
 
 `reactor.test` first, with a made-up start event:
 
 ```
-$ halite-hub runner reactor.test tag=halite/node/web1.lab/start 'data={"id":"web1.lab"}'
-tag: halite/node/web1.lab/start
+$ halostat-hub runner reactor.test tag=halostat/node/web1.lab/start 'data={"id":"web1.lab"}'
+tag: halostat/node/web1.lab/start
 matched:
-    - halite/node/*/start
+    - halostat/node/*/start
 reactions:
     -
         id: check_web1.lab
@@ -253,10 +253,10 @@ beacons:
 
 ```yaml
 event_return: webhook
-event_return_tags: 'halite/audit/**,halite/beacon/*/cert_info/**'
-returner_webhook_url: https://alerts.example/halite/events
-returner_webhook_secret_file: /etc/halite/returner.secret
-returner_webhook_ca_file: /etc/halite/internal-ca.pem
+event_return_tags: 'halostat/audit/**,halostat/beacon/*/cert_info/**'
+returner_webhook_url: https://alerts.example/halostat/events
+returner_webhook_secret_file: /etc/halostat/returner.secret
+returner_webhook_ca_file: /etc/halostat/internal-ca.pem
 ```
 
 **What happened.** With a test certificate of ten days' life and a 30-day
@@ -266,7 +266,7 @@ logged a validly signed event:
 
 ```json
 {"path": "/events", "record": {
-   "_tag": "halite/beacon/db1.lab/cert_info/…/test-cert.pem",
+   "_tag": "halostat/beacon/db1.lab/cert_info/…/test-cert.pem",
    "_node": "db1.lab",
    "data": {"expires_within_days": 30, "path": "…/test-cert.pem"},
    "_offset": "00000001:…"}}
@@ -282,9 +282,9 @@ into a ticket or a page.
 
 **Take-aways.** `interval: 3600` is plenty for expiry. Remember that
 `cert_info` reports every interval while the certificate is inside the
-window, so the receiver should deduplicate by path. If you want *halite* to
+window, so the receiver should deduplicate by path. If you want *halostat* to
 renew the certificate, add a reactor on the same tag that applies the SLS
-that manages it (the `x509` state module, as the `halite.certs` example tree
+that manages it (the `x509` state module, as the `halostat.certs` example tree
 does).
 
 ## 4. A rollout that waits for a person
@@ -303,10 +303,10 @@ The sequence a rollout follows:
 1. A person or CI job starts it, with the version as pillar:
 
    ```sh
-   halite-hub orch run rolling-update --pillar '{"version": "1.4"}'
+   halostat-hub orch run rolling-update --pillar '{"version": "1.4"}'
    ```
 
-2. It announces on the bus (`halite/audit/rollout_started`), so other
+2. It announces on the bus (`halostat/audit/rollout_started`), so other
    systems and people see it begin.
 3. It rehearses the highstate on `web*`.
 4. It applies one node at a time, stopping at the first failure.
@@ -316,12 +316,12 @@ The sequence a rollout follows:
 
 and the gate, when you want a human in the middle, is a `wait_for_event`
 step between 3 and 4 exactly as in `approval-gate.sls`: the approver sends
-`halite/audit/approved`, the run proceeds, and with nobody it fails at the
+`halostat/audit/approved`, the run proceeds, and with nobody it fails at the
 timeout and says so.
 
 A failed run is not the end: fix the cause, then resume from the step that
 failed without repeating the earlier ones
-(`halite-hub orch resume <jid> --from verify_web`). Every piece of this was
+(`halostat-hub orch resume <jid> --from verify_web`). Every piece of this was
 run, including the failure, the rollback and the resume, in
 [chapter 21](21-orchestration.md).
 
@@ -333,7 +333,7 @@ run, including the failure, the rollback and the resume, in
 
 ```sh
 # crontab on the host that runs operator commands
-17 6 * * *  halite-hub run '*' state.apply --test --out json --as reporter | /usr/local/bin/drift-report.sh | mail -E -s "halite drift" ops@example.com
+17 6 * * *  halostat-hub run '*' state.apply --test --out json --as reporter | /usr/local/bin/drift-report.sh | mail -E -s "halostat drift" ops@example.com
 ```
 
 (`mail -E` sends nothing on an empty body: a converged fleet is silent.) Write
@@ -343,7 +343,7 @@ bad minute` and `crontab: errors in crontab file, can't install`. Written on
 one line, it installed.
 
 Set `MAILTO` in the crontab. A node that does not answer is not in the
-report. Cron itself mails the error text of `halite-hub` to the owner of the
+report. Cron itself mails the error text of `halostat-hub` to the owner of the
 crontab, not to the address in the report line. With a stopped node, each
 tick sent that owner a mail from `Cron Daemon` with these two lines of
 standard error: `node1.lab.example.com: not connected` and
@@ -352,8 +352,8 @@ standard error: `node1.lab.example.com: not connected` and
 
 If the `pki_dir` of the host holds a second operator certificate (here,
 `reporter` next to your own), a plain command on that host needs `--as`. For
-example, `halite-hub runner manage.status` refused with: `halite: there are 2
-operator certificates in /usr/local/etc/halite/pki/hub (ed, reporter); say which
+example, `halostat-hub runner manage.status` refused with: `halostat: there are 2
+operator certificates in /usr/local/etc/halostat/pki/hub (ed, reporter); say which
 with --as`. The crontab line above already names `--as reporter`.
 
 The script is `drift-report.sh` from [chapter 16](16-fleet-operations.md). Give
@@ -401,12 +401,12 @@ goal; a non-empty one lists the node, the state and what it would change.
 > test=true from this role, and the call does not carry it`) and created
 > nothing, `state.apply test=true` was a rehearsal too, and `test.ping` was
 > refused (`no rule in [reporter] permits test.ping against "*"`). **Not run:**
-> the same through `halite-api` and from a schedule or an orchestration step
+> the same through `halostat-api` and from a schedule or an orchestration step
 > (the unit tests cover those paths; no live run did), delivery to an address
 > off the machine. **FreeBSD** (DIVERGENCE 5.626): the same was run as root
 > in a FreeBSD 14.5-RELEASE jail (hub and `reporter` certificate on the hub
 > host; a 15.1 node in another jail), with `dma` as the mail system and
-> FreeBSD's `mail -E`, every minute. Cron's own `PATH` found `halite-hub` and
+> FreeBSD's `mail -E`, every minute. Cron's own `PATH` found `halostat-hub` and
 > `jq`, so the crontab needed no `PATH` line. While the node drifted, two
 > mails arrived in `/var/mail/root`, one per tick, and none came after the
 > node converged. With the node stopped, cron mailed the two stderr lines
@@ -418,7 +418,7 @@ goal; a non-empty one lists the node, the state and what it would change.
 > each with the report. Port 2525, because the provider blocks 25 between
 > instances. The report also showed nodes that were converged, because the
 > node's systemd unit gave it a private `/var/tmp`. That is fixed (DIVERGENCE
-> 5.709). **Not run:** `halite-api`, and a FreeBSD host that is not a jail.
+> 5.709). **Not run:** `halostat-api`, and a FreeBSD host that is not a jail.
 
 ## Designing your own
 
@@ -427,7 +427,7 @@ A recipe that has worked every time:
 1. **Say the goal as an event and a response.** "When *X* is seen on a node,
    do *Y* to that node."
 2. **Start with the observation.** Configure the beacon alone and read the
-   events with `halite-hub event listen --tag 'halite/beacon/**'`. Decide
+   events with `halostat-hub event listen --tag 'halostat/beacon/**'`. Decide
    whether the events are right before anything reacts to them.
 3. **Write the reaction as a rehearsal.** `test: True`, or an `event.send`
    that merely announces. Check it with `reactor.test`.
@@ -437,7 +437,7 @@ A recipe that has worked every time:
    `debounce`, `rate_limit`.
 6. **Make it real, watch it, then forget it.** Run it a week with the
    announcement on. Then take the safety off.
-7. **Alert on the reactor's own errors:** `halite/reactor/**` to a returner.
+7. **Alert on the reactor's own errors:** `halostat/reactor/**` to a returner.
 
 ## Key ideas
 

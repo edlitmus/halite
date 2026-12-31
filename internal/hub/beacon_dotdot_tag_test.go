@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/beacon"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/beacon"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `v1..2.txt` is an ordinary file name, and the bus refuses a tag holding
@@ -59,7 +59,7 @@ func TestAFileNameWithTwoDotsStillReachesTheBus(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("the beacon sent nothing")
 	}
-	events := readEvents(t, l.operator(t, "ed"), []string{"halite/beacon/web1.example/filechanges/**"})
+	events := readEvents(t, l.operator(t, "ed"), []string{"halostat/beacon/web1.example/filechanges/**"})
 	if len(events) != 1 {
 		t.Fatalf("%d events on the bus, want 1: %v", len(events), tagsOf(events))
 	}

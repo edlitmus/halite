@@ -15,13 +15,13 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/fnmatch"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/fnmatch"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // Policy is a loaded policy file.
@@ -50,7 +50,7 @@ type Policy struct {
 	// named. DIVERGENCE 5.564.
 	//
 	// Nil grants nothing by pattern. That is what a policy nobody gave
-	// a catalog does, and it fails loudly rather than the way halite-api
+	// a catalog does, and it fails loudly rather than the way halostat-api
 	// did, which never set ArbitraryCode and so let `*` grant `cmd.run`.
 	Shipped map[string]bool
 	// Nodegroups is the hub's nodegroup table, so that a target naming
@@ -59,7 +59,7 @@ type Policy struct {
 	// of it (see PillarTargetRefusal).
 	//
 	// The hub sets it from the same configuration it dispatches with.
-	// halite-api has no nodegroups and leaves it nil; a target it cannot
+	// halostat-api has no nodegroups and leaves it nil; a target it cannot
 	// expand is not refused there on this ground, and the hub, which
 	// can, decides it when the request arrives.
 	Nodegroups target.Nodegroups
@@ -103,7 +103,7 @@ type Rule struct {
 	Args      map[string]ArgRule
 	// ActFor names the principals a caller holding this rule may act
 	// for: patterns, as a binding's principal is. It is what lets
-	// halite-api tell the hub which operator a call is for, and have the
+	// halostat-api tell the hub which operator a call is for, and have the
 	// hub judge that operator as well as the API (issue 618). It grants
 	// nothing else, and nobody holds it by default: a claim from a
 	// caller without it is refused (MayActFor).
@@ -168,7 +168,7 @@ type Request struct {
 	Test bool
 	// Env is the environment the job will be dispatched with: the
 	// `saltenv` of a fleet job, which the node adopts (adoptJobEnvironment
-	// in cmd/halite-node), and for a resume the environment of the run it
+	// in cmd/halostat-node), and for a resume the environment of the run it
 	// picks up. Like TargetKind it must be the value handed to Dispatch,
 	// or the policy judges one environment and the node runs another
 	// (issue 620). An orchestration runner's environment is read from its
@@ -984,7 +984,7 @@ func checkRequired(required, kwargs map[string]any, fun string) string {
 
 // sameScalar compares a required value with a call's. Types must agree: the
 // string "true" is not the boolean true, which is the distinction a node
-// refuses a `test` over (cmd/halite-node jobTestFlag). Numbers compare as
+// refuses a `test` over (cmd/halostat-node jobTestFlag). Numbers compare as
 // numbers whichever of the integer and float types a YAML file and a JSON
 // body gave them.
 func sameScalar(want, got any) bool {
@@ -1025,7 +1025,7 @@ func toFloat(v any) (float64, bool) {
 // with allow_sls under `state.apply` left `state.sls` free to apply any SLS
 // in the tree (issue 621). This is the one place a decision reads
 // Rule.Args, so every site that authorizes -- the hub's jobs, runners,
-// reactions, mine and relay, and halite-api -- reaches it through Authorize
+// reactions, mine and relay, and halostat-api -- reaches it through Authorize
 // or AuthorizeAs.
 //
 // A refusal by a rule written for another function says so, because the
@@ -1297,7 +1297,7 @@ func requestEnv(req Request) (env string, judged bool, reason string) {
 //
 //   - The orchestration runners take `sls` by keyword as readily as by
 //     position, because sig.Bind binds either to the same parameter.
-//     `halite-hub orch run` sends it *only* by keyword, so before this
+//     `halostat-hub orch run` sends it *only* by keyword, so before this
 //     a role with allow_mods was unconstrained on the operator's own
 //     command line: every name it was asked for was allowed.
 //   - `sls` is a comma list. `deploy.web,teardown.everything` is one

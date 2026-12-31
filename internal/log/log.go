@@ -19,8 +19,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/redact"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/redact"
 )
 
 // Level is a severity. Ordered so that a threshold is a comparison.
@@ -46,7 +46,7 @@ func (l Level) String() string {
 }
 
 // ParseLevel reads a level name, including the three Salt spells that
-// have no halite equivalent. SPEC 26.1 asks that they be mapped on input
+// have no halostat equivalent. SPEC 26.1 asks that they be mapped on input
 // rather than refused, because an operator translating a configuration
 // should not have to look them up.
 func ParseLevel(s string) (Level, bool) {

@@ -1,7 +1,7 @@
 package bridge
 
 import (
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 
 	"bufio"
 	"context"
@@ -52,7 +52,7 @@ const DefaultTimeout = 60 * time.Second
 
 // ErrTimeout marks a call that ran out of time, so that a caller
 // counting extension timeouts separately -- SPEC 26.2's
-// `halite_ext_timeouts_total` -- can tell one from an extension that
+// `halostat_ext_timeouts_total` -- can tell one from an extension that
 // answered with a failure. Matching the message would work until
 // somebody reworded it.
 var ErrTimeout = errors.New("the extension ran out of time")

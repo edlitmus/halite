@@ -2,7 +2,7 @@
 
 <!-- abstract: Putting the agent on a machine and bringing it into the fleet: one node by hand, many with tokens, and what to do about images. -->
 <!-- kind: runbook -->
-<!-- index: install node; enroll; enrolment; halite-node enroll; halite-node connect; node.yaml; hub_fingerprint; bootstrap token; --token; image bake; cloud-init; golden image; node_id; first highstate; rc.d enrol; startup_states; decommission -->
+<!-- index: install node; enroll; enrolment; halostat-node enroll; halostat-node connect; node.yaml; hub_fingerprint; bootstrap token; --token; image bake; cloud-init; golden image; node_id; first highstate; rc.d enrol; startup_states; decommission -->
 
 **Use this runbook to** add a machine to the fleet: install the agent, give
 it its identity, get an operator or a token to admit it, and see it apply its
@@ -46,7 +46,7 @@ answers `test.ping`, and has applied (or rehearsed) its highstate.
 > against a FreeBSD 15.1 hub over the wire, and came back `up` after a reboot,
 > started by the rc script. It was enrolled twice through the rc script with
 > tokens that began with `-`, minted by a hub from before ledger 5.674: once
-> by `halite_node_token`, once by `halite_node_token_file`. Both enrolled and
+> by `halostat_node_token`, once by `halostat_node_token_file`. Both enrolled and
 > started. **Not run:** nuageinit (see the user-data section), arm64, and a
 > FreeBSD node on hardware.
 
@@ -72,20 +72,20 @@ You need:
 
 ### One node, by hand (manual enrolment)
 
-**1. Install the program.** Only `halite-node` is needed.
+**1. Install the program.** Only `halostat-node` is needed.
 
 ```sh
-sudo install -m 0755 bin/halite-node /usr/local/bin/
-sudo install -d -m 0755 /etc/halite
-sudo install -d -m 0700 /etc/halite/pki /var/lib/halite-node /var/cache/halite-node
-sudo install -d -m 0750 /var/log/halite
-sudo install -m 0644 man/man8/halite-node.8 /usr/local/share/man/man8/
-halite-node version
+sudo install -m 0755 bin/halostat-node /usr/local/bin/
+sudo install -d -m 0755 /etc/halostat
+sudo install -d -m 0700 /etc/halostat/pki /var/lib/halostat-node /var/cache/halostat-node
+sudo install -d -m 0750 /var/log/halostat
+sudo install -m 0644 man/man8/halostat-node.8 /usr/local/share/man/man8/
+halostat-node version
 ```
 
-(FreeBSD: `/usr/local/etc/halite` and `/var/db/halite-node` instead.) A node runs
+(FreeBSD: `/usr/local/etc/halostat` and `/var/db/halostat-node` instead.) A node runs
 as root, so these are root-owned. The state and cache directories are the
-node's own and not the hub's `/var/lib/halite`: on a host that runs both,
+node's own and not the hub's `/var/lib/halostat`: on a host that runs both,
 the hub's account owns that one, and the node trusts what it keeps here. On a FreeBSD host with no packages,
 `/usr/local/bin` does not exist, and the first `install` fails with
 `install: /usr/local/bin: No such file or directory`. Run
@@ -95,7 +95,7 @@ the hub's account owns that one, and the node trusts what it keeps here. On a Fr
 service files need nothing else:
 
 ```yaml
-# /etc/halite/node.yaml
+# /etc/halostat/node.yaml
 hub: hub.example.com
 hub_fingerprint: '3e:3e:f8:89:28:58:16:7d:52:0c:75:2c:b5:d4:74:0b:ce:bf:dd:96:2f:9f:ab:88:ad:b6:57:a4:de:fd:ab:08'
 node_id: web1.prod.example.com
@@ -111,7 +111,7 @@ the right habit on anything whose host name might change.
 **3. Ask to enrol.**
 
 ```sh
-sudo halite-node enroll
+sudo halostat-node enroll
 ```
 
 ```
@@ -120,7 +120,7 @@ fingerprint cd:6e:55:75:a9:0e:80:9b:75:1b:d5:5b:e6:6e:2c:82:37:df:f8:67:b9:6b:ae
 hub         https://hub.example.com:4510
 
 the request is waiting for an operator to accept it.
-on the hub: halite-hub keys accept web1.prod.example.com
+on the hub: halostat-hub keys accept web1.prod.example.com
 run this again, or pass --wait, once it has been accepted.
 ```
 
@@ -137,10 +137,10 @@ The **fingerprint it printed is the node's own**.
 **4. On the hub, compare and accept.** The step that matters:
 
 ```sh
-halite-hub keys list                         # the pending request, with its fingerprint
+halostat-hub keys list                         # the pending request, with its fingerprint
 # compare that fingerprint with the one printed on the node, by another route:
 # the node's console, a ticket, a call. Then:
-halite-hub keys accept web1.prod.example.com
+halostat-hub keys accept web1.prod.example.com
 ```
 
 ```
@@ -150,31 +150,31 @@ accepted web1.prod.example.com (cd:6e:55:75:…), expires 2027-01-09T18:24:45Z
 **5. On the node, collect the certificate and start the agent.**
 
 ```sh
-sudo halite-node enroll
+sudo halostat-node enroll
 ```
 ```
-enrolled: /etc/halite/pki/node/node.crt
+enrolled: /etc/halostat/pki/node/node.crt
 ```
 
 ```sh
 # Linux
-sudo install -m 0644 service/systemd/halite-node.service /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now halite-node
+sudo install -m 0644 service/systemd/halostat-node.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now halostat-node
 
 # FreeBSD (the script also runs `enroll` for you if there is no certificate)
-sudo install -m 0555 service/rc.d/halite_node /usr/local/etc/rc.d/
-sudo sysrc halite_node_enable=YES
-sudo service halite_node start
+sudo install -m 0555 service/rc.d/halostat_node /usr/local/etc/rc.d/
+sudo sysrc halostat_node_enable=YES
+sudo service halostat_node start
 
 # Alpine, or any Linux booted by OpenRC
-install -m 0755 service/openrc/halite-node /etc/init.d/halite-node
-rc-update add halite-node default
-rc-service halite-node start
+install -m 0755 service/openrc/halostat-node /etc/init.d/halostat-node
+rc-update add halostat-node default
+rc-service halostat-node start
 
 # Debian booted by sysvinit
-sudo install -m 0755 service/sysvinit/halite-node /etc/init.d/halite-node
-sudo update-rc.d halite-node defaults
-sudo service halite-node start
+sudo install -m 0755 service/sysvinit/halostat-node /etc/init.d/halostat-node
+sudo update-rc.d halostat-node defaults
+sudo service halostat-node start
 ```
 
 On FreeBSD the rc script enrols if the node holds no certificate, and
@@ -191,13 +191,13 @@ every start, because the hub refuses its certificate, so the cap should stop
 it as it stopped a node exiting `1` at every start in the lab: six exits in
 27 seconds. The revoked node itself has not been run under the cap since
 that change (DIVERGENCE 5.730). It still starts at every boot until you
-remove it with `rc-update del halite-node`.
+remove it with `rc-update del halostat-node`.
 The sysvinit script has no supervisor: a node that crashes stays down until
-it is started again. Both log to `/var/log/halite-node.log`, and neither
+it is started again. Both log to `/var/log/halostat-node.log`, and neither
 takes `reload`: change the configuration and restart. Settings go in
-`/etc/conf.d/halite-node` (OpenRC: `halite_node_config`, `halite_node_args`)
-or `/etc/default/halite-node` (sysvinit: `HALITE_NODE_CONFIG`,
-`HALITE_NODE_FLAGS`). Both scripts were run on Alpine 3.24 with OpenRC 0.63
+`/etc/conf.d/halostat-node` (OpenRC: `halostat_node_config`, `halostat_node_args`)
+or `/etc/default/halostat-node` (sysvinit: `HALOSTAT_NODE_CONFIG`,
+`HALOSTAT_NODE_FLAGS`). Both scripts were run on Alpine 3.24 with OpenRC 0.63
 and on a sysvinit Debian 13 (DIVERGENCE 5.719.3).
 
 ### Many nodes: token enrolment
@@ -210,10 +210,10 @@ restart it. (In the default `manual` mode a token is ignored, silently, and the
 node simply waits for a human.)
 
 **2. Per node, mint a token**, as narrow as you can, **as the hub's account**
-(`sudo -u halite`, as in chapter 30 step 7), and not as root:
+(`sudo -u halostat`, as in chapter 30 step 7), and not as root:
 
 ```sh
-sudo -u halite halite-hub keys token create --ttl 1h --nodes 'web*.prod.example.com' --cidr 10.0.0.0/8
+sudo -u halostat halostat-hub keys token create --ttl 1h --nodes 'web*.prod.example.com' --cidr 10.0.0.0/8
 ```
 ```
 token   hbt_hGEdAZlZwXYk8NfwdA2fN4MehdMd_CRfRyrOhIVwiRQ
@@ -227,13 +227,13 @@ The hub stores only a digest: this is the only time the token is shown.
 ```
 
 **Why "as the hub's account" matters, from a run that did it wrong.** The token
-store is a directory, `state_dir/keys/tokens`. Created by `halite-hub keys token
+store is a directory, `state_dir/keys/tokens`. Created by `halostat-hub keys token
 create` run as root, it was `root:root 0700` inside a directory owned by
-`halite`, and the hub, running as `halite`, could not read it. Every enrolment
-with a token was then refused. The node saw only `halite: /v1/enroll:
+`halostat`, and the hub, running as `halostat`, could not read it. Every enrolment
+with a token was then refused. The node saw only `halostat: /v1/enroll:
 enrollment refused; the hub's log says why`; the hub's log said `reading the
-token store at /var/lib/halite/keys/tokens: open …: permission denied`. The
-fix is to create tokens as `halite` (after removing the root-owned `tokens`
+token store at /var/lib/halostat/keys/tokens: open …: permission denied`. The
+fix is to create tokens as `halostat` (after removing the root-owned `tokens`
 directory and restarting the hub), and the tokens that root made are lost, so
 make new ones. `accept`, `list` and `delete` worked when run as root in the same session
 because the store already handed its *files* to the directory's owner; the
@@ -254,14 +254,14 @@ decision anyone has to remember.
 required:
 
 ```sh
-sudo halite-node enroll --token='hbt_hGEdAZlZwXYk8NfwdA2fN4MehdMd_CRfRyrOhIVwiRQ'
+sudo halostat-node enroll --token='hbt_hGEdAZlZwXYk8NfwdA2fN4MehdMd_CRfRyrOhIVwiRQ'
 ```
 ```
 node        web2.lab
 fingerprint 56:2f:f9:5d:…
 hub         https://hub.example.com:4510
 
-enrolled: /etc/halite/pki/node/node.crt
+enrolled: /etc/halostat/pki/node/node.crt
 ```
 
 and start the agent. What the hub did with each kind of bad request, seen on
@@ -279,7 +279,7 @@ A refused request is not forgotten: **it leaves a pending request** under that
 node name with that key (`keys list` shows it under *pending*). Retrying the
 same name with a *new* key is then refused with `web2.lab.example.com is already
 known by a different key … delete the record first if the node was rebuilt`.
-Remove it with `halite-hub keys delete web2.lab.example.com` and retry. A good
+Remove it with `halostat-hub keys delete web2.lab.example.com` and retry. A good
 token with a fresh name enrolled at once, and `keys token list` then showed
 `spent (1 of 1 uses)` and `admitted web3.lab.example.com`.
 
@@ -293,8 +293,8 @@ right.
 A hub from ledger 5.674 on mints tokens that begin with `hbt_`, and those are
 also read correctly after a space. A token minted by an older hub is bare
 base64, can begin with `-`, and `--token -abc…` is then taken for a flag
-(this was seen: `--BLy… is not a flag of halite-node enroll`). The FreeBSD rc
-script writes `--token=` for `halite_node_token`; before ledger 5.666 it wrote
+(this was seen: `--BLy… is not a flag of halostat-node enroll`). The FreeBSD rc
+script writes `--token=` for `halostat_node_token`; before ledger 5.666 it wrote
 a space, and a node whose token began with a hyphen did not enrol and did not
 start. All three are recorded in the ledger.
 
@@ -304,14 +304,14 @@ accepts the request, and `ps` shows it to every account on the node. A token
 read from a file is not in the process table, and a file has no trouble with
 a token that begins with a hyphen. Keep the file mode 0600; `enroll` warns if
 it is readable by others. The FreeBSD rc script takes it as
-`halite_node_token_file`, read by `halite_node_user`, and `halite_node_token`
+`halostat_node_token_file`, read by `halostat_node_user`, and `halostat_node_token`
 has the same exposure in `rc.conf`, which is world-readable by default.
 
-**4. Afterwards**, `halite-hub keys token list` shows what each token
+**4. Afterwards**, `halostat-hub keys token list` shows what each token
 admitted. Revoke rather than delete a token you suspect:
 
 ```sh
-halite-hub keys token revoke 76a2a42b6f08
+halostat-hub keys token revoke 76a2a42b6f08
 ```
 
 A cloud-init or provisioning-tool user-data script is the natural place to run
@@ -321,13 +321,13 @@ is this:
 ```sh
 #!/bin/sh
 # on the new instance; $TOKEN delivered by your provisioning system
-install -m 0755 /opt/halite/halite-node /usr/local/bin/
-mkdir -p /etc/halite/pki && chmod 0700 /etc/halite/pki
-cat > /etc/halite/node.yaml <<EOF
+install -m 0755 /opt/halostat/halostat-node /usr/local/bin/
+mkdir -p /etc/halostat/pki && chmod 0700 /etc/halostat/pki
+cat > /etc/halostat/node.yaml <<EOF
 hub: hub.example.com
 hub_fingerprint: '$HUB_FINGERPRINT'
 EOF
-halite-node enroll --token="$TOKEN" && systemctl enable --now halite-node
+halostat-node enroll --token="$TOKEN" && systemctl enable --now halostat-node
 ```
 
 On FreeBSD the script is different in two ways. The shape is this:
@@ -335,26 +335,26 @@ On FreeBSD the script is different in two ways. The shape is this:
 ```sh
 #!/bin/sh
 # on the new instance; $TOKEN delivered by your provisioning system
-install -d -m 0755 /usr/local/bin && install -m 0755 /opt/halite/halite-node /usr/local/bin/
-mkdir -p /usr/local/etc/halite/pki && chmod 0700 /usr/local/etc/halite/pki
-cat > /usr/local/etc/halite/node.yaml <<EOF
+install -d -m 0755 /usr/local/bin && install -m 0755 /opt/halostat/halostat-node /usr/local/bin/
+mkdir -p /usr/local/etc/halostat/pki && chmod 0700 /usr/local/etc/halostat/pki
+cat > /usr/local/etc/halostat/node.yaml <<EOF
 hub: hub.example.com
 hub_fingerprint: '$HUB_FINGERPRINT'
 EOF
-/usr/local/bin/halite-node enroll --token="$TOKEN" && sysrc halite_node_enable=YES && service halite_node start
+/usr/local/bin/halostat-node enroll --token="$TOKEN" && sysrc halostat_node_enable=YES && service halostat_node start
 ```
 
 The two differences:
 
 - **rc(8) sets its own `PATH`**: `/sbin:/bin:/usr/sbin:/usr/bin`. It does not
-  hold `/usr/local/bin`. A bare `halite-node` failed with `halite-node: not
+  hold `/usr/local/bin`. A bare `halostat-node` failed with `halostat-node: not
   found` and exit status 127. Write the full path. On Linux, systemd's `PATH`
   holds `/usr/local/bin`, so the bare name worked.
 - **A FreeBSD host with no packages has no `/usr/local/bin`.** Without
   `install -d`, the `install` failed with `install: /usr/local/bin: No such
   file or directory`.
 
-The rc script for `halite_node` must already be in `/usr/local/etc/rc.d`. In
+The rc script for `halostat_node` must already be in `/usr/local/etc/rc.d`. In
 the run, the "image" put it there, with `install -d` for the directory. The
 script ends with `sysrc` and `service`. The rc script then prints `this node
 already holds a certificate`, because `enroll` ran first. This is harmless.
@@ -369,8 +369,8 @@ was run.
 > <host-a-ip>` and `hub_port: <port>`, on `host-b`. It ran in a transient
 > systemd unit (`systemd-run --wait --pipe`), which gives the script the kind
 > of environment that `cloud-final.service` gives user-data. The "image" was
-> `/opt/halite/halite-node` and the shipped `halite-node.service`. The node
-> enrolled (`enrolled: /etc/halite/pki/node/node.crt`), the script exited 0, and
+> `/opt/halostat/halostat-node` and the shipped `halostat-node.service`. The node
+> enrolled (`enrolled: /etc/halostat/pki/node/node.crt`), the script exited 0, and
 > the hub showed the token as spent and the node as `up`, answering
 > `test.ping`. **FreeBSD:** the script above, in a fresh 15.1 jail, from
 > `/etc/rc.local` at jail start, with `node_id: node1.lab.example.com` added
@@ -396,7 +396,7 @@ If you build machine images, **do not bake in**:
   identity, and the second to connect would displace the first);
 - a **long-lived token** (a token must expire within 24 hours; a baked-in one
   is a standing credential in every copy of the image);
-- a **pinned node ID** file (`/etc/halite/node_id`; `node_id_caching` writes
+- a **pinned node ID** file (`/etc/halostat/node_id`; `node_id_caching` writes
   it at first enrolment, and a copy would make every clone claim the same
   name).
 
@@ -409,10 +409,10 @@ at first boot. For an image meant to re-identify on every boot, turn
 On the hub:
 
 ```sh
-halite-hub keys list
-halite-hub runner manage.status
-halite-hub run web1.prod.example.com test.ping
-halite-hub run web1.prod.example.com grains.item os osrelease
+halostat-hub keys list
+halostat-hub runner manage.status
+halostat-hub run web1.prod.example.com test.ping
+halostat-hub run web1.prod.example.com grains.item os osrelease
 ```
 
 ```
@@ -428,7 +428,7 @@ True
 On the node:
 
 ```sh
-sudo halite-node doctor
+sudo halostat-node doctor
 ```
 
 and read it top to bottom; a node's doctor runs fourteen checks including
@@ -437,7 +437,7 @@ pillar compiles. Then **rehearse its highstate** from the hub and read the
 diff before you let anything change:
 
 ```sh
-halite-hub run web1.prod.example.com state.apply --test
+halostat-hub run web1.prod.example.com state.apply --test
 ```
 
 and, when you are satisfied, apply it. To have a node converge itself when
@@ -445,7 +445,7 @@ the agent starts, set `startup_states` in `node.yaml`.
 
 If your tree is new and the node matches no rule in the top file, the
 highstate is empty and the exit status is `2`: that is correct, not an error.
-Check with `halite-node state show_top`.
+Check with `halostat-node state show_top`.
 
 ## If it goes wrong
 
@@ -455,14 +455,14 @@ Check with `halite-node state show_top`.
 | `fetching the hub CA from …: connection refused` / timeout | The hub is down, a firewall blocks 4510, or the name is wrong | `nc -vz hub.example.com 4510` from the node |
 | A certificate error naming a host | The hub's certificate lacks the name the node dialled | Add it to the hub with `--names` ([chapter 30](30-install-hub.md)) |
 | `the hub presented 2 certificates and none matches the fingerprint this node pinned (…)` | The wrong fingerprint in `node.yaml`, or something is intercepting the connection | **Stop.** Re-obtain the fingerprint by an independent route before doing anything else |
-| Enrol stays pending forever | No operator has accepted; or in `token` mode the token was not accepted | `halite-hub keys list`; check `enrollment_mode` |
-| `--BLy… is not a flag of halite-node enroll` | The token began with `-` | `--token=SECRET` |
-| The node enrols and the agent exits at once | The enrolment was revoked (`this node's enrollment has been revoked`, or at a later start `the hub refused this node's certificate`), or `hub_tries` is reached | `journalctl -u halite-node`; the message names which. A revoked node that belongs in the fleet: delete its record with `halite-hub keys delete <id>`, then run `halite-node enroll --force`. Do not move `node.crt`. If you run `enroll --force` before you delete the record, the hub refuses it (see [chapter 37](37-certificates.md)) |
-| Connected, but `state.apply` says `no top file match` | The node ID matches no rule | `halite-node state show_top`; fix the target or the ID |
+| Enrol stays pending forever | No operator has accepted; or in `token` mode the token was not accepted | `halostat-hub keys list`; check `enrollment_mode` |
+| `--BLy… is not a flag of halostat-node enroll` | The token began with `-` | `--token=SECRET` |
+| The node enrols and the agent exits at once | The enrolment was revoked (`this node's enrollment has been revoked`, or at a later start `the hub refused this node's certificate`), or `hub_tries` is reached | `journalctl -u halostat-node`; the message names which. A revoked node that belongs in the fleet: delete its record with `halostat-hub keys delete <id>`, then run `halostat-node enroll --force`. Do not move `node.crt`. If you run `enroll --force` before you delete the record, the hub refuses it (see [chapter 37](37-certificates.md)) |
+| Connected, but `state.apply` says `no top file match` | The node ID matches no rule | `halostat-node state show_top`; fix the target or the ID |
 | `clock skew` in `doctor` | The clock is off | Fix NTP |
 | Two nodes keep displacing each other | They share an identity (cloned key or ID) | Revoke both; re-enrol each from a clean state |
 
-To **remove a node**: `halite-hub keys revoke <id> --reason …` first (it stops
+To **remove a node**: `halostat-hub keys revoke <id> --reason …` first (it stops
 the agent and ends its trust at once; started again, by its supervisor or a
 reboot, the agent is refused at the handshake and exits `1` at once rather
 than retrying), then `keys delete <id>` when you want

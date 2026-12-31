@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // `user.present` with `groups:` is reported, because it runs and means

@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // SPEC 31's Upgrade row, the halves that live in the hub.
@@ -22,7 +22,7 @@ import (
 // Salt requires its server upgraded first, because an agent there speaks
 // a protocol the server defines — master and minion in its own words. // lexicon:allow
 // That is twelve years of muscle memory for anyone arriving from it, and
-// it does not transfer: halite's wire is tolerant in *both* directions,
+// it does not transfer: halostat's wire is tolerant in *both* directions,
 // so neither order is forced.
 //
 //   - A newer hub talking to an older node: an unknown message type
@@ -149,7 +149,7 @@ func TestUpgradeUnknownRequestFieldsAreIgnored(t *testing.T) {
 	l.enrolled(t, "web1.example")
 	op := l.operator(t, "ed")
 
-	// A submit request as a newer halite would send it: everything this
+	// A submit request as a newer halostat would send it: everything this
 	// build knows, plus two things it does not.
 	body := map[string]any{
 		"target":              "*",
@@ -164,7 +164,7 @@ func TestUpgradeUnknownRequestFieldsAreIgnored(t *testing.T) {
 	}
 	var req transport.SubmitRequest
 	if err := json.Unmarshal(raw, &req); err != nil {
-		t.Fatalf("a request from a newer halite did not decode: %v", err)
+		t.Fatalf("a request from a newer halostat did not decode: %v", err)
 	}
 	res, err := op.Submit(context.Background(), req)
 	if err != nil {

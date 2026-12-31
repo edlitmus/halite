@@ -107,7 +107,7 @@ const quietDenials = 3
 //
 // One transient denial this cannot see: a file in the delete-pending
 // state, deleted while somebody still holds it, also refuses an open
-// with ERROR_ACCESS_DENIED. Nothing in halite deletes a file it is
+// with ERROR_ACCESS_DENIED. Nothing in halostat deletes a file it is
 // replacing, so it is reported at once rather than waited for.
 func heldOpen(path string) bool {
 	name, err := windows.UTF16PtrFromString(path)

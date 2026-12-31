@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // What a caller with no certificate reaches on the hub's port.
@@ -201,7 +201,7 @@ func TestACallerWithoutACertificateOverTheWire(t *testing.T) {
 		status, e, raw := ask(r.method, path, "{}")
 		switch r.handler {
 		case "health":
-			if status != http.StatusOK || !strings.HasPrefix(raw, "halite-hub ") {
+			if status != http.StatusOK || !strings.HasPrefix(raw, "halostat-hub ") {
 				t.Errorf("health: %d %q", status, raw)
 			}
 		case "enroll":

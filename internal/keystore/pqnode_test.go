@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // pqAuthority is an authority whose hub has both CAs, as `serve` makes them.
@@ -16,7 +16,7 @@ func pqAuthority(t *testing.T) (*Authority, *fakeRevoker, *pki.CASet) {
 	t.Helper()
 	a, rev := newAuthority(t)
 	files := pki.Files{Dir: t.TempDir()}
-	ca, err := files.CreateCA(pki.ECDSAP384, "halite enrollment CA", 365*24*time.Hour)
+	ca, err := files.CreateCA(pki.ECDSAP384, "halostat enrollment CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

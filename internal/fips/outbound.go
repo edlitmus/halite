@@ -10,7 +10,7 @@ import (
 // ApprovedGroups is the key exchange list for FIPS mode: the groups whose
 // every part is approved, SecP384r1MLKEM1024, ML-KEM-1024 and P-384 (SPEC
 // 27.4, DIVERGENCE 5.783). internal/transport gives it to every listener
-// and to halite's own clients; Client gives it to every connection halite
+// and to halostat's own clients; Client gives it to every connection halostat
 // makes to a server it does not run. One list, so that the two cannot
 // drift apart. A fresh slice each time, so a caller cannot edit it.
 func ApprovedGroups() []tls.CurveID {
@@ -18,7 +18,7 @@ func ApprovedGroups() []tls.CurveID {
 }
 
 // Client holds a configuration for an outbound connection to a server
-// halite does not run -- an LDAP directory, an identity provider, a mail
+// halostat does not run -- an LDAP directory, an identity provider, a mail
 // or syslog relay, a webhook, a remote source for file.managed, AWS -- to
 // the approved groups when this process is in FIPS mode, and leaves it
 // alone otherwise.
@@ -26,14 +26,14 @@ func ApprovedGroups() []tls.CurveID {
 // Before DIVERGENCE 5.796 these connections took Go's own FIPS list,
 // which still offers P-256, SecP256r1MLKEM768 and X25519MLKEM768, while
 // SPEC 27.4 said FIPS mode held key exchange to the approved groups. It
-// did, on halite's own listeners and nowhere else. The cost of holding
+// did, on halostat's own listeners and nowhere else. The cost of holding
 // them too is a third-party server that offers no P-384 and no
 // SecP384r1MLKEM1024: in FIPS mode it is refused, which is what was
 // chosen on 2026-12-07.
 //
 // Outside FIPS mode the list is not touched: the default build's
 // outbound connections are a separate question from this one, and a
-// third-party server is not halite's to configure.
+// third-party server is not halostat's to configure.
 //
 // TLS 1.2 stays allowed outbound. Group selection applies to its ECDHE as
 // it does to 1.3's key share.

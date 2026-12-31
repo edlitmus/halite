@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The sandbox is tested through a real child process, because the thing
@@ -24,7 +24,7 @@ import (
 // know which half of the test it is.
 
 func TestMain(m *testing.M) {
-	if os.Getenv("HALITE_RENDER_SANDBOX") == "1" {
+	if os.Getenv("HALOSTAT_RENDER_SANDBOX") == "1" {
 		// The live confinement test's probes, run as the child and
 		// reported on stderr before it serves; see probeAsChild.
 		probeAsChild(os.Args[1:])

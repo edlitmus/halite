@@ -1,0 +1,209 @@
+#!/bin/sh
+
+# PROVIDE: halostat_node
+# REQUIRE: LOGIN FILESYSTEMS
+# KEYWORD: shutdown
+#
+# halostat-node, the managed endpoint agent.
+#
+# Add to /etc/rc.conf to enable:
+#
+#   halostat_node_enable (bool):   Set to "NO" by default.
+#   halostat_node_config (str):    Configuration file.
+#                                Default /usr/local/etc/halostat/node.yaml
+#   halostat_node_flags (str):     Extra arguments to `halostat-node connect`.
+#   halostat_node_user (str):      Account to run as. Default root, because a
+#                                node applies state to the whole system; set
+#                                it to something else only if you know every
+#                                state in your tree can run unprivileged.
+#   halostat_node_enroll (bool):   Ask the hub for a certificate before
+#                                connecting, if this node has none. Default
+#                                "YES". A node that already holds one skips
+#                                straight through without touching the
+#                                network, so this costs nothing on a reboot
+#                                with the hub down.
+#   halostat_node_ca_file (str):   The hub CA to pin, for the first enrollment
+#                                only. Unnecessary once `hub_fingerprint` is
+#                                set in the configuration, or once the CA is
+#                                on disk.
+#   halostat_node_token (str):     A bootstrap token, for the token enrollment
+#                                mode of SPEC 7.3. Visible in the process
+#                                table, and in rc.conf, which is world-readable
+#                                by default; prefer halostat_node_token_file.
+#   halostat_node_token_file (str): A file holding the bootstrap token, read by
+#                                halostat_node_user. Keep it mode 0600.
+#
+# `connect` holds the subscribe stream open to the hub, runs the jobs
+# that arrive on it, and carries this node's beacons and schedule. It
+# reconnects on its own, with backoff, so an unreachable hub is not a
+# failure. A node with no hub is driven by `halostat-node state apply
+# --local` instead — see halostat_highstate for running that on a
+# schedule.
+
+. /etc/rc.subr
+
+name=halostat_node
+rcvar=halostat_node_enable
+desc="halostat node agent"
+
+load_rc_config $name
+
+: ${halostat_node_enable="NO"}
+: ${halostat_node_config="/usr/local/etc/halostat/node.yaml"}
+: ${halostat_node_flags=""}
+: ${halostat_node_user="root"}
+# rc.subr runs `$command $rc_flags $command_args`, and rc_flags is the value
+# of ${name}_flags. Here `command` is daemon(8), so an operator's
+# halostat_node_flags="--names hub.example.com" was handed to daemon, which
+# stopped with "unrecognized option", and the same value was also repeated at
+# the end of command_args. The documented knob therefore never worked: it
+# only "worked" while empty. The operator's value is moved to halostat_node_args,
+# which only command_args reads, and the variable rc.subr reads is emptied.
+# The knob keeps its name and its meaning. DIVERGENCE 5.283.
+halostat_node_args="${halostat_node_flags}"
+halostat_node_flags=""
+# The FIPS deployment of SPEC 27.4. Setting halostat_node_fips="YES" in
+# rc.conf runs the -fips artifact with FIPS mode stated rather than
+# inherited, so a GODEBUG in the environment cannot quietly turn it off.
+#
+# Named _binary and not _program: rc.subr reserves `${name}_program` and
+# uses it to replace `command`, so calling it that silently bypassed
+# daemon(8) and ran the binary with daemon's own flags as arguments.
+: ${halostat_node_enroll="YES"}
+: ${halostat_node_ca_file=""}
+: ${halostat_node_token=""}
+: ${halostat_node_token_file=""}
+: ${halostat_node_fips="NO"}
+if checkyesno halostat_node_fips; then
+	: ${halostat_node_binary="/usr/local/bin/halostat-node-fips"}
+	: ${halostat_node_env="GODEBUG=fips140=on"}
+else
+	: ${halostat_node_binary="/usr/local/bin/halostat-node"}
+	: ${halostat_node_env=""}
+fi
+
+pidfile="/var/run/halostat/${name}.pid"
+# The pid in that file is the program's, not daemon(8)'s: `-p` records the
+# child. rc.subr matches the pidfile's process against `procname`, which
+# defaults to `command` — so without this it looked for `daemon` at a pid
+# belonging to halostat-node , found nothing, and reported the
+# service as not running. `stop` and `restart` then did nothing at all.
+procname="${halostat_node_binary}"
+# The log is in /var/log itself, not in /var/log/halostat. That directory
+# belongs to the halostat account, the hub's and the API's, and root opening
+# a file there followed whatever link that account had put in its place:
+# root created, or appended to, any file the account named, at every start
+# (findings 118 and 119 of the 2026-12-10 audit, DIVERGENCE 5.933).
+logfile="/var/log/halostat-node.log"
+
+command="/usr/sbin/daemon"
+command_args="-c -f -p ${pidfile} -o ${logfile} \
+	${halostat_node_env:+env ${halostat_node_env}} ${halostat_node_binary} connect --config ${halostat_node_config} ${halostat_node_args}"
+
+required_files="${halostat_node_config}"
+start_precmd="halostat_node_prestart"
+
+halostat_node_prestart()
+{
+	# And a directory for the pidfile that the account can write. This
+	# runs as root; by the time daemon(8) runs, rc.subr has already
+	# dropped to halostat_node_user, so /var/run itself is not writable to
+	# it and the pidfile never appeared.
+	if [ ! -d /var/run/halostat ]; then
+		install -d -o "${halostat_node_user}" -m 0755 /var/run/halostat || return 1
+	fi
+
+	# The log file itself, created here as root and owned by the account
+	# rather than left to daemon(8). A log directory surviving an earlier
+	# install is usually root-owned, and this script deliberately leaves
+	# an existing one alone — so daemon, already dropped to
+	# halostat_node_user, could not create the file inside it and failed
+	# with `open: Permission denied`, naming no file at all.
+	#
+	# Created only when missing, so a restart never truncates the log,
+	# and given to the account either way. Taking ownership of the file
+	# this service writes is not the same as reaching into the
+	# operator's directory, which is left exactly as it is.
+	halostat_prepare_log "${logfile}" "${halostat_node_user}" || return 1
+	halostat_node_enrol || return 1
+	return 0
+}
+
+# halostat_node_enrol asks the hub for a certificate when this node has
+# none, so that a first boot is one command rather than two.
+#
+# `connect` refuses to start without a certificate — "this node is not
+# enrolled" — and it says so into the log rather than to whoever ran
+# `service halostat_node start`. Enrolling here puts the answer, and the
+# `keys accept` line that resolves it, on their terminal.
+#
+# Runs as halostat_node_user, not as root: enrollment writes this node's
+# private key, and key material owned by the wrong account is a node
+# that cannot read its own identity.
+halostat_node_enrol()
+{
+	checkyesno halostat_node_enroll || return 0
+
+	_flags="--config ${halostat_node_config}"
+	[ -n "${halostat_node_ca_file}" ] && _flags="${_flags} --ca-file ${halostat_node_ca_file}"
+	# `=`, not a space: a token is random base64 and begins with `-` about
+	# one time in 64, and after a space the CLI reads it as a flag.
+	[ -n "${halostat_node_token}" ] && _flags="${_flags} --token=${halostat_node_token}"
+	[ -n "${halostat_node_token_file}" ] && _flags="${_flags} --token-file ${halostat_node_token_file}"
+
+	if [ "${halostat_node_user}" = "root" ]; then
+		"${halostat_node_binary}" enroll ${_flags}
+	else
+		su -m "${halostat_node_user}" -c \
+			"sh -c '\"${halostat_node_binary}\" enroll ${_flags}'"
+	fi
+	_rc=$?
+
+	case ${_rc} in
+	0)
+		# Enrolled already, or enrolled just now.
+		return 0
+		;;
+	2)
+		# Waiting for an operator. Nothing is wrong and nothing has
+		# finished, and starting a node that cannot talk would hide
+		# both. `enroll` has already printed the `keys accept` line.
+		warn "halostat_node is not enrolled yet; accept it on the hub and start again"
+		return 1
+		;;
+	*)
+		warn "halostat_node could not enrol (exit ${_rc}); not starting"
+		return 1
+		;;
+	esac
+}
+
+# halostat_prepare_log LOGFILE USER creates the log file as root, owned by
+# USER, or gives an existing one to USER.
+#
+# The directory it is in may be writable by USER, so USER can put a
+# symbolic link where the log should be, pointing at /etc/passwd or
+# an rc.d script. `chown` follows a link, so root used to give that file
+# to USER at the next start: the service account became root (findings
+# 27 and 62 of the 2026-12-10 audit). A link, or anything that is not a
+# regular file, is refused, and `chown -h` changes a link that appears
+# after the check rather than what it points at.
+halostat_prepare_log()
+{
+	local logfile user
+	logfile="$1"
+	user="$2"
+	if [ -L "${logfile}" ] || { [ -e "${logfile}" ] && [ ! -f "${logfile}" ]; }; then
+		warn "${logfile} is a symbolic link or not a regular file; not starting." \
+		    "Remove it, and check who can write to $(dirname "${logfile}")."
+		return 1
+	fi
+	if [ ! -e "${logfile}" ]; then
+		install -o "${user}" -m 0640 /dev/null "${logfile}" || return 1
+	else
+		chown -h "${user}" "${logfile}" || return 1
+	fi
+	return 0
+}
+
+run_rc_command "$1"

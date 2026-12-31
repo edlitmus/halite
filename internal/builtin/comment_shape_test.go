@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/states"
+	"github.com/halostat/halostat/internal/states"
 )
 
 // No state's comment may open with a lower-case English word.

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The block encoder is held to PyYAML's `safe_dump`, for the same reason
@@ -67,7 +67,7 @@ func TestBlockEncodingMatchesPyYAML(t *testing.T) {
 		}
 		got := strings.TrimRight(Encode(toValue(decoded), EncodeOptions{}), "\n")
 		if got != want[i] {
-			t.Errorf("%s\n  halite:\n%s\n  PyYAML:\n%s",
+			t.Errorf("%s\n  halostat:\n%s\n  PyYAML:\n%s",
 				src, indentForDiff(got), indentForDiff(want[i]))
 		}
 	}
@@ -123,18 +123,18 @@ func indentForDiff(s string) string {
 // differential does.
 func pyyamlDump(t *testing.T, corpus []string) []string {
 	t.Helper()
-	python := os.Getenv("HALITE_PYYAML_PYTHON")
+	python := os.Getenv("HALOSTAT_PYYAML_PYTHON")
 	if python == "" {
 		python = "python3"
 	}
 	path, err := exec.LookPath(python)
 	if err != nil {
 		t.Skipf("PyYAML differential skipped: %s not found. "+
-			"Set HALITE_PYYAML_PYTHON to an interpreter with PyYAML installed.", python)
+			"Set HALOSTAT_PYYAML_PYTHON to an interpreter with PyYAML installed.", python)
 	}
 	if out, err := exec.Command(path, "-c", "import yaml").CombinedOutput(); err != nil {
 		t.Skipf("PyYAML differential skipped: %s has no PyYAML (%s). "+
-			"Set HALITE_PYYAML_PYTHON to an interpreter that does.", path, strings.TrimSpace(string(out)))
+			"Set HALOSTAT_PYYAML_PYTHON to an interpreter that does.", path, strings.TrimSpace(string(out)))
 	}
 
 	values := make([]any, len(corpus))

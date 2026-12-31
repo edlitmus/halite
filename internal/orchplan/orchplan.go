@@ -41,8 +41,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/jobsign"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/jobsign"
 )
 
 // Schema is the plan's format, and the only one this build reads.

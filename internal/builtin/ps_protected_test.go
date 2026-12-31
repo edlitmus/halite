@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // psProtectedCtx is a node whose process table is the one given and whose
@@ -30,7 +30,7 @@ func psProtectedCtx(t *testing.T) (*exec.Context, *exec.RecordingRunner) {
 	table := strings.Join([]string{
 		"  PID  PPID USER %CPU %MEM  RSS    VSZ STAT COMMAND",
 		"    1     0 root  0.0  0.1 1234  56789 Ss   /sbin/init",
-		fmt.Sprintf("%5d     1 root  0.0  0.1 1234  56789 Ssl  /usr/local/bin/halite-node", os.Getpid()),
+		fmt.Sprintf("%5d     1 root  0.0  0.1 1234  56789 Ssl  /usr/local/bin/halostat-node", os.Getpid()),
 		"  900     1 www   0.0  0.1 1234  56789 S    nginx: worker process",
 	}, "\n")
 	r := &exec.RecordingRunner{Default: exec.Result{Stdout: table}}

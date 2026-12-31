@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // keyParams are the algorithm arguments every key-producing function
@@ -40,10 +40,10 @@ func x509KeyParams() []signature.Param {
 // `keysize` and `curve` appear nowhere in it, and create_ca_signed_cert
 // takes no key argument at all. So a tree writing `bits:` to
 // `tls.create_ca` and `keysize:` to `x509.private_key_managed` is writing
-// correct Salt both times, and halite has to answer to both. Spelling
+// correct Salt both times, and halostat has to answer to both. Spelling
 // these two the same would make one of them wrong.
 //
-// `algorithm` and `curve` are halite's own, for the EC keys Salt's tls
+// `algorithm` and `curve` are halostat's own, for the EC keys Salt's tls
 // cannot make at all.
 func tlsKeyParams() []signature.Param {
 	return []signature.Param{
@@ -90,7 +90,7 @@ func tlsKeySpecFrom(args *value.Map) (keySpec, error) {
 		case "p521":
 			keysize = 521
 		default:
-			return keySpec{}, fmt.Errorf("unknown curve %q; halite generates p384 and p521",
+			return keySpec{}, fmt.Errorf("unknown curve %q; halostat generates p384 and p521",
 				states.Str(args, "curve", ""))
 		}
 	}

@@ -79,7 +79,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 func main() {
@@ -252,7 +252,7 @@ func bridgeCommandName(module string) string {
 	if name == "" {
 		name = "extension"
 	}
-	return "halite-ext-" + name
+	return "halostat-ext-" + name
 }
 
 // Skeletons generates a bridge for every custom module in a report,

@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // linuxOnly is the restriction a module carries when the thing it
@@ -308,7 +308,7 @@ func apparmorStatus(c *exec.Context) (*value.Map, error) {
 // The success answer, by contrast, is one thing, captured on that same
 // runner once its tree was cleaned: exit 0, and on stdout
 //
-//	Can't find halite-probe-does-not-exist in the system path list. ...
+//	Can't find halostat-probe-does-not-exist in the system path list. ...
 //
 // So that is what is matched, and anything else is a no. An answer this
 // module does not recognise is reported as one — the wrong way to fail
@@ -345,7 +345,7 @@ func apparmorToolsUsable(c *exec.Context) (bool, string) {
 
 // apparmorProbeProfile is a name no machine has, used to ask the tools
 // whether they work without changing anything.
-const apparmorProbeProfile = "halite-probe-does-not-exist"
+const apparmorProbeProfile = "halostat-probe-does-not-exist"
 
 // apparmorNotFound is how the aa-* tools begin their answer about a name
 // they cannot find — on stdout, with exit status 0. Captured from

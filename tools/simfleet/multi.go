@@ -11,10 +11,10 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A fleet larger than one driver host can hold is several `run
@@ -51,9 +51,9 @@ func submitCmd(args []string) error {
 	serverName := fs.String("server-name", "localhost", "the name to verify in the hub's certificate")
 	prefix := fs.String("prefix", "sim", "the node id prefix setup used")
 	targetFlag := fs.String("target", "", "the target glob (default: PREFIX-*); `r*` is every relay's nodes in a `setup-relays` topology")
-	kind := fs.String("target-kind", "", "how the hub reads -target: grain, list, pcre, compound... as `halite-hub run` names them (default: a glob)")
+	kind := fs.String("target-kind", "", "how the hub reads -target: grain, list, pcre, compound... as `halostat-hub run` names them (default: a glob)")
 	fun := fs.String("fun", "test.ping", "the function to send to every simulated node")
-	offline := fs.String("offline", "", "the job's policy for a matched node that is not connected: skip (the hub's default), queue, or require, as `halite-hub run --offline`")
+	offline := fs.String("offline", "", "the job's policy for a matched node that is not connected: skip (the hub's default), queue, or require, as `halostat-hub run --offline`")
 	out := fs.String("out", "", "write when the job was sent and accepted, as JSON, here")
 	batch := addBatchFlags(fs)
 	admitted := fs.Int("admitted", 0, "first wait until the hub has admitted this many nodes (0: send at once); see `simfleet wait`")

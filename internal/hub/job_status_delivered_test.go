@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // `delivered` is an attempt, not an arrival, and the documentation now says

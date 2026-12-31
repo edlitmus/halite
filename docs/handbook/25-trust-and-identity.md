@@ -2,9 +2,9 @@
 
 <!-- abstract: How a node proves who it is: the enrollment CA, fingerprint pinning, manual and token enrollment, certificate lifetimes and renewal, revocation, and what each key protects. -->
 <!-- kind: concept -->
-<!-- index: enrollment; PKI; certificate authority; CA; fingerprint; hub_fingerprint; pinning; keys accept; keys reject; keys revoke; keys delete; keys list; keys show; bootstrap token; keys token create; enrollment_mode; token enrollment; renewal; halite-node renew; certificate_lifetime; CRL; export-crl; node identity; operator certificate; keys operator create; node ID; ca.key; trust on first use -->
+<!-- index: enrollment; PKI; certificate authority; CA; fingerprint; hub_fingerprint; pinning; keys accept; keys reject; keys revoke; keys delete; keys list; keys show; bootstrap token; keys token create; enrollment_mode; token enrollment; renewal; halostat-node renew; certificate_lifetime; CRL; export-crl; node identity; operator certificate; keys operator create; node ID; ca.key; trust on first use -->
 
-Everything in halite that matters rests on one question: *is this really
+Everything in halostat that matters rests on one question: *is this really
 the node (or the hub, or the operator) it says it is?* This chapter is how
 that question is answered, what the answer is worth, and how you operate it.
 
@@ -49,11 +49,11 @@ A node that has never seen the hub faces the oldest problem in secure
 communication: it needs to trust the hub's CA, and it has nothing yet to
 base that trust on.
 
-halite's answer is a **fingerprint**: the SHA-256 digest of the CA
+halostat's answer is a **fingerprint**: the SHA-256 digest of the CA
 certificate. You obtain it from the hub:
 
 ```sh
-halite-hub keys fingerprint
+halostat-hub keys fingerprint
 ```
 
 ```
@@ -67,7 +67,7 @@ holds it. A node **will not enrol without one**, whichever way it is later
 admitted:
 
 ```
-halite: this node needs `hub_fingerprint` to enrol. Take it from `halite-hub keys fingerprint`
+halostat: this node needs `hub_fingerprint` to enrol. Take it from `halostat-hub keys fingerprint`
 on the hub and set it in the configuration, or pass --hub-fingerprint. It is what proves the CA
 is the right one, so there is no enrolling without it
 ```
@@ -95,7 +95,7 @@ Two ways in. They differ in who says yes.
 
 ```sh
 # on the node
-halite-node enroll --hub hub.example.com --hub-fingerprint '3e:3e:f8:89:…'
+halostat-node enroll --hub hub.example.com --hub-fingerprint '3e:3e:f8:89:…'
 ```
 
 ```
@@ -104,7 +104,7 @@ fingerprint cd:6e:55:75:a9:0e:80:9b:75:1b:d5:5b:e6:6e:2c:82:37:df:f8:67:b9:6b:ae
 hub         https://127.0.0.1:14510
 
 the request is waiting for an operator to accept it.
-on the hub: halite-hub keys accept web1.lab
+on the hub: halostat-hub keys accept web1.lab
 run this again, or pass --wait, once it has been accepted.
 ```
 
@@ -113,7 +113,7 @@ fingerprint** and exited with status `2`: *pending*, neither success nor
 failure. On the hub:
 
 ```sh
-halite-hub keys list
+halostat-hub keys list
 ```
 
 ```
@@ -126,14 +126,14 @@ network the enrolment travelled over** (the node's console, a ticket, a
 shell on the machine) and accepts:
 
 ```sh
-halite-hub keys accept web1.lab
+halostat-hub keys accept web1.lab
 ```
 
 ```
 accepted web1.lab (cd:6e:55:…), expires 2027-01-09T18:24:45Z
 ```
 
-On the node, `halite-node enroll` again collects the certificate:
+On the node, `halostat-node enroll` again collects the certificate:
 
 ```
 enrolled: …/pki/node/node.crt
@@ -167,7 +167,7 @@ With `--wait`, the node waits as long as the hub asks and tries again.
 Machines behind one NAT address share a budget. A manual-mode rollout of
 more than 32 of them from one address takes ten seconds for each one after
 the 32nd, unless you raise the limit for the rollout. The hub counts these
-refusals as `halite_hub_enrollments_total{result="rate_limited"}` and does
+refusals as `halostat_hub_enrollments_total{result="rate_limited"}` and does
 not log each one.
 
 ### By token (for machines nobody is watching)
@@ -177,7 +177,7 @@ admits a node without one:
 
 ```sh
 # on the hub: first, enrollment_mode: token in hub.yaml (a restart)
-halite-hub keys token create --ttl 1h --nodes '*.lab'
+halostat-hub keys token create --ttl 1h --nodes '*.lab'
 ```
 
 ```
@@ -192,7 +192,7 @@ The hub stores only a digest: this is the only time the token is shown.
 
 ```sh
 # on the node
-halite-node enroll --hub-fingerprint 'ab:cd:…' --token='hbt_TMAADLkJ…'
+halostat-node enroll --hub-fingerprint 'ab:cd:…' --token='hbt_TMAADLkJ…'
 ```
 
 ```
@@ -221,12 +221,12 @@ Properties of a token, all deliberate:
 > `--token=SECRET` with an equals sign. A token minted by a hub before
 > ledger 5.674 is bare base64 and can begin with a hyphen, and
 > `--token -abc…` is then read as a flag
-> (`--BLy… is not a flag of halite-node enroll`); `--token=-abc…` is read
+> (`--BLy… is not a flag of halostat-node enroll`); `--token=-abc…` is read
 > correctly. A hub from 5.674 on mints tokens that begin with `hbt_`,
 > which are read either way. Both are in the ledger.
 
 `--token` puts the secret in the process table, where every account on the
-node can read it. `halite-node enroll --token-file <path>` reads the token
+node can read it. `halostat-node enroll --token-file <path>` reads the token
 from a file instead. It warns if other accounts can read that file. Give one
 of the two, not both.
 
@@ -250,7 +250,7 @@ from anything the node says in a request, which is why a node cannot ask
 for another node's pillar or publish into another node's mine.
 
 The ID is chosen once and then fixed ([chapter 8](08-grains.md)): the
-configuration file's `node_id`, `HALITE_NODE_ID`, the pinned file, a cloud
+configuration file's `node_id`, `HALOSTAT_NODE_ID`, the pinned file, a cloud
 instance ID, the FQDN, the host name, in that order. After enrolment it is
 written down (`node_id_caching`, on by default) so a DHCP lease change or a
 cloud rename cannot turn one machine into two.
@@ -267,24 +267,24 @@ case (`node_id_lowercase`), since targeting is case-sensitive.
 | A node's | 90 days (`certificate_lifetime`, default `2160h`) | By the node, at half its life, with a new key, automatically |
 | The hub's serving certificate | the same | By the hub, at half its life, **without a restart** |
 | An operator's | 30 days (`keys operator create --lifetime`) | Re-issue by an operator. Give a scraper or an automation identity a long one on purpose. |
-| `halite-api`'s certificates | set by whoever makes them | The example tree renews them; see [chapter 32](32-install-api.md) |
-| The enrollment CA | ten years | **Not renewed, but rotated:** `halite-hub keys rotate-ca` replaces it without any node enrolling again. `halite-hub doctor` warns 30 days before it expires. |
+| `halostat-api`'s certificates | set by whoever makes them | The example tree renews them; see [chapter 32](32-install-api.md) |
+| The enrollment CA | ten years | **Not renewed, but rotated:** `halostat-hub keys rotate-ca` replaces it without any node enrolling again. `halostat-hub doctor` warns 30 days before it expires. |
 
-**Renewal** is hands-off. A running `halite-node connect` checks its
+**Renewal** is hands-off. A running `halostat-node connect` checks its
 certificate when it starts and every twentieth of its life after (hourly for
 the default), and once it is past halfway it asks for a new one with a fresh
 key, presenting the old certificate as proof. The hub revokes the old serial
 and the node reconnects on the new certificate within a second. A failed
 renewal is a warning, tried again at the next check; the old certificate
-keeps working until it expires, and `halite-node doctor` warns two weeks
+keeps working until it expires, and `halostat-node doctor` warns two weeks
 ahead. The previous key is kept beside the new one as
 `node.key.renewed.<UTC time>`, in case the new identity turns out to be bad,
 and removed after the next successful renewal.
 
-A node that is not running `connect` is **not** renewed. `halite-node renew`
+A node that is not running `connect` is **not** renewed. `halostat-node renew`
 does it by hand; before the halfway point it says so and changes nothing, so
 a nightly `renew` in cron is safe for machines that only ever run `--local`.
-`halite-node renew --force` renews before then, which is how to rotate a key
+`halostat-node renew --force` renews before then, which is how to rotate a key
 you think has leaked.
 
 The hub bounds how often one node may renew. It keeps every serial a renewal
@@ -293,20 +293,20 @@ while a node already has eight of them. A node on schedule never has more
 than two, so the limit leaves room for six early rotations inside one
 certificate's life. A refused node keeps its certificate, which still works,
 and can renew again as the oldest replaced certificate expires. To clear the
-limit at once and keep the node's certificate, run `halite-hub keys
-reset-renewals <node>`; or delete the node (`halite-hub keys delete`) and
+limit at once and keep the node's certificate, run `halostat-hub keys
+reset-renewals <node>`; or delete the node (`halostat-hub keys delete`) and
 enroll it again, which is a new identity. Revoking it does not help, because a revoked node is never issued
 another certificate. A renewal whose request is larger than 16 KiB is
 refused, as an enrollment's is.
 
 Because certificates carry validity dates, **clocks matter**. A node whose
-clock is far from the hub's cannot complete a handshake; `halite-node
+clock is far from the hub's cannot complete a handshake; `halostat-node
 doctor` reports skew against the hub.
 
 ## Revocation
 
 ```sh
-halite-hub keys revoke web2.lab --reason "decommissioned"
+halostat-hub keys revoke web2.lab --reason "decommissioned"
 ```
 
 ```
@@ -346,7 +346,7 @@ Related commands:
 | `keys delete <node>...` | Forget a node entirely. Its certificates stay refused until they expire, kept under `keys/deleted/` in the key store, so deleting a record can never leave a live certificate. |
 | `keys reset-renewals <node> [--reason <text>] [--dry-run]` | Give a node at the renewal limit its 8 renewals back without enrolling it again. The replaced serials stay denied and on the CRL until they expire, and the reset is recorded. |
 | `keys resets [<node>]` | List the renewal resets: when, which node, which OS account ran it, why, and which serials moved. |
-| `keys export-crl [--out <path>]` | Write a signed revocation list for anything outside halite that wants one. It lists every certificate the hub refuses (revoked, replaced by a renewal, or belonging to a deleted node), and its number only rises. |
+| `keys export-crl [--out <path>]` | Write a signed revocation list for anything outside halostat that wants one. It lists every certificate the hub refuses (revoked, replaced by a renewal, or belonging to a deleted node), and its number only rises. |
 
 To bring a revoked or lost node back: delete its record, make a new token (or
 repeat the manual enrolment), and enrol it again from a new key.
@@ -361,8 +361,8 @@ repeat the manual enrolment), and enrol it again from a new key.
 People and automation prove themselves with an **operator certificate**:
 
 ```sh
-halite-hub keys operator create ed --admin
-halite-hub keys operator create ci-pipeline --lifetime 8760h
+halostat-hub keys operator create ed --admin
+halostat-hub keys operator create ci-pipeline --lifetime 8760h
 ```
 
 Each writes a certificate and key (`operator-<name>.crt`, `.key`) in the
@@ -386,7 +386,7 @@ file like a password: it can act as that operator until it expires.
 - **Approval by habit.** Manual enrolment is only as strong as the operator
   who actually compares fingerprints.
 - **The CA lasts ten years, and rotating it is a procedure, not a
-  restart.** `halite-hub keys rotate-ca` has three phases, `begin`,
+  restart.** `halostat-hub keys rotate-ca` has three phases, `begin`,
   `switch` and `finish`, with `status` between them, and no node enrolls
   again (the operations guide, "Rotating the enrollment CA"). Know the
   date. Between `begin` and `finish`, `ca.crt` holds the old CA and the

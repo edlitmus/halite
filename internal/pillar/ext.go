@@ -3,7 +3,7 @@ package pillar
 import (
 	"context"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // External pillar, SPEC section 12.7.

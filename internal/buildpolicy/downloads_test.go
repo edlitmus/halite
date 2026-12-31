@@ -149,7 +149,7 @@ func TestTheSaltdiffImagePinsEveryReleaseItRuns(t *testing.T) {
 	want = append(want, def[1])
 	for _, v := range want {
 		// Salt 3006 and 3007 are not run (DIVERGENCE 5.774): the gate
-		// compares halite with the Salt it replaces, and those releases
+		// compares halostat with the Salt it replaces, and those releases
 		// are no longer in use. This is what keeps one from coming back
 		// into the matrix or the default.
 		if !strings.HasPrefix(v, "3008.") {

@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The `pkg` module's **apk** provider, driven against a real apk.
@@ -32,7 +32,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1` and root, plus an `apk` to drive. The lab's
+// `HALOSTAT_SYSTEM_LIVE=1` and root, plus an `apk` to drive. The lab's
 // Alpine row is where that is true (`make lab-up
 // LAB_DISTROS='["alpine"]'`, then `make lab-test`).
 

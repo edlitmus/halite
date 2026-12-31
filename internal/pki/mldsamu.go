@@ -17,7 +17,7 @@ const MLDSAMuSize = 64
 //	μ  = SHAKE256(tr || 0x00 || 0x00 || message, 64)
 //
 // where 0x00 0x00 is M' 's prefix: the domain byte of pure ML-DSA (not
-// HashML-DSA, which is 0x01 and is not what halite signs), and a context
+// HashML-DSA, which is 0x01 and is not what halostat signs), and a context
 // of length zero. A signature made over μ is byte for byte the one made
 // over the message itself, which is the point: a signer that holds the
 // key somewhere that will not take a long message -- AWS KMS takes 4 KB
@@ -60,7 +60,7 @@ func NewMLDSAMu(pub *mldsa.PublicKey) (*MLDSAMuHash, error) {
 		return nil, errors.New("computing ML-DSA μ needs the public key")
 	}
 	if !IsMLDSA87(pub) {
-		return nil, errors.New("the key is " + pub.Parameters().String() + ", and halite signs with ML-DSA-87 only")
+		return nil, errors.New("the key is " + pub.Parameters().String() + ", and halostat signs with ML-DSA-87 only")
 	}
 	tr := sha3.SumSHAKE256(pub.Bytes(), 64)
 	h := sha3.NewSHAKE256()

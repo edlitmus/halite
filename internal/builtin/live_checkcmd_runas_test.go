@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **A checker run as another account can still read its private file**
@@ -19,8 +19,8 @@ import (
 // root, with a TMPDIR nobody cannot enter, as macOS gives and a node
 // started under sudo inherits.
 func TestLiveCheckCmdRunsAsAnotherAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1; this runs a checker as another account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1; this runs a checker as another account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("running a checker as another account needs root; run it under sudo")

@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `reactor.test` judges a caller reaction against the node that would fire it.
@@ -25,7 +25,7 @@ func TestReactorTestAndTheReactorAgreeOnACallerReaction(t *testing.T) {
 		"restart.sls": "restart_it:\n  caller.service.restart:\n    - arg:\n      - nginx\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/restart.sls']
     principal: 'reactor:heal'
 `)
@@ -55,7 +55,7 @@ bindings:
 
 	// What the preview says.
 	res, err := op.Runner(context.Background(), runnerRequest("reactor.test", map[string]any{
-		"tag":  "halite/beacon/web1.example/inotify/etc/nginx",
+		"tag":  "halostat/beacon/web1.example/inotify/etc/nginx",
 		"node": "web1.example",
 		"data": map[string]any{"id": "web1.example"},
 	}))
@@ -78,7 +78,7 @@ bindings:
 	defer cancel()
 	r.start(ctx)
 	r.Offer(&eventbus.Event{
-		Tag: "halite/beacon/web1.example/inotify/etc/nginx", Node: "web1.example",
+		Tag: "halostat/beacon/web1.example/inotify/etc/nginx", Node: "web1.example",
 		Data: map[string]any{"id": "web1.example"},
 	})
 	var did []ReactionResult
@@ -104,7 +104,7 @@ func TestReactorTestSaysWhatItCannotKnowAboutACallerReaction(t *testing.T) {
 		"restart.sls": "restart_it:\n  caller.service.restart:\n    - arg:\n      - nginx\n",
 	}, `
 reactor:
-  - tag: 'halite/beacon/**'
+  - tag: 'halostat/beacon/**'
     sls: ['$DIR/restart.sls']
     principal: 'reactor:heal'
 `)
@@ -133,7 +133,7 @@ bindings:
 
 	plan := func(node string) string {
 		t.Helper()
-		args := map[string]any{"tag": "halite/beacon/x/y"}
+		args := map[string]any{"tag": "halostat/beacon/x/y"}
 		if node != "" {
 			args["node"] = node
 		}

@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/ldap"
+	"github.com/halostat/halostat/internal/ldap"
 )
 
 // ldapLab is an API with a directory behind it.
@@ -36,7 +36,7 @@ bindings:
 	cfg := ldap.Config{
 		Address: dir.Address(), TLS: ldap.TLSLDAPS, CAFile: dir.CAFile(),
 		ServerName:        "127.0.0.1",
-		BindDN:            "cn=halite,ou=services,dc=example,dc=com",
+		BindDN:            "cn=halostat,ou=services,dc=example,dc=com",
 		BindPassword:      "service-pw",
 		UserBaseDN:        "ou=people,dc=example,dc=com",
 		UserFilter:        "(uid=%s)",
@@ -132,8 +132,8 @@ func TestLDAPAttemptsAreCounted(t *testing.T) {
 	token := l.login(t, "ed", "hunter2").Token
 	_, body := l.get(t, PathMetrics, token)
 	for _, want := range []string{
-		`halite_auth_attempts_total{method="ldap",result="accepted"} 1`,
-		`halite_auth_attempts_total{method="ldap",result="refused"} 1`,
+		`halostat_auth_attempts_total{method="ldap",result="accepted"} 1`,
+		`halostat_auth_attempts_total{method="ldap",result="refused"} 1`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the exposition is missing %q:\n%s", want, section(body, "auth_attempts"))

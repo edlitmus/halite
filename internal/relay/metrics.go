@@ -1,6 +1,6 @@
 package relay
 
-import "github.com/edlitmus/halite/internal/metrics"
+import "github.com/halostat/halostat/internal/metrics"
 
 // Register declares this relay's families on a registry.
 //
@@ -13,27 +13,27 @@ func (r *Relay) Register(reg *metrics.Registry) {
 	if reg == nil {
 		return
 	}
-	r.returnsUp = reg.Counter("halite_relay_returns_forwarded_total",
+	r.returnsUp = reg.Counter("halostat_relay_returns_forwarded_total",
 		"Subordinate returns handed to the upstream, by outcome.", "result")
-	r.eventsUp = reg.Counter("halite_relay_events_forwarded_total",
+	r.eventsUp = reg.Counter("halostat_relay_events_forwarded_total",
 		"Events forwarded upstream because their tag matched relay_event_tags.")
 
-	reg.GaugeFunc("halite_relay_spool_entries",
+	reg.GaugeFunc("halostat_relay_spool_entries",
 		"Returns waiting for an upstream that could not take them.", func() float64 {
 			return float64(r.spool.Count())
 		})
-	reg.GaugeFunc("halite_relay_spool_dropped_total",
+	reg.GaugeFunc("halostat_relay_spool_dropped_total",
 		"Returns the spool refused because it was full.", func() float64 {
 			return float64(r.spool.Dropped())
 		})
-	reg.GaugeFunc("halite_relay_upstream_connected",
+	reg.GaugeFunc("halostat_relay_upstream_connected",
 		"1 when the upstream stream is open.", func() float64 {
 			if r.isConnected() {
 				return 1
 			}
 			return 0
 		})
-	reg.GaugeFunc("halite_relay_subordinates",
+	reg.GaugeFunc("halostat_relay_subordinates",
 		"Nodes this relay proxies for.", func() float64 {
 			return float64(len(r.fleet().Connected()))
 		})

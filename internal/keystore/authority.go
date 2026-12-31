@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // DefaultLifetime is SPEC 7.4's ninety days.
@@ -141,7 +141,7 @@ func (a *Authority) ReloadCAs() (*pki.CASet, bool, error) {
 }
 
 // MaxCSRBytes bounds the PEM CSR Enroll will read. A node's CSR here is
-// an ECDSA key, a subject and one SAN, and halite-node's are about 500
+// an ECDSA key, a subject and one SAN, and halostat-node's are about 500
 // bytes at P-256 and 600 at P-384; 16 KiB leaves room for a CSR another
 // tool made and none for the 8 MiB extension issue 321's M-06 stored.
 //
@@ -174,7 +174,7 @@ func checkCSRSize(csrPEM []byte) error {
 // The other bound on offer was a floor on when a renewal may come, at
 // the certificate's half-life, as pki.DueForRenewal has the node do. It
 // is the wrong one, because it strands exactly the node that most needs
-// to renew: `halite-node renew --force` exists to rotate a key before
+// to renew: `halostat-node renew --force` exists to rotate a key before
 // it is due, after a compromise, and a floor would have refused that for
 // up to 45 days, leaving the leaked key working for the whole of them.
 // A count does not care when a renewal comes, only how many are still
@@ -189,9 +189,9 @@ func checkCSRSize(csrPEM []byte) error {
 // record) and off the CRL at once, which is how a leaked key gets back in.
 // A refused node keeps the certificate it has, which still works; the
 // refusal lifts as the oldest superseded one expires, and an operator
-// who cannot wait runs `halite-hub keys reset-renewals`, which moves the
+// who cannot wait runs `halostat-hub keys reset-renewals`, which moves the
 // counted serials to the deleted certificates and records that it did
-// (Authority.ResetRenewals), or deletes the key (`halite-hub keys
+// (Authority.ResetRenewals), or deletes the key (`halostat-hub keys
 // delete`, which keeps every live serial denied as a tombstone) and
 // enrolls the node again. Revoking does not do it: a revoked record is
 // never issued to again.
@@ -218,7 +218,7 @@ func liveSuperseded(rec *Record, now time.Time) int {
 // serial it replaced, so at the default lifetime that date falls minutes
 // before the certificate it holds expires, not weeks. DIVERGENCE 5.841.
 func whenRenewalIsAllowed(rec *Record, now time.Time) string {
-	const wayOut = "run `halite-hub keys reset-renewals`, which keeps the certificate, or delete the key, `halite-hub keys delete`, and enroll again"
+	const wayOut = "run `halostat-hub keys reset-renewals`, which keeps the certificate, or delete the key, `halostat-hub keys delete`, and enroll again"
 	var expiries []time.Time
 	for _, s := range rec.Superseded {
 		if s.Live(now) && !s.Asked && !s.PQ {
@@ -573,7 +573,7 @@ func (a *Authority) roomForPending() error {
 		return err
 	}
 	if n >= a.maxPending() {
-		return fmt.Errorf("%w: %d enrollment requests are already pending, which is the limit; accept or reject some (`halite-hub keys list --state pending`)",
+		return fmt.Errorf("%w: %d enrollment requests are already pending, which is the limit; accept or reject some (`halostat-hub keys list --state pending`)",
 			ErrRefused, n)
 	}
 	return nil

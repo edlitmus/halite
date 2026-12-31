@@ -4,11 +4,11 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // registerGrainsStates adds the grains state module of SPEC 15.5.
@@ -387,7 +387,7 @@ func heldGrains(c *exec.Context) (*value.Map, error) {
 // the configuration, `grains.d`, and then **the static grains file** -- which
 // SPEC section 14.2 says is "merged last so it can override", and means it.
 //
-// So on a node whose `/etc/halite/grains` names the grain, the value went
+// So on a node whose `/etc/halostat/grains` names the grain, the value went
 // where the old one still wins. Measured: the state reported
 // "role was set to web" on run one, run two, and every run after, with the
 // grain still `db` throughout. A state that cannot converge is worse than one
@@ -406,7 +406,7 @@ func heldGrains(c *exec.Context) (*value.Map, error) {
 // operator's to make.
 //
 // SPEC 14.2 also says runtime grain changes are "persisted to
-// `/etc/halite/grains`" -- the static file, the one that wins. This build
+// `/etc/halostat/grains`" -- the static file, the one that wins. This build
 // persists them to `grains.d/99-runtime.yaml` instead, deliberately, so as
 // never to rewrite the operator's file. That divergence is what makes this
 // reachable at all, and resolving it is a decision rather than a fix; see

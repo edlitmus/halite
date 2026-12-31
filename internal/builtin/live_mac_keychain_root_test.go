@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `mac_keychain`'s writes, driven against the real `security` on this
@@ -40,12 +40,12 @@ import (
 // # What it touches
 //
 // A keychain file and a certificate under `t.TempDir()`, and — in the
-// root test only — one certificate named `halite-selftest-<pid>` in
+// root test only — one certificate named `halostat-selftest-<pid>` in
 // `/Library/Keychains/System.keychain`, imported and removed. It is
 // self-signed and is given no trust settings, so at no point does this
 // Mac trust anything new.
 
-const macKeychainTestPassword = "halite-selftest-p12"
+const macKeychainTestPassword = "halostat-selftest-p12"
 
 // macKeychainSelfSigned writes a throwaway PKCS#12 and returns its path
 // and the friendly name inside it.
@@ -81,15 +81,15 @@ func macKeychainSelfSigned(t *testing.T, c *exec.Context, dir, name string) stri
 
 func macKeychainLive(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to import a certificate on this Mac")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to import a certificate on this Mac")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_keychain is macOS's, and this is %s", runtime.GOOS)
 	}
 	c := realCtx(t)
 	if c.Which("security") == "" {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and there is no `security`; this is not a Mac")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and there is no `security`; this is not a Mac")
 	}
 	return c
 }
@@ -100,12 +100,12 @@ func TestLiveMacKeychainRoundTripsAThrowawayKeychain(t *testing.T) {
 	c := macKeychainLive(t)
 
 	dir := t.TempDir()
-	name := "halite-selftest-throwaway"
+	name := "halostat-selftest-throwaway"
 	p12 := macKeychainSelfSigned(t, c, dir, name)
-	keychain := filepath.Join(dir, "halite-selftest.keychain-db")
+	keychain := filepath.Join(dir, "halostat-selftest.keychain-db")
 
 	res, err := c.Run(exec.Command{
-		Argv:           []string{"security", "create-keychain", "-p", "halite-selftest-kc", keychain},
+		Argv:           []string{"security", "create-keychain", "-p", "halostat-selftest-kc", keychain},
 		IgnoreExitCode: true,
 	})
 	if err != nil || res.Code != 0 {
@@ -187,7 +187,7 @@ func TestLiveMacKeychainImportsIntoTheSystemKeychain(t *testing.T) {
 
 	const system = "/Library/Keychains/System.keychain"
 	dir := t.TempDir()
-	name := "halite-selftest-system"
+	name := "halostat-selftest-system"
 	p12 := macKeychainSelfSigned(t, c, dir, name)
 
 	// Refuse to run if something of this name is already there, rather

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `group.present`'s `members`, on a real machine, on every platform with
@@ -33,11 +33,11 @@ import (
 // # What it touches
 //
 // A group `halgm<pid>` and three accounts `halgm<pid>u1`..`u3`, removed in
-// a cleanup. Root and `HALITE_SYSTEM_LIVE=1`.
+// a cleanup. Root and `HALOSTAT_SYSTEM_LIVE=1`.
 
 func TestLiveGroupMembersAreExactlyTheList(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates a group and accounts")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates a group and accounts")
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("group members here are the unix ones")

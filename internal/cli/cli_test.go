@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func parse(t *testing.T, argv ...string) *Args {
@@ -295,7 +295,7 @@ func TestTxtIsOneLinePerTopLevelKey(t *testing.T) {
 
 // A nested value on a txt line is JSON, not the Go value behind it.
 //
-// `halite-node state apply --out txt` printed each state's return as
+// `halostat-node state apply --out txt` printed each state's return as
 // `&{[{__id__ web { 0 0} { 0 0}} ...] map[s__id__:0 ...]}`: renderScalar
 // formats a type it does not know with %v, and txt hands it the whole
 // return. Found by running the command while documenting it, which no

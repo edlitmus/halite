@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // fakeIMDS serves a metadata tree from a path-to-body map, the way the

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `journald`, read against the real journal on the machine running the
@@ -134,8 +134,8 @@ func TestLiveJournaldControlOverVarlink(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this rotate and sync the real journal")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this rotate and sync the real journal")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("journald's varlink socket is root-only")
@@ -168,7 +168,7 @@ func TestLiveJournaldControlOverVarlink(t *testing.T) {
 
 	// Point the socket at nothing: the fallback to journalctl runs.
 	old := JournaldVarlinkSocket
-	JournaldVarlinkSocket = "/run/halite-test-no-such-journal.sock"
+	JournaldVarlinkSocket = "/run/halostat-test-no-such-journal.sock"
 	t.Cleanup(func() { JournaldVarlinkSocket = old })
 	out, err = r.Exec.Call(c, "journald.sync", value.NewMap(0))
 	if err != nil {

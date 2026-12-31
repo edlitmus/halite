@@ -11,11 +11,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Submission is what an operator asks for.
@@ -208,16 +208,16 @@ func (s *Server) Dispatch(sub Submission) (*job.Job, error) {
 	// like.
 	span := s.Tracer.StartSpan(tracing.SpanContext{}, "dispatch "+j.Fun, tracing.KindServer)
 	defer span.End()
-	span.SetAttr("halite.jid", string(j.JID))
-	span.SetAttr("halite.fun", j.Fun)
-	span.SetAttr("halite.target", j.Target)
-	span.SetAttr("halite.target_kind", j.TargetKind)
-	span.SetAttr("halite.nodes", len(matched))
+	span.SetAttr("halostat.jid", string(j.JID))
+	span.SetAttr("halostat.fun", j.Fun)
+	span.SetAttr("halostat.target", j.Target)
+	span.SetAttr("halostat.target_kind", j.TargetKind)
+	span.SetAttr("halostat.nodes", len(matched))
 	if j.Submitter != "" {
-		span.SetAttr("halite.submitter", j.Submitter)
+		span.SetAttr("halostat.submitter", j.Submitter)
 	}
 	if j.Test {
-		span.SetAttr("halite.test", true)
+		span.SetAttr("halostat.test", true)
 	}
 	// Through SpanContextOf rather than the field: a nil span is what
 	// tracing being off looks like, and reaching into it is the one way
@@ -348,7 +348,7 @@ func (s *Server) candidates(matcher *target.Matcher) ([]string, error) {
 // env is the environment the job names, which is also the pillar
 // environment a `-I` or `-J` term is evaluated in: a node adopts a job's
 // environment for its pillar as well as its files (adoptJobEnvironment
-// in halite-node), so that is the pillar it would hold while running
+// in halostat-node), so that is the pillar it would hold while running
 // the job. Empty is `base`, as it is for `pillar.show_pillar`.
 func (s *Server) resolve(matcher *target.Matcher, env string) ([]string, error) {
 	ids, err := s.candidates(matcher)

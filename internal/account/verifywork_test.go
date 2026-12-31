@@ -24,7 +24,7 @@ func countDerivations(t *testing.T) *[]derivation {
 }
 
 // DIVERGENCE 5.305: an unknown name was checked at MinIterations while
-// every hash `halite-api account hash` writes is at DefaultIterations,
+// every hash `halostat-api account hash` writes is at DefaultIterations,
 // so the login answered about 75 ms sooner for a name with no account.
 // A login for an unknown name must ask the derivation for exactly what a
 // login for an account hashed by default does: the same iteration count,
@@ -33,7 +33,7 @@ func countDerivations(t *testing.T) *[]derivation {
 func TestAnUnknownAccountIsVerifiedWithTheWorkOfADefaultHash(t *testing.T) {
 	seen := countDerivations(t)
 
-	// As the CLI makes it (cmd/halite-api/account.go passes
+	// As the CLI makes it (cmd/halostat-api/account.go passes
 	// DefaultIterations), and as Hash's own default does.
 	for _, asked := range []int{DefaultIterations, 0} {
 		hash, err := Hash("pw", asked)

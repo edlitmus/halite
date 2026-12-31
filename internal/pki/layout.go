@@ -10,8 +10,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Role is which service a key directory belongs to.
@@ -27,10 +27,10 @@ type Role string
 
 const (
 	// RoleHub is the hub and everything that holds the hub's side of the
-	// trust: `halite-hub`, and `halite-api`, whose operator certificate
+	// trust: `halostat-hub`, and `halostat-api`, whose operator certificate
 	// is issued by the hub's CA and lives beside it.
 	RoleHub Role = "hub"
-	// RoleNode is `halite-node`.
+	// RoleNode is `halostat-node`.
 	RoleNode Role = "node"
 )
 

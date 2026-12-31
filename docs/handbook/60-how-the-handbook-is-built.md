@@ -80,7 +80,7 @@ the day a chapter mentions it.
 1. Write the chapter, number first in the file name, and add it to `CONTENTS`.
 2. Put runnable material under `contrib/examples/handbook` and quote it with
    `example:`. Then make a test run it, as
-   `cmd/halite-node/handbook_examples_test.go` does, and break the example on
+   `cmd/halostat-node/handbook_examples_test.go` does, and break the example on
    purpose to watch the test fail.
 3. Run `go run ./tools/handbook gen` and `go test -count=1 ./internal/docsaudit ./internal/handbook`.
 4. If you added a feature, the audits will name the chapter that has to

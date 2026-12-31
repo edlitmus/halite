@@ -3,11 +3,11 @@ package builtin
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `grains.item` takes any number of grain names, as Salt's does
-// (`grains.item(*args)`): `halite-hub run '*' grains.item os os_family`
+// (`grains.item(*args)`): `halostat-hub run '*' grains.item os os_family`
 // is the command docs/operations.md gives for checking an estate's FIPS
 // state. It was declared with one List parameter, so the second name
 // was a second positional argument and the call failed on every node
@@ -23,8 +23,8 @@ func TestGrainsItemTakesSeveralNames(t *testing.T) {
 		want   []string
 	}{
 		{"one name", []any{"os"}, nil, []string{"os"}},
-		{"several names", []any{"os", "os_family", "haliteversion"}, nil,
-			[]string{"os", "os_family", "haliteversion"}},
+		{"several names", []any{"os", "os_family", "halostatversion"}, nil,
+			[]string{"os", "os_family", "halostatversion"}},
 		// A list passed as one argument, which is what --legacy-arg-parse
 		// makes of `'[os, os_family]'` and what a state's YAML passes.
 		{"a list as one argument", []any{[]any{"os", "os_family"}}, nil,

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Two Stores on one directory are what the API and `halite-api token
+// Two Stores on one directory are what the API and `halostat-api token
 // revoke` are: two processes with nothing in common but the files. The
 // tests below use a second Store rather than a second goroutine on the
 // same one, so that nothing in-process -- a mutex added later, say --

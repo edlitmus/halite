@@ -9,13 +9,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/nodeevidence"
-	"github.com/edlitmus/halite/internal/tracing"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/nodeevidence"
+	"github.com/halostat/halostat/internal/tracing"
+	"github.com/halostat/halostat/internal/transport"
 
-	"github.com/edlitmus/halite/internal/metrics"
+	"github.com/halostat/halostat/internal/metrics"
 )
 
 // hubMetrics is every family the hub exposes, declared in one place.
@@ -97,82 +97,82 @@ func (s *Server) setupMetrics() {
 	r.BuildInfo("hub")
 	r.Process("hub")
 	m := &hubMetrics{
-		nodeConnects: r.Counter("halite_hub_node_connect_total",
+		nodeConnects: r.Counter("halostat_hub_node_connect_total",
 			"Node subscribe streams opened."),
-		nodeDisconnects: r.Counter("halite_hub_node_disconnect_total",
+		nodeDisconnects: r.Counter("halostat_hub_node_disconnect_total",
 			"Node subscribe streams closed, by why they closed.", "reason"),
-		nodeConnectRefused: r.Counter("halite_hub_node_connect_refused_total",
+		nodeConnectRefused: r.Counter("halostat_hub_node_connect_refused_total",
 			"Node subscribe streams refused because the hub held max_node_connections."),
 
-		jobsDispatched: r.Counter("halite_jobs_dispatched_total",
+		jobsDispatched: r.Counter("halostat_jobs_dispatched_total",
 			"Jobs dispatched, by function.", "fun"),
-		jobDuration: r.Histogram("halite_job_duration_seconds",
+		jobDuration: r.Histogram("halostat_job_duration_seconds",
 			"Time from dispatch to a node's return.", nil, "fun"),
-		jobReturns: r.Counter("halite_job_returns_total",
+		jobReturns: r.Counter("halostat_job_returns_total",
 			"Returns filed, by whether the node reported success.", "result"),
 		// Counted where Settle closes a job whose window passed with a
 		// node still unheard from -- never delivered, or delivered and
 		// silent -- once per job. Not a kill, which is an operator's
 		// decision rather than a window closing, and not a batch
 		// stopped at its safe limit.
-		jobsExpired: r.Counter("halite_jobs_expired_total",
+		jobsExpired: r.Counter("halostat_jobs_expired_total",
 			"Jobs that reached their time to live with a node that had not answered."),
 		// A gauge moved on dispatch, on return and when a job ends,
 		// rather than a scan of the job cache at scrape time: a metrics
 		// endpoint that reads every job record is a second load on a
 		// hub that is already the one under investigation. What keeps
 		// the three moves honest is owedReturns.
-		jobsOutstanding: r.Gauge("halite_jobs_missing_returns",
+		jobsOutstanding: r.Gauge("halostat_jobs_missing_returns",
 			"Nodes a dispatched job has not yet heard from."),
 
-		stateStates: r.Counter("halite_state_states_total",
+		stateStates: r.Counter("halostat_state_states_total",
 			"Individual states reported by a node, by result.", "result"),
-		stateChanges: r.Counter("halite_state_changes_total",
+		stateChanges: r.Counter("halostat_state_changes_total",
 			"States that reported a change."),
 
-		pillarCompile: r.Histogram("halite_pillar_compile_duration_seconds",
+		pillarCompile: r.Histogram("halostat_pillar_compile_duration_seconds",
 			"Time to compile one node's pillar on the hub.", nil),
-		pillarFailure: r.Counter("halite_pillar_failures_total",
+		pillarFailure: r.Counter("halostat_pillar_failures_total",
 			"Pillar compilations that failed."),
-		pillarExtFail: r.Counter("halite_pillar_ext_failures_total",
+		pillarExtFail: r.Counter("halostat_pillar_ext_failures_total",
 			"External pillar sources that failed, by source. Counted whether the "+
 				"failure stopped the compilation or was ignored: an ignored one is "+
 				"still a node whose pillar is missing what that source holds.", "source"),
 
-		fileRequests: r.Counter("halite_fileserver_requests_total",
+		fileRequests: r.Counter("halostat_fileserver_requests_total",
 			"File server requests, by backend and status code.", "backend", "code"),
-		fileBytes: r.Counter("halite_fileserver_bytes_total",
+		fileBytes: r.Counter("halostat_fileserver_bytes_total",
 			"Bytes served from the file server."),
 
-		eventsPublished: r.Counter("halite_events_published_total",
+		eventsPublished: r.Counter("halostat_events_published_total",
 			"Events appended to the bus, by the first two segments of the tag.", "tag_prefix"),
-		eventsDropped: r.Counter("halite_events_dropped_total",
+		eventsDropped: r.Counter("halostat_events_dropped_total",
 			"Events that did not reach the bus.", "reason"),
-		eventReturnerFailures: r.Counter("halite_event_returner_failures_total",
+		eventReturnerFailures: r.Counter("halostat_event_returner_failures_total",
 			"Times the event returner could not ship an event. The event is not lost: "+
 				"it is sent again, and a returner that stays down shows here for as long as it does."),
 
-		returnsForeignSchema: r.Counter("halite_returns_foreign_schema_total",
+		returnsForeignSchema: r.Counter("halostat_returns_foreign_schema_total",
 			"Returns whose schema this build does not know, which means a node is "+
 				"newer than this hub."),
 
-		reactorDropped: r.Counter("halite_reactor_dropped_total",
+		reactorDropped: r.Counter("halostat_reactor_dropped_total",
 			"Events dropped from a reactor worker's queue because it was full."),
-		reactorDuration: r.Histogram("halite_reactor_duration_seconds",
+		reactorDuration: r.Histogram("halostat_reactor_duration_seconds",
 			"Time to run one reaction.", nil, "tag_prefix"),
-		reactorFailures: r.Counter("halite_reactor_failures_total",
+		reactorFailures: r.Counter("halostat_reactor_failures_total",
 			"Reactions that failed, by why.", "reason"),
 
-		beaconEvents: r.Counter("halite_beacon_events_total",
+		beaconEvents: r.Counter("halostat_beacon_events_total",
 			"Beacon events received from nodes, by beacon.", "beacon"),
 		// The other half of the pair SPEC 26.2 names. A node's beacon
 		// queue is bounded and reports its overflow as an event, so
 		// the hub can count what was lost without the node holding a
 		// metric it has nowhere to expose.
-		beaconDropped: r.Counter("halite_beacon_dropped_total",
+		beaconDropped: r.Counter("halostat_beacon_dropped_total",
 			"Beacon events a node's bounded queue discarded, by beacon.", "beacon"),
 
-		authzDecisions: r.Counter("halite_authz_decisions_total",
+		authzDecisions: r.Counter("halostat_authz_decisions_total",
 			"Authorization decisions, by outcome.", "result"),
 
 		// The hub's own service metrics. The API has had these since
@@ -180,39 +180,39 @@ func (s *Server) setupMetrics() {
 		// could not be told from "the hub the API is waiting on is
 		// slow" -- which is the first question asked and the one the
 		// exposition could not answer.
-		requests: r.Counter("halite_hub_requests_total",
+		requests: r.Counter("halostat_hub_requests_total",
 			"Requests the hub answered, by route and status code.", "route", "code"),
-		requestDuration: r.Histogram("halite_hub_request_duration_seconds",
+		requestDuration: r.Histogram("halostat_hub_request_duration_seconds",
 			"Time to answer one request, by route.", nil, "route"),
 
-		enrollments: r.Counter("halite_hub_enrollments_total",
+		enrollments: r.Counter("halostat_hub_enrollments_total",
 			"Enrollment requests, by what the hub did with one, or rate_limited for one turned away by enroll_source_rate before it was read.", "result"),
-		evidenceAnchors: r.Counter("halite_hub_evidence_anchors_total",
+		evidenceAnchors: r.Counter("halostat_hub_evidence_anchors_total",
 			"Evidence heads reported by nodes, by whether the hub accepted one, found it "+
 				"contradicted an earlier one, refused it as over the node's rate, or failed "+
 				"to record it.", "result"),
 
-		subscriberLag: r.Histogram("halite_event_subscriber_lag_seconds",
+		subscriberLag: r.Histogram("halostat_event_subscriber_lag_seconds",
 			"How old an event was when a subscriber was handed it.",
 			[]float64{0.01, 0.05, 0.25, 1, 5, 30, 120, 600}),
 
-		gitfsFetch: r.Histogram("halite_gitfs_fetch_duration_seconds",
+		gitfsFetch: r.Histogram("halostat_gitfs_fetch_duration_seconds",
 			"Time to fetch and materialise every git remote.", nil),
-		gitfsSignatures: r.Counter("halite_gitfs_signature_failures_total",
+		gitfsSignatures: r.Counter("halostat_gitfs_signature_failures_total",
 			"Refs not served because their signature did not verify."),
-		gitfsRefusals: r.Counter("halite_gitfs_refusals_total",
+		gitfsRefusals: r.Counter("halostat_gitfs_refusals_total",
 			"Refs not served, by why. Signature failures are counted here too.", "reason"),
 
-		orchRuns: r.Counter("halite_orch_runs_total",
+		orchRuns: r.Counter("halostat_orch_runs_total",
 			"Orchestrations run on the hub, by outcome.", "result"),
-		stateCompile: r.Histogram("halite_state_compile_duration_seconds",
+		stateCompile: r.Histogram("halostat_state_compile_duration_seconds",
 			"Time to compile a state tree into a low state. On the hub this is orchestration.", nil),
 		// End to end, because that is all a return carries: the node
 		// reports one duration for the job, and compiling the tree
 		// happened inside it. A node serving its own exposition splits
 		// the two, and the same family there is the apply alone -- so
 		// the hub's number is the larger by the compile time.
-		stateRun: r.Histogram("halite_state_run_duration_seconds",
+		stateRun: r.Histogram("halostat_state_run_duration_seconds",
 			"Time a node spent on a state run end to end, from its return. Compiling the tree is inside it.", nil),
 	}
 	s.metrics = m
@@ -240,19 +240,19 @@ func (s *Server) setupMetrics() {
 	// keeps both totals, and its shutdown line reads them too, so a copy
 	// would be a second count that had to agree (metrics.CounterFunc).
 	// s.Tracer is nil with tracing off and reads 0, so both series exist
-	// on every hub and HaliteTraceSpansDropped sees the first loss.
+	// on every hub and HalostatTraceSpansDropped sees the first loss.
 	r.CounterFunc(tracing.LostMetric, tracing.LostMetricHelp, "reason", tracing.LostReasons,
 		func(reason string) float64 { return float64(s.Tracer.Lost(reason)) })
 
-	r.GaugeFunc("halite_hub_nodes_connected",
+	r.GaugeFunc("halostat_hub_nodes_connected",
 		"Nodes with a live subscribe stream.", func() float64 {
 			return float64(s.fleet().ConnectedCount())
 		})
-	r.GaugeFunc("halite_hub_keys_accepted",
+	r.GaugeFunc("halostat_hub_keys_accepted",
 		"Nodes holding an issued certificate.", func() float64 {
 			return float64(s.countKeys(keystore.Accepted))
 		})
-	r.GaugeFunc("halite_hub_keys_pending",
+	r.GaugeFunc("halostat_hub_keys_pending",
 		"Enrollment requests waiting for a decision.", func() float64 {
 			return float64(s.countKeys(keystore.Pending))
 		})
@@ -260,18 +260,18 @@ func (s *Server) setupMetrics() {
 	// when a batch issued on the same afternoon a year ago stops
 	// authenticating. `keys_accepted` does not fall until the record
 	// is removed, so it says nothing about this.
-	r.GaugeFunc("halite_hub_keys_expired",
+	r.GaugeFunc("halostat_hub_keys_expired",
 		"Accepted nodes whose certificate has already expired.", func() float64 {
 			return float64(s.countExpiring(0))
 		})
-	r.GaugeFunc("halite_hub_keys_expiring",
+	r.GaugeFunc("halostat_hub_keys_expiring",
 		"Accepted nodes whose certificate expires within thirty days.", func() float64 {
 			return float64(s.countExpiring(30 * 24 * time.Hour))
 		})
-	r.GaugeFunc("halite_hub_soonest_certificate_expiry_seconds",
+	r.GaugeFunc("halostat_hub_soonest_certificate_expiry_seconds",
 		"Seconds until the first node certificate expires. Zero when none is known.",
 		func() float64 { return s.soonestNodeExpiry() })
-	r.GaugeFunc("halite_hub_ca_expiry_seconds",
+	r.GaugeFunc("halostat_hub_ca_expiry_seconds",
 		"Seconds until the enrollment CA expires. Every node's identity is signed by it.",
 		func() float64 { return s.caExpiry() })
 }
@@ -399,7 +399,7 @@ func (s *Server) m() *hubMetrics {
 //
 // The whole tag would be a series per job, which is exactly the
 // unbounded label the registry's own bound exists to survive; the first
-// segment alone is always `halite`. Two segments name the kind of thing
+// segment alone is always `halostat`. Two segments name the kind of thing
 // that happened, which is the question a metric answers.
 func tagPrefix(tag string) string {
 	segments := 0
@@ -432,11 +432,11 @@ func observeSeconds(h *metrics.Histogram, d time.Duration) {
 // cannot see is an event the node's own queue dropped before sending;
 // that is counted on the node, which has nowhere to expose it yet.
 func (s *Server) countBeaconEvent(tag string, data map[string]any) {
-	const prefix = "halite/beacon/"
+	const prefix = "halostat/beacon/"
 	if !strings.HasPrefix(tag, prefix) {
 		return
 	}
-	// `halite/beacon/<node_id>/<beacon>/...` — the beacon is the
+	// `halostat/beacon/<node_id>/<beacon>/...` — the beacon is the
 	// segment after the node.
 	rest := tag[len(prefix):]
 	slash := strings.IndexByte(rest, '/')
@@ -543,7 +543,7 @@ func (s *Server) countDispatch(j *job.Job, nodes []string) {
 // when its window passes, `jobs kill`, and a batch stopped at its safe
 // limit. Before it existed only a return lowered the gauge, so each of
 // those left its count behind until the hub restarted, and the
-// documented `HaliteJobsUnanswered` alert fired for ever after the first
+// documented `HalostatJobsUnanswered` alert fired for ever after the first
 // one -- an alert that is always firing is one nobody reads.
 //
 // It reports how many were still owed and whether this process had the
@@ -691,7 +691,7 @@ func (s *Server) countReturn(ret *job.Return, fun string) {
 	if ret.DurationMS > 0 {
 		took := time.Duration(ret.DurationMS) * time.Millisecond
 		observeSeconds(m.jobDuration.With(metricFun(fun)), took)
-		// SPEC 26.2's `halite_state_run_duration_seconds`. The node
+		// SPEC 26.2's `halostat_state_run_duration_seconds`. The node
 		// already reports how long it spent, so the hub separates state
 		// runs out of the general job timing rather than asking for a
 		// second number -- a highstate that is getting slower is not
@@ -705,8 +705,8 @@ func (s *Server) countReturn(ret *job.Return, fun string) {
 
 // countStates reads the per-state results out of a state run's return.
 //
-// SPEC 26.2 asks for `halite_state_states_total{result}` and
-// `halite_state_changes_total`, and the hub already holds the only
+// SPEC 26.2 asks for `halostat_state_states_total{result}` and
+// `halostat_state_changes_total`, and the hub already holds the only
 // thing that knows them: the return itself. Anything that is not a
 // state run, or a return whose shape is not the one SPEC 11.8 defines,
 // is left alone rather than guessed at.

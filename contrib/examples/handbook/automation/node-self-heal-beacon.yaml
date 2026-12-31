@@ -7,7 +7,7 @@
 beacons:
   filechanges:
     - files:
-        - /tmp/halite-lab/web1.lab/motd
+        - /tmp/halostat-lab/web1.lab/motd
     - interval: 2
     - onchangeonly: True
     - disable_during_state_run: True

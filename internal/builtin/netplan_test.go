@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // netplanFixture points the module at a temporary directory and gives
@@ -49,7 +49,7 @@ func TestADocumentWithNoNetworkRootIsRefused(t *testing.T) {
 	skipOffPlatform(t, debianOnly)
 	dir, c := netplanFixture(t, false)
 	res, err := New().States.Call(c, "netplan.managed", value.MapOf(
-		"name", "01-halite",
+		"name", "01-halostat",
 		"config", value.MapOf("ethernets", value.MapOf("eth0", value.MapOf("dhcp4", true))),
 	))
 	if err != nil {
@@ -78,7 +78,7 @@ func TestTheFileIsWrittenPrivate(t *testing.T) {
 	if !res.Succeeded() {
 		t.Fatalf("the state failed: %s", res.Comment)
 	}
-	info, err := os.Stat(filepath.Join(dir, "01-halite.yaml"))
+	info, err := os.Stat(filepath.Join(dir, "01-halostat.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,7 +192,7 @@ func TestANameIsResolvedIntoNetplansDirectory(t *testing.T) {
 	NetplanDir = dir
 	t.Cleanup(func() { NetplanDir = old })
 
-	for _, name := range []string{"01-halite", "01-halite.yaml", "01-halite.yml"} {
+	for _, name := range []string{"01-halostat", "01-halostat.yaml", "01-halostat.yml"} {
 		got, err := netplanPath(name)
 		if err != nil {
 			t.Errorf("%q: %v", name, err)
@@ -216,7 +216,7 @@ func TestANameIsResolvedIntoNetplansDirectory(t *testing.T) {
 
 func netplanArgs(apply bool) *value.Map {
 	return value.MapOf(
-		"name", "01-halite",
+		"name", "01-halostat",
 		"config", value.MapOf("network", value.MapOf(
 			"version", int64(2),
 			"ethernets", value.MapOf("eth0", value.MapOf("dhcp4", true)),
@@ -237,7 +237,7 @@ func TestANetplanFileThatIsALinkIsEditedThroughIt(t *testing.T) {
 	if err := os.WriteFile(real, []byte("old\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	link := filepath.Join(dir, "01-halite.yaml")
+	link := filepath.Join(dir, "01-halostat.yaml")
 	if err := os.Symlink(real, link); err != nil {
 		t.Fatal(err)
 	}

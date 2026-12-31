@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `selinux`, and file's SELinux pair, driven against the real policy on
@@ -40,7 +40,7 @@ import (
 //
 // /etc/selinux/config is never written, by the module or by this file.
 //
-// Gated on HALITE_SYSTEM_LIVE=1, root, Linux, and a running SELinux;
+// Gated on HALOSTAT_SYSTEM_LIVE=1, root, Linux, and a running SELinux;
 // on a node without one (Debian 13), TestLiveSelinuxRefusesWhereThereIsNone
 // runs instead.
 
@@ -55,8 +55,8 @@ func selinuxLiveGate(t *testing.T) *exec.Context {
 	if runtime.GOOS != "linux" {
 		t.Skipf("SELinux is Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this changes SELinux policy and mode")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this changes SELinux policy and mode")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("semanage and setsebool need root, and this is not root")
@@ -117,7 +117,7 @@ func selinuxGuardHost(t *testing.T, c *exec.Context) {
 	if before.mode != "Enforcing" {
 		t.Skipf("SELinux is %s here; this suite starts from Enforcing so that putting it back is unambiguous", before.mode)
 	}
-	if strings.Contains(before.fcontextC, "halite") || strings.Contains(before.portC, "1899") {
+	if strings.Contains(before.fcontextC, "halostat") || strings.Contains(before.portC, "1899") {
 		t.Skipf("this host already has local rules this suite would manage:\n%s%s", before.fcontextC, before.portC)
 	}
 	if _, err := os.Lstat(liveSelinuxDir); err == nil {
@@ -680,8 +680,8 @@ func TestLiveSelinuxRefusesWhereThereIsNone(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("SELinux is Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1; this asks the module about a node's SELinux")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1; this asks the module about a node's SELinux")
 	}
 	if ok, _ := selinuxEnabled(); ok {
 		t.Skip("SELinux is running here; the other TestLiveSelinux* tests are for this node")

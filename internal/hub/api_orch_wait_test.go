@@ -7,12 +7,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/api"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/api"
+	"github.com/halostat/halostat/internal/job"
 )
 
-// Issue 822: halite-api calls the hub through its own client, whose
-// per-request timeout is thirty seconds (cmd/halite-api/serve.go), and it
+// Issue 822: halostat-api calls the hub through its own client, whose
+// per-request timeout is thirty seconds (cmd/halostat-api/serve.go), and it
 // waited for an orchestration's outcome on that one request. A run longer
 // than that -- `POST /v1/orch`, or `state.orchestrate` through `/v1/run`'s
 // runner client -- answered the API caller with a 502 while the run went
@@ -25,14 +25,14 @@ import (
 const apiGateSLS = `
 wait_for_go:
   salt.wait_for_event:
-    - name: halite/test/go
+    - name: halostat/test/go
     - timeout: 10
 `
 
 const apiTimesoutSLS = `
 never:
   salt.wait_for_event:
-    - name: halite/test/never
+    - name: halostat/test/never
     - timeout: 3
 `
 
@@ -58,7 +58,7 @@ func (a *apiLab) releaseAfter(t *testing.T, delay time.Duration) (stop func()) {
 		case <-time.After(delay):
 		}
 		for {
-			a.server.emit("halite/test/go", "", map[string]any{})
+			a.server.emit("halostat/test/go", "", map[string]any{})
 			select {
 			case <-done:
 				return

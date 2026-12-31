@@ -7,7 +7,7 @@ and easy to get wrong: that an extension need not be written in Go, and
 that the wire format is specified well enough for somebody to implement
 it without reading the Go.
 
-A Salt estate migrating to halite has Python in `_modules/`, `_grains/`
+A Salt estate migrating to halostat has Python in `_modules/`, `_grains/`
 and `_pillar/`, and the point of SPEC 24 is not that Python is bad. It
 is that the agent must not *import* it: a separate process, signed,
 pinned, sandboxed and killable is a different proposition from
@@ -74,10 +74,10 @@ def confine():
     worse than running under the tighter one.
     """
     limits = {
-        "HALITE_EXT_RLIMIT_AS": "RLIMIT_AS",
-        "HALITE_EXT_RLIMIT_CPU": "RLIMIT_CPU",
-        "HALITE_EXT_RLIMIT_NOFILE": "RLIMIT_NOFILE",
-        "HALITE_EXT_RLIMIT_NPROC": "RLIMIT_NPROC",
+        "HALOSTAT_EXT_RLIMIT_AS": "RLIMIT_AS",
+        "HALOSTAT_EXT_RLIMIT_CPU": "RLIMIT_CPU",
+        "HALOSTAT_EXT_RLIMIT_NOFILE": "RLIMIT_NOFILE",
+        "HALOSTAT_EXT_RLIMIT_NPROC": "RLIMIT_NPROC",
     }
     for variable, name in limits.items():
         raw = os.environ.get(variable)
@@ -103,7 +103,7 @@ def network_denied():
     later as a connection that timed out. This one needs nothing, so it
     only reports.
     """
-    return os.environ.get("HALITE_EXT_NETWORK") == "deny"
+    return os.environ.get("HALOSTAT_EXT_NETWORK") == "deny"
 
 
 def read_frame(stream):

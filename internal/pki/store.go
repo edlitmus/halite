@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Files is a directory of key material.
@@ -302,7 +302,7 @@ func (f Files) CreateCA(alg KeyAlgorithm, commonName string, lifetime time.Durat
 		// and it is how a CA is replaced without every node enrolling
 		// again: this still never writes a second CA over the first.
 		return nil, fmt.Errorf("%s already holds an enrollment CA (%s), and this will not make a second one over it: "+
-			"every node would have to enroll again. `halite-hub keys rotate-ca` replaces a CA (SPEC 7.5)", f.Dir, CACertFile)
+			"every node would have to enroll again. `halostat-hub keys rotate-ca` replaces a CA (SPEC 7.5)", f.Dir, CACertFile)
 	}
 	if f.Exists(CAKeyFile) && !emptyRegularFile(f.Path(CAKeyFile)) {
 		key, err := f.ReadKey(CAKeyFile)

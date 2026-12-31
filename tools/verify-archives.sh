@@ -19,7 +19,7 @@
 # part of `make check`: it downloads about 360 MiB. Issue 307.
 set -u
 tag=${1:?usage: verify-archives.sh TAG [REPO]}
-repo=${2:-edlitmus/halite}
+repo=${2:-halostat/halostat}
 v=${tag#v}
 layout="EVIDENCE.md LICENSE bin examples handbook man service"
 
@@ -28,12 +28,12 @@ trap 'rm -rf "$work"' EXIT INT TERM
 mkdir "$work/dl" "$work/x"
 
 gh release download "$tag" --repo "$repo" --dir "$work/dl" \
-	--pattern "halite-$v-*.tar.gz" --pattern "halite-$v-*.zip" --pattern SHA256SUMS ||
+	--pattern "halostat-$v-*.tar.gz" --pattern "halostat-$v-*.zip" --pattern SHA256SUMS ||
 	{ echo "could not download $tag of $repo" >&2; exit 1; }
 
 want=$(for w in $layout; do echo "$w"; done | sort | tr '\n' ' ')
 fail=0 count=0
-for a in "$work"/dl/halite-"$v"-*.tar.gz "$work"/dl/halite-"$v"-*.zip; do
+for a in "$work"/dl/halostat-"$v"-*.tar.gz "$work"/dl/halostat-"$v"-*.zip; do
 	[ -e "$a" ] || continue
 	count=$((count + 1))
 	n=$(basename "$a"); b=${n%.tar.gz}; b=${b%.zip}

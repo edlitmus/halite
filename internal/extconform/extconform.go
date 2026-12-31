@@ -1,7 +1,7 @@
 // Package extconform checks an extension against the protocol.
 //
 // SPEC 24.2 specifies the bridge, `docs/extensions.md` writes it out in
-// enough detail to implement, and `github.com/edlitmus/halite/ext`
+// enough detail to implement, and `github.com/halostat/halostat/ext`
 // implements it for a Go author. None of that tells somebody who wrote
 // one in another language whether they got it right. They find out from
 // whatever the host happens to complain about, which is a different
@@ -29,7 +29,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // Status is what became of one rule.

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/state"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/state"
 )
 
 // The role issue 621 ran through the policy: `state.*` granted, with the

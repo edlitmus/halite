@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The apt provider's 5.40 functions, driven against real apt and dpkg.
@@ -25,7 +25,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1`, the gate `hostname`, `sysctl`, `apparmor`,
+// `HALOSTAT_SYSTEM_LIVE=1`, the gate `hostname`, `sysctl`, `apparmor`,
 // `netplan` and `service` share.
 
 func pkgLive(t *testing.T) *exec.Context {

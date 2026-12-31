@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // realCtx runs commands for real, which these need: a script that is
@@ -53,7 +53,7 @@ func TestCmdScriptRunsAndCleansUp(t *testing.T) {
 	// The copy the script ran from is gone. A script often carries a
 	// credential, and leaving one in the temporary directory outlives the
 	// reason it was there.
-	entries, _ := filepath.Glob(filepath.Join(os.TempDir(), "halite-script-*"))
+	entries, _ := filepath.Glob(filepath.Join(os.TempDir(), "halostat-script-*"))
 	if len(entries) > 0 {
 		t.Errorf("script copies were left behind: %v", entries)
 	}

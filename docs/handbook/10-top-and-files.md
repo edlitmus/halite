@@ -2,7 +2,7 @@
 
 <!-- abstract: How a tree is laid out and served: the top file that assigns states to nodes, environments, file roots, git and S3 backends, and good tree structure. -->
 <!-- kind: concept -->
-<!-- index: top file; top.sls; environment; base; file_roots; pillar_roots; file server; salt:// URI; halite:// URI; gitfs; s3fs; fileserver_backend; match; compound match; formula; init.sls; tree layout; file.recurse; top_file_merging_strategy; file_ignore_regex; _halite; require_state_signature -->
+<!-- index: top file; top.sls; environment; base; file_roots; pillar_roots; file server; salt:// URI; halostat:// URI; gitfs; s3fs; fileserver_backend; match; compound match; formula; init.sls; tree layout; file.recurse; top_file_merging_strategy; file_ignore_regex; _halite; require_state_signature -->
 
 Two questions remain once you can write states and pillar: *which
 machines get which files?* and *where do the files live, and how do they
@@ -43,7 +43,7 @@ FreeBSD gets all three.
 With the example tree and a node ID of `web1.example.com`, as FreeBSD:
 
 ```sh
-halite-node state show_states --local --file-root states --pillar-root pillar \
+halostat-node state show_states --local --file-root states --pillar-root pillar \
   --id web1.example.com
 ```
 
@@ -88,9 +88,9 @@ grains or an address** ([chapter 9](09-pillar.md)).
 ### Check what a node would get
 
 ```sh
-halite-node state show_top          # which SLS files this node matches
-halite-node state show_states       # the states, in order
-halite-node state show_top --id web9.example.com --local ...   # as another node
+halostat-node state show_top          # which SLS files this node matches
+halostat-node state show_states       # the states, in order
+halostat-node state show_top --id web9.example.com --local ...   # as another node
 ```
 
 `--id` lets you ask "what would `db3` get?" without logging into it. For a
@@ -118,16 +118,16 @@ Each environment has its own list of root directories:
 # hub.yaml
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
   staging:
-    - /srv/halite/states-staging
-    - /srv/halite/states        # fall through to production for the rest
+    - /srv/halostat/states-staging
+    - /srv/halostat/states        # fall through to production for the rest
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
   staging:
-    - /srv/halite/pillar-staging
-    - /srv/halite/pillar
+    - /srv/halostat/pillar-staging
+    - /srv/halostat/pillar
 ```
 
 Several directories for one environment are searched **in order, first
@@ -135,11 +135,11 @@ file found wins**, so a staging tree can hold only the files that differ
 and fall through to the production copy for everything else.
 
 Select an environment with the `--env` flag, the `env` setting, or for a
-single job `halite-hub run ... --env staging`:
+single job `halostat-hub run ... --env staging`:
 
 ```sh
-halite-node state apply --env staging --test
-halite-hub run 'web1*' state.apply --env staging --test
+halostat-node state apply --env staging --test
+halostat-hub run 'web1*' state.apply --env staging --test
 ```
 
 `saltenv` is a permanent alias for `env` (in templates, in targeting and
@@ -157,11 +157,11 @@ or a `source:` names a file, it can use a URI:
 
 ```yaml
 - source: salt://webserver/files/nginx.conf.jinja
-- source: halite://webserver/files/nginx.conf.jinja       # the same file
+- source: halostat://webserver/files/nginx.conf.jinja       # the same file
 - source: salt://webserver/files/nginx.conf.jinja?saltenv=staging
 ```
 
-`halite://` and `salt://` are identical, and `salt://` is accepted for as
+`halostat://` and `salt://` are identical, and `salt://` is accepted for as
 long as the project exists: it appears in tens of thousands of lines of
 existing trees and there is no value in churning it. A path is relative to
 the root of the environment, so the example above is
@@ -200,7 +200,7 @@ The guarantees you get from the server itself:
   `manifest.sig`, and nothing else. If it holds anything else, in any root of
   the environment, the hub refuses the whole environment to every node,
   listing and files alike, naming the file, and logs the refusal once.
-  `halite-hub doctor` reports it under `state signatures`.
+  `halostat-hub doctor` reports it under `state signatures`.
 
 The hash a node checks in step 3 is the one the hub sends with the file.
 That proves the transfer was not damaged. It does not prove that the hub is
@@ -236,13 +236,13 @@ fileserver_backend:
   - roots
   - git
 gitfs_remotes:
-  - url: https://git.example/estate/halite-tree.git
+  - url: https://git.example/estate/halostat-tree.git
     name: estate
     root: states
 gitfs_base: main
 gitfs_update_interval: 5m
 gitfs_verify_signatures: true
-gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
+gitfs_keyring: /usr/local/etc/halostat/gitfs-keyring
 ```
 
 - Each **branch and tag becomes an environment**; `gitfs_base` names the
@@ -251,7 +251,7 @@ gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
 - `root` serves a subdirectory of the repository.
 - The hub runs the system `git` against bare mirrors in its cache, every
   `gitfs_update_interval`, and on demand with
-  `halite-hub runner fileserver.update`.
+  `halostat-hub runner fileserver.update`.
 - **Signature verification** (`gitfs_verify_signatures`) requires the tip
   of a served ref to carry a valid signature by a key in `gitfs_keyring`,
   checked with `git verify-commit`. A ref that fails is **not served**,
@@ -265,7 +265,7 @@ gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
   the hub logs `a gitfs tree is no longer served because its signature no
   longer verifies` with the remote and ref, and `fileserver.update` lists
   the ref under `withdrawn`. The keyring is not watched; run
-  `halite-hub runner fileserver.update` to make a withdrawal take effect
+  `halostat-hub runner fileserver.update` to make a withdrawal take effect
   now.
 
 Credentials for a private repository go in the environment of the hub
@@ -290,20 +290,20 @@ s3_buckets:
 
 The first path segment after the prefix is the environment, so an object
 `states/base/top.sls` serves `top.sls` in `base`. Requests are signed
-inside halite; credentials come from the environment, the instance
+inside halostat; credentials come from the environment, the instance
 metadata service or a web-identity token. Prefer a role to a key.
 
 ### Other things the file server does
 
 | Command | Does |
 |---|---|
-| `halite-hub runner fileserver.update` | Refresh git and S3 backends now. |
-| `halite-hub runner fileserver.file_list` | List files served for an environment. |
-| `halite-hub runner fileserver.dir_list` | List directories. |
-| `halite-hub runner fileserver.envs` | List environments. |
+| `halostat-hub runner fileserver.update` | Refresh git and S3 backends now. |
+| `halostat-hub runner fileserver.file_list` | List files served for an environment. |
+| `halostat-hub runner fileserver.dir_list` | List directories. |
+| `halostat-hub runner fileserver.envs` | List environments. |
 
 `fileserver.clear_cache`, `lock`, `clear_lock` and `versions` are not built.
-`halite-hub runner list` shows them as not built.
+`halostat-hub runner list` shows them as not built.
 
 A node never lists the hub's files itself: it asks for a path and gets
 that file, so there is no `cp` module to browse with. (The `cp.*`
@@ -373,11 +373,11 @@ The tools of [chapter 5](05-states.md) apply to a whole tree:
 
 | Stage | Command | Catches |
 |---|---|---|
-| Edit | `halite-node lint FILE --local --file-root … --pillar-root …` | Syntax, tabs, duplicate keys, YAML-boolean warnings |
-| Review | `halite-node state show_lowstate --local …` for each role | Unresolved names, missing modules, requisite errors, cycles |
+| Edit | `halostat-node lint FILE --local --file-root … --pillar-root …` | Syntax, tabs, duplicate keys, YAML-boolean warnings |
+| Review | `halostat-node state show_lowstate --local …` for each role | Unresolved names, missing modules, requisite errors, cycles |
 | CI | the same, for each platform you run (override `os_family`/`kernel` in a config) | Platform branches that fail to compile |
 | CI | the idempotency script of [chapter 4](04-idempotency.md) in a disposable machine | A second run that still changes something |
-| Rollout | `halite-hub run <canary> state.apply --test`, then without `--test` | Everything else |
+| Rollout | `halostat-hub run <canary> state.apply --test`, then without `--test` | Everything else |
 
 The project's own test suite compiles the example tree, for FreeBSD and
 for Linux, on every change, which is the pattern to copy.
@@ -391,7 +391,7 @@ for Linux, on every change, which is the pattern to copy.
 - **Environments** are named copies of the tree; roots in an
   environment are searched in order, first match wins.
 - The **file server** serves one environment and path at a time with
-  containment, atomic writes and hash checks; `halite://` and `salt://`
+  containment, atomic writes and hash checks; `halostat://` and `salt://`
   are the same.
 - Serve the tree from **git** with **signature verification** on.
 - `require_state_signature` makes a node check the tree against a manifest

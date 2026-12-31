@@ -5,10 +5,10 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // pkgrepo, SPEC sections 15.2 and 15.5.
@@ -89,7 +89,7 @@ func pickRepoProvider(c *exec.Context) (repoProvider, error) {
 	}
 	return nil, fmt.Errorf(
 		"no package manager whose repositories this build can manage was found on this node (%s); "+
-			"halite ships providers for %s",
+			"halostat ships providers for %s",
 		runtime.GOOS, strings.Join(names, ", "))
 }
 

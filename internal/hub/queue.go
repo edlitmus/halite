@@ -6,8 +6,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // QueuedTTL is SPEC 9.5's default lifetime for a queued job.
@@ -153,7 +153,7 @@ func (s *Server) deliverQueuedJob(id job.ID, nodes []string, now time.Time) {
 			s.warn("a queued job expired before its node returned",
 				"jid", string(j.JID), "node_id", node,
 				"expired", j.Expires.UTC().Format(time.RFC3339))
-			s.emit("halite/job/"+string(j.JID)+"/expired", node, map[string]any{
+			s.emit("halostat/job/"+string(j.JID)+"/expired", node, map[string]any{
 				"jid": string(j.JID), "fun": j.Fun,
 				"expires": j.Expires.UTC().Format(time.RFC3339),
 				"reason":  "the node did not connect before the job expired",
@@ -194,7 +194,7 @@ func (s *Server) deliverQueuedJob(id job.ID, nodes []string, now time.Time) {
 	}
 	for _, node := range sent {
 		s.info("delivered a queued job", "jid", string(j.JID), "node_id", node, "fun", j.Fun)
-		s.emit("halite/job/"+string(j.JID)+"/queued/"+node, node, map[string]any{
+		s.emit("halostat/job/"+string(j.JID)+"/queued/"+node, node, map[string]any{
 			"jid": string(j.JID), "fun": j.Fun,
 		})
 	}
@@ -233,7 +233,7 @@ func (s *Server) queuedStillAuthorized(j *job.Job, due []string) bool {
 	for _, node := range due {
 		s.warn("a queued job is no longer authorized, and was not delivered",
 			"jid", string(j.JID), "node_id", node, "principal", j.Submitter, "reason", reason)
-		s.emit("halite/job/"+string(j.JID)+"/withdrawn", node, map[string]any{
+		s.emit("halostat/job/"+string(j.JID)+"/withdrawn", node, map[string]any{
 			"jid": string(j.JID), "fun": j.Fun, "principal": j.Submitter, "reason": reason,
 		})
 	}

@@ -5,9 +5,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // Signed state content over this node's own roots: `state_signature_local`,

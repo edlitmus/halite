@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/account"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // lab is an API server with a local account and a token store.

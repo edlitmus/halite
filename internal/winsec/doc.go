@@ -3,7 +3,7 @@
 // A POSIX mode does not exist on Windows. os.Stat synthesises one from
 // the read-only attribute — 0666, or 0444 — so every check of the form
 // `mode&0o077 != 0` is answered "yes, the world can read it" and every
-// chmod to 0600 does nothing. That is not a cosmetic difference: halite
+// chmod to 0600 does nothing. That is not a cosmetic difference: halostat
 // writes a shared signing secret, a private key, a return log and a
 // temporary script holding whatever a state passed to it, and each is
 // kept from other accounts by a mode on unix and by nothing at all here.

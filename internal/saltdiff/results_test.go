@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/runner"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/builtin"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/runner"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SPEC 31 asks the differential to compare the low state, the pillar,
@@ -57,10 +57,10 @@ func (d resultDeviation) appliesTo(version string) bool {
 
 const devOnFailInTestMode = "Salt fires onfail when the target did not *succeed*, and in test " +
 	"mode a state that would change reports neither success nor failure, so Salt predicts that an " +
-	"onfail state will run when a real run would not run it. halite fires onfail when the target " +
+	"onfail state will run when a real run would not run it. halostat fires onfail when the target " +
 	"failed, which is what the requisite means and what the real run will do."
 
-const devTestModeChanges = "in test mode halite reports what would change and Salt reports " +
+const devTestModeChanges = "in test mode halostat reports what would change and Salt reports " +
 	"nothing. SPEC 11.6 asks a state that would change to say what, and an empty `changes` on a " +
 	"result of None tells an operator only that something was going to happen."
 
@@ -129,13 +129,13 @@ func saltPredictions(t *testing.T, saltcall string, tree corpusTree) map[string]
 	return got
 }
 
-// halitePredictions runs the same tree through halite in test mode.
-func halitePredictions(t *testing.T, tree corpusTree) map[string]prediction {
+// halostatPredictions runs the same tree through halostat in test mode.
+func halostatPredictions(t *testing.T, tree corpusTree) map[string]prediction {
 	t.Helper()
-	compiled := haliteLowstate(t, tree)
+	compiled := halostatLowstate(t, tree)
 	registries := builtin.New()
 	g, _ := grains.Collect(grains.Options{NodeID: tree.id})
-	pillarValues := halitePillar(t, tree)
+	pillarValues := halostatPillar(t, tree)
 
 	ctx := &hexec.Context{
 		Ctx: context.Background(), Grains: g, Pillar: pillarValues,
@@ -184,8 +184,8 @@ func clip(s string) string {
 
 // TestResultsMatchSalt is the third comparison of SPEC 31's differential.
 func TestResultsMatchSalt(t *testing.T) {
-	if os.Getenv("HALITE_SALTDIFF_RESULTS") == "" {
-		t.Skip("test-mode result differential skipped: set HALITE_SALTDIFF_RESULTS=1. " +
+	if os.Getenv("HALOSTAT_SALTDIFF_RESULTS") == "" {
+		t.Skip("test-mode result differential skipped: set HALOSTAT_SALTDIFF_RESULTS=1. " +
 			"It evaluates every state against this host, which reads the system and writes nothing, " +
 			"but it is slower than the compilation comparisons and touches more of the machine.")
 	}
@@ -205,12 +205,12 @@ func TestResultsMatchSalt(t *testing.T) {
 	for _, tree := range trees(t) {
 		t.Run(tree.name, func(t *testing.T) {
 			theirs := saltPredictions(t, saltcall, tree)
-			ours := halitePredictions(t, tree)
+			ours := halostatPredictions(t, tree)
 
 			for key, our := range ours {
 				their, both := theirs[key]
 				if !both {
-					t.Errorf("halite predicted %s for %s; Salt has no such state", our, key)
+					t.Errorf("halostat predicted %s for %s; Salt has no such state", our, key)
 					continue
 				}
 				if our.same(their) {
@@ -219,12 +219,12 @@ func TestResultsMatchSalt(t *testing.T) {
 				k := tree.name + " " + key
 				seen[k] = true
 				if _, ok := recorded[k]; !ok {
-					t.Errorf("%s:\n  halite predicts %s\n  salt   predicts %s", key, our, their)
+					t.Errorf("%s:\n  halostat predicts %s\n  salt   predicts %s", key, our, their)
 				}
 			}
 			for key := range theirs {
 				if _, ok := ours[key]; !ok {
-					t.Errorf("Salt has %s and halite does not", key)
+					t.Errorf("Salt has %s and halostat does not", key)
 				}
 			}
 		})

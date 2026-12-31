@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/metrics"
+	"github.com/halostat/halostat/internal/metrics"
 )
 
 // A path the hub does not serve is not a route. `hubRoute` labelled a
@@ -42,7 +42,7 @@ func TestUnknownPathsShareOneRouteLabel(t *testing.T) {
 	if strings.Contains(text, metrics.OverflowLabel) {
 		t.Errorf("unknown paths filled the route family and spilled into %s", metrics.OverflowLabel)
 	}
-	if !strings.Contains(text, `halite_hub_requests_total{route="/v1/health",code="200"} 1`) {
-		t.Errorf("a real route is not counted under its own label:\n%s", section(text, "halite_hub_requests_total"))
+	if !strings.Contains(text, `halostat_hub_requests_total{route="/v1/health",code="200"} 1`) {
+		t.Errorf("a real route is not counted under its own label:\n%s", section(text, "halostat_hub_requests_total"))
 	}
 }

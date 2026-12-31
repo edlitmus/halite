@@ -1,7 +1,7 @@
 package yaml
 
 import (
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // parseFlow reads a flow collection: `[1, 2, 3]` or `{a: 1, b: 2}`,
@@ -149,7 +149,7 @@ func (p *parser) parseFlowMap() (*value.Map, error) {
 				}
 			}
 		} else {
-			// `{a, b}` is a set in YAML; halite has no set type, so the
+			// `{a, b}` is a set in YAML; halostat has no set type, so the
 			// keys take a null value, which is what PyYAML's dict-like
 			// loading produces for Salt.
 			valPos = keyPos
@@ -328,7 +328,7 @@ func (p *parser) skipFlowBlank() error {
 		default:
 			// A document marker in column zero ends the document, and a
 			// flow collection cannot run across that: PyYAML refuses it,
-			// and halite read `---` inside `[ ]` as an entry (N782).
+			// and halostat read `---` inside `[ ]` as an entry (N782).
 			// DIVERGENCE 5.226.
 			if p.atDocStart() || p.atDocEnd() {
 				return p.err("a flow collection is not closed before a document marker in column zero")

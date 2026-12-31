@@ -24,11 +24,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Options configure a relay.
@@ -718,7 +718,7 @@ func (r *Relay) maxPending() int64 {
 // so the relay never told its restarted upstream about a node (DIVERGENCE
 // 5.808.10). An operator needs to know returns are being spooled, and why;
 // they do not need it 3.75 million times. Every return is still counted, in
-// halite_relay_returns_forwarded_total, which is where the number belongs. Ten
+// halostat_relay_returns_forwarded_total, which is where the number belongs. Ten
 // seconds is chosen, not measured.
 const perReturnLogEvery = 10 * time.Second
 

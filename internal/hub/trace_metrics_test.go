@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/tracing"
+	"github.com/halostat/halostat/internal/tracing"
 )
 
 // refusingCollector is a collector that is down: every batch fails.
@@ -47,7 +47,7 @@ func TestLostSpansAreExposedAndOnlyAFailingExporterMovesThem(t *testing.T) {
 			l := metricsLab(t, metricsPolicy)
 			if tc.export != nil {
 				l.server.Tracer = &tracing.Tracer{
-					Service: "halite-hub", Sampler: tracing.AlwaysSample{}, Export: tc.export,
+					Service: "halostat-hub", Sampler: tracing.AlwaysSample{}, Export: tc.export,
 					BatchSize: 1, BatchWait: time.Hour,
 				}
 				l.server.Tracer.Start()
@@ -66,12 +66,12 @@ func TestLostSpansAreExposedAndOnlyAFailingExporterMovesThem(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, want := range []string{
-				"# TYPE halite_trace_spans_dropped_total counter",
-				`halite_trace_spans_dropped_total{reason="export_failed"} ` + tc.failed + "\n",
-				`halite_trace_spans_dropped_total{reason="queue_full"} ` + tc.full + "\n",
+				"# TYPE halostat_trace_spans_dropped_total counter",
+				`halostat_trace_spans_dropped_total{reason="export_failed"} ` + tc.failed + "\n",
+				`halostat_trace_spans_dropped_total{reason="queue_full"} ` + tc.full + "\n",
 			} {
 				if !strings.Contains(out, want) {
-					t.Errorf("the hub's exposition has no %q:\n%s", strings.TrimSpace(want), grepFamily(out, "halite_trace_"))
+					t.Errorf("the hub's exposition has no %q:\n%s", strings.TrimSpace(want), grepFamily(out, "halostat_trace_"))
 				}
 			}
 		})

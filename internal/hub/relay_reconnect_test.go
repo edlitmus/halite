@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // openSubscribe opens a subscribe stream as nodeID and returns once the hub
@@ -57,7 +57,7 @@ func eventually(t *testing.T, what string, ok func() bool) {
 // including the ones the new connection had just registered. The relay's
 // nodes were then unreachable until the relay next sent an update, which it
 // does only when its own fleet changes. The same exit also emitted
-// `halite/node/<relay>/stop` for a relay that was, at that moment, connected.
+// `halostat/node/<relay>/stop` for a relay that was, at that moment, connected.
 func TestAReplacedRelayStreamDoesNotTakeTheNewOnesRoutesWithIt(t *testing.T) {
 	bus, err := eventbus.Open(t.TempDir())
 	if err != nil {
@@ -101,7 +101,7 @@ func TestAReplacedRelayStreamDoesNotTakeTheNewOnesRoutesWithIt(t *testing.T) {
 	if _, ok := s.fleet().Connected()["web1.example"]; !ok {
 		t.Error("a node behind a connected relay does not count as connected")
 	}
-	events, _, err := bus.Read(eventbus.Earliest, []string{"halite/node/relay1.example/stop"}, 10)
+	events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/node/relay1.example/stop"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestAPresenceChangeForALeavingNodeCountsTheFleetWithoutIt(t *testing.T) {
 
 	var left map[string]any
 	eventually(t, "the leaving event", func() bool {
-		events, _, err := bus.Read(eventbus.Earliest, []string{"halite/presence/change"}, 10)
+		events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/presence/change"}, 10)
 		if err != nil {
 			t.Fatal(err)
 		}

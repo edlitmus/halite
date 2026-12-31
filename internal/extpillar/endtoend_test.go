@@ -15,13 +15,13 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/extension"
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/extension"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // The whole chain, with nothing faked but AWS: the real extension
@@ -43,7 +43,7 @@ var (
 func buildExtension(t *testing.T) string {
 	t.Helper()
 	buildOnce.Do(func() {
-		dir, err := os.MkdirTemp("", "halite-ext-*")
+		dir, err := os.MkdirTemp("", "halostat-ext-*")
 		if err != nil {
 			buildErr = err
 			return
@@ -53,7 +53,7 @@ func buildExtension(t *testing.T) string {
 			name += ".exe"
 		}
 		builtPath = filepath.Join(dir, name)
-		build := exec.Command("go", "build", "-o", builtPath, "../../cmd/halite-ext-aws-secrets")
+		build := exec.Command("go", "build", "-o", builtPath, "../../cmd/halostat-ext-aws-secrets")
 		build.Stderr = os.Stderr
 		buildErr = build.Run()
 	})
@@ -63,13 +63,13 @@ func buildExtension(t *testing.T) string {
 	return builtPath
 }
 
-// awsSecretsVersion is cmd/halite-ext-aws-secrets's Version. It moves
+// awsSecretsVersion is cmd/halostat-ext-aws-secrets's Version. It moves
 // with it: a bump there fails this test until it does, which is the
 // same decision the release has to make.
-const awsSecretsVersion = "1.4.0"
+const awsSecretsVersion = "2.0.0"
 
 // installBundle writes a signed bundle into a cache the way
-// `halite-hub extensions sync` would, and returns the cache directory
+// `halostat-hub extensions sync` would, and returns the cache directory
 // and the key a hub must trust to run it.
 func installBundle(t *testing.T, exePath string) (string, extension.TrustKey) {
 	t.Helper()

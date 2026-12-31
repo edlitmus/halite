@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // An edit to policy.yaml reaches a running API (DIVERGENCE 5.979). Taking a

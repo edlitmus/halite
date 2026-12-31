@@ -29,7 +29,7 @@ func loadNode(t *testing.T, body string) *Config {
 // as agreement. The waiver that excused them named a phase that had
 // already shipped.
 func TestAnInertSettingIsReported(t *testing.T) {
-	cfg := loadNode(t, "job_cache: redis\nsocket_dir: /run/halite\nhub: h.example\n")
+	cfg := loadNode(t, "job_cache: redis\nsocket_dir: /run/halostat\nhub: h.example\n")
 
 	warnings := cfg.InertWarnings()
 	if len(warnings) != 2 {

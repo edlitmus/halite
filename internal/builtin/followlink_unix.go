@@ -11,7 +11,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // linkTrusted says whether path, owned by uid, is is one only this node

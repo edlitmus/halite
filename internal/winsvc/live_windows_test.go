@@ -4,7 +4,7 @@ package winsvc
 
 // The live half of this package's tests: they create real services in
 // the real service control manager, and so they need an elevated token
-// and HALITE_SYSTEM_LIVE=1, and skip with the reason otherwise.
+// and HALOSTAT_SYSTEM_LIVE=1, and skip with the reason otherwise.
 //
 // The service they create is this test binary. TestMain below looks for
 // one argument, and when it is there the process is not a test run at
@@ -37,7 +37,7 @@ import (
 
 const (
 	testServicePrefix = "halitesvctest"
-	serviceArg        = "-halite-winsvc-test-service="
+	serviceArg        = "-halostat-winsvc-test-service="
 )
 
 func TestMain(m *testing.M) {
@@ -135,8 +135,8 @@ func runTestService(spec string) int {
 // requireLive skips, saying why, unless this run may create services.
 func requireLive(t *testing.T) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("HALITE_SYSTEM_LIVE is not 1: this test creates, starts and deletes " +
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("HALOSTAT_SYSTEM_LIVE is not 1: this test creates, starts and deletes " +
 			"real services in this machine's service control manager")
 	}
 	if !windows.GetCurrentProcessToken().IsElevated() {

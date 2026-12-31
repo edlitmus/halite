@@ -10,8 +10,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `mac_user`, `mac_group` and `mac_shadow`, driven against the real
@@ -28,9 +28,9 @@ import (
 //
 // # What it touches
 //
-// An account `halitet<pid>` and a group `halitetg<pid>`, neither of
+// An account `halostatt<pid>` and a group `halitetg<pid>`, neither of
 // which exists on any Mac, and the home directory
-// `/Users/halitet<pid>` that `createhomedir` makes for it. A cleanup
+// `/Users/halostatt<pid>` that `createhomedir` makes for it. A cleanup
 // removes all three whether the body passed or not. Nothing here reads
 // or changes any other account.
 //
@@ -38,10 +38,10 @@ import (
 //
 // `dscl . -create`, `dseditgroup` and `dscl . -passwd` all need it, and
 // all of them change Open Directory rather than a file this test could
-// put back. `HALITE_SYSTEM_LIVE=1` on top, because a `go test ./...` on
+// put back. `HALOSTAT_SYSTEM_LIVE=1` on top, because a `go test ./...` on
 // a Mac somebody is working on should not create an account. Run it:
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacAccount -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacAccount -v ./internal/builtin/
 //
 // # What it establishes
 //
@@ -57,8 +57,8 @@ import (
 
 func macAccountLiveRoot(t *testing.T) (*exec.Context, string, string) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to create a real account on this Mac")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to create a real account on this Mac")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("the mac account modules are macOS's, and this is %s", runtime.GOOS)
@@ -69,11 +69,11 @@ func macAccountLiveRoot(t *testing.T) (*exec.Context, string, string) {
 	c := realCtx(t)
 	for _, tool := range []string{"dscl", "dseditgroup"} {
 		if c.Which(tool) == "" {
-			t.Fatalf("HALITE_SYSTEM_LIVE is set and there is no `%s`; this is not a Mac", tool)
+			t.Fatalf("HALOSTAT_SYSTEM_LIVE is set and there is no `%s`; this is not a Mac", tool)
 		}
 	}
 
-	account := fmt.Sprintf("halitet%d", os.Getpid())
+	account := fmt.Sprintf("halostatt%d", os.Getpid())
 	group := fmt.Sprintf("halitetg%d", os.Getpid())
 
 	// The account must not already exist, or the arc below would be
@@ -98,7 +98,7 @@ func TestLiveMacAccountArc(t *testing.T) {
 			"name", account,
 			"home", "/Users/"+account,
 			"shell", "/bin/zsh",
-			"fullname", "halite selftest account",
+			"fullname", "halostat selftest account",
 			"groups", []any{group},
 		)
 	}
@@ -157,7 +157,7 @@ func TestLiveMacAccountArc(t *testing.T) {
 		for _, want := range []struct{ key, value string }{
 			{"home", "/Users/" + account},
 			{"shell", "/bin/zsh"},
-			{"fullname", "halite selftest account"},
+			{"fullname", "halostat selftest account"},
 		} {
 			if got, _ := info.Get(want.key); got != want.value {
 				t.Errorf("%s read back as %#v, want %q", want.key, got, want.value)
@@ -365,7 +365,7 @@ func (w *argvWatch) Run(ctx context.Context, cmd exec.Command) (exec.Result, err
 func TestLiveMacShadowPasswordRoundTripsThroughStdin(t *testing.T) {
 	c, account, _ := macAccountLiveRoot(t)
 	res, err := macUserPresentState(c, value.MapOf("name", account, "shell", "/bin/zsh",
-		"home", "/Users/"+account, "fullname", "halite password test"))
+		"home", "/Users/"+account, "fullname", "halostat password test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("creating %s: %v %+v", account, err, res)
 	}

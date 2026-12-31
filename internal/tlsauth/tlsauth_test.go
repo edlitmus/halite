@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/pki/pkitest"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/pki/pkitest"
 )
 
 // RefusesP256 answers what crypto/tls does under each GODEBUG tlsauth
@@ -20,7 +20,7 @@ import (
 // reach crypto/tls). This package is not a main package, so the children
 // carry no `//go:debug` default: unset is Go's own, all.
 func TestRefusesP256AnswersWhatThisProcessDoes(t *testing.T) {
-	if os.Getenv("HALITE_TEST_P256_CHILD") != "" {
+	if os.Getenv("HALOSTAT_TEST_P256_CHILD") != "" {
 		p256Child(t)
 		return
 	}
@@ -33,7 +33,7 @@ func TestRefusesP256AnswersWhatThisProcessDoes(t *testing.T) {
 		{"tlsauth=pq", "refuses=true"},
 	} {
 		cmd := exec.Command(os.Args[0], "-test.run=^TestRefusesP256AnswersWhatThisProcessDoes$")
-		cmd.Env = append(os.Environ(), "HALITE_TEST_P256_CHILD=1", "GODEBUG="+c.godebug)
+		cmd.Env = append(os.Environ(), "HALOSTAT_TEST_P256_CHILD=1", "GODEBUG="+c.godebug)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("GODEBUG=%q: %v\n%s", c.godebug, err, out)

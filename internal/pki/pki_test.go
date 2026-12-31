@@ -9,7 +9,7 @@ import (
 
 func testCA(t *testing.T) *CA {
 	t.Helper()
-	ca, err := NewCA(ECDSAP384, "halite test CA", 365*24*time.Hour)
+	ca, err := NewCA(ECDSAP384, "halostat test CA", 365*24*time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

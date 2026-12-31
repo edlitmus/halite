@@ -9,10 +9,10 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // serviceProvider is one init system. `service` is virtual in the same way
@@ -107,7 +107,7 @@ func pickServiceProvider(c *exec.Context) (serviceProvider, error) {
 	for _, p := range providers {
 		names = append(names, p.Name())
 	}
-	return nil, fmt.Errorf("no init system was recognised on this node (%s); halite ships providers for %s",
+	return nil, fmt.Errorf("no init system was recognised on this node (%s); halostat ships providers for %s",
 		runtime.GOOS, strings.Join(names, ", "))
 }
 
@@ -698,7 +698,7 @@ func (freebsdRCProvider) Enabled(c *exec.Context, name string) (bool, error) {
 // explanation and **exiting 0**, because a disabled service being
 // skipped is the normal case there rather than a failure. Measured on
 // the FreeBSD leg: `service.start` on a service rc.conf had not enabled
-// returned no error and started nothing, so halite reported a service
+// returned no error and started nothing, so halostat reported a service
 // started, reported a change, and changed nothing -- on every run.
 // DIVERGENCE 5.123.
 //
@@ -1070,7 +1070,7 @@ func (openrcProvider) Reload(c *exec.Context, name string) error {
 // systemd's multi-user.target, and what `rc-update add` assumes when
 // nobody names one. It is named here anyway, because a state file that
 // says "start at boot" should not depend on which runlevel the shell
-// running halite happens to be in.
+// running halostat happens to be in.
 func (openrcProvider) Enable(c *exec.Context, name string) error {
 	_, err := c.Run(exec.Command{Argv: []string{"rc-update", "add", name, "default"}})
 	return err

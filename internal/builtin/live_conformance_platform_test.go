@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `win_task`, `win_service` and `mac_defaults`: the five of the nine
@@ -20,8 +20,8 @@ import (
 // # What runs them
 //
 // `fleet.yml`'s `macos` leg for `mac_defaults`, and a `windows` leg added for
-// the other three. Both set `HALITE_CONFORMANCE_LIVE=1` alongside
-// `HALITE_SYSTEM_LIVE=1`, because these apply a state four times rather than
+// the other three. Both set `HALOSTAT_CONFORMANCE_LIVE=1` alongside
+// `HALOSTAT_SYSTEM_LIVE=1`, because these apply a state four times rather than
 // restoring what they found. The runners are fresh virtual machines discarded
 // minutes later, which is the machine this asks for.
 //
@@ -111,7 +111,7 @@ func windowsLiveCases() []liveCase {
 			// might run while the harness is reading it would make the probe
 			// a race.
 			"trigger", "daily at 04:17",
-			"description", "halite conformance probe",
+			"description", "halostat conformance probe",
 		)
 	}
 
@@ -176,7 +176,7 @@ func windowsLiveCases() []liveCase {
 			Argv: []string{"sc", "create", liveConformanceService,
 				"binPath=", `C:\Windows\System32\cmd.exe /c exit 0`,
 				"start=", startType,
-				"DisplayName=", "halite conformance probe"},
+				"DisplayName=", "halostat conformance probe"},
 			IgnoreExitCode: true,
 		})
 		if err != nil {

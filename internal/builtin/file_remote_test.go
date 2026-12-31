@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 const testRepoKey = "-----BEGIN PGP PUBLIC KEY BLOCK-----\nnot really a key\n"
@@ -266,7 +266,7 @@ func TestLocalPathsAreNotTreatedAsRemote(t *testing.T) {
 		`C:\salt\files\nginx.conf`,
 		"relative/path.conf",
 		"salt://web/nginx.conf",
-		"halite://web/nginx.conf",
+		"halostat://web/nginx.conf",
 	} {
 		if _, remote, _ := remoteScheme(path); remote {
 			t.Errorf("%q was treated as a remote URL", path)

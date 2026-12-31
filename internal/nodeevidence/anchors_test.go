@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // anchoredChain writes a chain the way an agent does with a hub that

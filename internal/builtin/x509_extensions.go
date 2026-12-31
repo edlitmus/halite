@@ -10,9 +10,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Salt's spelling of the X.509 extensions, which is OpenSSL's.
@@ -29,7 +29,7 @@ import (
 // These are not parameters in Salt at all: `certificate_managed` takes
 // **kwargs and hands anything it does not recognise to
 // x509.create_certificate, which checks the name against CERT_EXTS in
-// salt/utils/x509.py. Halite declares them, because a declared parameter
+// salt/utils/x509.py. Halostat declares them, because a declared parameter
 // is what its own documentation and argument checking are built on, and
 // an undeclared one cannot be refused by name when it is misspelled.
 //
@@ -151,7 +151,7 @@ func parseExtKeyUsageString(s string) ([]x509.ExtKeyUsage, bool, error) {
 		}
 		u, ok := extKeyUsageNames[normaliseUsage(item)]
 		if !ok {
-			return nil, false, fmt.Errorf("unknown extended key usage %q; halite knows "+
+			return nil, false, fmt.Errorf("unknown extended key usage %q; halostat knows "+
 				"serverAuth, clientAuth, codeSigning, emailProtection, timeStamping, OCSPSigning, and any", item)
 		}
 		out = append(out, u)
@@ -170,7 +170,7 @@ func parseExtKeyUsageString(s string) ([]x509.ExtKeyUsage, bool, error) {
 // same, which stopped being true with Go 1.25. Chosen 2026-12-08 over
 // keeping SHA-1. What it costs: python-cryptography's
 // SubjectKeyIdentifier.from_public_key, and so Salt's x509_v2, still
-// write the SHA-1 form, so a certificate halite issues names its key
+// write the SHA-1 form, so a certificate halostat issues names its key
 // differently from one Salt issued for the same key. Nothing that
 // builds a chain needs the two to agree -- a child's authority key
 // identifier is copied from its issuer's certificate, not recomputed --
@@ -270,7 +270,7 @@ func loadPublicKey(source string) (crypto.PublicKey, error) {
 
 // certExtensionParams are the extension arguments a Salt tree writes, in
 // Salt's spelling. They sit alongside this build's own `ca`, `key_usage`
-// and `ext_key_usage`, which are read too: a tree written for halite
+// and `ext_key_usage`, which are read too: a tree written for halostat
 // keeps working, and a tree written for Salt starts working.
 func certExtensionParams() []signature.Param {
 	return []signature.Param{

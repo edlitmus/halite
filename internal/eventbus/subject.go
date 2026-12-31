@@ -50,7 +50,7 @@ func SubjectOf(e *Event) (Subject, bool) {
 	// `event_tag_compat` writes each event a second time under `salt/...`
 	// (SaltTag), with the same payload, so the same event is read under
 	// either root.
-	if len(parts) < 4 || (parts[0] != "halite" && parts[0] != "salt") {
+	if len(parts) < 4 || (parts[0] != "halostat" && parts[0] != "salt") {
 		return Subject{}, false
 	}
 	switch parts[1] {
@@ -66,8 +66,8 @@ func SubjectOf(e *Event) (Subject, bool) {
 			return Subject{ByNodes: true, Nodes: nodes}, true
 		}
 	case "run":
-		// halite/run/<jid>/new and /ret for a runner call, and
-		// halite/run/<jid>/orch/... for an orchestration.
+		// halostat/run/<jid>/new and /ret for a runner call, and
+		// halostat/run/<jid>/orch/... for an orchestration.
 		return Subject{
 			Principal:  stringIn(e.Data["principal"]),
 			OnBehalfOf: stringIn(e.Data["on_behalf_of"]),

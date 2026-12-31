@@ -5,8 +5,8 @@ import (
 	"os"
 	"runtime"
 
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The three states that act on the machine as a whole: what it is called,
@@ -21,7 +21,7 @@ import (
 // and the only safety available is to put it back.
 //
 // That is the same trade `live_system_test.go` and `live_mac_timezone_test.go`
-// already made, and the same reasoning: `HALITE_CONFORMANCE_LIVE=1` is a
+// already made, and the same reasoning: `HALOSTAT_CONFORMANCE_LIVE=1` is a
 // statement that this machine is disposable, and both of those tests have been
 // renaming CI runners for months. What the harness adds over them is the two
 // phases a hand-written test almost never has -- a *second* test-mode run
@@ -31,7 +31,7 @@ import (
 // # reboot.scheduled keeps a gate of its own
 //
 // It is the one case in this suite behind a second variable,
-// `HALITE_REBOOT_LIVE=1`, and `needsRebootGate` is the field that says so.
+// `HALOSTAT_REBOOT_LIVE=1`, and `needsRebootGate` is the field that says so.
 // The reason is not that a reboot cannot be undone -- `reboot.cancel` undoes
 // it, and the existing `TestLiveReboot*` tests have always been careful about
 // that -- but that the *failure mode* is unlike any other here. A case that
@@ -187,7 +187,7 @@ func timezoneCases() []liveCase {
 			// os.Symlink refuses a path that exists and removing
 			// /etc/localtime first would leave the Mac with no zone at all
 			// if the symlink then failed.
-			tmp := localtimePath + ".halite-conformance"
+			tmp := localtimePath + ".halostat-conformance"
 			_ = os.Remove(tmp)
 			if err := os.Symlink(originalLink, tmp); err != nil {
 				return fmt.Errorf("this Mac's zone link could not be restored: %w", err)
@@ -333,7 +333,7 @@ func rebootCases() []liveCase {
 			// manager would drop could be faked, and that would be a case
 			// about a file this test wrote rather than about the state.
 			Args: value.MapOf("delay", int64(120), "only_if_required", false,
-				"message", "halite conformance case -- cancelled immediately"),
+				"message", "halostat conformance case -- cancelled immediately"),
 			Probe: probe,
 			// Cancelling before each phase rather than refusing to run on a
 			// machine that has one pending, which is what

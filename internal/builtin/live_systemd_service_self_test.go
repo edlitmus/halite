@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The self-restart guard of issue 728 on the **systemd** side, driven
@@ -40,12 +40,12 @@ import (
 //
 // # Running it
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveSystemdSelfRestart -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveSystemdSelfRestart -v ./internal/builtin/
 const liveSystemdSelfUnitPrefix = "haliteprobeself"
 
 // liveSystemdSelfInnerEnv carries the unit name to the inner run, and
 // its presence is what marks that run as the inner one.
-const liveSystemdSelfInnerEnv = "HALITE_LIVE_SYSTEMD_SELF_UNIT"
+const liveSystemdSelfInnerEnv = "HALOSTAT_LIVE_SYSTEMD_SELF_UNIT"
 
 func TestLiveSystemdSelfRestartIsRefused(t *testing.T) {
 	c := serviceLive(t)
@@ -72,7 +72,7 @@ func TestLiveSystemdSelfRestartIsRefused(t *testing.T) {
 			"systemd-run", "--collect", "--wait", "--pipe", "--quiet",
 			"--unit=" + unit,
 			"--setenv=" + liveSystemdSelfInnerEnv + "=" + unit,
-			"--setenv=HALITE_SYSTEM_LIVE=1",
+			"--setenv=HALOSTAT_SYSTEM_LIVE=1",
 			self, "-test.run=^" + t.Name() + "$", "-test.v=true",
 		},
 		IgnoreExitCode: true,
@@ -122,11 +122,11 @@ func liveSystemdSelfAssertions(t *testing.T, c *exec.Context, unit string) {
 	}
 
 	// The control. A unit that exists on the machine but is not on this
-	// process's cgroup path must read as somebody else's -- `halite-node`
+	// process's cgroup path must read as somebody else's -- `halostat-node`
 	// is the one issue 728 was about, and on a host running it this is
 	// the assertion that the guard is about *this* process rather than
 	// about the name.
-	for _, other := range []string{"halite-node", liveSystemdSelfUnitPrefix + "-not-this-one"} {
+	for _, other := range []string{"halostat-node", liveSystemdSelfUnitPrefix + "-not-this-one"} {
 		isOther, err := (systemdProvider{}).RunsThisProcess(c, other)
 		if err != nil {
 			t.Fatalf("RunsThisProcess(%q): %v", other, err)

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `netplan`, driven against the real netplan on a real machine.
@@ -51,7 +51,7 @@ import (
 //
 // # Why it skips everywhere else
 //
-// `HALITE_SYSTEM_LIVE=1`, the same gate as `hostname`, `sysctl` and
+// `HALOSTAT_SYSTEM_LIVE=1`, the same gate as `hostname`, `sysctl` and
 // `apparmor`. Writing into /etc/netplan is not a thing to do because
 // somebody typed `go test ./...`.
 
@@ -66,7 +66,7 @@ const (
 // netplanLive gates on the machine being offered up and having netplan,
 // or fails saying which is missing.
 //
-// It fails rather than skips when HALITE_SYSTEM_LIVE says the machine is
+// It fails rather than skips when HALOSTAT_SYSTEM_LIVE says the machine is
 // available but netplan is not installed, for the reason the other live
 // helpers do: a test that quietly passed by finding no tool would be the
 // defect this whole file exists to prevent.

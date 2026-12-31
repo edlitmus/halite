@@ -61,8 +61,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/template"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/template"
 )
 
 // DefaultTimeout bounds one render.
@@ -78,7 +78,7 @@ const DefaultTimeout = 120 * time.Second
 type Config struct {
 	// Exe is the program to run as the child, and Args are the
 	// arguments that put it into render-sandbox mode. Empty Exe means
-	// this binary, which is the ordinary case: the child is halite
+	// this binary, which is the ordinary case: the child is halostat
 	// itself, re-executed.
 	Exe  string
 	Args []string
@@ -320,7 +320,7 @@ func start(cfg Config) (*childProcess, error) {
 	// child has no use for a hub credential, a proxy setting or a home
 	// directory, and everything it is given is something that leaks if
 	// the render is what goes wrong.
-	cmd.Env = []string{"HALITE_RENDER_SANDBOX=1"}
+	cmd.Env = []string{"HALOSTAT_RENDER_SANDBOX=1"}
 	cmd.Stderr = cfg.Stderr
 
 	// Confinement first, because it only fills in cmd.SysProcAttr and can

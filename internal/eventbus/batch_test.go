@@ -52,7 +52,7 @@ func TestAppendsThatQueueAreWrittenAsOneBatch(t *testing.T) {
 	var wg sync.WaitGroup
 	appendOne := func(i int) {
 		defer wg.Done()
-		offsets[i], errs[i] = b.Append(&Event{Tag: "halite/job/1/ret/n", Data: map[string]any{"n": i}})
+		offsets[i], errs[i] = b.Append(&Event{Tag: "halostat/job/1/ret/n", Data: map[string]any{"n": i}})
 		returned.Add(1)
 	}
 	wg.Add(1)
@@ -126,7 +126,7 @@ func TestAppendsThatQueueAreWrittenAsOneBatch(t *testing.T) {
 // error rather than leaving them waiting, and the next append leads again.
 func TestAFailedBatchAnswersEveryCaller(t *testing.T) {
 	b := newBus(t)
-	put(t, b, "halite/job/1/new", nil)
+	put(t, b, "halostat/job/1/new", nil)
 	// Shut the segment underneath the bus, so the next write fails.
 	b.mu.Lock()
 	b.current.Close()
@@ -138,7 +138,7 @@ func TestAFailedBatchAnswersEveryCaller(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			if _, err := b.Append(&Event{Tag: "halite/job/1/ret/n"}); err != nil {
+			if _, err := b.Append(&Event{Tag: "halostat/job/1/ret/n"}); err != nil {
 				failed.Add(1)
 			}
 		}()
@@ -166,7 +166,7 @@ func TestAFailedBatchAnswersEveryCaller(t *testing.T) {
 // so finding it closed is not an error.
 func TestSyncOfASegmentClosedUnderneathIsNotAnError(t *testing.T) {
 	b := newBus(t)
-	put(t, b, "halite/job/1/new", nil)
+	put(t, b, "halostat/job/1/new", nil)
 	b.mu.Lock()
 	b.current.Close()
 	b.mu.Unlock()

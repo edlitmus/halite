@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/policy"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/policy"
 )
 
 // authorize decides whether the operator behind a token may ask for

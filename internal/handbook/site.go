@@ -22,7 +22,7 @@ type SiteOptions struct {
 	Version string
 	Commit  string
 	// RepoURL is where a link to a file that is not in the book goes:
-	// https://github.com/edlitmus/halite/blob/<ref>/
+	// https://github.com/halostat/halostat/blob/<ref>/
 	RepoURL string
 	Known   []Known
 }
@@ -157,7 +157,7 @@ func chapterTitle(c *Chapter) string {
 func nav(bk *Book, cur *Chapter, prefix string) string {
 	var b strings.Builder
 	b.WriteString("<nav class=\"toc\" aria-label=\"Handbook contents\">\n")
-	b.WriteString("<p class=\"toc-home\"><a href=\"" + prefix + "index.html\">The halite Handbook</a></p>\n")
+	b.WriteString("<p class=\"toc-home\"><a href=\"" + prefix + "index.html\">The halostat Handbook</a></p>\n")
 	for _, p := range bk.Parts {
 		b.WriteString("<p class=\"toc-part\">" + esc(p.Title) + "</p>\n<ol>\n")
 		for _, c := range p.Chapters {
@@ -192,7 +192,7 @@ func nav(bk *Book, cur *Chapter, prefix string) string {
 func shell(title, nav, body, footer string, o SiteOptions) string {
 	return "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n" +
 		"<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n" +
-		"<title>" + esc(title) + " · halite Handbook</title>\n" +
+		"<title>" + esc(title) + " · halostat Handbook</title>\n" +
 		"<link rel=\"stylesheet\" href=\"handbook.css\">\n</head>\n<body>\n" +
 		"<div class=\"layout\">\n" + nav + "<main>\n" + body + "\n" + footer + "</main>\n</div>\n</body>\n</html>\n"
 }
@@ -206,7 +206,7 @@ func footer(o SiteOptions) string {
 	if o.Commit != "" {
 		c = " · commit " + esc(o.Commit)
 	}
-	return "<footer>The halite Handbook, for halite " + esc(v) + c + ". Built from <code>docs/</code> in the source tree; " +
+	return "<footer>The halostat Handbook, for halostat " + esc(v) + c + ". Built from <code>docs/</code> in the source tree; " +
 		"generated chapters are checked against the code on every test run.</footer>\n"
 }
 
@@ -231,8 +231,8 @@ func contentsPage(bk *Book, o SiteOptions) string {
 	if v == "" {
 		v = "unreleased"
 	}
-	b.WriteString("<h1>The halite Handbook</h1>\n")
-	fmt.Fprintf(&b, "<p class=\"lede\">For halite %s.</p>\n", esc(v))
+	b.WriteString("<h1>The halostat Handbook</h1>\n")
+	fmt.Fprintf(&b, "<p class=\"lede\">For halostat %s.</p>\n", esc(v))
 	for _, p := range bk.Parts {
 		fmt.Fprintf(&b, "<h2>%s</h2>\n<ol class=\"contents\">\n", esc(p.Title))
 		for _, c := range p.Chapters {
@@ -369,12 +369,12 @@ func indexHeading(kind string) string {
 
 func singlePage(bk *Book, idx []*Entry, o SiteOptions) string {
 	var b strings.Builder
-	b.WriteString("<h1 class=\"cover\">The halite Handbook</h1>\n")
+	b.WriteString("<h1 class=\"cover\">The halostat Handbook</h1>\n")
 	v := o.Version
 	if v == "" {
 		v = "unreleased"
 	}
-	fmt.Fprintf(&b, "<p class=\"lede\">For halite %s. The whole book on one page, for searching and printing.</p>\n", esc(v))
+	fmt.Fprintf(&b, "<p class=\"lede\">For halostat %s. The whole book on one page, for searching and printing.</p>\n", esc(v))
 	b.WriteString("<h2>Contents</h2>\n")
 	for _, p := range bk.Parts {
 		fmt.Fprintf(&b, "<h3 class=\"contents-part\">%s</h3>\n<ol class=\"contents\">\n", esc(p.Title))

@@ -9,7 +9,7 @@ import (
 )
 
 // What a crash during a first start leaves, and what the next start makes
-// of it. cmd/halite-hub's TestAHubKilledDuringItsFirstStartStartsAgain is
+// of it. cmd/halostat-hub's TestAHubKilledDuringItsFirstStartStartsAgain is
 // the same two layouts through a real `serve`; these are the refusals that
 // must survive the fix, which that test cannot see. DIVERGENCE 5.739.
 
@@ -22,7 +22,7 @@ func TestCreateCAFinishesACAWhoseCertificateWasNeverWritten(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ca, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour)
+	ca, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatalf("a CA key with no certificate was refused: %v", err)
 	}
@@ -41,10 +41,10 @@ func TestCreateCAFinishesACAWhoseCertificateWasNeverWritten(t *testing.T) {
 
 func TestCreateCAStillRefusesAWholeCA(t *testing.T) {
 	f := Files{Dir: t.TempDir()}
-	if _, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour); err != nil {
+	if _, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour); err != nil {
 		t.Fatal(err)
 	}
-	_, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour)
+	_, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err == nil || !strings.Contains(err.Error(), "already holds an enrollment CA") {
 		t.Fatalf("a second CA over a whole one gave %v", err)
 	}
@@ -66,7 +66,7 @@ func TestCreateCALeavesACAKeyItCannotRead(t *testing.T) {
 	if err := os.WriteFile(f.Path(CAKeyFile), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour); err == nil {
+	if _, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour); err == nil {
 		t.Fatal("a CA was made over a key that could not be read")
 	}
 	if got, _ := os.ReadFile(f.Path(CAKeyFile)); string(got) != "x" || f.Exists(CACertFile) {

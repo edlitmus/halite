@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/halostat/halostat/internal/fileserver"
 )
 
 // A listing asked for again inside listingCacheFor is not walked again, the

@@ -1,7 +1,7 @@
-# halite-node reporting to a hub.
+# halostat-node reporting to a hub.
 #
-# `halite-node enroll` asks for a certificate, `halite-node renew`
-# replaces it, and `halite-node connect` holds the stream open, runs the
+# `halostat-node enroll` asks for a certificate, `halostat-node renew`
+# replaces it, and `halostat-node connect` holds the stream open, runs the
 # jobs that arrive on it, and compiles them against the tree and the
 # pillar the hub serves. `--local` works from this node's own roots
 # instead.
@@ -14,7 +14,7 @@ hub_port: 4510
 # nothing else has to be copied to a new node.
 #
 # Deliver it by a route separate from the network the node enrols over.
-# `halite-hub keys fingerprint` on the hub prints it. It is accepted as
+# `halostat-hub keys fingerprint` on the hub prints it. It is accepted as
 # colon-separated pairs, as bare hex, or with a sha256: prefix.
 hub_fingerprint: sha256:0000000000000000000000000000000000000000000000000000000000000000
 
@@ -23,13 +23,13 @@ hub_fingerprint: sha256:00000000000000000000000000000000000000000000000000000000
 # a CA this node has not already pinned is one it is being asked to
 # start trusting, whichever way it arrived.
 #
-# hub_ca_file: /usr/local/etc/halite/pki/node/hub-ca.crt
+# hub_ca_file: /usr/local/etc/halostat/pki/node/hub-ca.crt
 
 # Where this node keeps its key. The private key is generated here and
 # never leaves: the hub holds nothing that can impersonate a node. The
-# default is the platform's, /etc/halite/pki on Linux and
-# /usr/local/etc/halite/pki on FreeBSD; set it only to move it.
-# pki_dir: /usr/local/etc/halite/pki
+# default is the platform's, /etc/halostat/pki on Linux and
+# /usr/local/etc/halostat/pki on FreeBSD; set it only to move it.
+# pki_dir: /usr/local/etc/halostat/pki
 
 # static uses the first hub that answers; failover rotates through a list.
 hub_type: static
@@ -46,10 +46,10 @@ require_job_signature: false
 # Where files fetched from the hub are kept. They are verified against
 # the digest the hub published before being moved into place, and asked
 # for conditionally afterwards. The node's own, apart from the hub's
-# /var/cache/halite: the hub's account owns that one, and this node runs
+# /var/cache/halostat: the hub's account owns that one, and this node runs
 # as root and applies what it finds here. The default; set it only to
 # move it.
-# cache_dir: /var/cache/halite-node
+# cache_dir: /var/cache/halostat-node
 
 # One job at a time, per SPEC section 9.6. This bounds what waits; a
 # full queue is refused out loud rather than held in memory.
@@ -67,9 +67,9 @@ log_format: json
 # from the incident that took the receiver down.
 returner: local
 # returner: webhook
-# returner_webhook_url: https://ci.example/halite/returns
-# returner_webhook_secret_file: /usr/local/etc/halite/returner.secret
-# returner_webhook_ca_file: /usr/local/etc/halite/internal-ca.pem
+# returner_webhook_url: https://ci.example/halostat/returns
+# returner_webhook_secret_file: /usr/local/etc/halostat/returner.secret
+# returner_webhook_ca_file: /usr/local/etc/halostat/internal-ca.pem
 # returner_webhook_hash: sha384   # default sha256; change the receiver first
 
 # Extensions, SPEC section 24. An extension is a separate signed
@@ -80,7 +80,7 @@ returner: local
 # permits an *absent* signature for development and warns on every load;
 # a signature that is present and wrong is refused whatever it says.
 #
-# The two lines `halite-hub extensions key create` prints: P-384, then
+# The two lines `halostat-hub extensions key create` prints: P-384, then
 # ML-DSA-87. Trusting an ML-DSA-87 key requires both signatures on every
 # bundle, so add the second once every bundle is signed again.
 #
@@ -92,7 +92,7 @@ returner: local
 #   vault:
 #     version: 2.1.0
 #     root: <96 hex characters, from sys.list_extensions>
-# extension_user: _halite_ext
+# extension_user: _halostat_ext
 
 # The search path this node and everything it runs uses. Left empty it is
 # whatever started the process, which differs between rc.d, systemd, and
@@ -104,8 +104,8 @@ returner: local
 
 # Prometheus metrics, SPEC 26.2. A node dials the hub and is dialled by
 # nothing; this is the one deliberate exception, and it is off until you
-# set an address. Only the agent serves it -- `halite-node connect` --
-# because a one-shot `halite-node call` has counters that start at zero
+# set an address. Only the agent serves it -- `halostat-node connect` --
+# because a one-shot `halostat-node call` has counters that start at zero
 # and a lifetime of a second.
 #
 # There is no plaintext mode. A node's exposition says which functions
@@ -117,8 +117,8 @@ returner: local
 # from the tree like anything else.
 #
 # metrics_listen: ':4512'
-# metrics_tls_cert: /usr/local/etc/halite/pki/metrics.crt
-# metrics_tls_key: /usr/local/etc/halite/pki/metrics.key
+# metrics_tls_cert: /usr/local/etc/halostat/pki/metrics.crt
+# metrics_tls_key: /usr/local/etc/halostat/pki/metrics.key
 #
 # And, optionally, an ML-DSA-87 pair served beside it, to a scraper that
 # asks for that chain or can verify no other (one under
@@ -126,21 +126,21 @@ returner: local
 # is shown the pair above. Both lines or neither, and the key in its
 # seed-only form (DIVERGENCE 5.804.7; docs/metrics.md).
 #
-# metrics_tls_cert_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.crt
-# metrics_tls_key_mldsa87: /usr/local/etc/halite/pki/metrics-mldsa87.key
+# metrics_tls_cert_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.crt
+# metrics_tls_key_mldsa87: /usr/local/etc/halostat/pki/metrics-mldsa87.key
 #
-# Those are FreeBSD's paths: on Linux they are /etc/halite/pki/metrics.crt
+# Those are FreeBSD's paths: on Linux they are /etc/halostat/pki/metrics.crt
 # and .key. A path for the other platform is not fatal -- the agent logs
 # "the metrics endpoint is not serving" once and runs with no listener --
 # so check the log after setting these.
 #
 # And, to refuse a scraper that presents no certificate of its own. The
 # enrollment CA is the obvious one, so the scraper carries what
-# `halite-hub keys operator create prometheus --lifetime 8760h`
+# `halostat-hub keys operator create prometheus --lifetime 8760h`
 # produced. Pass the lifetime: the default is thirty days, and a scraper
 # cannot notice its own certificate expiring.
 #
-# metrics_client_ca: /usr/local/etc/halite/pki/node/ca.crt
+# metrics_client_ca: /usr/local/etc/halostat/pki/node/ca.crt
 #
 # Making the serving certificate above is two commands on the hub, or a
 # state that renews it; both are written out in docs/metrics.md under

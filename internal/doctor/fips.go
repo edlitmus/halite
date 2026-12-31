@@ -4,7 +4,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // FIPSState is what the two halves report, gathered by the caller so
@@ -28,7 +28,7 @@ type FIPSState struct {
 	Enabled bool
 	// Enforced is whether it is in FIPS mode as GODEBUG=fips140=only
 	// sets it, which refuses non-approved algorithms outright rather
-	// than leaving them reachable as `on` does. halite supports `on`
+	// than leaving them reachable as `on` does. halostat supports `on`
 	// only; FIPSConsistency says why.
 	Enforced bool
 	// Module is the certified module's version, empty when this is not
@@ -67,7 +67,7 @@ type FIPSState struct {
 //     a system that reads as compliant and is not. This is the one that
 //     costs an assessment, because everything on the box says FIPS
 //     except the box.
-//   - An ordinary build on a host that *is* in FIPS mode makes halite
+//   - An ordinary build on a host that *is* in FIPS mode makes halostat
 //     the non-compliant component on an otherwise compliant host. The
 //     fix is the other artifact set, and an operator who sees only the
 //     kernel's state will not think to look.
@@ -85,9 +85,9 @@ type FIPSState struct {
 //
 // # And `fips140=only`, which is not the supported mode
 //
-// SPEC 27.4 has the services run GODEBUG=fips140=on, and halite applies
+// SPEC 27.4 has the services run GODEBUG=fips140=on, and halostat applies
 // its own restrictions on top, because `on` refuses nothing (DIVERGENCE
-// 1.10). Under `only` the module panics on SHA-1, and two of halite's
+// 1.10). Under `only` the module panics on SHA-1, and two of halostat's
 // uses of it are fixed by a standard and kept on purpose (5.796): the
 // WebSocket accept key of RFC 6455, which the API's event stream
 // needs, and RFC 9562's version 5 UUID, which the `uuid` template filter
@@ -106,8 +106,8 @@ func FIPSConsistency(state FIPSState) Check {
 				return res
 			}
 			res.Status = Warn
-			res.Detail += "; and this process runs GODEBUG=fips140=only, which halite does not support"
-			note := "halite runs FIPS mode as GODEBUG=fips140=on (SPEC 27.4) and applies its own " +
+			res.Detail += "; and this process runs GODEBUG=fips140=only, which halostat does not support"
+			note := "halostat runs FIPS mode as GODEBUG=fips140=on (SPEC 27.4) and applies its own " +
 				"restrictions on top. Under fips140=only the module panics on SHA-1, which the " +
 				"API's WebSocket event stream (RFC 6455) and the `uuid` template filter " +
 				"(RFC 9562) must use, so both fail.\n" +
@@ -138,7 +138,7 @@ func fipsConsistency(state FIPSState) Result {
 			res.Detail = fmt.Sprintf("this is a FIPS build (module %s) and %s",
 				state.Module, why)
 			res.Remedy = "A certified module on a host with no kernel FIPS mode is not a " +
-				"FIPS system; only halite's own cryptography is covered.\n" +
+				"FIPS system; only halostat's own cryptography is covered.\n" +
 				"The FIPS artifacts are built for Linux only — check how this binary " +
 				"reached this host."
 			return res
@@ -176,7 +176,7 @@ func fipsConsistency(state FIPSState) Result {
 	case kernel && !state.Artifact:
 		res.Status = Warn
 		res.Detail = "the kernel is in FIPS mode and this is not a FIPS build"
-		res.Remedy = "halite is the non-compliant component on an otherwise compliant " +
+		res.Remedy = "halostat is the non-compliant component on an otherwise compliant " +
 			"host: its cryptography is the toolchain's, not the certified module's.\n" +
 			"Install the `-fips` artifacts, which are built with GOFIPS140=" +
 			fips.CertifiedModule + " (`make fips-cross`)."
@@ -186,7 +186,7 @@ func fipsConsistency(state FIPSState) Result {
 		res.Detail = fmt.Sprintf(
 			"this is a FIPS build (module %s) and the kernel is not in FIPS mode",
 			state.Module)
-		res.Remedy = "This host reads as compliant and is not: halite's own cryptography " +
+		res.Remedy = "This host reads as compliant and is not: halostat's own cryptography " +
 			"is certified and nothing else on the host is.\n" +
 			"Put the kernel in FIPS mode — `fips=1` on the kernel command line, " +
 			"Ubuntu Pro's FIPS kernel, or `fips-mode-setup --enable` on the RHEL " +

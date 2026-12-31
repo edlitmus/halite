@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `at`, driven for real against the real `at`/`atq`/`atrm`.
@@ -27,15 +27,15 @@ import (
 //
 // # It is gated, and the job never fires
 //
-// `HALITE_SYSTEM_LIVE=1` and root, the same gate as this project's other
+// `HALOSTAT_SYSTEM_LIVE=1` and root, the same gate as this project's other
 // `_test.go` legs that mutate real system state. The job is queued far
 // enough out ("now + 1 hour") that it cannot run before this test
 // removes it again, and the cleanup removes it whether or not the test
 // that queued it passed.
 func liveAtSetup(t *testing.T) *exec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this queue and remove a real at job")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this queue and remove a real at job")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("this host refuses `at` to anything but root, and queuing/removing a job both need it")
@@ -147,7 +147,7 @@ func TestLiveAtSchedulesListsAndRemovesARealJob(t *testing.T) {
 
 // TestLiveAtPresentAndAbsentRoundTripAnIdentifiedJob proves the marker
 // trick borrowed from cron.go actually survives a real `at -c`: that a
-// job written with `#HALITE_AT_IDENTIFIER: ...` as its first line is
+// job written with `#HALOSTAT_AT_IDENTIFIER: ...` as its first line is
 // found again by `at.present` on a second run (no duplicate job), and
 // removed by `at.absent`.
 func TestLiveAtPresentAndAbsentRoundTripAnIdentifiedJob(t *testing.T) {
@@ -186,7 +186,7 @@ func TestLiveAtPresentAndAbsentRoundTripAnIdentifiedJob(t *testing.T) {
 		if err != nil {
 			continue
 		}
-		if strings.Contains(script, "#HALITE_AT_IDENTIFIER: "+identifier) {
+		if strings.Contains(script, "#HALOSTAT_AT_IDENTIFIER: "+identifier) {
 			matches++
 		}
 	}

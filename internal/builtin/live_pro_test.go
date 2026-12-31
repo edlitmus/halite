@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `pro`, read against the real Ubuntu Pro client on the machine running
@@ -126,7 +126,7 @@ func proServiceStatus(t *testing.T, r *Registries, c *exec.Context, name string)
 // against the real client, toggling `usg` (Ubuntu Security Guide) and
 // back -- entitled on every Pro subscription, an audit/hardening tool
 // rather than a security control, so leaving it in either state when
-// the test fails costs nothing. Gated on root and HALITE_SYSTEM_LIVE:
+// the test fails costs nothing. Gated on root and HALOSTAT_SYSTEM_LIVE:
 // both functions change what this real host has installed and
 // configured, which is not a thing to do by accident.
 //
@@ -137,8 +137,8 @@ func TestLiveProEnableAndDisable(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skipf("pro is Ubuntu; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this enable and disable a real Pro service")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this enable and disable a real Pro service")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("pro enable/disable needs root")

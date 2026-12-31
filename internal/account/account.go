@@ -20,9 +20,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/fips"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // MinIterations is the lowest PBKDF2 cost this build accepts.
@@ -265,7 +265,7 @@ var derive = func(password string, salt []byte, iterations int) ([]byte, error) 
 //
 // It is built from the same constants Hash uses rather than from a copy
 // of their values, so that raising DefaultIterations raises it too. It
-// used MinIterations until DIVERGENCE 5.305, while every hash `halite-api
+// used MinIterations until DIVERGENCE 5.305, while every hash `halostat-api
 // account hash` writes uses DefaultIterations: an unknown name cost
 // 210,000 iterations against a real one's 600,000, measured at about
 // 45 ms against 121 ms, and the difference named which accounts exist.
@@ -278,7 +278,7 @@ var unknownAccount = &verifier{
 // Verify reports whether a password matches an account.
 //
 // Constant time, and for an unknown account the same work as for an
-// account hashed at DefaultIterations, which is what `halite-api account
+// account hashed at DefaultIterations, which is what `halostat-api account
 // hash` writes unless told otherwise: a login endpoint that answers
 // faster for an unknown name is one that enumerates accounts. Both run
 // the same derivation and the same comparison below; only the verifier

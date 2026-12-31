@@ -6,7 +6,7 @@
 // process that loaded the pair once at startup goes on presenting the old
 // certificate until it expires, and then every client fails. The node's
 // metrics listener had that defect (DIVERGENCE 5.248) and so did
-// halite-api's serving certificate (DIVERGENCE 5.250), and a relay's
+// halostat-api's serving certificate (DIVERGENCE 5.250), and a relay's
 // client certificate for its upstream had it on the other side of the
 // handshake; this is the one implementation all three use, so that they do
 // not drift apart -- the first version of it had a Windows-only bug that
@@ -24,8 +24,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/tlsauth"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/tlsauth"
 )
 
 // Reloader serves a TLS certificate from disk and reads it again when
@@ -258,7 +258,7 @@ func (r *Reloader) parse(certPEM, keyPEM []byte) (tls.Certificate, error) {
 		err = fmt.Errorf("%s holds a %T key, not ML-DSA-87", r.certFile, pair.Leaf.PublicKey)
 	}
 	// A pair this process could not use: under tlsauth=no256ecc, the
-	// default of halite-hub and halite-api, a P-256 certificate is neither
+	// default of halostat-hub and halostat-api, a P-256 certificate is neither
 	// served nor presented (5.804.10). Refused here, at start and at every
 	// reload, so a P-256 pair written over a working one keeps the working
 	// one, said once, rather than serving nobody (DIVERGENCE 5.804.14).

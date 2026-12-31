@@ -1,6 +1,6 @@
 {% set services = ['alpha', 'beta', 'gamma'] %}
 {% for svc in services %}
-/tmp/halite-diff-{{ svc }}:
+/tmp/halostat-diff-{{ svc }}:
   file.managed:
     - contents: |
         service {{ svc }}

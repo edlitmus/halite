@@ -4,9 +4,9 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/beacon"
-	"github.com/edlitmus/halite/internal/grains"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/beacon"
+	"github.com/halostat/halostat/internal/grains"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The memusage beacon, against the real status.meminfo and the real
@@ -17,7 +17,7 @@ import (
 // the two together, because nothing ran the beacon over the real
 // function. This test is that pair. It reads this machine's memory, which
 // changes nothing, so it runs everywhere rather than behind
-// HALITE_SYSTEM_LIVE.
+// HALOSTAT_SYSTEM_LIVE.
 func TestTheMemusageBeaconMeasuresThisMachinesMemory(t *testing.T) {
 	if _, ok := grains.MemoryAvailable(); !ok {
 		switch runtime.GOOS {

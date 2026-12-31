@@ -5,10 +5,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_power, SPEC section 15.3's macOS row.
@@ -369,7 +369,7 @@ func macPowerSet(c *exec.Context, s macPowerSetting, raw any) error {
 // Without this, `mac_power.set_sleep_on_power_button` failed with the
 // first line of a usage message, which tells an operator nothing about
 // which of the two happened: a Mac that will not take the setting, or a
-// halite defect. DIVERGENCE 5.116.
+// halostat defect. DIVERGENCE 5.116.
 //
 // It is deliberately not a list of keys. `pmset`'s options differ by
 // model and by release -- `ring` wants a modem, `sms` wants a motion

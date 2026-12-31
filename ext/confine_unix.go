@@ -44,10 +44,10 @@ func Confine() {
 		// running under the tighter one.
 		_ = syscall.Setrlimit(resource, &limit)
 	}
-	apply("HALITE_EXT_RLIMIT_AS", rlimitMemory.resource)
-	apply("HALITE_EXT_RLIMIT_CPU", syscall.RLIMIT_CPU)
-	apply("HALITE_EXT_RLIMIT_NOFILE", syscall.RLIMIT_NOFILE)
-	apply("HALITE_EXT_RLIMIT_NPROC", rlimitProcesses)
+	apply("HALOSTAT_EXT_RLIMIT_AS", rlimitMemory.resource)
+	apply("HALOSTAT_EXT_RLIMIT_CPU", syscall.RLIMIT_CPU)
+	apply("HALOSTAT_EXT_RLIMIT_NOFILE", syscall.RLIMIT_NOFILE)
+	apply("HALOSTAT_EXT_RLIMIT_NPROC", rlimitProcesses)
 }
 
 // setRlimit writes a limit into a syscall.Rlimit field of whatever width

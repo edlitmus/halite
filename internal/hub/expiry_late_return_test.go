@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // expiringJob submits a test.ping with a one-second window to one
@@ -33,7 +33,7 @@ func expiringJob(t *testing.T) (*lab, *transport.Client, *transport.Client, stri
 
 // jobState reads the state twice, the way the two kinds of reader do:
 // GET /v1/jobs/<jid> for the API and anything driving the hub, and the
-// record in the cache for `halite-hub jobs list` and `jobs show`.
+// record in the cache for `halostat-hub jobs list` and `jobs show`.
 func jobState(t *testing.T, l *lab, op *transport.Client, jid string) (api, record string, missing []string) {
 	t.Helper()
 	st, err := op.JobStatus(context.Background(), jid)
@@ -48,7 +48,7 @@ func jobState(t *testing.T, l *lab, op *transport.Client, jid string) (api, reco
 }
 
 // Issue 810. A job whose expiry passes while its node is still running it
-// is settled partial and counted in halite_jobs_expired_total. The node
+// is settled partial and counted in halostat_jobs_expired_total. The node
 // then finishes and answers. The return is filed, and announced, because
 // it is the only evidence of what ran; but the job stays partial. Before
 // DIVERGENCE 5.715 completeIfDone moved it to complete, so `jobs list`
@@ -65,7 +65,7 @@ func TestAJobSettledPartialStaysPartialWhenItsNodeAnswersLate(t *testing.T) {
 		t.Fatalf("after settling: api %q, record %q, missing %v; want partial, partial, one missing",
 			api, record, missing)
 	}
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after settling")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after settling")
 
 	lateReturn(t, quiet, jid, "quiet.example")
 	status := waitForReturns(t, op, jid, 1)
@@ -78,7 +78,7 @@ func TestAJobSettledPartialStaysPartialWhenItsNodeAnswersLate(t *testing.T) {
 	if len(missing) != 0 || len(status.Returns) != 1 {
 		t.Errorf("the late return was not kept: missing %v, %d returns", missing, len(status.Returns))
 	}
-	wantSample(t, l, "halite_jobs_expired_total", 1, "after the late return")
+	wantSample(t, l, "halostat_jobs_expired_total", 1, "after the late return")
 
 	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{tagJobRet(jid, "quiet.example")}, 10)
 	if err != nil {
@@ -128,6 +128,6 @@ func TestAReturnLandingDuringSettlementCompletesTheJobAndIsNotCountedExpired(t *
 	if api != string(job.Complete) || record != string(job.Complete) || len(missing) != 0 {
 		t.Errorf("api %q, record %q, missing %v; want complete, complete, none", api, record, missing)
 	}
-	wantSample(t, l, "halite_jobs_expired_total", 0, "after a return that beat the settlement")
-	wantSample(t, l, "halite_jobs_missing_returns", 0, "after a return that beat the settlement")
+	wantSample(t, l, "halostat_jobs_expired_total", 0, "after a return that beat the settlement")
+	wantSample(t, l, "halostat_jobs_missing_returns", 0, "after a return that beat the settlement")
 }

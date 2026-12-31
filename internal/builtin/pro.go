@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerPro installs the `pro` module of SPEC 15.3's Debian/Ubuntu row:
@@ -41,7 +41,7 @@ import (
 // (an audit tool, not a security control — entitled on every tier and
 // safe to flip either way), confirmed against a real `pro status` after
 // each step: `TestLiveProEnableAndDisable`, gated on root and
-// `HALITE_SYSTEM_LIVE`. `pro.attach` and `pro.detach` are written to the
+// `HALOSTAT_SYSTEM_LIVE`. `pro.attach` and `pro.detach` are written to the
 // client's own documented `--format json` argument grammar and pinned by
 // a unit test, but neither has been run — detaching this host loses its
 // subscription until someone reattaches it with the original contract

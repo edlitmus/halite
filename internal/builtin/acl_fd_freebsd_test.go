@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The descriptor path decides with the same plans as acl.set and

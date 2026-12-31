@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/returner"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/returner"
 )
 
 // EventReturn ships the whole event stream to a returner.
@@ -106,7 +106,7 @@ func (e *EventReturn) Run(ctx context.Context) error {
 				e.Server.warn("an event could not be shipped",
 					"tag", events[i].Tag, "returner", e.Returner.Name(), "error", err.Error())
 				// Not `events_dropped`: this event is retried, and counting an
-				// outage there made `HaliteEventsDropped` say the bus had
+				// outage there made `HalostatEventsDropped` say the bus had
 				// dropped events when it had dropped none. DIVERGENCE 5.518.
 				e.Server.m().eventReturnerFailures.Inc()
 				break

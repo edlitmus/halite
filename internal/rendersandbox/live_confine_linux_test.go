@@ -22,8 +22,8 @@ import (
 // It needs root, because the identity and the namespace both do, and an
 // account called nobody. The fleet's linux leg runs it.
 func TestLiveRenderSandboxConfinesTheChildAsRequired(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1, as root, to drive the render sandbox's confinement")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1, as root, to drive the render sandbox's confinement")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("the render child is dropped to another account and given its own network namespace only by root")
@@ -138,7 +138,7 @@ func TestLiveRenderSandboxConfinesTheChildAsRequired(t *testing.T) {
 // copyExecutable puts this test binary where any account can run it.
 func copyExecutable(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "halite-render-sandbox-")
+	dir, err := os.MkdirTemp("", "halostat-render-sandbox-")
 	if err != nil {
 		t.Fatal(err)
 	}

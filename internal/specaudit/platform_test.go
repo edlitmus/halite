@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // specPlatformModules reads SPEC 15.3's inventory out of the table.

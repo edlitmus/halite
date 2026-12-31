@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The kernelpkg module, against the real package database and the real
@@ -25,7 +25,7 @@ import (
 // dpkg about the package *and its unsigned twin*, because the trap this
 // module is built around is apt answering a purge by installing the twin.
 //
-// Two gates. HALITE_SYSTEM_LIVE=1 reads. HALITE_KERNELPKG_LIVE=1 also
+// Two gates. HALOSTAT_SYSTEM_LIVE=1 reads. HALOSTAT_KERNELPKG_LIVE=1 also
 // installs and removes kernels, which runs the initramfs and boot-loader
 // hooks and takes a minute a kernel; it never touches the running kernel,
 // and every test that changes the set puts back what it found -- the
@@ -37,8 +37,8 @@ import (
 
 func kernelpkgLiveGate(t *testing.T) (*hexec.Context, kernelFamily) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to read this host's kernels")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to read this host's kernels")
 	}
 	if runtime.GOOS != "linux" {
 		t.Skipf("kernelpkg is Linux's; TestLiveKernelpkgIsRefusedOffLinux covers %s", runtime.GOOS)
@@ -55,12 +55,12 @@ func kernelpkgLiveGate(t *testing.T) (*hexec.Context, kernelFamily) {
 func kernelpkgMutateGate(t *testing.T) (*hexec.Context, kernelFamily) {
 	t.Helper()
 	c, f := kernelpkgLiveGate(t)
-	if os.Getenv("HALITE_KERNELPKG_LIVE") != "1" {
-		t.Skip("set HALITE_KERNELPKG_LIVE=1 as well to install and remove kernels here; each runs the " +
+	if os.Getenv("HALOSTAT_KERNELPKG_LIVE") != "1" {
+		t.Skip("set HALOSTAT_KERNELPKG_LIVE=1 as well to install and remove kernels here; each runs the " +
 			"initramfs and boot-loader hooks, and the running kernel is never touched")
 	}
 	if os.Geteuid() != 0 {
-		t.Fatal("HALITE_KERNELPKG_LIVE is set and this is not root")
+		t.Fatal("HALOSTAT_KERNELPKG_LIVE is set and this is not root")
 	}
 	if _, ok := f.(aptKernels); ok {
 		note, err := kernelArchiveCheck()
@@ -197,8 +197,8 @@ func removedOf(v any) any {
 }
 
 func TestLiveKernelpkgIsRefusedOffLinux(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to ask this host")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to ask this host")
 	}
 	if runtime.GOOS == "linux" {
 		t.Skip("this is Linux, where kernelpkg runs; the read tests cover it")

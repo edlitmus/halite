@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The planted-link rule of DIVERGENCE 5.558, as root, with a real second
@@ -36,8 +36,8 @@ type liveLinkWorld struct {
 
 func liveLinkGate(t *testing.T) *liveLinkWorld {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to give files to another account as root")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to give files to another account as root")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("only root can give a directory and a link to another account")
@@ -54,7 +54,7 @@ func liveLinkGate(t *testing.T) *liveLinkWorld {
 	// directory, and then every case is refused at it, for a reason none
 	// of them is about. /var/tmp is root's and sticky on every platform
 	// this runs on.
-	base, err := os.MkdirTemp("/var/tmp", "halite-planted-link-")
+	base, err := os.MkdirTemp("/var/tmp", "halostat-planted-link-")
 	if err != nil {
 		t.Fatal(err)
 	}

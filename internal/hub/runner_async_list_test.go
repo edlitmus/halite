@@ -4,11 +4,11 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
-// The callers that wait for a runner's outcome -- `halite-hub runner`,
-// `orch run`, halite-api -- decide which calls to start `async` from
+// The callers that wait for a runner's outcome -- `halostat-hub runner`,
+// `orch run`, halostat-api -- decide which calls to start `async` from
 // transport's list, and the hub decides which calls accept it from each
 // runner's signature. Two paths that must agree: a runner given `async`
 // and left off the list would be waited for on one request again (issue

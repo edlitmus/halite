@@ -1,6 +1,6 @@
 # Getting started
 
-halite is a configuration management system: it reads a tree of YAML
+halostat is a configuration management system: it reads a tree of YAML
 files describing how a machine should be, works out what is different,
 and changes only that. This page takes you from nothing to a converged
 machine.
@@ -10,29 +10,29 @@ which is the mode Salt calls masterless, and it is the mode worth
 starting in either way: the tree is the same tree a hub would serve, and
 you can watch it work.
 
-A hub also works, and serves the tree: `halite-hub serve`,
-`halite-node enroll`, and `halite-hub run '*' state.apply` are in
+A hub also works, and serves the tree: `halostat-hub serve`,
+`halostat-node enroll`, and `halostat-hub run '*' state.apply` are in
 [Operations](operations.md#enrolling-a-node). An enrolled node compiles
 against the hub's tree and pillar, so the copy this page puts on the
 machine is the one you would later move to the hub.
 
 ## Install
 
-halite is one static binary per program with no runtime dependencies.
+halostat is one static binary per program with no runtime dependencies.
 Build it from source:
 
 ```sh
-git clone https://github.com/edlitmus/halite
-cd halite
+git clone https://github.com/halostat/halostat
+cd halostat
 make build
 ```
 
-`bin/` now holds `halite-node`, `halite-hub`, and `halite-api`. Put
-`halite-node` where the machine can find it:
+`bin/` now holds `halostat-node`, `halostat-hub`, and `halostat-api`. Put
+`halostat-node` where the machine can find it:
 
 ```sh
-sudo install -m 0755 bin/halite-node /usr/local/bin/
-halite-node version
+sudo install -m 0755 bin/halostat-node /usr/local/bin/
+halostat-node version
 ```
 
 There is nothing else to install. No Python, no interpreter, no cgo. The
@@ -71,9 +71,9 @@ for the platform it is run on:
 | | FreeBSD and the other BSDs | Linux | macOS |
 |---|---|---|---|
 | binaries | `/usr/local/bin` | `/usr/local/bin` | `/usr/local/bin` |
-| configuration | `/usr/local/etc/halite` | `/etc/halite` | `/etc/halite` |
-| durable state, hub and API | `/var/db/halite` | `/var/lib/halite` | `/var/lib/halite` |
-| durable state, node | `/var/db/halite-node` | `/var/lib/halite-node` | `/var/lib/halite-node` |
+| configuration | `/usr/local/etc/halostat` | `/etc/halostat` | `/etc/halostat` |
+| durable state, hub and API | `/var/db/halostat` | `/var/lib/halostat` | `/var/lib/halostat` |
+| durable state, node | `/var/db/halostat-node` | `/var/lib/halostat-node` | `/var/lib/halostat-node` |
 | service files | `/usr/local/etc/rc.d` | `/etc/systemd/system` | none |
 
 The binaries go to the same place on all three because that is the path
@@ -82,7 +82,7 @@ to `/usr/local/share/man/man8` on all three.
 
 On macOS the target installs the binaries, the manual pages and the
 directories, and **no service files**: macOS runs services under launchd,
-and halite ships no launchd job yet, because one can only be shown to
+and halostat ships no launchd job yet, because one can only be shown to
 work by loading it as root and nobody has. The target says so, and
 prints the command line to run each program in the foreground, or under
 a launchd job of your own. `SERVICEDIR` is ignored there. If the account
@@ -114,7 +114,7 @@ back to its system default, and if that default is writable — as
 
 ```sh
 mkdir -p /tmp/stage/bin /tmp/stage/etc /tmp/stage/rc.d
-make install BINDIR=/tmp/stage/bin CONFDIR=/tmp/stage/etc/halite \
+make install BINDIR=/tmp/stage/bin CONFDIR=/tmp/stage/etc/halostat \
     STATEDIR=/tmp/stage/db CACHEDIR=/tmp/stage/cache \
     NODESTATEDIR=/tmp/stage/node-db NODECACHEDIR=/tmp/stage/node-cache \
     LOGDIR=/tmp/stage/log SERVICEDIR=/tmp/stage/rc.d \
@@ -133,22 +133,22 @@ change what a unit runs.
 ### Other platforms
 
 `make cross` builds every target into `dist/`, named
-`halite-node-<os>-<arch>`, and needs no toolchain for the target:
+`halostat-node-<os>-<arch>`, and needs no toolchain for the target:
 
 ```sh
 make cross
-ls dist/halite-node-*
+ls dist/halostat-node-*
 ```
 
-Where each platform keeps its files, which is where halite looks unless
+Where each platform keeps its files, which is where halostat looks unless
 a `--config` says otherwise:
 
 | Platform | Configuration | State | Cache | Node state | Node cache |
 |---|---|---|---|---|---|
-| Linux | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` | `/var/lib/halite-node` | `/var/cache/halite-node` |
-| FreeBSD and the other BSDs | `/usr/local/etc/halite` | `/var/db/halite` | `/var/cache/halite` | `/var/db/halite-node` | `/var/cache/halite-node` |
-| macOS | `/etc/halite` | `/var/lib/halite` | `/var/cache/halite` | `/var/lib/halite-node` | `/var/cache/halite-node` |
-| Windows | `%PROGRAMDATA%\Halite` | `%PROGRAMDATA%\Halite\lib` | `%PROGRAMDATA%\Halite\cache` | `%PROGRAMDATA%\Halite\node\lib` | `%PROGRAMDATA%\Halite\node\cache` |
+| Linux | `/etc/halostat` | `/var/lib/halostat` | `/var/cache/halostat` | `/var/lib/halostat-node` | `/var/cache/halostat-node` |
+| FreeBSD and the other BSDs | `/usr/local/etc/halostat` | `/var/db/halostat` | `/var/cache/halostat` | `/var/db/halostat-node` | `/var/cache/halostat-node` |
+| macOS | `/etc/halostat` | `/var/lib/halostat` | `/var/cache/halostat` | `/var/lib/halostat-node` | `/var/cache/halostat-node` |
+| Windows | `%PROGRAMDATA%\Halostat` | `%PROGRAMDATA%\Halostat\lib` | `%PROGRAMDATA%\Halostat\cache` | `%PROGRAMDATA%\Halostat\node\lib` | `%PROGRAMDATA%\Halostat\node\cache` |
 
 The node keeps its state and cache apart from the hub's. The hub and the
 API run as an unprivileged account that owns their directories; the node
@@ -177,13 +177,13 @@ A tree has two halves. **States** describe how the machine should be.
 **Pillar** holds the values that differ between machines.
 
 ```sh
-sudo mkdir -p /srv/halite/states /srv/halite/pillar
+sudo mkdir -p /srv/halostat/states /srv/halostat/pillar
 ```
 
 The top file says which states apply to which machines:
 
 ```yaml
-# /srv/halite/states/top.sls
+# /srv/halostat/states/top.sls
 base:
   '*':
     - motd
@@ -192,18 +192,18 @@ base:
 And one state:
 
 ```yaml
-# /srv/halite/states/motd.sls
+# /srv/halostat/states/motd.sls
 /etc/motd:
   file.managed:
     - contents: |
-        This machine is managed by halite.
+        This machine is managed by halostat.
         Host: {{ grains['fqdn'] }}
         OS:   {{ grains['os'] }} {{ grains['osrelease'] }}
     - mode: '0644'
 ```
 
-`{{ ... }}` is a template. `grains` are facts halite collects about the
-machine — run `halite-node grains items --local` to see all of them.
+`{{ ... }}` is a template. `grains` are facts halostat collects about the
+machine — run `halostat-node grains items --local` to see all of them.
 
 ## Look before you leap
 
@@ -211,9 +211,9 @@ Never apply a tree you have not read the plan for. `--test` runs every
 state, changes nothing, and reports what it *would* do:
 
 ```sh
-sudo halite-node state apply --local \
-    --file-root /srv/halite/states \
-    --pillar-root /srv/halite/pillar \
+sudo halostat-node state apply --local \
+    --file-root /srv/halostat/states \
+    --pillar-root /srv/halostat/pillar \
     --test
 ```
 
@@ -232,7 +232,7 @@ local:
                   --- /etc/motd (current)
                   +++ /etc/motd (managed)
                   @@ -1,0 +1,3 @@
-                  +This machine is managed by halite.
+                  +This machine is managed by halostat.
 ...
 ```
 
@@ -255,9 +255,9 @@ number of its modules.
 Drop `--test`:
 
 ```sh
-sudo halite-node state apply --local \
-    --file-root /srv/halite/states \
-    --pillar-root /srv/halite/pillar
+sudo halostat-node state apply --local \
+    --file-root /srv/halostat/states \
+    --pillar-root /srv/halostat/pillar
 ```
 
 Run it again and nothing happens. The state reports `Result: True` with
@@ -285,9 +285,9 @@ exit code tells a script which happened without parsing the output:
 A cron job that treats 2 as success will not page you for a machine that
 had nothing to do.
 
-A command line `halite-node` does not understand — an unknown
+A command line `halostat-node` does not understand — an unknown
 subcommand, or no arguments at all — exits 64, sysexits' `EX_USAGE`, so a
-typo such as `halite-node stat apply` in a cron line is a failure rather
+typo such as `halostat-node stat apply` in a cron line is a failure rather
 than something that reads as converged. It used to exit 2.
 
 ## A configuration file
@@ -295,23 +295,23 @@ than something that reads as converged. It used to exit 2.
 Passing roots on the command line gets old. Put them in a file:
 
 ```yaml
-# /usr/local/etc/halite/node.yaml   (Linux: /etc/halite/node.yaml)
+# /usr/local/etc/halostat/node.yaml   (Linux: /etc/halostat/node.yaml)
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
 ```
 
 Then:
 
 ```sh
-sudo halite-node state apply --local
+sudo halostat-node state apply --local
 ```
 
 Every setting is in the [configuration reference](configuration.md). A
-key halite does not recognise is reported at startup rather than quietly
+key halostat does not recognise is reported at startup rather than quietly
 doing nothing:
 
 ```
@@ -337,12 +337,12 @@ the file cannot quietly acquire a working account.
 States describe the shape; pillar fills in the values.
 
 ```yaml
-# /srv/halite/pillar/top.sls
+# /srv/halostat/pillar/top.sls
 base:
   '*':
     - common
 
-# /srv/halite/pillar/common.sls
+# /srv/halostat/pillar/common.sls
 motd_owner: the platform team
 ```
 
@@ -385,17 +385,17 @@ nginx_service:
 ```
 
 `require` means "after, and only if it succeeded". `watch` means that
-plus "and restart me if it changed". `halite-node state show_lowstate
+plus "and restart me if it changed". `halostat-node state show_lowstate
 --local` prints the whole ordered run before any of it happens.
 
 ## Where to go next
 
 - [Writing states](states.md) — the declaration form, requisites, and
   the test-mode contract.
-- [Operations](operations.md) — running halite on a schedule, service
+- [Operations](operations.md) — running halostat on a schedule, service
   files, logging, and what the exit codes mean.
 - [Migrating from Salt](migrating-from-salt.md) — the audit tool, and
   what is deliberately different.
 - [Module reference](modules.md) — every function this build ships.
-- [Command reference](command-reference.md) — every Salt command and its halite equivalent.
+- [Command reference](command-reference.md) — every Salt command and its halostat equivalent.
 - [DIVERGENCE.md](DIVERGENCE.md) — what is not built yet, in detail.

@@ -4,15 +4,15 @@ import (
 	"os"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `firewalld.present`, through SPEC 11.6's harness against a real
 // firewalld.
 //
-// The zone is this case's own, `halite-conform`, with no interface
+// The zone is this case's own, `halostat-conform`, with no interface
 // bound to it and only TEST-NET-1 as a source, so nothing it does
 // reaches traffic from anywhere real; live_firewalld_test.go says why
 // that makes it safe on a host reached over SSH. The harness applies the
@@ -25,7 +25,7 @@ import (
 // the state manages; the running firewall follows from the reload, which
 // TestLiveFirewalldPresentConvergesAndPrunes checks.
 
-const conformanceFirewalldZone = "halite-conform"
+const conformanceFirewalldZone = "halostat-conform"
 
 func firewalldConformanceCases() []liveCase {
 	root := liveRoot()

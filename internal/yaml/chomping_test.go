@@ -70,7 +70,7 @@ func blockScalarCases() []diffCase {
 		// reads it, libyaml refuses it as "a tab character where an
 		// indentation space is expected", and Salt picks libyaml
 		// whenever it is installed. So a tree that writes one is not
-		// portable between two Salt installations either. halite reads
+		// portable between two Salt installations either. halostat reads
 		// it, with the lenient direction taken deliberately, as
 		// everywhere else a document divides them.
 		{"leading-tab", func(h string) string { return "k: " + h + "\n  \tone\n  two\n" }},
@@ -116,7 +116,7 @@ func TestBlockScalarChompingMatchesTheReference(t *testing.T) {
 	cases := blockScalarCases()
 	if len(cases) != len(chompExpect) {
 		t.Errorf("the matrix has %d cases and the captured table %d rows; "+
-			"regenerate it with HALITE_YAML_CHOMP_REGEN=1", len(cases), len(chompExpect))
+			"regenerate it with HALOSTAT_YAML_CHOMP_REGEN=1", len(cases), len(chompExpect))
 	}
 
 	seen := map[string]bool{}
@@ -124,7 +124,7 @@ func TestBlockScalarChompingMatchesTheReference(t *testing.T) {
 		want, ok := chompExpect[c.name]
 		if !ok {
 			t.Errorf("%s has no captured value.\n  document: %q\n"+
-				"Capture one with HALITE_YAML_CHOMP_REGEN=1 and an interpreter that has PyYAML.",
+				"Capture one with HALOSTAT_YAML_CHOMP_REGEN=1 and an interpreter that has PyYAML.",
 				c.name, c.src)
 			continue
 		}
@@ -135,7 +135,7 @@ func TestBlockScalarChompingMatchesTheReference(t *testing.T) {
 			got = diffShape(v)
 		}
 		if got != want {
-			t.Errorf("%s\n  document: %q\n  halite:   %s\n  PyYAML:   %s",
+			t.Errorf("%s\n  document: %q\n  halostat:   %s\n  PyYAML:   %s",
 				c.name, c.src, got, want)
 		}
 	}
@@ -148,7 +148,7 @@ func TestBlockScalarChompingMatchesTheReference(t *testing.T) {
 }
 
 // regenChompTable prints the captured table from what PyYAML answers now.
-// TestPyYAMLDifferential calls it under HALITE_YAML_CHOMP_REGEN.
+// TestPyYAMLDifferential calls it under HALOSTAT_YAML_CHOMP_REGEN.
 func regenChompTable(t *testing.T, cases []diffCase, theirs []pyResult) {
 	t.Helper()
 	byName := map[string]string{}
@@ -203,7 +203,7 @@ func quoteGo(s string) string {
 // chompExpect is what PyYAML 6.0.3 answered for every case in the
 // matrix, captured on 2026-09-11 and regenerated with:
 //
-//	HALITE_PYYAML_PYTHON=python3.11 HALITE_YAML_CHOMP_REGEN=1 \
+//	HALOSTAT_PYYAML_PYTHON=python3.11 HALOSTAT_YAML_CHOMP_REGEN=1 \
 //		go test ./internal/yaml/ -run TestPyYAMLDifferential -v
 //
 // The values are in the shape grammar of diffShape, so a row records the

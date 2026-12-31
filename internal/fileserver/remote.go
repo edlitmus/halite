@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/template"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/template"
 )
 
 // Remote is the file server as a node sees it: the hub's tree, cached
@@ -256,7 +256,7 @@ func (r *Remote) Source(env, sls string) ([]byte, string, error) {
 	for _, candidate := range slsCandidates(sls) {
 		body, err := r.readCandidate(env, candidate)
 		if err == nil {
-			return body, "halite://" + env + "/" + candidate, nil
+			return body, "halostat://" + env + "/" + candidate, nil
 		}
 		// A refusal of signed content is the answer, not a reason to try
 		// the next name: "init.sls arrived with the wrong digest" must
@@ -284,7 +284,7 @@ func (t remoteTemplates) Load(name string) (string, string, error) {
 	for _, candidate := range templateCandidates(name) {
 		body, err := t.remote.readCandidate(t.env, candidate)
 		if err == nil {
-			return string(body), "halite://" + t.env + "/" + candidate, nil
+			return string(body), "halostat://" + t.env + "/" + candidate, nil
 		}
 		if signedRefusal(err) {
 			return "", "", err

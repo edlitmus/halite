@@ -9,11 +9,11 @@
 // attestation does not is that a person with the key looked first. Three
 // subcommands:
 //
-//	relsign pubkey -key alias/halite-release -region <region> > halite-release.pub
-//	relsign pubkey -pq -key alias/halite-release-mldsa87 -region <region> > halite-release-mldsa87.pub
-//	relsign sign   -dist dist -key alias/halite-release -pub halite-release.pub \
-//	               -pq-key alias/halite-release-mldsa87 -pq-pub halite-release-mldsa87.pub
-//	relsign verify -dist dist -pub halite-release.pub -pq-pub halite-release-mldsa87.pub
+//	relsign pubkey -key alias/halostat-release -region <region> > halostat-release.pub
+//	relsign pubkey -pq -key alias/halostat-release-mldsa87 -region <region> > halostat-release-mldsa87.pub
+//	relsign sign   -dist dist -key alias/halostat-release -pub halostat-release.pub \
+//	               -pq-key alias/halostat-release-mldsa87 -pq-pub halostat-release-mldsa87.pub
+//	relsign verify -dist dist -pub halostat-release.pub -pq-pub halostat-release-mldsa87.pub
 //
 // # What is signed
 //
@@ -21,7 +21,7 @@
 // itself. A signature goes beside its file as `<name>.sig`, ASN.1 DER,
 // which is the form a tool an operator already has reads:
 //
-//	openssl dgst -sha384 -verify halite-release.pub -signature SHA256SUMS.sig SHA256SUMS
+//	openssl dgst -sha384 -verify halostat-release.pub -signature SHA256SUMS.sig SHA256SUMS
 //
 // KMS signs the digest and never sees the artifact, and openssl hashes
 // the artifact and checks the digest, so the two agree by construction
@@ -64,12 +64,12 @@
 //
 // Since DIVERGENCE 5.807 a release is signed twice: the P-384 `.sig`
 // above, and `<name>.mldsa87.sig` beside it, ML-DSA-87 by a second KMS
-// key (`ML_DSA_87`, `alias/halite-release-mldsa87`), over the same
+// key (`ML_DSA_87`, `alias/halostat-release-mldsa87`), over the same
 // files and the manifest. It is pure ML-DSA with an empty context over
 // the file itself -- not over a digest -- which is the form OpenSSL 3.5
 // and later check with nothing from this repository:
 //
-//	openssl pkeyutl -verify -pubin -inkey halite-release-mldsa87.pub -rawin \
+//	openssl pkeyutl -verify -pubin -inkey halostat-release-mldsa87.pub -rawin \
 //	    -in SHA256SUMS -sigfile SHA256SUMS.mldsa87.sig
 //
 // KMS takes at most 4 KB of message, and an archive is megabytes, so the
@@ -111,8 +111,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/awskms"
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/awskms"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // manifestName is what `make dist` writes and release.yml publishes.
@@ -129,7 +129,7 @@ const pqSuffix = ".mldsa87.sig"
 // globs, and TestThePublishedSetIsWhatTheWorkflowUploads holds the two
 // together, because a release that carried a file this list did not name
 // would be published with that file unchecked.
-var publishedPatterns = []string{"halite-*.tar.gz", "halite-*.zip", "halite-*.cdx.json"}
+var publishedPatterns = []string{"halostat-*.tar.gz", "halostat-*.zip", "halostat-*.cdx.json"}
 
 // published reports whether a manifest entry is one a release carries.
 func published(name string) bool {

@@ -12,7 +12,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `ssh_auth` and `ssh_known_hosts` writing another account's files, as
@@ -33,10 +33,10 @@ import (
 // # What it touches
 //
 // An account `halsk<pid>` with its home under /tmp, removed in a cleanup.
-// Root and `HALITE_SYSTEM_LIVE=1`.
+// Root and `HALOSTAT_SYSTEM_LIVE=1`.
 func TestLiveSSHFilesForAnotherAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("writing another account's files needs root; run it under sudo")
@@ -56,7 +56,7 @@ func TestLiveSSHFilesForAnotherAccount(t *testing.T) {
 		os.RemoveAll(home)
 	})
 	res, err := r.States.Call(c, "user.present", value.MapOf("name", account, "home", home,
-		"createhome", true, "shell", "/bin/sh", "fullname", "halite ssh test"))
+		"createhome", true, "shell", "/bin/sh", "fullname", "halostat ssh test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("user.present: %v %+v", err, res)
 	}
@@ -103,7 +103,7 @@ func TestLiveSSHFilesForAnotherAccount(t *testing.T) {
 		}
 	}
 
-	keyArgs := value.MapOf("name", pubKey, "enc", "ssh-ed25519", "comment", "halite", "user", account)
+	keyArgs := value.MapOf("name", pubKey, "enc", "ssh-ed25519", "comment", "halostat", "user", account)
 	hostArgs := value.MapOf("name", "host.example.com", "key", hostKey, "enc", "ssh-ed25519", "user", account)
 
 	apply(t, "ssh_auth.present", keyArgs, true)
@@ -139,8 +139,8 @@ func TestLiveSSHFilesForAnotherAccount(t *testing.T) {
 // chown it to the account. Here the target stands in for /etc, a root-owned
 // directory outside the home, and nothing may appear in it or change owner.
 func TestLiveSSHRefusesALinkedSSHDirectory(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("writing another account's files needs root; run it under sudo")
@@ -161,7 +161,7 @@ func TestLiveSSHRefusesALinkedSSHDirectory(t *testing.T) {
 		os.RemoveAll(etc)
 	})
 	res, err := r.States.Call(c, "user.present", value.MapOf("name", account, "home", home,
-		"createhome", true, "shell", "/bin/sh", "fullname", "halite ssh link test"))
+		"createhome", true, "shell", "/bin/sh", "fullname", "halostat ssh link test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("user.present: %v %+v", err, res)
 	}
@@ -233,8 +233,8 @@ func TestLiveSSHRefusesALinkedSSHDirectory(t *testing.T) {
 // target or change owner. A `config` inside the home with no link in it,
 // and one outside the home, still work.
 func TestLiveSSHConfigInsideHomeRefusesALink(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("writing another account's files needs root; run it under sudo")
@@ -259,7 +259,7 @@ func TestLiveSSHConfigInsideHomeRefusesALink(t *testing.T) {
 		os.RemoveAll(outside)
 	})
 	res, err := r.States.Call(c, "user.present", value.MapOf("name", account, "home", home,
-		"createhome", true, "shell", "/bin/sh", "fullname", "halite ssh config test"))
+		"createhome", true, "shell", "/bin/sh", "fullname", "halostat ssh config test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("user.present: %v %+v", err, res)
 	}

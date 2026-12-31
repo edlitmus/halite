@@ -182,8 +182,8 @@ var Scenarios = []Scenario{
 			"from a quiet hub. `latest` and `earliest` cannot lag, being resolved " +
 			"against what exists now, and a malformed offset stays a malformed offset. " +
 			"The reactor resumes at the oldest surviving event rather than at the end, " +
-			"counts the loss in `halite_events_dropped_total{reason=\"subscriber_lag\"}` " +
-			"and emits `halite/reactor/lag` — because a reaction that did not happen " +
+			"counts the loss in `halostat_events_dropped_total{reason=\"subscriber_lag\"}` " +
+			"and emits `halostat/reactor/lag` — because a reaction that did not happen " +
 			"leaves no other trace, and that is the only moment anything knows it did " +
 			"not.",
 		Limit: "Pruning is by segment, so the limit is honoured to within one segment " +
@@ -197,8 +197,8 @@ var Scenarios = []Scenario{
 		Key:  ReactorQueueOverflow,
 		Spec: "reactor queue overflow",
 		Behaviour: "The queue is bounded and drops the oldest, not the newest. A drop " +
-			"is counted in `halite_reactor_dropped_total`, logged with the tag, and " +
-			"emitted as `halite/reactor/overflow` — so the loss is visible in three " +
+			"is counted in `halostat_reactor_dropped_total`, logged with the tag, and " +
+			"emitted as `halostat/reactor/overflow` — so the loss is visible in three " +
 			"places rather than inferred from a reaction that did not happen. The " +
 			"reactor keeps running: an overflow slows a reaction down, it does not stop " +
 			"the hub.",

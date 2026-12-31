@@ -15,8 +15,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/awsauth"
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/awsauth"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // fakeKMS answers GetPublicKey and Sign for one key, the way the API
@@ -87,7 +87,7 @@ func (f *fakeKMS) serve(w http.ResponseWriter, r *http.Request) {
 		SigningAlgorithm string `json:"SigningAlgorithm"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
-	if req.KeyID != "alias/halite-release" && req.KeyID != f.arn {
+	if req.KeyID != "alias/halostat-release" && req.KeyID != f.arn {
 		w.WriteHeader(http.StatusBadRequest)
 		_, _ = w.Write([]byte(`{"__type":"NotFoundException","message":"Alias ` + req.KeyID + ` is not found."}`))
 		return
@@ -147,7 +147,7 @@ func (f *fakeKMS) client(t *testing.T) *Client {
 	// GODEBUG=fips140=only.
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKIAIOSFODNN7EXAMPLE")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
-	return &Client{KeyID: "alias/halite-release", Region: "us-east-1", Endpoint: f.server.URL}
+	return &Client{KeyID: "alias/halostat-release", Region: "us-east-1", Endpoint: f.server.URL}
 }
 
 func TestSignProducesADERSignatureOverTheDigestItWasGiven(t *testing.T) {
@@ -245,7 +245,7 @@ func TestAP256KeyIsRefusedByNameWithTheRemedy(t *testing.T) {
 		t.Fatal("a P-256 key was accepted")
 	}
 	for _, want := range []string{"P-256", "ECC_NIST_P256", "ECC_NIST_P384", "SIGN_VERIFY",
-		"make release-pubkey", "relsign pubkey", "contrib/keys/halite-release.pub"} {
+		"make release-pubkey", "relsign pubkey", "contrib/keys/halostat-release.pub"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not mention %q:\n%v", want, err)
 		}
@@ -346,7 +346,7 @@ func TestFIPSModeUsesTheKMSFIPSHost(t *testing.T) {
 func TestAMissingRegionOrKeyIsRefusedBeforeAnyRequest(t *testing.T) {
 	t.Setenv("AWS_ACCESS_KEY_ID", "AKID")
 	t.Setenv("AWS_SECRET_ACCESS_KEY", "secret")
-	c := &Client{KeyID: "alias/halite-release", Endpoint: "http://127.0.0.1:1"}
+	c := &Client{KeyID: "alias/halostat-release", Endpoint: "http://127.0.0.1:1"}
 	if _, err := c.PublicKey(context.Background()); err == nil || !strings.Contains(err.Error(), "regional") {
 		t.Errorf("no region: err = %v", err)
 	}
@@ -377,7 +377,7 @@ func TestParsePEMRefusesWhatIsNotOneP384PublicKey(t *testing.T) {
 		t.Errorf("a P-384 key read as %q", got.Spec)
 	}
 
-	// A P-256 public key file -- what contrib/keys/halite-release.pub
+	// A P-256 public key file -- what contrib/keys/halostat-release.pub
 	// held before the flag day -- is refused by name, with the remedy,
 	// so `relsign verify` against the old file says why and what next.
 	old, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)

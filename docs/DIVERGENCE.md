@@ -71552,6 +71552,64 @@ true".
 - Which earlier merges ran with code legs skipped. Nothing was searched
   for that.
 
+### 5.1008 The project is halostat, and its formats still say halite (2026-12-30)
+
+SPEC 33 left the name provisional (question 1) until it was searched for. The
+search found Halite registered in the United States for software
+(5467855, Two Sigma), a pending application for programming services
+(50242211), and Salt's own retired web interface, which still holds the
+name on PyPI. The owner chose halostat, with
+no compatibility period, because the owner's is the only estate.
+
+**What was renamed.** Everything an operator types, reads or installs, and
+the module path, now `github.com/halostat/halostat`. No old name is read.
+The one metric SPEC 26.2 names and this build does not register is
+therefore `halostat_pillar_cache_hits_total` now.
+
+**What was not, on purpose.** The ALPN `halite/1`, the certificate URI
+`halite://node/<id>`, the signing and key-derivation domains, the record
+schemas, and `_halite/` in a signed tree. These are bytes that something
+already issued, signed or stored depends on. Renaming them would have
+meant enrolling every node again for a word nobody reads.
+`TestTheFormatIdentifiersKeepTheOldName` holds each one, and
+`TestNothingShippedStillUsesTheOldName` refuses the old name anywhere else
+in shipped source, which is how a branch from before the rename shows
+itself after a merge that compiles.
+
+This ledger, the changelog, the audits and the proposals keep the old name,
+because it was the name. So do captured fixtures, the throwaway names that
+appear in them, and four tests this ledger cites by name. Captured output
+quoted in `apparmor_test.go` and `service_self_test.go` does carry the new
+name, where the tool was echoing an argument this code passed it: that is
+an edit to a capture, and the next live run is what will confirm it.
+
+**What the old name was holding up.** Three places fail without an error,
+and the upgrade page exists because of them:
+
+- **An extension built before the rename runs unconfined.** `ext.Confine`
+  and `ext.NetworkDenied` read variables the host no longer sends, so the
+  extension applies no limit and believes it has the network. The three
+  shipped extensions took a new major version, so an old pin does not match
+  a new build. Nothing refuses an old build pinned by hand.
+- **A hub started before its files are moved makes a new CA.** Run: it did,
+  with a warning-level line and no refusal.
+- **A managed crontab entry with an identifier is added again.** Run: one
+  job became two.
+
+**Measured.** On one Linux amd64 machine, a hub and a node built from
+`7d16dc0f` were enrolled and run, then moved by the commands in
+`docs/upgrading-from-halite.md`. The new hub made no new CA and kept the
+node's certificate and the old build's returns; the old node applied a
+highstate from the new hub; the new node opened the pillar cached by the
+old build with the hub down. A first attempt nested the node's state
+directory inside one a stray run had created, and the hub reported the new
+evidence chain as contradicting the old: the page's move now refuses a
+target that exists.
+
+**Not run.** FreeBSD, which is most of the estate; pf, where the anchor
+moved; the API; a relay; a signed tree; an extension across the rename;
+the live suites; and `gh attestation verify` after the repository moves.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
@@ -72482,7 +72540,7 @@ excavation.
 
 | # | Question | Taken as | Where it bites |
 |---|---|---|---|
-| 1 | Project name | Halite, unchanged | module path, binary names, `HALITE=1` in the child environment, the `#HALITE_CRON_IDENTIFIER:` marker in managed crontabs |
+| 1 | Project name | **halostat, decided 2026-12-30** (5.1008); until then Halite, unchanged | module path, binary names, `HALITE=1` in the child environment, the `#HALITE_CRON_IDENTIFIER:` marker in managed crontabs |
 | 2 | Compatibility horizon | no date set | the config shim has no removal path |
 | 3 | `cmd.run` default | **follow Salt, decided 2026-09-14**; `cmd_default_shell: false` is the hardened opt-out | the estate had already set the old setting fleet-wide on 2026-09-12 to carry the 54 call sites the migration report flagged, which is a default being overridden by every estate that meets it. The security argument is unchanged and now attaches to the opt-out: a command run through a shell is re-interpreted by it, so converting call sites to `name` plus `args` is what lets an estate take `false`. 5.81 |
 | 4 | Strict undefined | strict, per 10.2.6 | `--permissive` exists as the transition |

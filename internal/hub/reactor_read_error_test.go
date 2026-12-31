@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // A read error that says nothing about the position leaves it alone.
@@ -26,10 +26,10 @@ func TestAnUnreadableBusDoesNotMoveTheReactorsOffset(t *testing.T) {
 		t.Skip("needs a file this process cannot open, which root and Windows can")
 	}
 	l, r, _ := reactorLab(t, map[string]string{
-		"audit.sls": "record_it:\n  runner.event.send:\n    - args:\n        tag: halite/audit/saw_it\n",
+		"audit.sls": "record_it:\n  runner.event.send:\n    - args:\n        tag: halostat/audit/saw_it\n",
 	}, `
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls:
       - $DIR/audit.sls
     principal: 'cert:CN=ed'
@@ -46,7 +46,7 @@ reactor:
 	offsetFile := filepath.Join(t.TempDir(), "reactor.offset")
 	r.OffsetFile = offsetFile
 	r.writeOffset(eventbus.Earliest)
-	l.server.emit("halite/node/web1.example/start", "web1.example", nil)
+	l.server.emit("halostat/node/web1.example/start", "web1.example", nil)
 	start := r.readOffset()
 
 	files, _ := filepath.Glob(filepath.Join(busDir, "*"))
@@ -83,7 +83,7 @@ reactor:
 		Now: l.server.now, OffsetFile: offsetFile}
 	runReactor(t, again)
 	waitFor(t, 10*time.Second, "the reaction to the event the first reactor could not read", func() bool {
-		events, _, err := bus.Read(eventbus.Earliest, []string{"halite/audit/saw_it"}, 10)
+		events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/audit/saw_it"}, 10)
 		return err == nil && len(events) > 0
 	})
 	// And until the runner call that made it has finished recording itself.

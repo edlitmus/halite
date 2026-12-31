@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // Issue 764's node-side check, through the real hub handler and the real
@@ -53,7 +53,7 @@ func (s *signedLab) write(t *testing.T, rel, body string) {
 	}
 }
 
-// sign lists the served tree as `halite-hub tree manifest` does and signs
+// sign lists the served tree as `halostat-hub tree manifest` does and signs
 // it, returning the manifest's bytes.
 func (s *signedLab) sign(t *testing.T, env string, issued time.Time, mutate func(*treesign.Manifest)) []byte {
 	t.Helper()

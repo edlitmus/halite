@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The six `file` functions SPEC 15.2 names that this build did not have.

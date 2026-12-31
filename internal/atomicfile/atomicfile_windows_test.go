@@ -11,7 +11,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/fileperm/permtest"
+	"github.com/halostat/halostat/internal/fileperm/permtest"
 )
 
 // The retry exists for one situation: somebody else has the file open

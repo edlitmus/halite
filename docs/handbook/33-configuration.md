@@ -1,10 +1,10 @@
-# Runbook: configuring halite
+# Runbook: configuring halostat
 
-<!-- abstract: Where configuration lives on each platform, how files and drop-ins combine, the settings you will actually change, how to change them safely, and how to manage halite's own configuration with halite. -->
+<!-- abstract: Where configuration lives on each platform, how files and drop-ins combine, the settings you will actually change, how to change them safely, and how to manage halostat's own configuration with halostat. -->
 <!-- kind: runbook -->
-<!-- index: configuration; hub.yaml; node.yaml; api.yaml; drop-in; node.d; hub.d; config root; --root; --config; pki_dir; state_dir; cache_dir; socket_dir; log_dir; config.get; unrecognised key; restart; no reload; settings cheat sheet; file modes; managing halite with halite -->
+<!-- index: configuration; hub.yaml; node.yaml; api.yaml; drop-in; node.d; hub.d; config root; --root; --config; pki_dir; state_dir; cache_dir; socket_dir; log_dir; config.get; unrecognised key; restart; no reload; settings cheat sheet; file modes; managing halostat with halostat -->
 
-**Use this runbook to** find, read, change and verify halite's configuration:
+**Use this runbook to** find, read, change and verify halostat's configuration:
 on one machine, on a fleet, and as part of the tree.
 
 **You will end with** a clear picture of which file controls what, a safe way
@@ -28,28 +28,28 @@ kept in version control.
 
 | Thing | Linux | FreeBSD and the other BSDs |
 |---|---|---|
-| Configuration root (`<config root>`) | `/etc/halite` | `/usr/local/etc/halite` |
-| State (`state_dir`) | `/var/lib/halite` | `/var/db/halite` |
-| Cache (`cache_dir`) | `/var/cache/halite` | `/var/cache/halite` |
-| Node state (`state_dir` on a node) | `/var/lib/halite-node` | `/var/db/halite-node` |
-| Node cache (`cache_dir` on a node) | `/var/cache/halite-node` | `/var/cache/halite-node` |
-| Sockets (`socket_dir`) | `/run/halite` | `/var/run/halite` |
-| Logs | `/var/log/halite` (or the journal) | `/var/log/halite` |
+| Configuration root (`<config root>`) | `/etc/halostat` | `/usr/local/etc/halostat` |
+| State (`state_dir`) | `/var/lib/halostat` | `/var/db/halostat` |
+| Cache (`cache_dir`) | `/var/cache/halostat` | `/var/cache/halostat` |
+| Node state (`state_dir` on a node) | `/var/lib/halostat-node` | `/var/db/halostat-node` |
+| Node cache (`cache_dir` on a node) | `/var/cache/halostat-node` | `/var/cache/halostat-node` |
+| Sockets (`socket_dir`) | `/run/halostat` | `/var/run/halostat` |
+| Logs | `/var/log/halostat` (or the journal) | `/var/log/halostat` |
 | Binaries | `/usr/local/bin` | `/usr/local/bin` |
 | Man pages | `/usr/local/share/man/man8` | `/usr/local/share/man/man8` |
 
 macOS uses the Linux paths (Homebrew's prefix is not fixed, so `/etc` is the
-honest default), and Windows `%PROGRAMDATA%\Halite`.
+honest default), and Windows `%PROGRAMDATA%\Halostat`.
 
 In the configuration root:
 
 | File | Read by | Holds |
 |---|---|---|
-| `node.yaml` | `halite-node` | The agent's settings, `schedule:`, `beacons:` |
-| `hub.yaml` | `halite-hub` | The control plane's settings, `reactor:`, `nodegroups:` |
-| `api.yaml` | `halite-api` | The API's settings, `hooks:`, login methods |
+| `node.yaml` | `halostat-node` | The agent's settings, `schedule:`, `beacons:` |
+| `hub.yaml` | `halostat-hub` | The control plane's settings, `reactor:`, `nodegroups:` |
+| `api.yaml` | `halostat-api` | The API's settings, `hooks:`, login methods |
 | `policy.yaml` | hub and API | Authorization ([chapter 26](26-authorization.md)) |
-| `accounts.yaml` | `halite-api` | Local accounts (mode `0600`) |
+| `accounts.yaml` | `halostat-api` | Local accounts (mode `0600`) |
 | `grains`, `grains.d/` | the node | Custom grains ([chapter 8](08-grains.md)) |
 | `beacons.d/`, `schedule.d/` | the node | Fragments |
 | `node.d/`, `hub.d/`, `api.d/` | each program | Drop-in fragments |
@@ -73,8 +73,8 @@ node.d/20-last      node_id: last-wins
 reads as
 
 ```
-$ halite-node call config.get node_id   →  last-wins
-$ halite-node call config.get log_level →  debug
+$ halostat-node call config.get node_id   →  last-wins
+$ halostat-node call config.get log_level →  debug
 ```
 
 and `grains` becomes `{role: web, tier: two}`. Use the drop-in directory for
@@ -87,7 +87,7 @@ configuration root. `--root` moves `pki_dir` and `policy` with it. It does
 **not** move `state_dir`, `cache_dir`, `socket_dir` or the log directory;
 set those explicitly to relocate them.
 
-**A key halite does not read is reported, not ignored.** A misspelling, or a
+**A key halostat does not read is reported, not ignored.** A misspelling, or a
 setting that belongs to another program, is:
 
 ```
@@ -111,7 +111,7 @@ Defaults here are the build's, verified; the reference has the rest.
 |---|---|---|
 | `listen` | `:4510` | Another port or interface |
 | `hub_alive_interval` | `30s` | Rarely; each node ends a stream after three intervals of silence (at least 5 s) |
-| `file_roots`, `pillar_roots` | none on a hub (a node with no configuration at all reads `<config root>/state`, `/srv/halite/states` and `/srv/salt`) | Where your tree is. **Set these on a hub.** |
+| `file_roots`, `pillar_roots` | none on a hub (a node with no configuration at all reads `<config root>/state`, `/srv/halostat/states` and `/srv/salt`) | Where your tree is. **Set these on a hub.** |
 | `fileserver_backend`, `gitfs_*` | `roots` | `[roots, git]` to serve from git ([chapter 10](10-top-and-files.md)) |
 | `pillar_trusted_grains` | the eight safe grains | Add a grain only deliberately |
 | `pillar_source_merging_strategy` | `smart` | `aggregate` if you want lists concatenated |
@@ -157,9 +157,9 @@ between an edit and an outage.
 2. **Load it without running**: it is the program's own loader that matters.
 
    ```sh
-   halite-node doctor            # "configuration validity" loads it and compares it with what is running
-   halite-hub doctor
-   halite-api doctor
+   halostat-node doctor            # "configuration validity" loads it and compares it with what is running
+   halostat-hub doctor
+   halostat-api doctor
    ```
 
    `doctor` reports a file that will not load, a setting nothing reads, and
@@ -167,17 +167,17 @@ between an edit and an outage.
    single value:
 
    ```sh
-   halite-node call config.get log_level
+   halostat-node call config.get log_level
    ```
 
 3. **Restart** — one node first if it is a node setting:
 
    ```sh
-   sudo systemctl restart halite-node         # FreeBSD: sudo service halite_node restart
+   sudo systemctl restart halostat-node         # FreeBSD: sudo service halostat_node restart
    ```
 
 4. **Verify the effect**, not the edit: the log line at start, `doctor`,
-   `halite-hub runner manage.status`, or the behaviour you changed.
+   `halostat-hub runner manage.status`, or the behaviour you changed.
 5. **Roll to the rest**, in batches, if it is a fleet setting.
 
 A node whose configuration will not load does not start, and the unit exits `1`
@@ -197,7 +197,7 @@ and a restart.
 > | FreeBSD | never returns | **stays down** — the restart runs as a child of the agent and is killed with it |
 > | systemd | never returns | comes back — the restart is a job for pid 1, not work done by the caller |
 >
-> halite now refuses it, naming the recipe below, rather than reporting a
+> halostat now refuses it, naming the recipe below, rather than reporting a
 > restart that has not happened. A tree written before that refusal existed
 > takes FreeBSD nodes down and leaves Linux ones silent. Step 6 has the form
 > that works. The hub and the API need none of this: they are not the
@@ -205,39 +205,39 @@ and a restart.
 
 ### 5. File modes and ownership
 
-halite never takes a mode from the umask. Keep it that way:
+halostat never takes a mode from the umask. Keep it that way:
 
 | Path | Mode | Owner |
 |---|---|---|
 | `pki/` and everything in it | `0700` (keys `0600`) | the program's account |
 | `accounts.yaml` | `0600` | the API's account |
-| `hub.yaml`, `node.yaml`, `policy.yaml` | `0640` is fine; they hold no secret unless you put one there | root or `halite` |
+| `hub.yaml`, `node.yaml`, `policy.yaml` | `0640` is fine; they hold no secret unless you put one there | root or `halostat` |
 | `state_dir` | `0700` | the program's account |
 
 Do not put secrets in the configuration files. Use `*_file` settings
 (`oidc_client_secret_file`, `ldap_bind_password_file`,
 `returner_webhook_secret_file`) pointing at files with tight modes.
 
-### 6. Manage halite's configuration with halite
+### 6. Manage halostat's configuration with halostat
 
 Treat `node.yaml` like any other file in your tree: a template filled from
 pillar, written by a state, with the agent restarted a little afterward so it
 does not stop the very job that is changing it. The project ships exactly
-this as `contrib/examples/tree` (`halite.node`, `halite.hub`, `halite.api`,
-`halite.certs`, `halite.signer`), compiled for FreeBSD and Linux by a test on
+this as `contrib/examples/tree` (`halostat.node`, `halostat.hub`, `halostat.api`,
+`halostat.certs`, `halostat.signer`), compiled for FreeBSD and Linux by a test on
 every change. Copy `states/` and `pillar/` into your own tree, change the IDs
 and values, and read its README first: it lists which parts have been
 compiled but not run (the deferred restart, the hub restarting on a change, the
 signer's push). A condensed shape:
 
 ```yaml
-# states/halite/node.sls (shape; the shipped tree is the tested version)
-{% from "halite/map.jinja" import halite with context %}
+# states/halostat/node.sls (shape; the shipped tree is the tested version)
+{% from "halostat/map.jinja" import halostat with context %}
 
-halite_node_config:
+halostat_node_config:
   file.serialize:
-    - name: {{ halite.confdir }}/node.yaml
-    - dataset: {{ pillar['halite']['node'] | tojson }}
+    - name: {{ halostat.confdir }}/node.yaml
+    - dataset: {{ pillar['halostat']['node'] | tojson }}
     - serializer: yaml
     - mode: '0640'
 ```
@@ -250,17 +250,17 @@ highstate starts an agent that failed to come back:
 ```yaml
 # Rendered for FreeBSD; the shipped tree templates the service name and
 # branches on grains['kernel'].
-halite node restart when its configuration changes:
+halostat node restart when its configuration changes:
   cmd.run:
     # FreeBSD. On Linux:
-    #   systemd-run --on-active=30 --unit=halite-node-restart systemctl restart halite-node
-    - name: daemon -f /bin/sh -c 'sleep 30; service halite_node restart'
+    #   systemd-run --on-active=30 --unit=halostat-node-restart systemctl restart halostat-node
+    - name: daemon -f /bin/sh -c 'sleep 30; service halostat_node restart'
     - onchanges:
-      - file: halite node configuration
+      - file: halostat node configuration
 
-halite node agent:
+halostat node agent:
   service.running:
-    - name: halite_node
+    - name: halostat_node
     - enable: true
 ```
 
@@ -280,7 +280,7 @@ happened; put `systemctl stop <unit>.timer <unit>.service` first, or add
 The bootstrapping order matters, because nothing can configure a hub that does
 not exist or enrol a node that has not been accepted: install the programs,
 start the hub (it makes the CA), make yourself an operator, **then** apply the
-tree locally on the hub host (`halite-node state apply --local --file-root … --id hub.example.com`),
+tree locally on the hub host (`halostat-node state apply --local --file-root … --id hub.example.com`),
 enrol the hub's own node to itself using a separate `pki_dir` and `state_dir`
 (sharing the hub's would mix its key with the CA's), and then every other node.
 
@@ -297,7 +297,7 @@ tree applies nothing.
 
    ```sh
    mkdir signer
-   halite-hub keys signer create tree-ci --out signer/tree-ci
+   halostat-hub keys signer create tree-ci --out signer/tree-ci
    ```
 
    The directory must exist. If it does not, the command stops with `open
@@ -307,7 +307,7 @@ tree applies nothing.
    ML-DSA-87 line only once every tree signer has one (DIVERGENCE 5.801).
 
    Keep `signer/tree-ci.key` where CI can use it and the hub cannot. Or keep
-   the key in AWS KMS behind `halite-ext-signer-kms`, as for jobs, so that
+   the key in AWS KMS behind `halostat-ext-signer-kms`, as for jobs, so that
    nothing on disk can sign, though a KMS signer makes the P-384 line only.
    Put the printed public lines in a file, here `trusted-tree-keys`, one
    line per key.
@@ -322,9 +322,9 @@ tree applies nothing.
    ```sh
    work=$(mktemp -d)
    git archive "$COMMIT" | tar -x -C "$work"
-   halite-hub tree manifest "$work" --env base --source "commit $COMMIT" --config hub.yaml
-   halite-hub tree sign "$work" --sign-key signer/tree-ci.key
-   halite-hub tree verify "$work" --env base --keys trusted-tree-keys --config hub.yaml
+   halostat-hub tree manifest "$work" --env base --source "commit $COMMIT" --config hub.yaml
+   halostat-hub tree sign "$work" --sign-key signer/tree-ci.key
+   halostat-hub tree verify "$work" --env base --keys trusted-tree-keys --config hub.yaml
    cp -R "$work/_halite" . && git add _halite && git commit -m "Sign $COMMIT"
    ```
 
@@ -345,7 +345,7 @@ tree applies nothing.
      - 'tree-ci MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE…'
    ```
 
-   Restart the agent. Watch `halite_node_tree_refusals_total` over a week of
+   Restart the agent. Watch `halostat_node_tree_refusals_total` over a week of
    real highstates. Each count is something `true` would refuse.
 
 4. **Set `true`**, on one FreeBSD node and one Linux node first, then on the
@@ -363,7 +363,7 @@ by design, so putting back an old `_halite/` does not work.
    state that the old key signed. Restart, so that both keys are trusted.
 2. Switch CI to the new key, and sign.
 3. When every node has accepted a revision signed by the new key, remove the
-   old line. `halite-node doctor` names the signer of each accepted
+   old line. `halostat-node doctor` names the signer of each accepted
    revision.
 
 A withdrawn key's manifests are refused at the next run. The high-water mark
@@ -374,23 +374,23 @@ stays, so a node cannot be walked back to an older revision by a key change.
 Configuration is right when:
 
 ```sh
-halite-hub doctor        # "configuration validity: … loads; not compared with what the service is running: …"
-halite-node doctor       # "configuration validity: … loads, and matches what the agent recorded when it last started (…)"
-halite-api doctor
+halostat-hub doctor        # "configuration validity: … loads; not compared with what the service is running: …"
+halostat-node doctor       # "configuration validity: … loads, and matches what the agent recorded when it last started (…)"
+halostat-api doctor
 ```
 
 all pass, startup logs show no `not recognised` lines, and a deliberate probe
 of the thing you changed behaves as intended.
 
-For a signed tree, `halite-node doctor`'s `state signatures` check names the
+For a signed tree, `halostat-node doctor`'s `state signatures` check names the
 requirement, the number of trusted keys, and each accepted revision with its
-age and its signer. `halite-hub doctor` fails the same check if a
+age and its signer. `halostat-hub doctor` fails the same check if a
 `_halite/` holds anything but the two files, or if a hide rule hides them.
-`halite-hub tree verify` checks a tree against its manifest file by file.
+`halostat-hub tree verify` checks a tree against its manifest file by file.
 
 `doctor` is a separate process from the service. It cannot see what the
 service read when it started. On a node, the agent writes a digest of its
-configuration to the evidence record when it starts. `halite-node doctor`
+configuration to the evidence record when it starts. `halostat-node doctor`
 compares the file with that digest. `matches what the agent recorded` means
 that no edit needs a restart. `differs from what the agent recorded` means
 that an edit needs a restart. The hub and the API record no digest, so their
@@ -402,12 +402,12 @@ the API, restart the service.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `configuration key "x" is not recognised and was ignored` | Typo, or a setting for another program | Check the reference; keys are per-program |
-| An edit has no effect | Not restarted; or a `.d/` fragment overrides it; or the wrong `--root` | `halite-node call config.get <key>` shows the effective value; `doctor` says whether disk and process differ |
-| The agent will not start after an edit | The file does not parse, or a value is invalid (a duration, a size) | `halite-node doctor --config <file>`; restore the previous copy |
-| A setting seems ignored on the hub but works on a node | It is read by the other program only | The reference lists `halite-node`, `halite-hub`, `halite-api` per setting |
+| An edit has no effect | Not restarted; or a `.d/` fragment overrides it; or the wrong `--root` | `halostat-node call config.get <key>` shows the effective value; `doctor` says whether disk and process differ |
+| The agent will not start after an edit | The file does not parse, or a value is invalid (a duration, a size) | `halostat-node doctor --config <file>`; restore the previous copy |
+| A setting seems ignored on the hub but works on a node | It is read by the other program only | The reference lists `halostat-node`, `halostat-hub`, `halostat-api` per setting |
 | `--root /opt/x` still shows production | You are on a build before `--root` followed all defaults | Upgrade; or pass `--config` too |
 | Two sources disagree | Primary file vs `.d/` vs flag | Later wins: file, then `.d/` in lexical order, then flags |
-| Every state run refused: `serves no signed manifest` | The tree is not signed, a hide rule such as `file_ignore_glob: '_*'` hides `_halite/`, or the hub refuses the environment for a stray file in `_halite/` | Sign it; exempt `_halite/`; `halite-hub doctor` names the stray file |
+| Every state run refused: `serves no signed manifest` | The tree is not signed, a hide rule such as `file_ignore_glob: '_*'` hides `_halite/`, or the hub refuses the environment for a stray file in `_halite/` | Sign it; exempt `_halite/`; `halostat-hub doctor` names the stray file |
 | `refusing an older revision` after a good signing run | The signer's clock is behind the last `issued` | Fix the clock and sign again |
 | `issued longer ago than … state_manifest_max_age` | CI stopped signing, or the hub has been unreachable longer than the bound | Sign again; during an outage that is the freeze bound working |
 | `arrived with sha256 … says …; it was not used` | Content was pushed without a new signature | Sign and push. Nothing was applied |
@@ -415,14 +415,14 @@ the API, restart the service.
 ## Key ideas
 
 - One file per program, in the platform's **config root**, plus a lexical
-  **`.d/` directory** merged over it; later wins; keys halite does not read
+  **`.d/` directory** merged over it; later wins; keys halostat does not read
   are reported.
 - **Everything is a restart.** There is no reload.
 - `doctor` loads the file the program's own way and says whether the process
   matches the disk; `config.get` shows the effective value.
 - Secrets live in files named by `*_file` settings, never in the YAML.
-- Keep configuration in the tree and let halite write it; the example
-  `halite.*` states are the tested start.
+- Keep configuration in the tree and let halostat write it; the example
+  `halostat.*` states are the tested start.
 - **An agent cannot restart itself from inside a job**, so a `watch` on its
   own service is refused: the job never returns on either platform, and on
   FreeBSD the node stays down. Detach the restart, delay it, and leave the

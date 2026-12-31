@@ -13,14 +13,14 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 func main() {
 	// A child started by the `spawn` function, which exists so a test
 	// can see whether a process limit is enforced. It does nothing but
 	// stay alive long enough to be counted.
-	if len(os.Args) > 1 && os.Args[1] == "--halite-idle" {
+	if len(os.Args) > 1 && os.Args[1] == "--halostat-idle" {
 		time.Sleep(30 * time.Second)
 		return
 	}
@@ -76,7 +76,7 @@ func handle(call ext.Call) (any, error) {
 	case "stream":
 		call.Log("info", "starting")
 		call.Progress(1, 2, "half")
-		call.Event("halite/ext/echo", map[string]any{"seen": true})
+		call.Event("halostat/ext/echo", map[string]any{"seen": true})
 		call.Log("warn", "nearly done")
 		return "streamed", nil
 
@@ -134,7 +134,7 @@ func handle(call ext.Call) (any, error) {
 				firstErr = err.Error()
 				break
 			}
-			p := exec.Command(self, "--halite-idle")
+			p := exec.Command(self, "--halostat-idle")
 			if err := p.Start(); err != nil {
 				firstErr = err.Error()
 				break
@@ -151,7 +151,7 @@ func handle(call ext.Call) (any, error) {
 		if err != nil {
 			return nil, err
 		}
-		child := exec.Command(self, "--halite-idle")
+		child := exec.Command(self, "--halostat-idle")
 		if err := child.Start(); err != nil {
 			return nil, err
 		}

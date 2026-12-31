@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // fakeWatcher stands in for a running beacon or schedule engine.
@@ -64,7 +64,7 @@ func watcherCtx(t *testing.T, test bool) (*exec.Context, *fakeWatcher) {
 	c.Schedule = f
 	c.SaveConfig = func(kind string, config *value.Map) (string, error) {
 		f.saved++
-		return "/etc/halite/" + kind + ".d/halite.yaml", nil
+		return "/etc/halostat/" + kind + ".d/halostat.yaml", nil
 	}
 	return c, f
 }

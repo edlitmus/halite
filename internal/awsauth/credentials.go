@@ -15,7 +15,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fips"
+	"github.com/halostat/halostat/internal/fips"
 )
 
 // MaxMetadataBody bounds what the metadata service or STS may return.
@@ -543,7 +543,7 @@ func (p *Provider) sessionName() string {
 	if p.RoleSession != "" {
 		return p.RoleSession
 	}
-	return "halite"
+	return "halostat"
 }
 
 func (p *Provider) regionOrDefault() string {

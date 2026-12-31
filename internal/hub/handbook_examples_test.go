@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The orchestrations and reactions in the handbook's chapters on automation
@@ -57,7 +57,7 @@ func TestTheRollingUpdateRunsAndDoesNotRollBackWhenNothingFailed(t *testing.T) {
 	if s := stepByID(t, run, "roll_back"); !s.Skipped {
 		t.Errorf("the rollback ran although nothing failed: %s", s.Comment)
 	}
-	for _, tag := range []string{"halite/audit/rollout_started", "halite/audit/rollout_finished"} {
+	for _, tag := range []string{"halostat/audit/rollout_started", "halostat/audit/rollout_finished"} {
 		if !busHas(t, l, tag) {
 			t.Errorf("the run never put %s on the bus", tag)
 		}
@@ -121,10 +121,10 @@ func TestTheHandbookReactionsDispatchWhatChapterTwentyOneSays(t *testing.T) {
 	}
 	l, r, _ := reactorLab(t, files, `
 reactor:
-  - tag: 'halite/node/*/start'
+  - tag: 'halostat/node/*/start'
     sls: ['$DIR/node-started.sls']
     principal: 'cert:CN=ed'
-  - tag: 'halite/beacon/*/filechanges/**'
+  - tag: 'halostat/beacon/*/filechanges/**'
     sls: ['$DIR/self-heal.sls', '$DIR/config-changed.sls']
     principal: 'cert:CN=ed'
 `)
@@ -149,7 +149,7 @@ reactor:
 	}
 
 	r.Offer(&eventbus.Event{
-		Tag: "halite/node/web1.example/start", Node: "web1.example",
+		Tag: "halostat/node/web1.example/start", Node: "web1.example",
 		Data: map[string]any{"id": "web1.example"},
 	})
 	res := wait()
@@ -161,7 +161,7 @@ reactor:
 	}
 
 	r.Offer(&eventbus.Event{
-		Tag: "halite/beacon/web1.example/filechanges/etc/motd", Node: "web1.example",
+		Tag: "halostat/beacon/web1.example/filechanges/etc/motd", Node: "web1.example",
 		Data: map[string]any{"id": "web1.example", "path": "/etc/motd"},
 	})
 	res = wait()
@@ -183,7 +183,7 @@ reactor:
 	if strings.Contains(joined, "cmd.run") {
 		t.Errorf("the file-change reactions ran %v, cmd.run among them", kinds)
 	}
-	if !busHas(t, l, "halite/audit/config_changed") {
+	if !busHas(t, l, "halostat/audit/config_changed") {
 		t.Error("config-changed never announced itself")
 	}
 }

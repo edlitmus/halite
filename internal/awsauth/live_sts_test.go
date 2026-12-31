@@ -12,7 +12,7 @@ import (
 )
 
 // Issue 613's findings against the real services, from an EC2 instance:
-// its metadata service and STS. Gated on HALITE_SYSTEM_LIVE=1, and skipped,
+// its metadata service and STS. Gated on HALOSTAT_SYSTEM_LIVE=1, and skipped,
 // saying why, anywhere the metadata service does not answer. Nothing here
 // changes the instance: the metadata reads are reads, and the STS call is
 // GetCallerIdentity. Nothing logged is a credential; the STS answers are
@@ -20,8 +20,8 @@ import (
 
 func liveEC2(t *testing.T) (*IMDS, string) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on an EC2 instance to reach its metadata service and STS")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on an EC2 instance to reach its metadata service and STS")
 	}
 	m := &IMDS{}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Every mutating execution function is held to the claim its signature
@@ -352,7 +352,7 @@ func auditArgs(t *testing.T, sig signature.Signature, dir string, world auditWor
 		// path this would otherwise get made every `service.*` function
 		// refuse in every world, so none of their dry runs was judged.
 		if sig.Module == "service" && p.Name == "name" {
-			args.Set(p.Name, "halite-audit")
+			args.Set(p.Name, "halostat-audit")
 			continue
 		}
 		if auditIsPath(p) {
@@ -426,15 +426,15 @@ func auditValue(p signature.Param) any {
 	case signature.Bool:
 		return false
 	case signature.List:
-		return []any{"halite-audit"}
+		return []any{"halostat-audit"}
 	case signature.Map:
-		return value.MapOf("halite-audit", "1")
+		return value.MapOf("halostat-audit", "1")
 	case signature.Mode:
 		return "0644"
 	case signature.Duration:
 		return "1s"
 	}
-	return "halite-audit"
+	return "halostat-audit"
 }
 
 // auditSnapshot records every path under dir, directories included, with
@@ -577,7 +577,7 @@ func (auditService) note(verb, name string) error {
 	}
 	return nil
 }
-func (auditService) Name() string                                { return "halite-audit" }
+func (auditService) Name() string                                { return "halostat-audit" }
 func (auditService) Available(*exec.Context) bool                { return true }
 func (auditService) Status(*exec.Context, string) (bool, error)  { return false, nil }
 func (auditService) Enabled(*exec.Context, string) (bool, error) { return false, nil }
@@ -590,7 +590,7 @@ func (s auditService) Disable(_ *exec.Context, n string) error   { return s.note
 func (s auditService) Mask(_ *exec.Context, n string) error      { return s.note("mask", n) }
 func (s auditService) Unmask(_ *exec.Context, n string) error    { return s.note("unmask", n) }
 func (auditService) Masked(*exec.Context, string) (bool, error)  { return false, nil }
-func (auditService) List(*exec.Context) ([]string, error)        { return []string{"halite-audit"}, nil }
+func (auditService) List(*exec.Context) ([]string, error)        { return []string{"halostat-audit"}, nil }
 
 func installAuditServiceProvider(t *testing.T) {
 	t.Helper()

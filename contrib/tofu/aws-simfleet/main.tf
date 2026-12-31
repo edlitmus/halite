@@ -18,12 +18,12 @@ locals {
   expires_at = timeadd(plantimestamp(), "${var.ttl_minutes}m")
 
   # On every resource and every root volume, so that nothing this module
-  # raises is missed by a search on Project=halite-simfleet. Written out
+  # raises is missed by a search on Project=halostat-simfleet. Written out
   # here rather than as the provider's default_tags, because default_tags
   # are merged inside the provider, where tests/ cannot see them: a test
   # that the tags are there would be a test of the mock.
   tags = {
-    Project     = "halite-simfleet"
+    Project     = "halostat-simfleet"
     Environment = var.environment
     Owner       = var.owner
     ExpiresAt   = local.expires_at
@@ -43,7 +43,7 @@ locals {
 
 resource "aws_placement_group" "run" {
   count    = var.placement_group ? 1 : 0
-  name     = "halite-simfleet-${formatdate("YYYYMMDDhhmm", plantimestamp())}"
+  name     = "halostat-simfleet-${formatdate("YYYYMMDDhhmm", plantimestamp())}"
   strategy = "cluster"
   tags     = local.tags
 

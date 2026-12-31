@@ -16,12 +16,12 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/redact"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/state"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/template"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/redact"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/state"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/template"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TrustedGrains is the default allowlist of SPEC section 12.4: the grains
@@ -119,7 +119,7 @@ type Config struct {
 	Context context.Context
 
 	// Local marks a development compilation from a local pillar root.
-	// `halite-node call pillar.items --local` sets it; it never runs
+	// `halostat-node call pillar.items --local` sets it; it never runs
 	// against the hub's roots. SPEC section 12.1.
 	Local bool
 }

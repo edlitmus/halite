@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // tlsDefaultCADays is how long a CA this module creates lasts when a
@@ -79,8 +79,8 @@ const tlsDefaultCADays = 3650
 // `index.json` is a JSON array of small objects (serial_number,
 // common_name, not_after, status, revoked_at), not the semicolon
 // format OpenSSL's own `ca` command writes: nothing else in this
-// binary or in a halite tree reads OpenSSL's CA database, and
-// SPEC 6.4 already settled JSON as the form a halite component writes
+// binary or in a halostat tree reads OpenSSL's CA database, and
+// SPEC 6.4 already settled JSON as the form a halostat component writes
 // when it has no other consumer to match.
 func registerTLS(r *Registries) {
 	r.Exec.Add(

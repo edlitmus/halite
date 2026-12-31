@@ -6,13 +6,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/halostat/halostat/internal/fileserver"
 )
 
 // The hub refuses an environment whose `_halite/` holds anything but the
 // signed manifest and its signature, from every node, listing and files
 // alike, naming the file, and says so in its log once.
-func TestTheHubRefusesATreeWithAnythingElseInHalite(t *testing.T) {
+func TestTheHubRefusesATreeWithAnythingElseInHalostat(t *testing.T) {
 	l := newLab(t).withFiles(t, map[string]string{
 		"top.sls":               "base:\n  '*':\n    - web\n",
 		"_halite/manifest.json": "{}\n",

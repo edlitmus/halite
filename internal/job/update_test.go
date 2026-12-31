@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/chaos"
+	"github.com/halostat/halostat/internal/chaos"
 )
 
 // Get, change, Put loses one of two concurrent changes, and this proves

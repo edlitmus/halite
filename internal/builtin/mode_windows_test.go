@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A mode this platform cannot carry out is said so once and then leaves

@@ -5,9 +5,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/pki/pkitest"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/pki/pkitest"
 )
 
 // The reconcile loop asks every record whether it is behind the hub's CAs
@@ -16,7 +16,7 @@ import (
 // they are worked out once per set; and a new set, which is what a
 // rotation produces, must still be compared by its own fingerprints.
 func TestTheReconcileLoopWorksOutTheCAFingerprintsOncePerSet(t *testing.T) {
-	ca := pkitest.P256CA(t, "halite enrollment CA", time.Hour)
+	ca := pkitest.P256CA(t, "halostat enrollment CA", time.Hour)
 	set := &pki.CASet{Issuer: ca, Trusted: []*x509.Certificate{ca.Cert}, Signers: []*pki.CA{ca}}
 	der, err := ca.IssueOperator(pkitest.P256Key(t), "web1", time.Hour)
 	if err != nil {

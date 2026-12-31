@@ -3,7 +3,7 @@ package handbook
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/config"
+	"github.com/halostat/halostat/internal/config"
 )
 
 // The CLI chapter is made by running each program's `help`, which prints

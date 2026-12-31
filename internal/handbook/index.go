@@ -19,8 +19,8 @@ type Known struct {
 	Names []string
 	// Prefix means a code span matches when it begins with the name
 	// followed by a space, which is how a command with arguments is
-	// recognised: `halite-hub keys accept web1` indexes under
-	// `halite-hub keys accept`.
+	// recognised: `halostat-hub keys accept web1` indexes under
+	// `halostat-hub keys accept`.
 	Prefix bool
 }
 
@@ -74,8 +74,8 @@ func BuildIndex(bk *Book, known []Known) []*Entry {
 			exact[n] = k.Kind
 		}
 	}
-	// Longest first, so `halite-hub keys token create` is not indexed as
-	// `halite-hub keys`.
+	// Longest first, so `halostat-hub keys token create` is not indexed as
+	// `halostat-hub keys`.
 	sort.Slice(prefixed, func(i, j int) bool { return len(prefixed[i].name) > len(prefixed[j].name) })
 
 	match := func(span string) (string, string, bool) {
@@ -141,7 +141,7 @@ func BuildIndex(bk *Book, known []Known) []*Entry {
 }
 
 // MaxRefs is how many places one index entry lists. A term used on every
-// page (halite-hub, say) is not helped by a hundred links; the first few
+// page (halostat-hub, say) is not helped by a hundred links; the first few
 // places it is explained are the useful ones.
 const MaxRefs = 12
 

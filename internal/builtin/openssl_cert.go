@@ -5,16 +5,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // registerOpenSSLCert installs the `openssl_cert` module of SPEC 15.3's
@@ -711,7 +711,7 @@ func openSSLPKCS12Create(c *exec.Context, args *value.Map) (any, error) {
 	if _, err := rand.Read(suffix); err != nil {
 		return nil, err
 	}
-	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".halite-"+hex.EncodeToString(suffix))
+	tmp := filepath.Join(filepath.Dir(path), "."+filepath.Base(path)+".halostat-"+hex.EncodeToString(suffix))
 	for i, a := range argv {
 		if a == "-out" && i+1 < len(argv) {
 			argv[i+1] = tmp

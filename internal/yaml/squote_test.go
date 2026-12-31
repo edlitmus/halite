@@ -6,7 +6,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // **SingleQuote is PyYAML's single-quoted scalar** (issue 321, section

@@ -7,10 +7,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_softwareupdate, SPEC section 15.3's macOS row.
@@ -22,7 +22,7 @@ import (
 // **This module downloads updates and never installs them.** `download`
 // and `download_all` run `softwareupdate --download`; `update` and
 // `update_all` are registered and refuse, naming this decision as
-// halite's own rather than a limitation of the tool. `softwareupdate
+// halostat's own rather than a limitation of the tool. `softwareupdate
 // --install` works fine — installing restarts the machine, can take it
 // through a firmware update on the way, and leaves a hub unable to tell
 // a converging estate from a bricked node. It is also undemonstrable by
@@ -286,7 +286,7 @@ func macSoftwareUpdateDownloadModule(fn string, verb []string, recommended signa
 // `softwareupdate` said about why was on the lines after it and was
 // thrown away. An operator handed that line has a prompt and the
 // tool's own name to go on, and the nearest reading of it -- that
-// halite asked for a password -- is the wrong one.
+// halostat asked for a password -- is the wrong one.
 //
 // # Why it is refused rather than answered
 //
@@ -300,7 +300,7 @@ func macSoftwareUpdateDownloadModule(fn string, verb []string, recommended signa
 // come from instead, and keeps everything the tool said.
 var errMacSoftwareUpdateNeedsOwner = errors.New("softwareupdate asked for a password to download this " +
 	"update and was given none. A macOS upgrade on Apple Silicon can need a volume owner's " +
-	"credentials even to download, and halite neither holds nor passes one (--user/--stdinpass); " +
+	"credentials even to download, and halostat neither holds nor passes one (--user/--stdinpass); " +
 	"download it through an MDM configuration profile or by hand")
 
 // macSoftwareUpdateDownloadFailed is the error for a `--download` that
@@ -347,7 +347,7 @@ func oneLineOutput(s string) string {
 // module does not drive, registered so the name resolves and answers
 // with why.
 //
-// # This is halite's decision, not a macOS limitation
+// # This is halostat's decision, not a macOS limitation
 //
 // Worth stating in those words, because the three `ignore` refusals
 // next to it are the other kind — macOS took those options away and a
@@ -384,8 +384,8 @@ func macSoftwareUpdateInstallRefusedModule(fn, what string, params ...signature.
 		},
 		Fn: func(c *exec.Context, args *value.Map) (any, error) {
 			return nil, fmt.Errorf(
-				"mac_softwareupdate.%s: halite does not install macOS updates. "+
-					"`softwareupdate --install` works -- this is halite's decision, not a "+
+				"mac_softwareupdate.%s: halostat does not install macOS updates. "+
+					"`softwareupdate --install` works -- this is halostat's decision, not a "+
 					"macOS limitation. Installing restarts the machine and can take it "+
 					"through a firmware update, which is a failure mode no state file "+
 					"expresses and which this project cannot demonstrate on any machine it "+

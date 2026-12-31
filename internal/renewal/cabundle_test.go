@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/pki/pkitest"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/pki/pkitest"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A renewal used to write whatever CA the hub sent over ca.crt, unchecked.
@@ -20,8 +20,8 @@ import (
 // instead of it, because the hub has already revoked the old serial by the
 // time it answers (DIVERGENCE 5.787).
 func TestAnIdentityInstallHoldsTheCABundleToContinuity(t *testing.T) {
-	old := pkitest.P256CA(t, "halite enrollment CA", time.Hour)
-	next, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA G2", time.Hour)
+	old := pkitest.P256CA(t, "halostat enrollment CA", time.Hour)
+	next, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA G2", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

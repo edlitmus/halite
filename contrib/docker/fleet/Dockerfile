@@ -68,8 +68,8 @@ RUN apt-get update \
 #
 # `hello` is chosen because it is tiny, has no dependencies, and is in
 # Debian's own archive rather than anywhere this project controls.
-RUN mkdir -p /srv/halite-fleet/pkgs /etc/apt/keyrings \
-    && cd /srv/halite-fleet/pkgs \
+RUN mkdir -p /srv/halostat-fleet/pkgs /etc/apt/keyrings \
+    && cd /srv/halostat-fleet/pkgs \
     && apt-get update \
     && apt-get download hello \
     && rm -rf /var/lib/apt/lists/*
@@ -95,16 +95,16 @@ RUN mkdir -p /srv/halite-fleet/pkgs /etc/apt/keyrings \
 # `apt-ftparchive` writes the Release; gpg signs it in place as
 # InRelease, which is the form apt prefers and the only one a flat
 # repository needs.
-RUN cd /srv/halite-fleet/pkgs \
+RUN cd /srv/halostat-fleet/pkgs \
     && dpkg-scanpackages . /dev/null > Packages \
     && gzip -9c Packages > Packages.gz \
     && apt-ftparchive release . > Release \
-    && export GNUPGHOME=/srv/halite-fleet/gnupg \
+    && export GNUPGHOME=/srv/halostat-fleet/gnupg \
     && mkdir -p "$GNUPGHOME" && chmod 700 "$GNUPGHOME" \
     && gpg --batch --quick-generate-key --passphrase "" \
-        "halite fleet check <fleet@halite.invalid>" default default never \
+        "halostat fleet check <fleet@halostat.invalid>" default default never \
     && gpg --batch --yes --clearsign -o InRelease Release \
-    && gpg --batch --yes --export --output /etc/apt/keyrings/halite-fleet.gpg \
+    && gpg --batch --yes --export --output /etc/apt/keyrings/halostat-fleet.gpg \
     && rm -f Release
 
 # Debian's own sources are disabled *after* the build has used them.

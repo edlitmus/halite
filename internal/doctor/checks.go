@@ -68,7 +68,7 @@ func ConfigValidity(path string, loadErr error, unknownKeys []string, running Ru
 				res.Detail = fmt.Sprintf("%s loads, with %d setting(s) this build does not read: %s",
 					path, len(unknownKeys), strings.Join(unknownKeys, ", "))
 				res.Remedy = "A setting nothing reads is a setting that is not doing what it " +
-					"looks like it is doing.\nCheck the spelling against `halite-node config` " +
+					"looks like it is doing.\nCheck the spelling against `halostat-node config` " +
 					"or remove it."
 				return res
 			}
@@ -98,7 +98,7 @@ func ConfigValidity(path string, loadErr error, unknownKeys []string, running Ru
 // CertificateKind is what a certificate is for, which decides who renews
 // it and so what the remedy for it says.
 //
-// The remedy used to be one sentence for every certificate -- `halite-node
+// The remedy used to be one sentence for every certificate -- `halostat-node
 // renew` on a node, `keys operator create` for an operator -- and the
 // certificate a lab API warned about was its serving pair, which neither
 // command touches (issue 813, DIVERGENCE 5.711). The label cannot carry
@@ -118,12 +118,12 @@ const (
 	// OperatorCertificate is an operator-<name>.crt in the hub's key
 	// directory, which nothing renews.
 	OperatorCertificate
-	// APIOperatorCertificate is the operator certificate halite-api
+	// APIOperatorCertificate is the operator certificate halostat-api
 	// presents to the hub: an operator certificate, with the API's own
 	// behaviour on a reissue.
 	APIOperatorCertificate
-	// APIServingCertificate is halite-api's `tls_cert`, from the site's
-	// HTTPS PKI. No halite command issues it.
+	// APIServingCertificate is halostat-api's `tls_cert`, from the site's
+	// HTTPS PKI. No halostat command issues it.
 	APIServingCertificate
 	// EnrollmentCA is ca.crt, wherever it is held, rotated by `keys rotate-ca`.
 	EnrollmentCA
@@ -146,51 +146,51 @@ func CertificateKinds() []CertificateKind {
 // The claims beside the commands are the code's, and say where:
 //
 //   - a node renews at half its life while `connect` runs, presenting its
-//     current certificate (cmd/halite-node renewal.go), so one already
+//     current certificate (cmd/halostat-node renewal.go), so one already
 //     expired is re-enrolled instead: handbook chapter 37's table;
 //   - the hub renews hub.crt at half its life while it runs and at start,
 //     and issues another at start when it has expired (keepServingRenewed
-//     and servingCertificate in cmd/halite-hub serve.go), and logs a
+//     and servingCertificate in cmd/halostat-hub serve.go), and logs a
 //     failed renewal with the sentence quoted below;
 //   - the API reads its operator pair before each request to the hub
 //     (hubClient, 5.271) and its serving pair on a new connection, at
 //     most every few seconds (internal/certreload, 5.250), so neither
 //     needs a restart;
-//   - the CA is rotated by `halite-hub keys rotate-ca` with begin, switch
+//   - the CA is rotated by `halostat-hub keys rotate-ca` with begin, switch
 //     and finish phases, and ca.crt holds both CAs between begin and
 //     finish (docs/operations.md, "Rotating the enrollment CA").
 func CertificateRemedy(kind CertificateKind) string {
 	switch kind {
 	case NodeCertificate:
-		return "This node's certificate: a running `halite-node connect` renews it at half " +
-			"its life; on a node that does not run it, `halite-node renew`. Renewal presents " +
+		return "This node's certificate: a running `halostat-node connect` renews it at half " +
+			"its life; on a node that does not run it, `halostat-node renew`. Renewal presents " +
 			"the current certificate, so one that has expired is replaced instead: " +
-			"`halite-hub keys revoke` and `halite-hub keys delete` it on the hub, then " +
-			"`halite-node enroll --force`. A certificate that expires while the node is " +
+			"`halostat-hub keys revoke` and `halostat-hub keys delete` it on the hub, then " +
+			"`halostat-node enroll --force`. A certificate that expires while the node is " +
 			"connected keeps that connection and is refused on the next one, so the symptom " +
 			"appears at a restart rather than at the expiry."
 	case HubCertificate:
-		return "This hub's certificate: `halite-hub serve` renews it once half its life has " +
+		return "This hub's certificate: `halostat-hub serve` renews it once half its life has " +
 			"passed, while it runs and at start. One past half its life means renewal has been " +
 			"failing, and the hub's log says why (\"renewing the hub's certificate failed\"); " +
 			"one that is not yet there is renewed when it is. A restart past that point issues " +
 			"another from the enrollment CA under the same key, and no node changes."
 	case OperatorCertificate:
 		return "An operator certificate: nothing renews it. Reissue it in place with " +
-			"`halite-hub keys operator create <name>`, which keeps the same cert:CN=<name> " +
+			"`halostat-hub keys operator create <name>`, which keeps the same cert:CN=<name> " +
 			"the policy binds and does not revoke the previous one."
 	case APIOperatorCertificate:
 		return "The operator certificate this service presents to the hub: nothing renews " +
-			"it. Reissue it on the hub with `halite-hub keys operator create <name>`, into the " +
+			"it. Reissue it on the hub with `halostat-hub keys operator create <name>`, into the " +
 			"files this service reads; it reads them again before each request to the hub, " +
 			"so it needs no restart."
 	case APIServingCertificate:
-		return "The certificate this service presents: no halite command issues it. Renew it " +
+		return "The certificate this service presents: no halostat command issues it. Renew it " +
 			"from the CA that issued it (the site's HTTPS PKI, ACME, or a state) and replace " +
 			"`tls_cert` and `tls_key` in place; this service reads them again on a new " +
 			"connection, so it needs no restart."
 	case EnrollmentCA:
-		return "The enrollment CA: rotate it with `halite-hub keys rotate-ca`, run on the hub " +
+		return "The enrollment CA: rotate it with `halostat-hub keys rotate-ca`, run on the hub " +
 			"while it serves and without any node enrolling again: `begin` trusts a new CA " +
 			"beside the old one, `switch` issues from the new one once `status` counts no " +
 			"node unsent, and `finish` drops the old one once nothing holds a certificate " +
@@ -272,7 +272,7 @@ func CertificateExpiry(certs map[string]Expected, now time.Time) Check {
 			if len(certs) == 0 {
 				res.Status = Skip
 				res.Detail = "this process holds no certificate"
-				res.Remedy = "A node enrols with `halite-node enroll`; a hub's own is created " +
+				res.Remedy = "A node enrols with `halostat-node enroll`; a hub's own is created " +
 					"when its CA is."
 				return res
 			}
@@ -355,7 +355,7 @@ func CertificateExpiry(certs map[string]Expected, now time.Time) Check {
 				}
 				if len(unissued) > 0 {
 					remedy = append(remedy, "A binding with no certificate authorizes nobody: "+
-						"issue it with `halite-hub keys operator create <name>`, or take the "+
+						"issue it with `halostat-hub keys operator create <name>`, or take the "+
 						"binding out of the policy. Nothing is broken until somebody expects "+
 						"that principal to work.")
 				}
@@ -392,7 +392,7 @@ func Connectivity(hub string, probe func(context.Context) (string, time.Duration
 				res.Status = Fail
 				res.Detail = fmt.Sprintf("%s did not answer: %v", hub, err)
 				// Worded for any hub client, because the API runs this
-				// check too and naming `halite-node doctor` in its
+				// check too and naming `halostat-node doctor` in its
 				// output sends an operator to the wrong command.
 				res.Remedy = "In order: is the name resolvable and the port reachable; does " +
 					"the hub trust this client's certificate and this client the hub's; " +
@@ -459,7 +459,7 @@ func FileServerReachable(source string, roots []string, err error) Check {
 			if err != nil {
 				res.Status = Fail
 				res.Detail = fmt.Sprintf("%s is not readable: %v", source, err)
-				res.Remedy = "A state naming `salt://` or `halite://` cannot be applied until " +
+				res.Remedy = "A state naming `salt://` or `halostat://` cannot be applied until " +
 					"this works.\nFor local roots, check the paths exist and this account can " +
 					"read them; for a hub, see the connectivity check."
 				return res
@@ -493,7 +493,7 @@ func PillarCompiles(err error, keys int) Check {
 				res.Status = Fail
 				res.Detail = "the pillar does not compile: " + firstLine(err.Error())
 				res.Remedy = "Every state that reads pillar fails until this does. " +
-					"`halite-node pillar items` shows the same error with the file in it."
+					"`halostat-node pillar items` shows the same error with the file in it."
 				return res
 			}
 			res.Status = Pass
@@ -691,13 +691,13 @@ func QueueDepths(depths map[string]QueueDepth) Check {
 				res.Detail = strings.Join(append(full, deep...), "; ")
 				res.Remedy = "A full reactor queue drops the oldest event to make room, and " +
 					"the reaction that would have run never does.\nWatch " +
-					"`halite_reactor_dropped_total`; raise `reactor_queue_depth` or `reactor_workers`, or " +
+					"`halostat_reactor_dropped_total`; raise `reactor_queue_depth` or `reactor_workers`, or " +
 					"find the reaction that is slow."
 			case len(deep) > 0:
 				res.Status = Warn
 				res.Detail = strings.Join(deep, "; ")
 				res.Remedy = "Over half full. It drops the oldest when it fills; see " +
-					"`halite_reactor_dropped_total` and the `reactor_workers` setting."
+					"`halostat_reactor_dropped_total` and the `reactor_workers` setting."
 			default:
 				res.Status = Pass
 				res.Detail = strings.Join(fine, "; ")
@@ -840,7 +840,7 @@ func ModuleVerification(modules []ModuleTrust) Check {
 					len(root), rootTotal, strings.Join(root, ", "))
 				res.Remedy = "This is a statement about what has been demonstrated, not a " +
 					"fault on this node: these modules may be entirely correct.\nWhat it " +
-					"means is that if one of them does the wrong thing, halite is not ruled " +
+					"means is that if one of them does the wrong thing, halostat is not ruled " +
 					"out as the cause.\n`sys.evidence` says what is assumed for each, and " +
 					"docs/DIVERGENCE.md records why."
 			case len(other) > 0:
@@ -1039,7 +1039,7 @@ func EvidenceChain(state EvidenceState) Check {
 			if state.ReadErr != nil {
 				res.Status = Fail
 				res.Detail = fmt.Sprintf("the record in %s cannot be read: %v", state.Dir, state.ReadErr)
-				res.Remedy = "`halite-node verify-evidence` reports what it can read of the chain."
+				res.Remedy = "`halostat-node verify-evidence` reports what it can read of the chain."
 				return res
 			}
 			if state.Last == nil {

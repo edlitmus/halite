@@ -70,7 +70,7 @@ func TestDispatchVerdictCountsTheSubmit(t *testing.T) {
 	}
 }
 
-// Real binaries over a real socket: `simfleet setup`, `halite-hub serve`,
+// Real binaries over a real socket: `simfleet setup`, `halostat-hub serve`,
 // two `simfleet run -no-submit` drivers on separate ranges, one
 // `simfleet submit`, and `simfleet merge`; then the single-process path
 // with -json. The merged result must account for every node of both
@@ -84,14 +84,14 @@ func TestTwoDriversOneJob(t *testing.T) {
 	}
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	for _, pkg := range []string{"cmd/halite-hub", "tools/simfleet"} {
+	for _, pkg := range []string{"cmd/halostat-hub", "tools/simfleet"} {
 		out, err := exec.Command("go", "build", "-o", filepath.Join(bin, filepath.Base(pkg)),
-			"github.com/edlitmus/halite/"+pkg).CombinedOutput()
+			"github.com/halostat/halostat/"+pkg).CombinedOutput()
 		if err != nil {
 			t.Fatalf("building %s: %v\n%s", pkg, err, out)
 		}
 	}
-	sf, hubBin := filepath.Join(bin, "simfleet"), filepath.Join(bin, "halite-hub")
+	sf, hubBin := filepath.Join(bin, "simfleet"), filepath.Join(bin, "halostat-hub")
 	root := filepath.Join(dir, "fleet")
 	if out, err := exec.Command(sf, "setup", "-root", root, "-n", "20").CombinedOutput(); err != nil {
 		t.Fatalf("setup: %v\n%s", err, out)
@@ -174,7 +174,7 @@ func TestTwoDriversOneJob(t *testing.T) {
 		waitFor(t, "a driver to connect its 10 nodes", func() bool { return readDriver(d.out).Connected == 10 })
 	}
 
-	// A grain target, as `halite-hub run -G` sends it: every simulated
+	// A grain target, as `halostat-hub run -G` sends it: every simulated
 	// node reports os: Simulated, so it matches all 20. Sent as a glob,
 	// "os:Simulated" names no node at all.
 	grainOut := filepath.Join(dir, "grain.json")
@@ -290,9 +290,9 @@ func startHub(t *testing.T, n int, before ...func(sf, root string)) (sf, root, a
 	t.Helper()
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "bin")
-	for _, pkg := range []string{"cmd/halite-hub", "tools/simfleet"} {
+	for _, pkg := range []string{"cmd/halostat-hub", "tools/simfleet"} {
 		out, err := exec.Command("go", "build", "-o", filepath.Join(bin, filepath.Base(pkg)+exe),
-			"github.com/edlitmus/halite/"+pkg).CombinedOutput()
+			"github.com/halostat/halostat/"+pkg).CombinedOutput()
 		if err != nil {
 			t.Fatalf("building %s: %v\n%s", pkg, err, out)
 		}
@@ -312,7 +312,7 @@ func startHub(t *testing.T, n int, before ...func(sf, root string)) (sf, root, a
 	addr = l.Addr().String()
 	l.Close()
 	var hubLog bytes.Buffer
-	hub := exec.Command(filepath.Join(bin, "halite-hub"+exe), "serve", "--root", root, "--config", filepath.Join(root, "hub.yaml"),
+	hub := exec.Command(filepath.Join(bin, "halostat-hub"+exe), "serve", "--root", root, "--config", filepath.Join(root, "hub.yaml"),
 		"--listen", addr, "--names", "127.0.0.1,localhost")
 	hub.Stdout, hub.Stderr = &hubLog, &hubLog
 	if err := hub.Start(); err != nil {

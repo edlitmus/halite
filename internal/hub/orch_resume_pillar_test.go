@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The second step fails the first time round, so there is something to

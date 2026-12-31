@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // rootMutatingModules is every module in the registry with at least one
@@ -107,7 +107,7 @@ func TestEveryDeclarationCarriesANote(t *testing.T) {
 func TestAFailingRootMutationCarriesTheCaveat(t *testing.T) {
 	e := exec.Evidence{Level: exec.Assumed, Note: "nobody has run `aa-enforce`"}
 	caveat := e.Caveat("apparmor")
-	for _, want := range []string{"apparmor", "may be a defect in halite", "aa-enforce", "DIVERGENCE"} {
+	for _, want := range []string{"apparmor", "may be a defect in halostat", "aa-enforce", "DIVERGENCE"} {
 		if !strings.Contains(caveat, want) {
 			t.Errorf("caveat does not mention %q:\n%s", want, caveat)
 		}

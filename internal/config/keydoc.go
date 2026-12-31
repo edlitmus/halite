@@ -83,7 +83,7 @@ kept.`},
 
 	{"Authorization", `Who may ask for what. Deny by default, in one file.`},
 
-	{"The API service", `Settings only halite-api reads: what it listens on, how long
+	{"The API service", `Settings only halostat-api reads: what it listens on, how long
 a token lives, and what it accepts from outside.`},
 
 	{"LDAP and Active Directory", `Authenticating operators against a directory.`},
@@ -110,7 +110,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"node_id_source": {
 		Group:  "Identity and connection",
-		Detail: "Has no effect. The node always resolves its name in one fixed order: `--id`, `node_id`, `HALITE_NODE_ID`, the `node_id` file under the root, the fully qualified domain name, then the host name. Pinning one source is not built, and neither is the cloud instance ID step of SPEC 7.2, so a value here is read and ignored. To fix the name of a machine that has several plausible ones, set `node_id` (DIVERGENCE 5.94).",
+		Detail: "Has no effect. The node always resolves its name in one fixed order: `--id`, `node_id`, `HALOSTAT_NODE_ID`, the `node_id` file under the root, the fully qualified domain name, then the host name. Pinning one source is not built, and neither is the cloud instance ID step of SPEC 7.2, so a value here is read and ignored. To fix the name of a machine that has several plausible ones, set `node_id` (DIVERGENCE 5.94).",
 	},
 	"node_id_caching": {
 		Group:  "Identity and connection",
@@ -138,7 +138,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"hub_fingerprint": {
 		Group:  "Identity and connection",
-		Detail: "Required to enrol. The node fetches the hub's CA and trusts it only if it matches this, so the fingerprint is the whole of the trust decision at first contact — there is no mode that skips it. Deliver it by a route separate from the network the node enrols over; print it on the hub with `halite-hub keys fingerprint`, named with no node. A node that has already pinned a CA needs none, which is why `connect` and `renew` work without it; when it is set, it must name a CA the node has trusted — one in `ca.crt` or, after a CA rotation, in `ca-retired.crt` — or the node refuses to connect (DIVERGENCE 5.787).",
+		Detail: "Required to enrol. The node fetches the hub's CA and trusts it only if it matches this, so the fingerprint is the whole of the trust decision at first contact — there is no mode that skips it. Deliver it by a route separate from the network the node enrols over; print it on the hub with `halostat-hub keys fingerprint`, named with no node. A node that has already pinned a CA needs none, which is why `connect` and `renew` work without it; when it is set, it must name a CA the node has trusted — one in `ca.crt` or, after a CA rotation, in `ca-retired.crt` — or the node refuses to connect (DIVERGENCE 5.787).",
 	},
 	"hub_alive_interval": {
 		Group:  "Identity and connection",
@@ -170,7 +170,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"state_dir": {
 		Group:  "Filesystem layout",
-		Detail: "Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs. The node's default is a directory of its own, `<node state dir>`, apart from the hub's: the hub runs as a service account that owns `<state dir>`, and the node runs as root and reads back what it keeps here -- its pillar, the record of which signed jobs it has run -- so the node's must be root's and nobody else's. A node that leaves this unset and finds its entries in the old shared directory moves them across the first time it starts, once; one that sets it keeps the directory it names. `halite-node doctor` warns when the node's directory is not root's or can be written by its group or others.",
+		Detail: "Everything here is durable and losing it loses history: the job cache, the event bus, the key store, a relay's spool. Back it up; do not put it on tmpfs. The node's default is a directory of its own, `<node state dir>`, apart from the hub's: the hub runs as a service account that owns `<state dir>`, and the node runs as root and reads back what it keeps here -- its pillar, the record of which signed jobs it has run -- so the node's must be root's and nobody else's. A node that leaves this unset and finds its entries in the old shared directory moves them across the first time it starts, once; one that sets it keeps the directory it names. `halostat-node doctor` warns when the node's directory is not root's or can be written by its group or others.",
 	},
 	"socket_dir": {
 		Group:  "Filesystem layout",
@@ -190,7 +190,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"key_algorithm": {
 		Group:  "Enrollment and certificates",
-		Detail: "The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. There is one: ECDSA P-384, CNSA 1.0's curve, at the 192-bit security level, FIPS hosts included, and any other value is refused at start. It does not govern the second set of keys: the ML-DSA-87 CA, the hub's ML-DSA-87 certificate and each operator's ML-DSA-87 pair are always ML-DSA-87 (SPEC 7.6). `ecdsa-p256` was accepted until DIVERGENCE 5.789 and is refused now, by name, because a configuration that asks for P-256 was written by somebody who wanted it. A P-256 key that exists is not replaced by this setting: an enrollment CA on P-256 moves with `halite-hub keys rotate-ca` (SPEC 7.5), a node's key moves at its next renewal, and the hub's own serving key at the hub's next renewal, which a P-256 key makes due at once.",
+		Detail: "The algorithm of the keys the hub generates for its enrollment CA, its own certificate and operators. There is one: ECDSA P-384, CNSA 1.0's curve, at the 192-bit security level, FIPS hosts included, and any other value is refused at start. It does not govern the second set of keys: the ML-DSA-87 CA, the hub's ML-DSA-87 certificate and each operator's ML-DSA-87 pair are always ML-DSA-87 (SPEC 7.6). `ecdsa-p256` was accepted until DIVERGENCE 5.789 and is refused now, by name, because a configuration that asks for P-256 was written by somebody who wanted it. A P-256 key that exists is not replaced by this setting: an enrollment CA on P-256 moves with `halostat-hub keys rotate-ca` (SPEC 7.5), a node's key moves at its next renewal, and the hub's own serving key at the hub's next renewal, which a P-256 key makes due at once.",
 	},
 	"file_roots": {
 		Group:  "The tree: states and pillar",
@@ -238,7 +238,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"ext_pillar": {
 		Group:  "The tree: states and pillar",
-		Detail: "External pillar sources, as a list of single-key mappings in Salt's own shape. A source is compiled in rather than loaded from a Python file on the file server; `aws_secrets_manager` is the one this build ships, and a name it does not know is refused at startup rather than contributing nothing in silence. Sources run after the top file, in the order listed, and each sees what the ones before it produced. Two keys in a source's block are the hub's and are not passed to the extension: `fail` (`hard` or `ignore`) and `secret`. `secret` is true unless set false, and says the source's values are masked in state output, logs and `halite-node pillar items`; `secret: false` is for a source of ordinary data, and is refused on `aws_secrets_manager`, which returns only credentials.",
+		Detail: "External pillar sources, as a list of single-key mappings in Salt's own shape. A source is compiled in rather than loaded from a Python file on the file server; `aws_secrets_manager` is the one this build ships, and a name it does not know is refused at startup rather than contributing nothing in silence. Sources run after the top file, in the order listed, and each sees what the ones before it produced. Two keys in a source's block are the hub's and are not passed to the extension: `fail` (`hard` or `ignore`) and `secret`. `secret` is true unless set false, and says the source's values are masked in state output, logs and `halostat-node pillar items`; `secret: false` is for a source of ordinary data, and is refused on `aws_secrets_manager`, which returns only credentials.",
 	},
 	"ext_pillar_fail": {
 		Group:  "The tree: states and pillar",
@@ -458,7 +458,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"relay_pki_dir": {
 		Group:  "Relays",
-		Detail: "The key material this relay enrolled with upstream, which is separate from the CA it issues its own nodes' certificates from. Two identities in two directories: a relay is a client above and an authority below. The certificate here is the relay's identity upstream, so a hub reads no `node_id`, and the relay renews it at half its life, writing the new key and certificate back to this directory. It is a root like `pki_dir`: the identity is in its `node` directory, where `halite-node enroll --pki-dir` puts it, and a flat one from before that layout is moved there on first start.",
+		Detail: "The key material this relay enrolled with upstream, which is separate from the CA it issues its own nodes' certificates from. Two identities in two directories: a relay is a client above and an authority below. The certificate here is the relay's identity upstream, so a hub reads no `node_id`, and the relay renews it at half its life, writing the new key and certificate back to this directory. It is a root like `pki_dir`: the identity is in its `node` directory, where `halostat-node enroll --pki-dir` puts it, and a flat one from before that layout is moved there on first start.",
 	},
 	"relay_server_name": {
 		Group:  "Relays",
@@ -474,7 +474,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"relay_event_tags": {
 		Group:  "Relays",
-		Detail: "Tag globs whose events are forwarded upstream. Empty forwards nothing, which is the safe default: forwarding everything is what floods a hub, and is why the syndic's all-or-nothing is worth replacing. `halite/job/**` is a reasonable start.",
+		Detail: "Tag globs whose events are forwarded upstream. Empty forwards nothing, which is the safe default: forwarding everything is what floods a hub, and is why the syndic's all-or-nothing is worth replacing. `halostat/job/**` is a reasonable start.",
 	},
 	"relay_max_depth": {
 		Group:  "Relays",
@@ -490,7 +490,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"relay_subordinates": {
 		Group:  "Relays",
-		Detail: "Read by the hub, and only with `accept_relays`. A mapping from each relay's node id to a list of node-id globs, such as `relay1.example: ['*.dmz.example']`. A relay claims only names matching its globs, and a relay with no entry claims none; no relay claims a name enrolled with this hub directly, in any state. A refused name is logged and emitted as `halite/relay/<relay>/refused`, and the rest of the relay's list is kept. The policy's `relay.proxy` says a node may relay; this says for whom, which the policy cannot.",
+		Detail: "Read by the hub, and only with `accept_relays`. A mapping from each relay's node id to a list of node-id globs, such as `relay1.example: ['*.dmz.example']`. A relay claims only names matching its globs, and a relay with no entry claims none; no relay claims a name enrolled with this hub directly, in any state. A refused name is logged and emitted as `halostat/relay/<relay>/refused`, and the rest of the relay's list is kept. The policy's `relay.proxy` says a node may relay; this says for whom, which the policy cannot.",
 	},
 	"accept_relays": {
 		Group:  "Relays",
@@ -506,7 +506,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"ssh_binary": {
 		Group:  "Agentless mode",
-		Detail: "The halite-node binary pushed to the target and verified by digest before it runs. It is static and needs nothing on the far side — no Python, which is the whole difference from salt-ssh.",
+		Detail: "The halostat-node binary pushed to the target and verified by digest before it runs. It is static and needs nothing on the far side — no Python, which is the whole difference from salt-ssh.",
 	},
 	"ssh_command": {
 		Group:  "Agentless mode",
@@ -526,7 +526,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"hash_type": {
 		Group:  "Filesystem layout",
-		Detail: "The digest the hub's file server publishes with each file and listing, and the one a node checks a transfer against before caching it. `sha256` is the default, as in Salt, and stays so. A deployment following halite's CNSA 1.0 profile sets `hash_type: sha384`, which is the hash CNSA 1.0 names; that brings the file server closer to the profile and does not by itself make an estate CNSA-compliant. Set it on the hub and on every node together. A node checks each body against the algorithm the hub names, not its own setting, so a node that has not changed yet is still served and still checks; but the entity tag it sends is in its own algorithm, the hub never matches it, and it is sent every file in full until the two agree (DIVERGENCE 5.983). It does not choose the hash of a `source_hash`, which is read from the digest, of `file.get_hash`, which takes `form`, or of a signed tree, which is the manifest's own `hash_type` (`halite-hub tree manifest --hash-type`, defaulting to this). A masterless node reads its own tree and does not use it. The weaker options are not offered.",
+		Detail: "The digest the hub's file server publishes with each file and listing, and the one a node checks a transfer against before caching it. `sha256` is the default, as in Salt, and stays so. A deployment following halostat's CNSA 1.0 profile sets `hash_type: sha384`, which is the hash CNSA 1.0 names; that brings the file server closer to the profile and does not by itself make an estate CNSA-compliant. Set it on the hub and on every node together. A node checks each body against the algorithm the hub names, not its own setting, so a node that has not changed yet is still served and still checks; but the entity tag it sends is in its own algorithm, the hub never matches it, and it is sent every file in full until the two agree (DIVERGENCE 5.983). It does not choose the hash of a `source_hash`, which is read from the digest, of `file.get_hash`, which takes `form`, or of a signed tree, which is the manifest's own `hash_type` (`halostat-hub tree manifest --hash-type`, defaulting to this). A masterless node reads its own tree and does not use it. The weaker options are not offered.",
 	},
 	"grains": {
 		Group:  "Grains and the mine",
@@ -698,11 +698,11 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"returner_webhook_hash": {
 		Group:  "Returners",
-		Detail: "The hash of the HMAC in `X-Halite-Signature`: `sha256`, which is bare hex and what every release before this key sent, or `sha384`, written `sha384=<hex>` so the receiver can see what to verify with. SHA-384 is the one the CNSA 1.0 profile asks for. Change the receiver first: one that compares the header to a bare SHA-256 digest refuses every `sha384=` delivery, and a return the receiver refuses with a 4xx is spooled and then discarded at the next drain. The API's own hook ingress verifies SHA-256 only. Any other value stops the process at startup, naming this key.",
+		Detail: "The hash of the HMAC in `X-Halostat-Signature`: `sha256`, which is bare hex and what every release before this key sent, or `sha384`, written `sha384=<hex>` so the receiver can see what to verify with. SHA-384 is the one the CNSA 1.0 profile asks for. Change the receiver first: one that compares the header to a bare SHA-256 digest refuses every `sha384=` delivery, and a return the receiver refuses with a 4xx is spooled and then discarded at the next drain. The API's own hook ingress verifies SHA-256 only. Any other value stops the process at startup, naming this key.",
 	},
 	"returner_webhook_attempts": {
 		Group:  "Returners",
-		Detail: "Delivery attempts before the return is spooled instead. Each attempt is stamped when it is sent, so a retry in the same second repeats the signature and `X-Halite-Nonce`, which is a digest of the stamp and the body and not random. The API's hook ingress records a signature only after the delivery lands, so it does not refuse that retry as a replay.",
+		Detail: "Delivery attempts before the return is spooled instead. Each attempt is stamped when it is sent, so a retry in the same second repeats the signature and `X-Halostat-Nonce`, which is a digest of the stamp and the body and not random. The API's hook ingress records a signature only after the delivery lands, so it does not refuse that retry as a replay.",
 	},
 	"returner_spool_max_size": {
 		Group:  "Returners",
@@ -738,7 +738,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"nodegroups": {
 		Group:  "Targeting and the job cache",
-		Detail: "Named compound expressions, so `halite-hub run webservers state.apply` means whatever the estate decided it means. A name is easier to review in a policy than the expression it stands for.",
+		Detail: "Named compound expressions, so `halostat-hub run webservers state.apply` means whatever the estate decided it means. A name is easier to review in a policy than the expression it stands for.",
 	},
 	"job_cache": {
 		Group:  "Targeting and the job cache",
@@ -774,7 +774,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"policy": {
 		Group:  "Authorization",
-		Detail: "The RBAC file, deny by default. One file with one grammar, replacing Salt's `publisher_acl`, `external_auth`, `peer`, `peer_run`, and `client_acl`. Read by both the hub and the API, and `halite-hub policy test` evaluates a request against it without running anything.",
+		Detail: "The RBAC file, deny by default. One file with one grammar, replacing Salt's `publisher_acl`, `external_auth`, `peer`, `peer_run`, and `client_acl`. Read by both the hub and the API, and `halostat-hub policy test` evaluates a request against it without running anything.",
 	},
 	"accounts": {
 		Group:  "Authorization",
@@ -838,15 +838,15 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"metrics_listen": {
 		Group:  "Logging and diagnostics",
-		Detail: "The address `halite-node connect` serves its exposition on, typically `:4512`. Empty, the default, means the agent opens no port at all: a node dials the hub and is dialled by nothing, and a listener on every managed machine is a decision an operator makes rather than one that arrives with an upgrade. Only the agent serves it — a one-shot `halite-node call` has no port and no need of one.",
+		Detail: "The address `halostat-node connect` serves its exposition on, typically `:4512`. Empty, the default, means the agent opens no port at all: a node dials the hub and is dialled by nothing, and a listener on every managed machine is a decision an operator makes rather than one that arrives with an upgrade. Only the agent serves it — a one-shot `halostat-node call` has no port and no need of one.",
 	},
 	"metrics_tls_cert": {
 		Group:  "Logging and diagnostics",
-		Detail: "The certificate the metrics listener presents. Required whenever `metrics_listen` is set, because there is no plaintext mode: a node's exposition says which functions ran, which extensions, and when a deployment went out, which is the same argument that put the hub's behind a certificate. The node's own `node.crt` will not do — it is issued for client authentication and carries no name a scraper could verify — so this is a certificate you supply, exactly as `halite-api` takes `tls_cert`. `x509.certificate_managed` can keep it renewed from the tree.",
+		Detail: "The certificate the metrics listener presents. Required whenever `metrics_listen` is set, because there is no plaintext mode: a node's exposition says which functions ran, which extensions, and when a deployment went out, which is the same argument that put the hub's behind a certificate. The node's own `node.crt` will not do — it is issued for client authentication and carries no name a scraper could verify — so this is a certificate you supply, exactly as `halostat-api` takes `tls_cert`. `x509.certificate_managed` can keep it renewed from the tree.",
 	},
 	"debug_socket": {
 		Group:  "Logging and diagnostics",
-		Detail: "Turns on the profiling endpoint of the hub or of the node agent: Go's `net/http/pprof` handlers (CPU, heap, goroutines, mutex and block contention, execution traces) served on a Unix socket at this path, mode 600, so that only the serving account and root can open it. Read a profile with `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. Off by default, and a socket rather than a port because a goroutine dump carries the requests in flight, which is more than the metrics exposition says and that is served only behind a certificate. The directory must be writable by the serving account; under the systemd unit, a path in `state_dir` is. A stale socket a killed process left is replaced; any other file at the path stops the hub, and on a node is reported and not served, because a node that will not start over a diagnostic setting is one no highstate can reach to take the setting out. A node serves it only from `halite-node connect`, for as long as the agent runs; a one-shot `halite-node call` has no socket, and is over before a profile of it could be read. Not built on Windows.",
+		Detail: "Turns on the profiling endpoint of the hub or of the node agent: Go's `net/http/pprof` handlers (CPU, heap, goroutines, mutex and block contention, execution traces) served on a Unix socket at this path, mode 600, so that only the serving account and root can open it. Read a profile with `curl --unix-socket <path> http://hub/debug/pprof/profile?seconds=30 -o cpu.pb.gz` and `go tool pprof`. Off by default, and a socket rather than a port because a goroutine dump carries the requests in flight, which is more than the metrics exposition says and that is served only behind a certificate. The directory must be writable by the serving account; under the systemd unit, a path in `state_dir` is. A stale socket a killed process left is replaced; any other file at the path stops the hub, and on a node is reported and not served, because a node that will not start over a diagnostic setting is one no highstate can reach to take the setting out. A node serves it only from `halostat-node connect`, for as long as the agent runs; a one-shot `halostat-node call` has no socket, and is over before a profile of it could be read. Not built on Windows.",
 	},
 	"debug_mutex_fraction": {
 		Group:  "Logging and diagnostics",
@@ -870,7 +870,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"metrics_client_ca": {
 		Group:  "Logging and diagnostics",
-		Detail: "When set, the listener refuses a scraper that does not present a client certificate signed by this CA. The enrollment CA at `<pki_dir>/hub/ca.crt` is the obvious one, so a certificate from `halite-hub keys operator create prometheus` is what the scraper carries. Left empty the port is served to anyone who can reach it, which is a decision to make deliberately rather than by omission.",
+		Detail: "When set, the listener refuses a scraper that does not present a client certificate signed by this CA. The enrollment CA at `<pki_dir>/hub/ca.crt` is the obvious one, so a certificate from `halostat-hub keys operator create prometheus` is what the scraper carries. Left empty the port is served to anyone who can reach it, which is a decision to make deliberately rather than by omission.",
 	},
 	"ldap_address": {
 		Group:  "LDAP and Active Directory",
@@ -990,7 +990,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"quiesce": {
 		Group:  "Node execution controls",
-		Detail: "Refuses every job but the allowlist, so a machine can be taken out of automation without being taken off the network. Salt calls this blackout. It covers a job sent live, one queued while the node was away, and the node's own schedule; each is refused with the reason `quiesced`, recorded in the evidence chain and counted in `halite_node_jobs_refused_total`. No job can lift it, because it is this node's own configuration: edit it and restart the node. The node's pillar can quiesce it as well, by this key or Salt's `minion_blackout`, and can never lift a quiesce set here; when both quiesce the node, only a function on both allowlists runs (SPEC 9.6). <!-- lexicon:allow -->",
+		Detail: "Refuses every job but the allowlist, so a machine can be taken out of automation without being taken off the network. Salt calls this blackout. It covers a job sent live, one queued while the node was away, and the node's own schedule; each is refused with the reason `quiesced`, recorded in the evidence chain and counted in `halostat_node_jobs_refused_total`. No job can lift it, because it is this node's own configuration: edit it and restart the node. The node's pillar can quiesce it as well, by this key or Salt's `minion_blackout`, and can never lift a quiesce set here; when both quiesce the node, only a function on both allowlists runs (SPEC 9.6). <!-- lexicon:allow -->",
 	},
 	"quiesce_allowlist": {
 		Group:  "Node execution controls",
@@ -998,7 +998,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"parallel_jobs": {
 		Group:  "Node execution controls",
-		Detail: "Lets jobs run alongside one another by default, as `halite-hub run --parallel` does for one job. A job running beside others holds the lock of its module family, so two `pkg` jobs still take turns while a `pkg` job and a `service` job do not. A state run always runs alone, whatever this says, because a highstate reaches every family at once. Off by default, because two runs converging the same machine at once is how a machine ends up in neither state. A value that is neither true nor false is off.",
+		Detail: "Lets jobs run alongside one another by default, as `halostat-hub run --parallel` does for one job. A job running beside others holds the lock of its module family, so two `pkg` jobs still take turns while a `pkg` job and a `service` job do not. A state run always runs alone, whatever this says, because a highstate reaches every family at once. Off by default, because two runs converging the same machine at once is how a machine ends up in neither state. A value that is neither true nor false is off.",
 	},
 	"job_queue_depth": {
 		Group:  "Node execution controls",
@@ -1010,23 +1010,23 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"job_signer_keys": {
 		Group:  "Node execution controls",
-		Detail: "The public keys whose detached job signatures this node accepts, as `<name> <base64 key>` — the same shape as `extension_trust_keys`, and what `halite-hub keys signer create` prints. The key is a DER SubjectPublicKeyInfo, which is what `openssl ec -pubout -outform DER` and a KMS both produce. Every key is tried, so the job does not say which one checks it. A key is ECDSA P-384 or ML-DSA-87, and a signer with both is two lines under one name, which is what `keys signer create` prints. **Once any line is ML-DSA-87, every job needs both halves**: a P-384 signature, and an ML-DSA-87 one by the key of the same name. That holds for every signer, so add ML-DSA-87 lines only when every signer signs with both (DIVERGENCE 5.801). A line that is not a usable key — malformed, or neither ECDSA P-384 nor ML-DSA-87 — is skipped with a warning and counted in `halite_node_trust_keys_skipped`, and the node starts (DIVERGENCE 5.793). It used to stop the node, but this list is usually managed by the tree, and a node stopped over it cannot be sent the highstate that corrects it. Skipping fails closed: a job has to verify against a key that is loaded. With every line skipped and `require_job_signature` on, the node refuses every signed job and says the lines were unusable, so alert on the gauge rather than wait for a refusal.",
+		Detail: "The public keys whose detached job signatures this node accepts, as `<name> <base64 key>` — the same shape as `extension_trust_keys`, and what `halostat-hub keys signer create` prints. The key is a DER SubjectPublicKeyInfo, which is what `openssl ec -pubout -outform DER` and a KMS both produce. Every key is tried, so the job does not say which one checks it. A key is ECDSA P-384 or ML-DSA-87, and a signer with both is two lines under one name, which is what `keys signer create` prints. **Once any line is ML-DSA-87, every job needs both halves**: a P-384 signature, and an ML-DSA-87 one by the key of the same name. That holds for every signer, so add ML-DSA-87 lines only when every signer signs with both (DIVERGENCE 5.801). A line that is not a usable key — malformed, or neither ECDSA P-384 nor ML-DSA-87 — is skipped with a warning and counted in `halostat_node_trust_keys_skipped`, and the node starts (DIVERGENCE 5.793). It used to stop the node, but this list is usually managed by the tree, and a node stopped over it cannot be sent the highstate that corrects it. Skipping fails closed: a job has to verify against a key that is loaded. With every line skipped and `require_job_signature` on, the node refuses every signed job and says the lines were unusable, so alert on the gauge rather than wait for a refusal.",
 	},
 	"job_signature_max_ttl": {
 		Group:  "Node execution controls",
-		Detail: "A signed job whose expiry is further off than this when it arrives is refused, as is one with no expiry at all. A signature is an authorisation, and one that lasts a decade is a permanent one that a compromised hub can hold and deliver whenever suits it; the bound is also what keeps the record of signed jobs this node must remember, to refuse a replay, finite. An hour by default: four times the fifteen minutes `halite-hub run --sign-key` signs for unless given `--ttl`, and the lifetime the hub gives a queued job. A minute of clock difference is tolerated on top. Raise it on the nodes that should accept jobs signed with a longer `--ttl`. Only signed jobs are held to it.",
+		Detail: "A signed job whose expiry is further off than this when it arrives is refused, as is one with no expiry at all. A signature is an authorisation, and one that lasts a decade is a permanent one that a compromised hub can hold and deliver whenever suits it; the bound is also what keeps the record of signed jobs this node must remember, to refuse a replay, finite. An hour by default: four times the fifteen minutes `halostat-hub run --sign-key` signs for unless given `--ttl`, and the lifetime the hub gives a queued job. A minute of clock difference is tolerated on top. Raise it on the nodes that should accept jobs signed with a longer `--ttl`. Only signed jobs are held to it.",
 	},
 	"require_state_signature": {
 		Group:  "Node execution controls",
-		Detail: "SPEC 25.8's signed state content, the tree's half of what `require_job_signature` does for jobs: a signer off the hub lists an environment's tree into `_halite/manifest.json` and signs it with a key the hub does not hold (`halite-hub tree sign`), and a node that requires it applies only files that manifest names, with the digests it names, for the environment it names, never older than the newest it has already accepted. `true` refuses a state run, and any read of the tree, without a valid manifest, naming the environment and the reason. `warn` checks everything the same way, logs and counts in `halite_node_tree_refusals_total` every refusal `true` would have made, and goes on as `false` does: it is how to roll the requirement out. A value that is none of the three stops the node at startup. **Pillar is outside it**: the hub compiles pillar, so a signed state that puts a pillar value into a command or a file is still steered by the hub through that value. Treat pillar as untrusted input in a tree you sign.",
+		Detail: "SPEC 25.8's signed state content, the tree's half of what `require_job_signature` does for jobs: a signer off the hub lists an environment's tree into `_halite/manifest.json` and signs it with a key the hub does not hold (`halostat-hub tree sign`), and a node that requires it applies only files that manifest names, with the digests it names, for the environment it names, never older than the newest it has already accepted. `true` refuses a state run, and any read of the tree, without a valid manifest, naming the environment and the reason. `warn` checks everything the same way, logs and counts in `halostat_node_tree_refusals_total` every refusal `true` would have made, and goes on as `false` does: it is how to roll the requirement out. A value that is none of the three stops the node at startup. **Pillar is outside it**: the hub compiles pillar, so a signed state that puts a pillar value into a command or a file is still steered by the hub through that value. Treat pillar as untrusted input in a tree you sign.",
 	},
 	"state_signer_keys": {
 		Group:  "Node execution controls",
-		Detail: "The public keys whose signed manifests this node accepts, in the shape `job_signer_keys` takes and `halite-hub keys signer create` prints. Separate from `job_signer_keys` deliberately: a CI job that signs the tree and an operator who signs jobs are different authorities, and the signatures are in different domains so that neither can be replayed as the other. Every key is tried against every signature line, so the signature does not say which key checks it. A line that is not a usable key is skipped with a warning and counted in `halite_node_trust_keys_skipped`, for the reason `job_signer_keys` gives (DIVERGENCE 5.793), and an empty list with the requirement on does not stop the node either: the node starts, answers exec jobs that read no tree, and refuses every state run saying that this list is empty, because where the node's configuration is itself managed by the tree a fatal setting could be repaired only at the console. One valid signature from one trusted key is enough in this version — a P-384 line, and once any key here is ML-DSA-87 an ML-DSA-87 line by the same signer as well, `job_signer_keys`'s rule (DIVERGENCE 5.801); the signature file already takes several lines, so a later version can require two signers without changing the format.",
+		Detail: "The public keys whose signed manifests this node accepts, in the shape `job_signer_keys` takes and `halostat-hub keys signer create` prints. Separate from `job_signer_keys` deliberately: a CI job that signs the tree and an operator who signs jobs are different authorities, and the signatures are in different domains so that neither can be replayed as the other. Every key is tried against every signature line, so the signature does not say which key checks it. A line that is not a usable key is skipped with a warning and counted in `halostat_node_trust_keys_skipped`, for the reason `job_signer_keys` gives (DIVERGENCE 5.793), and an empty list with the requirement on does not stop the node either: the node starts, answers exec jobs that read no tree, and refuses every state run saying that this list is empty, because where the node's configuration is itself managed by the tree a fatal setting could be repaired only at the console. One valid signature from one trusted key is enough in this version — a P-384 line, and once any key here is ML-DSA-87 an ML-DSA-87 line by the same signer as well, `job_signer_keys`'s rule (DIVERGENCE 5.801); the signature file already takes several lines, so a later version can require two signers without changing the format.",
 	},
 	"state_manifest_max_age": {
 		Group:  "Node execution controls",
-		Detail: "A freeze bound. A compromised hub can keep serving the newest manifest a node has accepted and withhold its successor, and without a bound the node cannot tell that from a quiet month. Thirty days by default, so a tree must be re-signed at least that often: a CI job that signs nightly with a new `issued` has weeks of slack. The cost is the other side of the same rule. **A hub outage longer than this stops state runs on every node that requires signatures**: the node applies the last revision it accepted while that revision is young enough, and then refuses it like any other, logging that the manifest was issued too long ago and naming this setting, while `halite-node doctor`'s `state signatures` check reports the accepted revision's age as a failure. `0` turns the bound off, for an estate where a long outage matters more than a freeze; a manifest's own `expires` is honoured either way. A minute of clock difference is tolerated. A value that is not a duration stops the node at startup.",
+		Detail: "A freeze bound. A compromised hub can keep serving the newest manifest a node has accepted and withhold its successor, and without a bound the node cannot tell that from a quiet month. Thirty days by default, so a tree must be re-signed at least that often: a CI job that signs nightly with a new `issued` has weeks of slack. The cost is the other side of the same rule. **A hub outage longer than this stops state runs on every node that requires signatures**: the node applies the last revision it accepted while that revision is young enough, and then refuses it like any other, logging that the manifest was issued too long ago and naming this setting, while `halostat-node doctor`'s `state signatures` check reports the accepted revision's age as a failure. `0` turns the bound off, for an estate where a long outage matters more than a freeze; a manifest's own `expires` is honoured either way. A minute of clock difference is tolerated. A value that is not a duration stops the node at startup.",
 	},
 	"state_signature_local": {
 		Group:  "Node execution controls",
@@ -1034,7 +1034,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"evidence": {
 		Group:  "Node execution controls",
-		Detail: "SPEC 25.7's node-side record: every job this node accepted, refused or finished, every extension bundle that changed, and the configuration in effect at each start, written before the job runs and hash-chained so that altering or removing an entry breaks every entry after it. On by default, because a record that is kept only where somebody remembered to turn it on is not a record. `halite-node verify-evidence` checks the chain. It is unrelated to `sys.evidence`, which is how much anybody has demonstrated about a module. Note what it is not: anything with root on the node can rewrite the whole chain, so it is evidence about a compromised hub rather than about a compromised node, and what closes that gap is keeping the head hash somewhere the node cannot reach.",
+		Detail: "SPEC 25.7's node-side record: every job this node accepted, refused or finished, every extension bundle that changed, and the configuration in effect at each start, written before the job runs and hash-chained so that altering or removing an entry breaks every entry after it. On by default, because a record that is kept only where somebody remembered to turn it on is not a record. `halostat-node verify-evidence` checks the chain. It is unrelated to `sys.evidence`, which is how much anybody has demonstrated about a module. Note what it is not: anything with root on the node can rewrite the whole chain, so it is evidence about a compromised hub rather than about a compromised node, and what closes that gap is keeping the head hash somewhere the node cannot reach.",
 	},
 	"evidence_dir": {
 		Group:  "Node execution controls",
@@ -1054,7 +1054,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"enroll_source_rate": {
 		Group:  "Identity and connection",
-		Detail: "Read by the hub. How many enrollment requests one address may make a second, sustained, as a leaky budget; over it the hub answers 429 with a Retry-After before the request reaches the key store, and counts it as `halite_hub_enrollments_total{result=\"rate_limited\"}`. Only requests that leave a new pending record, are refused, or are malformed are charged: a certificate issued and a node asking again about its own pending request are not, and a request whose bootstrap token would spend is not charged at all, up to one request in flight for each use the token has left. So a token-mode bootstrap is never held, however many of its nodes ask at once, and neither are nodes running `enroll --wait`. An IPv6 address is held by its /64. The default, one every ten seconds after `enroll_source_burst`, means one address takes nearly three hours rather than half a minute to fill the 1,024 pending records. `halite-node enroll --wait` waits and retries when it is held. Zero or below uses the default.",
+		Detail: "Read by the hub. How many enrollment requests one address may make a second, sustained, as a leaky budget; over it the hub answers 429 with a Retry-After before the request reaches the key store, and counts it as `halostat_hub_enrollments_total{result=\"rate_limited\"}`. Only requests that leave a new pending record, are refused, or are malformed are charged: a certificate issued and a node asking again about its own pending request are not, and a request whose bootstrap token would spend is not charged at all, up to one request in flight for each use the token has left. So a token-mode bootstrap is never held, however many of its nodes ask at once, and neither are nodes running `enroll --wait`. An IPv6 address is held by its /64. The default, one every ten seconds after `enroll_source_burst`, means one address takes nearly three hours rather than half a minute to fill the 1,024 pending records. `halostat-node enroll --wait` waits and retries when it is held. Zero or below uses the default.",
 	},
 	"enroll_source_burst": {
 		Group:  "Identity and connection",
@@ -1062,11 +1062,11 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"max_node_connections": {
 		Group:  "Identity and connection",
-		Detail: "Read by the hub. How many node subscribe streams -- the long-lived connection each node holds -- the hub keeps at once. A node over it is answered 503 with the code `hub_full` before its request body is read, keeps running from what it last received, as it would through an outage, and reconnects on its own backoff; it is counted as `halite_hub_node_connect_refused_total`, and the hub logs a warning at most once a minute. A node that already holds a stream is never refused, because its new stream replaces the old one. A relay counts as one, whatever is behind it. A node's other requests -- returns, pillar, files -- are not counted or refused, so a full hub does not lose a job's result. Each stream holds a file descriptor and a node's other requests hold more, so the hub's descriptor limit (`LimitNOFILE` in the shipped unit, 65,536) must be well above this; raise both together. Below one, the default of 25,000 is used.",
+		Detail: "Read by the hub. How many node subscribe streams -- the long-lived connection each node holds -- the hub keeps at once. A node over it is answered 503 with the code `hub_full` before its request body is read, keeps running from what it last received, as it would through an outage, and reconnects on its own backoff; it is counted as `halostat_hub_node_connect_refused_total`, and the hub logs a warning at most once a minute. A node that already holds a stream is never refused, because its new stream replaces the old one. A relay counts as one, whatever is behind it. A node's other requests -- returns, pillar, files -- are not counted or refused, so a full hub does not lose a job's result. Each stream holds a file descriptor and a node's other requests hold more, so the hub's descriptor limit (`LimitNOFILE` in the shipped unit, 65,536) must be well above this; raise both together. Below one, the default of 25,000 is used.",
 	},
 	"node_event_rate": {
 		Group:  "Identity and connection",
-		Detail: "Read by the hub. How many bytes of event data (`event.send`, beacons) one node may post a second, sustained, as a token bucket; an event over it is refused with 429 and counted as `halite_events_dropped_total{reason=\"node_rate\"}`. The bus is bounded by size and pruned oldest first, so without this one node could push every node's history off it. The default, 64 KiB a second, is a node sending a beacon event several times a second with room to spare.",
+		Detail: "Read by the hub. How many bytes of event data (`event.send`, beacons) one node may post a second, sustained, as a token bucket; an event over it is refused with 429 and counted as `halostat_events_dropped_total{reason=\"node_rate\"}`. The bus is bounded by size and pruned oldest first, so without this one node could push every node's history off it. The default, 64 KiB a second, is a node sending a beacon event several times a second with room to spare.",
 	},
 	"node_event_burst": {
 		Group:  "Identity and connection",
@@ -1074,7 +1074,7 @@ var KeyDocs = map[string]KeyDoc{
 	},
 	"extension_trust_keys": {
 		Group:  "Extensions",
-		Detail: "The keys whose signed bundles this node accepts, as `<name> <base64 key>`: an ECDSA P-384 key or an ML-DSA-87 key in DER SubjectPublicKeyInfo form, which is what `halite-hub extensions key create` prints (one line of each, under one name) and `openssl pkey -pubout -outform DER` produces. **Once any line is ML-DSA-87, every bundle needs both signatures**, the P-384 one and an ML-DSA-87 one by the key of the same name, which a bundle signed before DIVERGENCE 5.802 does not have: add ML-DSA-87 lines only once every bundle the node runs is signed again. An extension is code, so this is the same decision as trusting a package repository. A line that is not a usable key is skipped with a warning, and nothing it signed loads, but the node and the hub still start and can be sent the configuration that replaces it. That is an Ed25519 key, which every trust key was before DIVERGENCE 5.791, a key on another curve, or a line that will not parse at all (5.792). The warning is the only place the line is named, so read the log after changing this setting.",
+		Detail: "The keys whose signed bundles this node accepts, as `<name> <base64 key>`: an ECDSA P-384 key or an ML-DSA-87 key in DER SubjectPublicKeyInfo form, which is what `halostat-hub extensions key create` prints (one line of each, under one name) and `openssl pkey -pubout -outform DER` produces. **Once any line is ML-DSA-87, every bundle needs both signatures**, the P-384 one and an ML-DSA-87 one by the key of the same name, which a bundle signed before DIVERGENCE 5.802 does not have: add ML-DSA-87 lines only once every bundle the node runs is signed again. An extension is code, so this is the same decision as trusting a package repository. A line that is not a usable key is skipped with a warning, and nothing it signed loads, but the node and the hub still start and can be sent the configuration that replaces it. That is an Ed25519 key, which every trust key was before DIVERGENCE 5.791, a key on another curve, or a line that will not parse at all (5.792). The warning is the only place the line is named, so read the log after changing this setting.",
 	},
 	"extension_require_signature": {
 		Group:  "Extensions",

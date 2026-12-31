@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/edlitmus/halite/internal/safehttp"
+	"github.com/halostat/halostat/internal/safehttp"
 )
 
 // OTLPExporter posts spans as OTLP over HTTP with JSON encoding, which
@@ -239,7 +239,7 @@ func BuildPayload(service, version string, spans []*Span) any {
 			"service.version": version,
 		})},
 		ScopeSpans: []otlpScopeSpans{{
-			Scope: otlpScope{Name: "halite", Version: version},
+			Scope: otlpScope{Name: "halostat", Version: version},
 			Spans: out,
 		}},
 	}}}

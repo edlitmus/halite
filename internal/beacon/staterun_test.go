@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // runningNode stands in for the node around an engine: it counts state
-// runs as cmd/halite-node does, and the engine is stepped by hand so that
+// runs as cmd/halostat-node does, and the engine is stepped by hand so that
 // no test waits on a clock.
 type runningNode struct {
 	*Engine

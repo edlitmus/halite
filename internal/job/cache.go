@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // Cache is the job cache of SPEC 9.4: a local store under the state
@@ -116,7 +116,7 @@ func (c *Cache) jobDir(id ID) (string, error) {
 // will not hold, the pf anchor nothing references. Truncating a record
 // and reporting success is the one option that leaves nobody able to
 // find out.
-var ErrForeignRecord = errors.New("this record was written by a newer halite")
+var ErrForeignRecord = errors.New("this record was written by a newer halostat")
 
 // ForeignRecordError says which record and which schema.
 type ForeignRecordError struct {
@@ -128,7 +128,7 @@ type ForeignRecordError struct {
 func (e *ForeignRecordError) Error() string {
 	return fmt.Sprintf(
 		"the record for %s has schema %q and this build writes %q: it was written by a "+
-			"newer halite, and writing it back would silently drop every field this "+
+			"newer halostat, and writing it back would silently drop every field this "+
 			"build does not know. It can still be read. Run the version that wrote it, "+
 			"or move the record aside",
 		e.JID, e.Schema, e.Known)
@@ -304,8 +304,8 @@ func (c *Cache) Get(id ID) (*Job, error) {
 // checked only that the job existed, so any enrolled node could file a
 // return under its own name for any job whose identifier it guessed --
 // they are timestamps -- and it was stored, emitted as
-// `halite/job/<jid>/ret/<node>` and, for a state run,
-// `halite/state/<jid>/<node>/ok`, which is what a reactor watches. And
+// `halostat/job/<jid>/ret/<node>` and, for a state run,
+// `halostat/state/<jid>/<node>/ok`, which is what a reactor watches. And
 // a synchronous run through the API could finish on it. A relay's
 // return names the node it ran on, which has to be a target too.
 //
@@ -392,7 +392,7 @@ func (c *Cache) Returns(id ID) ([]*Return, error) {
 }
 
 // Missing lists the nodes a job was dispatched to that have not
-// returned. It is the question `halite-hub jobs missing` asks, and the
+// returned. It is the question `halostat-hub jobs missing` asks, and the
 // reason the node set is recorded before delivery.
 func (c *Cache) Missing(id ID) ([]string, error) {
 	j, err := c.Get(id)

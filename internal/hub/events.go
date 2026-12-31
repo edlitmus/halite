@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/ratelimit"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/ratelimit"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // emit puts an event on the bus.
@@ -81,29 +81,29 @@ func (s *Server) emitSaltCompat(e *eventbus.Event) {
 }
 
 // The tags of SPEC 17.1 this build fires.
-func tagJobNew(jid string) string         { return "halite/job/" + jid + "/new" }
-func tagJobRet(jid, node string) string   { return "halite/job/" + jid + "/ret/" + node }
-func tagNodeStart(node string) string     { return "halite/node/" + node + "/start" }
-func tagNodeStop(node string) string      { return "halite/node/" + node + "/stop" }
-func tagEnroll(node, state string) string { return "halite/node/" + node + "/enroll/" + state }
-func tagKey(node, action string) string   { return "halite/key/" + node + "/" + action }
-func tagRunNew(jid string) string         { return "halite/run/" + jid + "/new" }
-func tagRunRet(jid string) string         { return "halite/run/" + jid + "/ret" }
-func tagOrchNew(jid string) string        { return "halite/run/" + jid + "/orch/new" }
-func tagOrchRet(jid string) string        { return "halite/run/" + jid + "/orch/ret" }
-func tagOrchStep(jid, step string) string { return "halite/run/" + jid + "/orch/step/" + step }
+func tagJobNew(jid string) string         { return "halostat/job/" + jid + "/new" }
+func tagJobRet(jid, node string) string   { return "halostat/job/" + jid + "/ret/" + node }
+func tagNodeStart(node string) string     { return "halostat/node/" + node + "/start" }
+func tagNodeStop(node string) string      { return "halostat/node/" + node + "/stop" }
+func tagEnroll(node, state string) string { return "halostat/node/" + node + "/enroll/" + state }
+func tagKey(node, action string) string   { return "halostat/key/" + node + "/" + action }
+func tagRunNew(jid string) string         { return "halostat/run/" + jid + "/new" }
+func tagRunRet(jid string) string         { return "halostat/run/" + jid + "/ret" }
+func tagOrchNew(jid string) string        { return "halostat/run/" + jid + "/orch/new" }
+func tagOrchRet(jid string) string        { return "halostat/run/" + jid + "/orch/ret" }
+func tagOrchStep(jid, step string) string { return "halostat/run/" + jid + "/orch/step/" + step }
 func tagState(jid, node, result string) string {
-	return "halite/state/" + jid + "/" + node + "/" + result
+	return "halostat/state/" + jid + "/" + node + "/" + result
 }
 
 // tagEvidenceConflict is under the node's own namespace because it is
 // about that node, and that namespace is one the node can also write
-// to: `halite-node event send evidence/conflict` lands on this same tag.
+// to: `halostat-node event send evidence/conflict` lands on this same tag.
 // So the event is a prompt to look, never the finding itself. The
 // finding is the conflict line in the hub's anchor file, which only the
 // hub writes.
 func tagEvidenceConflict(node string) string {
-	return "halite/node/" + node + "/evidence/conflict"
+	return "halostat/node/" + node + "/evidence/conflict"
 }
 
 // events is POST /v1/event: a node putting something on the hub's bus,
@@ -181,11 +181,11 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request, nodeID string) {
 //
 // A node may write under its own id and nowhere else. Anything it asks
 // for is placed there: a node that sends `deploy/finished` gets
-// `halite/node/web1.example/deploy/finished`, and one that sends
-// `halite/job/…/ret/…` gets its own copy of that string under its own
+// `halostat/node/web1.example/deploy/finished`, and one that sends
+// `halostat/job/…/ret/…` gets its own copy of that string under its own
 // prefix rather than a forgery of the hub's.
 //
-// A beacon event goes under `halite/beacon/<node_id>/...` instead,
+// A beacon event goes under `halostat/beacon/<node_id>/...` instead,
 // which is the tag SPEC 17.1 names for one. The node id still comes
 // from the certificate and not from the request, so this is a second
 // namespace a node may write in rather than a way out of the first.
@@ -194,9 +194,9 @@ func nodeEventTag(nodeID, asked string) (string, error) {
 		return "", errors.New("an event needs a tag")
 	}
 	rest := trimTagPrefix(asked)
-	prefix := "halite/node/" + nodeID + "/"
+	prefix := "halostat/node/" + nodeID + "/"
 	if after, ok := strings.CutPrefix(rest, beaconTagPrefix); ok && after != "" {
-		prefix, rest = "halite/beacon/"+nodeID+"/", after
+		prefix, rest = "halostat/beacon/"+nodeID+"/", after
 	}
 	tag := prefix + rest
 	if err := eventbus.ValidTag(tag); err != nil {
@@ -209,13 +209,13 @@ func nodeEventTag(nodeID, asked string) (string, error) {
 // can put it where SPEC 17.1 says it goes.
 const beaconTagPrefix = "beacon/"
 
-// trimTagPrefix removes a leading slash and a `halite/` the sender
+// trimTagPrefix removes a leading slash and a `halostat/` the sender
 // added, so that a tag is not doubled up.
 func trimTagPrefix(tag string) string {
 	for len(tag) > 0 && tag[0] == '/' {
 		tag = tag[1:]
 	}
-	const root = "halite/"
+	const root = "halostat/"
 	if len(tag) > len(root) && tag[:len(root)] == root {
 		tag = tag[len(root):]
 	}
@@ -225,7 +225,7 @@ func trimTagPrefix(tag string) string {
 // streamable is the event as one line of the stream: the event itself,
 // or, when it is longer than a reader takes, a stand-in that says so.
 //
-// A reader of this stream -- `halite-hub events`, and halite-api, which
+// A reader of this stream -- `halostat-hub events`, and halostat-api, which
 // relays it to SSE and WebSocket clients -- reads a line at a time with
 // a bufio.Scanner bounded at MaxSubscribeLine. One longer event ended
 // the stream with ErrTooLong, and a reader resuming from the last offset

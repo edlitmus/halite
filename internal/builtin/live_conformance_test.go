@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // SPEC 11.6's conformance harness, driven against a real machine.
@@ -26,20 +26,20 @@ import (
 // fleet manages. DIVERGENCE 5.157 recorded them as belonging "to a live test
 // on a disposable host". This is that test.
 //
-// # The gate, and why HALITE_SYSTEM_LIVE is not enough
+// # The gate, and why HALOSTAT_SYSTEM_LIVE is not enough
 //
-// The existing live tests take `HALITE_SYSTEM_LIVE=1` to mean "this machine
+// The existing live tests take `HALOSTAT_SYSTEM_LIVE=1` to mean "this machine
 // can be thrown away", and they are careful: each captures what it changed
 // and restores it. These cannot make that promise as cheaply. A conformance
 // case creates an account, installs a package, loads a kernel module — and
 // then the harness runs the state a second and third time, so the machine
 // passes through four states rather than two.
 //
-// So this suite needs `HALITE_CONFORMANCE_LIVE=1` as well, set by
+// So this suite needs `HALOSTAT_CONFORMANCE_LIVE=1` as well, set by
 // `contrib/tofu/lab.sh` and by the `fleet.yml` legs, which are the two
 // places where the machine is genuinely disposable. A host with
-// `HALITE_SYSTEM_LIVE=1` alone gets a skip that says which variable is
-// missing. That is deliberate belt and braces: `HALITE_SYSTEM_LIVE` has been
+// `HALOSTAT_SYSTEM_LIVE=1` alone gets a skip that says which variable is
+// missing. That is deliberate belt and braces: `HALOSTAT_SYSTEM_LIVE` has been
 // set by hand on real machines to answer a question about one module, and
 // none of those sessions signed up for a package manager being driven.
 //
@@ -62,12 +62,12 @@ import (
 // applied to it, and skips with the reason when it has not.
 func liveGate(t *testing.T) *hexec.Context {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; " +
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; " +
 			"this applies state modules to it for real")
 	}
-	if os.Getenv("HALITE_CONFORMANCE_LIVE") != "1" {
-		t.Skip("HALITE_SYSTEM_LIVE is set but HALITE_CONFORMANCE_LIVE is not. " +
+	if os.Getenv("HALOSTAT_CONFORMANCE_LIVE") != "1" {
+		t.Skip("HALOSTAT_SYSTEM_LIVE is set but HALOSTAT_CONFORMANCE_LIVE is not. " +
 			"This suite drives package managers, accounts and kernel modules through " +
 			"four states each, which is more than the other live tests ask for, so it " +
 			"needs the second variable as well. contrib/tofu/lab.sh and fleet.yml set both.")
@@ -77,11 +77,11 @@ func liveGate(t *testing.T) *hexec.Context {
 	// is asked in the terms each platform can answer.
 	if runtime.GOOS == "windows" {
 		if !windowsIsElevated(t) {
-			t.Fatal("HALITE_CONFORMANCE_LIVE is set and this process is not elevated; " +
+			t.Fatal("HALOSTAT_CONFORMANCE_LIVE is set and this process is not elevated; " +
 				"a scheduled task and a service both need it")
 		}
 	} else if os.Geteuid() != 0 {
-		t.Fatal("HALITE_CONFORMANCE_LIVE is set and this is not root; every state here needs it")
+		t.Fatal("HALOSTAT_CONFORMANCE_LIVE is set and this is not root; every state here needs it")
 	}
 	return realCtx(t)
 }
@@ -128,7 +128,7 @@ type liveCase struct {
 	// re-executing itself into a namespace -- one list, two drivers, so
 	// the accounting cannot miss them.
 	needsNetns bool
-	// needsRebootGate marks a case that also needs HALITE_REBOOT_LIVE=1,
+	// needsRebootGate marks a case that also needs HALOSTAT_REBOOT_LIVE=1,
 	// the variable `live_reboot_test.go` introduced.
 	//
 	// One case sets it, `reboot.scheduled`, and the reason is the shape of
@@ -165,9 +165,9 @@ func (lc liveCase) skipReason(c *hexec.Context) string {
 	// Before the tool checks, because it is a statement about what this run
 	// is permitted to do rather than about what the machine has: the message
 	// should say so even on a machine that has everything.
-	if lc.needsRebootGate && os.Getenv("HALITE_REBOOT_LIVE") != "1" {
+	if lc.needsRebootGate && os.Getenv("HALOSTAT_REBOOT_LIVE") != "1" {
 		return "this case schedules a real reboot and cancels it; set " +
-			"HALITE_REBOOT_LIVE=1 as well to allow that"
+			"HALOSTAT_REBOOT_LIVE=1 as well to allow that"
 	}
 	for _, need := range lc.needs {
 		if c.Which(need) == "" {
@@ -526,7 +526,7 @@ func scheduleCases() []liveCase {
 	r := New()
 	root := liveRoot()
 
-	const command = "/usr/bin/true # halite conformance"
+	const command = "/usr/bin/true # halostat conformance"
 	identifier := liveConformancePrefix + "-cron"
 
 	cronProbe := func() (string, error) {
@@ -878,7 +878,7 @@ func serviceCases() []liveCase {
 	name := liveConformancePrefix + "svc"
 	unitPath := "/run/systemd/system/" + name + ".service"
 	const unit = `[Unit]
-Description=halite conformance probe
+Description=halostat conformance probe
 
 [Service]
 Type=oneshot
@@ -1018,7 +1018,7 @@ func rcConfCases() []liveCase {
 		SysrcFileDirs = append(append([]string(nil), SysrcFileDirs...), dir)
 		return nil
 	}
-	const setting = "halite_conformance_enable"
+	const setting = "halostat_conformance_enable"
 
 	probe := func() (string, error) {
 		b, err := os.ReadFile(path)
@@ -1034,7 +1034,7 @@ func rcConfCases() []liveCase {
 		if err := allow(); err != nil {
 			return err
 		}
-		return os.WriteFile(path, []byte("# halite conformance\n"), 0o644)
+		return os.WriteFile(path, []byte("# halostat conformance\n"), 0o644)
 	}
 	withValue := func() error {
 		if err := blank(); err != nil {

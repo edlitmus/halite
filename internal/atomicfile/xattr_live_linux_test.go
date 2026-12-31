@@ -23,11 +23,11 @@ import (
 // hard link to a root file is what fs.protected_hardlinks=1 refuses the
 // account, and the unit test has that case.
 //
-// Gated on HALITE_SYSTEM_LIVE=1 and root, like the other live tests. It
+// Gated on HALOSTAT_SYSTEM_LIVE=1 and root, like the other live tests. It
 // writes only under its own temporary directories.
 func TestLiveACLIsNotCopiedOntoAFileTheAccountLinked(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("HALITE_SYSTEM_LIVE=1 not set; this test needs root and a second account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("HALOSTAT_SYSTEM_LIVE=1 not set; this test needs root and a second account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("not root: the attack is a root write into another account's directory")
@@ -35,7 +35,7 @@ func TestLiveACLIsNotCopiedOntoAFileTheAccountLinked(t *testing.T) {
 	const account = 65534
 
 	// Not t.TempDir, whose parent is 0700 and so out of the account's reach.
-	base, err := os.MkdirTemp("", "halite-xattr-live-")
+	base, err := os.MkdirTemp("", "halostat-xattr-live-")
 	if err != nil {
 		t.Fatal(err)
 	}

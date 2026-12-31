@@ -64,7 +64,7 @@ func hiveKey(name string) (registry.Key, error) {
 //
 // A 32-bit program on a 64-bit Windows that writes to
 // HKLM\SOFTWARE\Vendor is redirected to HKLM\SOFTWARE\WOW6432Node\Vendor
-// without being told. halite is a 64-bit program, so by default it
+// without being told. halostat is a 64-bit program, so by default it
 // writes where a 64-bit program writes — which is not where a 32-bit
 // application will look for its settings. A tree managing one has to be
 // able to say so, and this is how.

@@ -13,11 +13,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/fileperm"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/fileperm"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // NodeData is what the hub remembers about a node between connections:
@@ -49,7 +49,7 @@ var errNoNodeCache = errors.New("this hub has no node data cache")
 //
 // Absence used to be `(nil, nil)`: no data, no error. Every caller
 // checks the error, and three of the four then dereferenced the nil --
-// so `halite-hub runner pillar.show_pillar node=x` panicked the hub for
+// so `halostat-hub runner pillar.show_pillar node=x` panicked the hub for
 // any node that had never pushed its grains, and so did `cachedNode`,
 // and so did the fleet version survey for any accepted node in the same
 // state. A nil pointer behind a nil error is a trap that has to be

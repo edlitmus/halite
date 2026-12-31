@@ -158,7 +158,7 @@ out up down off said says say saying write written writes wrote read reads readi
 running make makes made making take takes took taken get gets got given give gives found find
 finds finding`)
 
-	projectWords = words(`halite salt spec divergence ledger node nodes hub hubs test tests testing
+	projectWords = words(`halostat salt spec divergence ledger node nodes hub hubs test tests testing
 audit audits code comment comments section sections number numbers cited citation citations
 freebsd linux windows darwin macos file files build builds built change changes changed fix fixed
 fixes defect host hosts module modules state states which would`)

@@ -10,12 +10,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // withPillar gives the lab a pillar tree to compile from.

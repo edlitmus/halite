@@ -11,7 +11,7 @@ import (
 //
 // The path is configurable because providers disagree about where an
 // operator's groups live. Keycloak puts them under
-// `resource_access:halite:roles`, Okta and Entra use `groups`, and an
+// `resource_access:halostat:roles`, Okta and Entra use `groups`, and an
 // estate with its own issuer uses whatever it chose. SPEC 23.4 makes
 // this a setting rather than a guess.
 //

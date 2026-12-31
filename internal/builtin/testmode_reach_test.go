@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/signature"
+	"github.com/halostat/halostat/internal/signature"
 )
 
 // Every mutating execution function's body reaches the context's Test

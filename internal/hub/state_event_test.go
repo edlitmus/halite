@@ -5,12 +5,12 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
-// `halite/state/<jid>/<node>/<result>` says a state run completed, and it is
+// `halostat/state/<jid>/<node>/<result>` says a state run completed, and it is
 // the tag reactors and change feeds act on. It was published for any return
 // whose `Out` was "highstate", a field the node supplies and also sets for
 // the `show_*` functions, so a `test.ping` that claimed it, or a
@@ -45,7 +45,7 @@ func TestAStateResultIsPublishedOnlyForAJobThatAppliesStates(t *testing.T) {
 			t.Fatalf("%s: %v", tc.fun, err)
 		}
 		events, _, err := l.server.Events.Read(eventbus.Earliest,
-			[]string{"halite/state/" + res.JID + "/**"}, 10)
+			[]string{"halostat/state/" + res.JID + "/**"}, 10)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // A runner call in flight when the hub stopped is not listed as running for

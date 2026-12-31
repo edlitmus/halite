@@ -288,7 +288,7 @@ jobs:
           status=0
           out=$(go test -count=1 -v \
             -run 'TestDecryptedPillarNeverReachesTheRun|TestTheDocumentedMetricsCertificateStateConverges' \
-            ./cmd/halite-node 2>&1) || status=$?
+            ./cmd/halostat-node 2>&1) || status=$?
           printf '%s\n' "$out"
           test "$status" -eq 0
           if printf '%s\n' "$out" | grep -q -- '--- SKIP'; then
@@ -418,7 +418,7 @@ jobs:
       # -timeout is the Makefile's RACE_TIMEOUT, which the Linux leg gets
       # through `make race`; internal/buildpolicy holds every race
       # invocation to it. This is the leg that outgrew go test's default
-      # ten minutes, in cmd/halite-node (DIVERGENCE 5.764).
+      # ten minutes, in cmd/halostat-node (DIVERGENCE 5.764).
       - name: race (macos)
         if: runner.os == 'macOS'
         env:
@@ -587,14 +587,14 @@ jobs:
       - run: make fips-test
 
   # SPEC 31 calls this the primary correctness gate: the same tree
-  # compiled by halite and by Salt, compared. It has always skipped
+  # compiled by halostat and by Salt, compared. It has always skipped
   # where Salt is absent, which is every machine this project is
   # developed on -- so the primary correctness gate was green by not
   # running. The container is what makes it a command.
   #
   # Against Salt 3008 only. It ran against 3006, 3007 and 3008
   # (DIVERGENCE 5.265) until the project dropped 3006 and 3007 on
-  # 2026-12-02: halite is compared with the Salt it is meant to replace,
+  # 2026-12-02: halostat is compared with the Salt it is meant to replace,
   # and those two are no longer in use. internal/buildpolicy refuses any
   # other major here or in the Makefile's default. DIVERGENCE 5.774.
   saltdiff:

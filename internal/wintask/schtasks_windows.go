@@ -13,8 +13,8 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // cpOEMCP is CP_OEMCP from WinNls.h: "use the system's current OEM code
@@ -102,7 +102,7 @@ func firstLine(s string) string {
 // normalizePath puts a task name in the form the scheduler uses.
 //
 // A leading backslash is the root folder and is not decoration:
-// `\halite\nightly` and `halite\nightly` name the same task to
+// `\halostat\nightly` and `halostat\nightly` name the same task to
 // schtasks, and comparing them as strings without this makes a state
 // that reads one and declares the other never converge.
 func normalizePath(name string) string {
@@ -258,7 +258,7 @@ func Create(c *exec.Context, t Task) error {
 // definition carries a command line, and a command line carries
 // whatever a state put in it.
 func writeDefinition(body string) (string, error) {
-	f, err := os.CreateTemp("", "halite-task-*.xml")
+	f, err := os.CreateTemp("", "halostat-task-*.xml")
 	if err != nil {
 		return "", fmt.Errorf("writing the task definition: %w", err)
 	}
@@ -359,7 +359,7 @@ func GenerateXML(t Task) (string, error) {
 	}
 	author := t.Author
 	if author == "" {
-		author = "halite"
+		author = "halostat"
 	}
 	b.WriteString("    <Author>" + escape(author) + "</Author>\n")
 	b.WriteString("  </RegistrationInfo>\n")

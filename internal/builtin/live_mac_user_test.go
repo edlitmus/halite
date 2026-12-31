@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // mac_user / mac_group reads, against the real `dscl` on this Mac.

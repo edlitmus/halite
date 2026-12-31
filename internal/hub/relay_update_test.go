@@ -7,7 +7,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 func postRelayUpdate(t *testing.T, s *Server, relayID string) *httptest.ResponseRecorder {

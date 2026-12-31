@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
+	"github.com/halostat/halostat/internal/pki"
 )
 
 // FetchCA obtains the hub's enrollment CA from the hub itself, trusting
@@ -143,6 +143,6 @@ func matchPinned(rawCerts [][]byte, fingerprint string) (ca, leaf *x509.Certific
 	}
 	return nil, nil, fmt.Errorf(
 		"the hub presented %d certificates and none matches the fingerprint this node "+
-			"pinned (%s); check `hub_fingerprint` against `halite-hub keys fingerprint` "+
+			"pinned (%s); check `hub_fingerprint` against `halostat-hub keys fingerprint` "+
 			"on the hub", len(rawCerts), fingerprint)
 }

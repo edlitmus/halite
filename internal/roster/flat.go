@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // ParseFlat reads the YAML roster of SPEC 21.2, which is the default

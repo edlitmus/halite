@@ -26,7 +26,7 @@ for platform in Debian:Linux:Debian RedHat:Linux:RedHat FreeBSD:FreeBSD:FreeBSD;
         "$kernel" "$os_family" "$os" > "$cfg"
 
     for id in web1.example.com db1.example.com; do
-        if halite-node state show_lowstate --local \
+        if halostat-node state show_lowstate --local \
             --file-root "$states" --pillar-root "$pillar" \
             --root "$tmp" --config "$cfg" --id "$id" --out quiet 2> "$tmp/err"; then
             echo "ok    $os_family $id"

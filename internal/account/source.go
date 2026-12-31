@@ -11,7 +11,7 @@ import (
 // Source is the account file as it is on disk now, for a service that
 // runs for longer than one edit of it.
 //
-// halite-api read the file once, at start. An operator who removed a
+// halostat-api read the file once, at start. An operator who removed a
 // person, or set `disabled: true`, changed nothing until the next
 // restart: the person could still log in, and every token they held,
 // and every one they minted after `token revoke --principal`, still

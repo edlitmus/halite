@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The configuration the file-notification beacons share: `kqueue` on

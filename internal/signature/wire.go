@@ -1,7 +1,7 @@
 package signature
 
 import (
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // Conversion between this package's signatures and the wire shape of

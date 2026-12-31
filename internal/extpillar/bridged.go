@@ -14,10 +14,10 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/edlitmus/halite/ext"
-	"github.com/edlitmus/halite/internal/extension"
-	"github.com/edlitmus/halite/internal/pillar"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/ext"
+	"github.com/halostat/halostat/internal/extension"
+	"github.com/halostat/halostat/internal/pillar"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // EntryPoint is the function a pillar extension provides.
@@ -175,7 +175,7 @@ func Sources(specs []Spec, runtime *extension.Runtime, onSecret func(string)) ([
 			return nil, fmt.Errorf(
 				"`ext_pillar` names the source %q and no extension of that name is installed. "+
 					"An external pillar source is an extension of kind `pillar` (SPEC 24): build it, sign it, "+
-					"put the bundle under `_ext/` in the tree, and `halite-hub extensions sync`. "+
+					"put the bundle under `_ext/` in the tree, and `halostat-hub extensions sync`. "+
 					"Installed now: %s", spec.Name, installedNames(runtime))
 		}
 		if kind := loaded.Bundle.Manifest.Kind; kind != "pillar" {

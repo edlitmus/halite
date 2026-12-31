@@ -3,7 +3,7 @@ package target
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A value that contains a colon is reachable: the target is read at every

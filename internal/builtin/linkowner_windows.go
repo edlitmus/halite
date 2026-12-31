@@ -1,6 +1,6 @@
 package builtin
 
-import "github.com/edlitmus/halite/internal/winsec"
+import "github.com/halostat/halostat/internal/winsec"
 
 // linkOwnerUntrusted names the owner of the link at path when it is not
 // one resolveTrusted may follow, and is "" when it is.

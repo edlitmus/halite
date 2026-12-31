@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // registeredFamilies is every metric name this build names in its own
@@ -16,7 +16,7 @@ import (
 func registeredFamilies(t *testing.T) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
-	name := regexp.MustCompile(`"(halite_[a-z0-9_]+)"`)
+	name := regexp.MustCompile(`"(halostat_[a-z0-9_]+)"`)
 	root := filepath.Join("..", "..")
 	err := repotree.Walk(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -46,7 +46,7 @@ func registeredFamilies(t *testing.T) map[string]bool {
 // A metric named in the documentation has to be one this build can
 // actually expose.
 //
-// The operations guide listed `halite_reactor_queue_depth` among the
+// The operations guide listed `halostat_reactor_queue_depth` among the
 // things to alert on without saying it appears only once a reactor is
 // running, and named nothing at all about the relay families or the
 // eleven SPEC 26.2 names that are not registered. An alert written
@@ -81,7 +81,7 @@ func TestEveryDocumentedMetricExists(t *testing.T) {
 	}
 
 	// Backticked, which is how a family is written and prose is not.
-	named := regexp.MustCompile("`(halite_[a-z0-9_]+)`")
+	named := regexp.MustCompile("`(halostat_[a-z0-9_]+)`")
 	checked := 0
 	for i, line := range strings.Split(rest, "\n") {
 		for _, m := range named.FindAllStringSubmatch(line, -1) {
@@ -122,7 +122,7 @@ func TestEveryRegisteredMetricIsDocumented(t *testing.T) {
 	}
 	// Backticked, which is how a family is written, and how the check in
 	// the other direction reads them too.
-	named := regexp.MustCompile("`(halite_[a-z0-9_]+)`")
+	named := regexp.MustCompile("`(halostat_[a-z0-9_]+)`")
 	documented := map[string]bool{}
 	for _, m := range named.FindAllStringSubmatch(string(body), -1) {
 		documented[m[1]] = true

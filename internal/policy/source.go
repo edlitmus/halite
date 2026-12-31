@@ -7,7 +7,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/yaml"
+	"github.com/halostat/halostat/internal/yaml"
 )
 
 // DefaultSettle is how long a changed policy file must stay as it is
@@ -17,7 +17,7 @@ const DefaultSettle = time.Second
 // Source is the policy file as it is on disk now, for a service that runs
 // for longer than one edit of it.
 //
-// halite-api read `policy.yaml` once, at start, so taking a role away in
+// halostat-api read `policy.yaml` once, at start, so taking a role away in
 // it reached nothing until a restart: a login went on being given the
 // role, for a token that lasts `token_lifetime` (DIVERGENCE 5.909). The
 // account file has been read again on change since 5.842; this is the
@@ -61,7 +61,7 @@ type Source struct {
 }
 
 // SourceOptions configures a Source. Prepare is applied to every policy
-// adopted, before it is answered (halite-api gives it the function
+// adopted, before it is answered (halostat-api gives it the function
 // catalog). Report is told of every read: its warnings, or why it failed.
 // Now and Settle default to the clock and DefaultSettle.
 type SourceOptions struct {

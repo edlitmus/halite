@@ -9,12 +9,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A run's record is written as it goes, not only at its start and end
-// (issue 802, DIVERGENCE 5.707). The binary test in cmd/halite-node kills a
+// (issue 802, DIVERGENCE 5.707). The binary test in cmd/halostat-node kills a
 // real hub mid-run; these hold the parts of it a unit can see exactly: what
 // the record says at the moment a step is out on the fleet, and what a
 // resume does with a step that was.

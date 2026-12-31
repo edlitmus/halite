@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The read-only half of the Chocolatey provider, against the real
@@ -20,8 +20,8 @@ import (
 // the honest outcome there -- the alternative is a provider whose output
 // parsing has never met the program it parses.
 func TestChocolateyReadsARealInstallation(t *testing.T) {
-	if os.Getenv("HALITE_CHOCO_LIVE") != "1" {
-		t.Skip("set HALITE_CHOCO_LIVE=1 to read this machine's Chocolatey")
+	if os.Getenv("HALOSTAT_CHOCO_LIVE") != "1" {
+		t.Skip("set HALOSTAT_CHOCO_LIVE=1 to read this machine's Chocolatey")
 	}
 	c := &exec.Context{Ctx: context.Background(), Runner: &exec.OSRunner{}}
 	p := chocoProvider{}
@@ -102,8 +102,8 @@ func TestChocolateyReadsARealInstallation(t *testing.T) {
 // line under --limit-output, which is the machine-readable mode and the
 // only one whose shape is stable.
 func TestChocolateyReadsTheRealSourceList(t *testing.T) {
-	if os.Getenv("HALITE_CHOCO_LIVE") != "1" {
-		t.Skip("set HALITE_CHOCO_LIVE=1 to read this machine's Chocolatey sources")
+	if os.Getenv("HALOSTAT_CHOCO_LIVE") != "1" {
+		t.Skip("set HALOSTAT_CHOCO_LIVE=1 to read this machine's Chocolatey sources")
 	}
 	c := &exec.Context{Ctx: context.Background(), Runner: &exec.OSRunner{}}
 	p := chocoRepoProvider{}

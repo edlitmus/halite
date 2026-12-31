@@ -6,11 +6,11 @@
 
 Plain states describe one machine. **Templates** let one description fit
 many. A template is a file with small programs embedded in it, written in
-the **Jinja** language. halite evaluates the programs first, producing
+the **Jinja** language. halostat evaluates the programs first, producing
 plain text, and only then reads that text as YAML (for an SLS file) or
 delivers it as it is (for a file on a node).
 
-halite's template engine is its own, written for this project; it
+halostat's template engine is its own, written for this project; it
 implements the parts of Jinja that real state trees use, and it renders an
 existing Jinja tree unchanged with one deliberate exception, described
 under [Undefined names](#undefined-names-are-an-error).
@@ -67,7 +67,7 @@ Every template can see these:
 | `pillarenv` | The pillar environment | |
 | `sls` | The dotted name of the file being rendered | `webserver.nginx` |
 | `slspath`, `tpldir`, `tplfile`, `slsdotpath` | Path helpers for building relative `salt://` URLs | |
-| `haliteversion`, `saltversion` | The build's version; `saltversion` reports the compatibility level targeted | |
+| `halostatversion`, `saltversion` | The build's version; `saltversion` reports the compatibility level targeted | |
 
 The same names, in an SLS file rendered for a node called
 `system76-pc`, evaluated:
@@ -137,10 +137,10 @@ Inside a loop `loop` is available: `loop.index` (from 1), `loop.index0`,
 
 ## Undefined names are an error
 
-This is halite's most visible departure from its predecessors. Suppose a
+This is halostat's most visible departure from its predecessors. Suppose a
 template says `{{ pillar['webserver']['prot'] }}`, a typo. In the older
 tool this renders as an empty string, and your state quietly writes
-`listen ;` into a configuration file. In halite:
+`listen ;` into a configuration file. In halostat:
 
 ```
 states/playground.sls:18:39: ownr is undefined (mapping has no key ownr);
@@ -316,7 +316,7 @@ Inside the file, the names are `grains`, `pillar`, `salt`, `opts`, and
 whatever `context` provided (plus `defaults`, values used when `context`
 does not set them; `context` wins). A few things to know:
 
-- halite **compares the rendered output** with the file on disk, so a
+- halostat **compares the rendered output** with the file on disk, so a
   template that renders to the same text every time converges.
 - Only `jinja` is a supported `template:` engine; others are refused by
   name.
@@ -331,14 +331,14 @@ does not set them; `context` wins). A few things to know:
 produced, after loops and conditions have run:
 
 ```sh
-halite-node state show_lowstate --local --file-root states --pillar-root pillar --out yaml
+halostat-node state show_lowstate --local --file-root states --pillar-root pillar --out yaml
 ```
 
 **See the rendered text.** `lint --rendered` prints a file after
 templating, numbered, with the source line each rendered line came from:
 
 ```sh
-halite-node lint states/webserver/sites.sls --rendered --local \
+halostat-node lint states/webserver/sites.sls --rendered --local \
   --file-root states --pillar-root pillar
 ```
 

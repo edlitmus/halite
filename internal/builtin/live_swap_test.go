@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `swap`, driven against a real swap device on a memory disk.
@@ -38,13 +38,13 @@ import (
 //
 // # It is gated, the same way the quota legs are
 //
-// `HALITE_SYSTEM_LIVE=1` and root: enabling and disabling swap changes
+// `HALOSTAT_SYSTEM_LIVE=1` and root: enabling and disabling swap changes
 // what the kernel will page to, and attaching a memory disk is not a
 // thing to do because somebody typed `go test ./...`.
 func liveSwapSetup(t *testing.T) (path string, c *exec.Context) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to let this attach a memory disk or swap file and turn swap on")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to let this attach a memory disk or swap file and turn swap on")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("enabling and disabling swap both need root")

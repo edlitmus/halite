@@ -5,14 +5,14 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/target"
-	"github.com/edlitmus/halite/internal/transport"
-	"github.com/edlitmus/halite/internal/value"
-	"github.com/edlitmus/halite/internal/version"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/target"
+	"github.com/halostat/halostat/internal/transport"
+	"github.com/halostat/halostat/internal/value"
+	"github.com/halostat/halostat/internal/version"
 )
 
 // presenceStates are the names `manage.list_state` accepts.
@@ -150,7 +150,7 @@ func registerManageRunner(r *Runners) {
 		RunnerModule{
 			Reach: ReachEstate,
 			Sig: runnerSig("manage", "bootstrap",
-				"Install halite-node on a machine that does not have one.", "19.2"),
+				"Install halostat-node on a machine that does not have one.", "19.2"),
 			Pending: "phase 5, with agentless mode (SPEC section 21)",
 		},
 	)
@@ -289,7 +289,7 @@ func registerKeyRunner(r *Runners) {
 			Reach: ReachEstate,
 			Sig: runnerSig("key", "token",
 				"Mint a bootstrap enrollment token.", "19.2"),
-			Pending: "`halite-hub keys token create` mints one today; the runner does not (SPEC section 7.3)",
+			Pending: "`halostat-hub keys token create` mints one today; the runner does not (SPEC section 7.3)",
 		},
 	)
 }

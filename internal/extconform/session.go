@@ -13,7 +13,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // session is one extension process and the pipes to it.

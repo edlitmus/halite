@@ -12,17 +12,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/fileserver"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/fileserver"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 func newCtx(test bool) *exec.Context {
 	return &exec.Context{
 		Ctx:    context.Background(),
-		Grains: value.MapOf("os", "Ubuntu", "os_family", "Debian", "haliteversion", "0.0.0-dev"),
+		Grains: value.MapOf("os", "Ubuntu", "os_family", "Debian", "halostatversion", "0.0.0-dev"),
 		Pillar: value.NewMap(0),
 		Config: value.NewMap(0),
 		NodeID: "test.node",
@@ -275,8 +275,8 @@ func TestFileStatesConformToTestMode(t *testing.T) {
 			Probe: probePath(filepath.Join(dir, "block.conf")),
 			Args: value.MapOf(
 				"name", filepath.Join(dir, "block.conf"),
-				"marker_start", "# HALITE START",
-				"marker_end", "# HALITE END",
+				"marker_start", "# HALOSTAT START",
+				"marker_end", "# HALOSTAT END",
 				"content", "managed = true\n",
 				"append_if_not_found", true,
 			),
@@ -549,7 +549,7 @@ func TestFileManagedShowsADiff(t *testing.T) {
 	}
 }
 
-// A binary file is named, not diffed. Replacing a 17 MB halite-node from
+// A binary file is named, not diffed. Replacing a 17 MB halostat-node from
 // the tree on a FreeBSD node made a 60 MB return of its line diff, which
 // the hub refused, so the job that upgraded the node was never answered
 // (DIVERGENCE 5.623). The size the hub would see is what is checked: the
@@ -568,7 +568,7 @@ func TestFileManagedNamesABinaryReplacementRatherThanDiffingIt(t *testing.T) {
 		}
 		return []byte(b.String())
 	}
-	src := filepath.Join(dir, "halite-node.new")
+	src := filepath.Join(dir, "halostat-node.new")
 	if err := os.WriteFile(src, binary("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -590,7 +590,7 @@ func TestFileManagedNamesABinaryReplacementRatherThanDiffingIt(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			path := filepath.Join(t.TempDir(), "halite-node")
+			path := filepath.Join(t.TempDir(), "halostat-node")
 			if tc.current != nil {
 				if err := os.WriteFile(path, tc.current, 0o755); err != nil {
 					t.Fatal(err)
@@ -732,7 +732,7 @@ func TestWriteAtomicLeavesNoPartialFile(t *testing.T) {
 	// The temporary file must be gone: a directory littered with
 	// half-written configuration is exactly what atomic writes prevent.
 	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), ".halite-") {
+		if strings.HasPrefix(e.Name(), ".halostat-") {
 			t.Errorf("a temporary file survived: %s", e.Name())
 		}
 	}
@@ -985,7 +985,7 @@ func TestArbitraryCodeIsMarked(t *testing.T) {
 
 // TestEveryFunctionThatRunsCallerCodeIsMarked reads the execution
 // registry alone, which is what a node computes `require_job_signature:
-// [arbitrary_code]` from (cmd/halite-node/jobsignature.go).
+// [arbitrary_code]` from (cmd/halostat-node/jobsignature.go).
 //
 // The check DIVERGENCE 5.16 added asked the hub's set, and the hub merges
 // the execution and state registries by name. The state module

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // chainsTo says whether the certificate at path was issued by ca.

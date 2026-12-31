@@ -11,8 +11,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/edlitmus/halite/internal/jobsign"
-	"github.com/edlitmus/halite/internal/treesign"
+	"github.com/halostat/halostat/internal/jobsign"
+	"github.com/halostat/halostat/internal/treesign"
 )
 
 // SignatureMode is `require_state_signature`.

@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileperm"
+	"github.com/halostat/halostat/internal/fileperm"
 )
 
 // recordChowns stands in for root: it records which files the process was
@@ -54,7 +54,7 @@ func TestEveryFileARotationWritesIsHandedToThePKIDirectoryOwner(t *testing.T) {
 	handed := recordChowns(t)
 	now := time.Now()
 
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, now); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, now); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.SwitchRotation(now); err != nil {
@@ -76,7 +76,7 @@ func TestAbortingARotationHandsCACertToThePKIDirectoryOwner(t *testing.T) {
 		t.Skip("running as root, where the directory's real owner is root; the real-root test covers this")
 	}
 	f, _ := newHubCA(t)
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, time.Now()); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	handed := recordChowns(t)
@@ -99,7 +99,7 @@ func TestARotationRunAsRootLeavesFilesOwnedByTheDirectory(t *testing.T) {
 	if err := os.Chown(f.Dir, account, account); err != nil {
 		t.Skipf("cannot chown the pki directory: %v", err)
 	}
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, time.Now()); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{CANextKeyFile, CANextCertFile, CARotationFile, CACertFile} {

@@ -155,7 +155,7 @@ func measureKernelArchive() (string, error) {
 		return "the archive was not measured: " + err.Error(), nil
 	}
 	pkg := "linux-image-" + strings.TrimSpace(string(b))
-	dir, err := os.MkdirTemp("", "halite-archive-probe-")
+	dir, err := os.MkdirTemp("", "halostat-archive-probe-")
 	if err != nil {
 		return "the archive was not measured: " + err.Error(), nil
 	}

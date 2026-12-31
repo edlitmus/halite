@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/oidc"
+	"github.com/halostat/halostat/internal/oidc"
 )
 
 // fakeIDP is an identity provider: discovery, keys, and a token
@@ -75,7 +75,7 @@ func (f *fakeIDP) mint(t *testing.T) string {
 		expiry = time.Now().Add(time.Hour)
 	}
 	claims := map[string]any{
-		"iss": f.server.URL, "sub": f.subject, "aud": "halite",
+		"iss": f.server.URL, "sub": f.subject, "aud": "halostat",
 		"exp": expiry.Unix(), "iat": time.Now().Unix(),
 		"groups": f.groups,
 	}
@@ -118,8 +118,8 @@ bindings:
 	}
 	provider, err := oidc.New(oidc.Config{
 		Issuer:      idp.server.URL,
-		ClientID:    "halite",
-		Audience:    "halite",
+		ClientID:    "halostat",
+		Audience:    "halostat",
 		RedirectURL: "https://api.example/callback",
 		GroupsClaim: "groups",
 		RoleMap:     roleMap,

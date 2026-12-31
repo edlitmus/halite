@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `firewalld`, driven against the real daemon on the machine running
@@ -39,7 +39,7 @@ import (
 // snapshotted, runtime and permanent, before the first change, and
 // compared after the cleanup. A difference fails the test.
 //
-// Gated on HALITE_SYSTEM_LIVE=1, root, `firewall-cmd`, and a running
+// Gated on HALOSTAT_SYSTEM_LIVE=1, root, `firewall-cmd`, and a running
 // daemon, and it skips saying which is missing.
 
 func firewalldLiveGate(t *testing.T) *exec.Context {
@@ -47,8 +47,8 @@ func firewalldLiveGate(t *testing.T) *exec.Context {
 	if runtime.GOOS != "linux" {
 		t.Skipf("firewalld is Linux; this is %s", runtime.GOOS)
 	}
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates and deletes a firewalld zone")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates and deletes a firewalld zone")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("firewall-cmd needs root to change the configuration, and this is not root")
@@ -72,7 +72,7 @@ func firewalldZoneBlocks(out string) map[string]string {
 	for _, block := range strings.Split(strings.TrimSpace(out), "\n\n") {
 		lines := strings.Split(block, "\n")
 		name := strings.Fields(lines[0])
-		if len(name) == 0 || strings.HasPrefix(name[0], "halite-") {
+		if len(name) == 0 || strings.HasPrefix(name[0], "halostat-") {
 			continue
 		}
 		blocks[name[0]] = block
@@ -227,7 +227,7 @@ func TestLiveFirewalldDrivesAThrowawayZone(t *testing.T) {
 	}
 	// A name firewall-cmd would turn into a path is refused before it
 	// gets there.
-	if _, err := New().Exec.Call(c, "firewalld.new_zone", value.MapOf("zone", "halite/"+zone[7:])); err == nil {
+	if _, err := New().Exec.Call(c, "firewalld.new_zone", value.MapOf("zone", "halostat/"+zone[7:])); err == nil {
 		t.Error("new_zone accepted a name with a slash")
 	}
 

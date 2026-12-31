@@ -6,7 +6,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/eventbus"
+	"github.com/halostat/halostat/internal/eventbus"
 )
 
 // Deleting a key forgets what the node published and reported.
@@ -48,13 +48,13 @@ func TestKeyDeleteClearsTheNodesMineAndGrains(t *testing.T) {
 	if _, err := l.server.nodes().Get("web2.example"); err != nil {
 		t.Errorf("another node's grains were touched: %v", err)
 	}
-	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halite/key/web1.example/delete"}, 5)
+	events, _, err := l.server.Events.Read(eventbus.Earliest, []string{"halostat/key/web1.example/delete"}, 5)
 	if err != nil || len(events) != 1 {
 		t.Errorf("the delete event: %v %d", err, len(events))
 	}
 }
 
-// A record deleted by another process, `halite-hub keys delete` at a
+// A record deleted by another process, `halostat-hub keys delete` at a
 // terminal, never reaches the runner; the reconcile loop is what sees it, and
 // forgets the node there, unless the name has enrolled again.
 func TestReconcileClearsTheMineOfANodeDeletedElsewhere(t *testing.T) {

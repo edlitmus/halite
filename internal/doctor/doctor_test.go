@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 func repoRoot(t *testing.T) string {
@@ -31,7 +31,7 @@ func all(t *testing.T) []Check {
 	t.Helper()
 	kernel := false
 	return []Check{
-		ConfigValidity("/etc/halite/node.yaml", nil, nil, Running{Known: true, Same: true, Basis: "the record"}),
+		ConfigValidity("/etc/halostat/node.yaml", nil, nil, Running{Known: true, Same: true, Basis: "the record"}),
 		ClockSkew(time.Second, nil, time.Minute),
 		CertificateExpiry(map[string]Expected{
 			"node": {
@@ -40,18 +40,18 @@ func all(t *testing.T) []Check {
 			},
 		}, time.Now()),
 		Connectivity("hub.example:4506", func(context.Context) (string, time.Duration, error) {
-			return "halite-hub ok", time.Millisecond, nil
+			return "halostat-hub ok", time.Millisecond, nil
 		}),
-		FileServerReachable("local roots", []string{"/srv/halite"}, nil),
+		FileServerReachable("local roots", []string{"/srv/halostat"}, nil),
 		PillarCompiles(nil, 3),
 		Quiesce(QuiesceState{}),
-		DiskFree(map[string]FreeSpace{"/var/lib/halite": {Free: 100 << 30}}, 1<<30, 128<<20),
+		DiskFree(map[string]FreeSpace{"/var/lib/halostat": {Free: 100 << 30}}, 1<<30, 128<<20),
 		QueueDepths(map[string]QueueDepth{"reactor": {Depth: 1, Limit: 10000}}),
 		ExtensionSignatures(true, []ExtensionTrust{{Name: "ext", Signed: true}}),
 		ModuleVerification([]ModuleTrust{{Module: "pkg", Demonstrated: true, Root: true}}),
 		EvidenceChain(EvidenceState{
 			Enabled:  true,
-			Dir:      "/var/lib/halite/evidence",
+			Dir:      "/var/lib/halostat/evidence",
 			Segments: 1,
 			Last:     &EvidenceRecord{Seq: 12, Kind: "job.accepted", TS: "2026-09-23T07:00:00.000000Z"},
 		}),
@@ -59,7 +59,7 @@ func all(t *testing.T) []Check {
 		RenderIsolation(RenderIsolationState{}),
 		StateSignatures(StateSignatureState{Mode: "true", Keys: 1, Now: time.Now()}),
 		ServedTreeSignatures(1, nil, false),
-		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"}}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halostat-node"}}),
 	}
 }
 
@@ -151,10 +151,10 @@ func everyOutcome(t *testing.T) []Result {
 		Quiesce(QuiesceState{By: []string{"its configuration"}}),
 		Quiesce(QuiesceState{By: []string{"its configuration", "its pillar's quiesce"}, Allowlist: []string{"test.ping"}}),
 		Quiesce(QuiesceState{By: []string{"its pillar"}, RecordErr: errors.New("the record cannot be read")}),
-		ConfigValidity("/etc/halite/node.yaml", errors.New("line 3: bad indent"), nil, Running{}),
-		ConfigValidity("/etc/halite/node.yaml", nil, []string{"tracing"}, Running{}),
-		ConfigValidity("/etc/halite/node.yaml", nil, nil, Running{Known: true, Basis: "the record"}),
-		ConfigValidity("/etc/halite/node.yaml", nil, nil, Running{Basis: "nothing to compare"}),
+		ConfigValidity("/etc/halostat/node.yaml", errors.New("line 3: bad indent"), nil, Running{}),
+		ConfigValidity("/etc/halostat/node.yaml", nil, []string{"tracing"}, Running{}),
+		ConfigValidity("/etc/halostat/node.yaml", nil, nil, Running{Known: true, Basis: "the record"}),
+		ConfigValidity("/etc/halostat/node.yaml", nil, nil, Running{Basis: "nothing to compare"}),
 
 		CertificateExpiry(nil, now),
 		CertificateExpiry(map[string]Expected{
@@ -191,9 +191,9 @@ func everyOutcome(t *testing.T) []Result {
 		PillarCompiles(errors.New("top.sls: no such file\nsecond line"), 0),
 
 		DiskFree(nil, 1<<30, 1<<20),
-		DiskFree(map[string]FreeSpace{"/var/lib/halite": {Free: 1 << 20}}, 1<<30, 128<<20),
-		DiskFree(map[string]FreeSpace{"/var/lib/halite": {Free: 512 << 20}}, 1<<30, 128<<20),
-		DiskFree(map[string]FreeSpace{"/var/lib/halite": {Err: errors.New("permission denied")}}, 1<<30, 1<<20),
+		DiskFree(map[string]FreeSpace{"/var/lib/halostat": {Free: 1 << 20}}, 1<<30, 128<<20),
+		DiskFree(map[string]FreeSpace{"/var/lib/halostat": {Free: 512 << 20}}, 1<<30, 128<<20),
+		DiskFree(map[string]FreeSpace{"/var/lib/halostat": {Err: errors.New("permission denied")}}, 1<<30, 1<<20),
 
 		QueueDepths(nil),
 		QueueDepths(map[string]QueueDepth{"reactor": {Depth: 10000, Limit: 10000}}),
@@ -222,7 +222,7 @@ func everyOutcome(t *testing.T) []Result {
 
 		// Every branch of the evidence check, including the quiet one:
 		// `evidence` on, nothing recording, and a node that looks fine.
-		EvidenceChain(EvidenceState{Enabled: false, Dir: "/var/lib/halite/evidence"}),
+		EvidenceChain(EvidenceState{Enabled: false, Dir: "/var/lib/halostat/evidence"}),
 		EvidenceChain(EvidenceState{Enabled: true, Dir: "/d", OpenErr: errors.New("permission denied")}),
 		EvidenceChain(EvidenceState{Enabled: true, Dir: "/d", ReadErr: errors.New("is a directory")}),
 		EvidenceChain(EvidenceState{Enabled: true, Dir: "/d"}),
@@ -242,10 +242,10 @@ func everyOutcome(t *testing.T) []Result {
 		ServedTreeSignatures(1, nil, true),
 
 		// Every branch of the state directory check.
-		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node", "/var/cache/halite-node"}}),
-		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"},
-			Problems: []string{"/var/lib/halite-node is owned by uid 1001, not root or this node's account"}}),
-		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halite-node"}, Pending: "/var/lib/halite"}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halostat-node", "/var/cache/halostat-node"}}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halostat-node"},
+			Problems: []string{"/var/lib/halostat-node is owned by uid 1001, not root or this node's account"}}),
+		StateDirectories(StateDirState{Dirs: []string{"/var/lib/halostat-node"}, Pending: "/var/lib/halostat"}),
 	)
 
 	var out []Result
@@ -510,7 +510,7 @@ func TestFIPSOnlyIsAWarningThatNamesWhatFails(t *testing.T) {
 			if !strings.Contains(got.Detail, c.kernel) {
 				t.Errorf("the kernel finding is gone: %q", got.Detail)
 			}
-			if !strings.Contains(got.Detail, "GODEBUG=fips140=only, which halite does not support") {
+			if !strings.Contains(got.Detail, "GODEBUG=fips140=only, which halostat does not support") {
 				t.Errorf("the detail does not say what is wrong: %q", got.Detail)
 			}
 			for _, want := range []string{"GODEBUG=fips140=on", "WebSocket", "`uuid`"} {

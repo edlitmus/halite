@@ -7,7 +7,7 @@ import (
 	"os"
 )
 
-// No platform halite builds for lands here (`make build-all`'s targets
+// No platform halostat builds for lands here (`make build-all`'s targets
 // are all unix or Windows). A store that cannot exclude the CLI must not
 // write as though it could, so every write is refused rather than left
 // unguarded.

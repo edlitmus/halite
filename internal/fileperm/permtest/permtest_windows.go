@@ -5,7 +5,7 @@ import (
 
 	"golang.org/x/sys/windows"
 
-	"github.com/edlitmus/halite/internal/winsec"
+	"github.com/halostat/halostat/internal/winsec"
 )
 
 // OpenToEveryone makes the file readable by every account.

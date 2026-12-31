@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/job"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/job"
 )
 
 // A queued job is asked about again before it is delivered. Its submitter
@@ -54,7 +54,7 @@ func TestAQueuedJobWhoseSubmitterLostTheGrantIsNotDelivered(t *testing.T) {
 	if len(got.Queued) != 0 {
 		t.Errorf("the refused job is still queued for %v, and would be asked about at every connect", got.Queued)
 	}
-	events, _, err := bus.Read(eventbus.Earliest, []string{"halite/job/" + string(withdrawn.JID) + "/withdrawn"}, 10)
+	events, _, err := bus.Read(eventbus.Earliest, []string{"halostat/job/" + string(withdrawn.JID) + "/withdrawn"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // pfp is the provider under test. A value rather than a literal at each
@@ -159,7 +159,7 @@ func TestPFStatusReadsTheFirstWordAndNotTheUptime(t *testing.T) {
 //
 // This is the interface reshaping that `firewallProvider`'s comment
 // predicted. ufw has a default policy per direction as a setting; pf has
-// the last matching rule of a file halite does not own. Silently doing
+// the last matching rule of a file halostat does not own. Silently doing
 // nothing would be the worst of the three options.
 func TestPFRefusesADefaultPolicyAndSaysWhy(t *testing.T) {
 	c, runner := pfFixture(t, nil)
@@ -179,7 +179,7 @@ func TestPFRefusesADefaultPolicyAndSaysWhy(t *testing.T) {
 
 // Rules that pf would load and never evaluate are refused.
 //
-// This is the failure worth the file read. `pfctl -a halite -f -`
+// This is the failure worth the file read. `pfctl -a halostat -f -`
 // succeeds whether or not pf.conf references the anchor; without the
 // reference the rules load, list back correctly, and match no packet.
 // Everything reports right and the firewall does nothing.
@@ -189,7 +189,7 @@ func TestRulesAreRefusedWhenPFConfDoesNotReferenceTheAnchor(t *testing.T) {
 	// No reference: refused, with the line to add.
 	pfConf(t, "set skip on lo0\nblock all\npass out quick\n")
 	c, runner := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
+		"pfctl -a halostat -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
 	})
 	_, err := pfp.Apply(c, firewallRule{Action: "allow", Port: "22", Protocol: "tcp"}, false, false)
 	if err == nil {
@@ -208,9 +208,9 @@ func TestRulesAreRefusedWhenPFConfDoesNotReferenceTheAnchor(t *testing.T) {
 	}
 
 	// Referenced: loaded.
-	pfConf(t, "set skip on lo0\nblock all\nanchor \"halite\"\npass out quick\n")
+	pfConf(t, "set skip on lo0\nblock all\nanchor \"halostat\"\npass out quick\n")
 	c, runner = pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
+		"pfctl -a halostat -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
 	})
 	changed, err := pfp.Apply(c, firewallRule{Action: "allow", Port: "22", Protocol: "tcp"}, false, false)
 	if err != nil {
@@ -245,17 +245,17 @@ func TestThePFConfAnchorReferenceIsReadProperly(t *testing.T) {
 		conf string
 		want bool
 	}{
-		{"quoted", `anchor "halite"`, true},
-		{"unquoted", `anchor halite`, true},
-		{"a nested path still references it", `anchor "halite/*"`, true},
-		{"indented", "    anchor \"halite\"", true},
-		{"commented out", `# anchor "halite"`, false},
-		{"commented out with no space", `#anchor "halite"`, false},
+		{"quoted", `anchor "halostat"`, true},
+		{"unquoted", `anchor halostat`, true},
+		{"a nested path still references it", `anchor "halostat/*"`, true},
+		{"indented", "    anchor \"halostat\"", true},
+		{"commented out", `# anchor "halostat"`, false},
+		{"commented out with no space", `#anchor "halostat"`, false},
 		{"a different anchor", `anchor "something-else"`, false},
-		{"a prefix that is not the anchor", `anchor "halite-old"`, false},
+		{"a prefix that is not the anchor", `anchor "halostat-old"`, false},
 		{"nothing at all", "block all\npass out\n", false},
 	} {
-		if got := pfConfReferencesAnchor(tc.conf, "halite"); got != tc.want {
+		if got := pfConfReferencesAnchor(tc.conf, "halostat"); got != tc.want {
 			t.Errorf("%s: %q read as %v, want %v", tc.what, tc.conf, got, tc.want)
 		}
 	}
@@ -272,7 +272,7 @@ func TestAnUnreadablePFConfDoesNotRefuse(t *testing.T) {
 		t.Fatal("this test needs a pf.conf that is not there")
 	}
 	c, _ := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
+		"pfctl -a halostat -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
 	})
 	if _, err := pfp.Apply(c, firewallRule{Action: "allow", Port: "22"}, false, false); err != nil {
 		t.Errorf("an unreadable pf.conf refused the rule: %v", err)
@@ -291,10 +291,10 @@ func TestPFApplyIsIdempotent(t *testing.T) {
 	// and adds the flags and state tracking a pass rule gets by default.
 	existing := "pass in quick proto tcp from any to any port = 22 flags S/SA keep state\n" +
 		"block drop in quick proto tcp from any to any port = 23\n"
-	pfConf(t, "anchor \"halite\"\n")
+	pfConf(t, "anchor \"halostat\"\n")
 
 	c, runner := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Stdout: existing},
+		"pfctl -a halostat -s rules": {Stdout: existing},
 	})
 	changed, err := pfp.Apply(c, firewallRule{Action: "allow", Port: "22", Protocol: "tcp"}, false, false)
 	if err != nil {
@@ -310,7 +310,7 @@ func TestPFApplyIsIdempotent(t *testing.T) {
 	}
 
 	c, _ = pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Stdout: existing},
+		"pfctl -a halostat -s rules": {Stdout: existing},
 	})
 	changed, err = pfp.Apply(c, firewallRule{Action: "allow", Port: "9999", Protocol: "tcp"}, true, false)
 	if err != nil {
@@ -323,7 +323,7 @@ func TestPFApplyIsIdempotent(t *testing.T) {
 	// Removing one that is there rewrites the anchor without it, and
 	// keeps the other.
 	c, runner = pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Stdout: existing},
+		"pfctl -a halostat -s rules": {Stdout: existing},
 	})
 	changed, err = pfp.Apply(c, firewallRule{Action: "deny", Port: "23", Protocol: "tcp"}, true, false)
 	if err != nil {
@@ -347,9 +347,9 @@ func TestPFApplyIsIdempotent(t *testing.T) {
 
 // Test mode reports what would change and loads nothing.
 func TestPFApplyInTestModeLoadsNothing(t *testing.T) {
-	pfConf(t, "anchor \"halite\"\n")
+	pfConf(t, "anchor \"halostat\"\n")
 	c, runner := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Stdout: ""},
+		"pfctl -a halostat -s rules": {Stdout: ""},
 	})
 	changed, err := pfp.Apply(c, firewallRule{Action: "allow", Port: "22"}, false, true)
 	if err != nil {
@@ -372,7 +372,7 @@ func TestPFApplyInTestModeLoadsNothing(t *testing.T) {
 // would make the first `firewall.allowed` fail everywhere.
 func TestAnAnchorThatDoesNotExistYetIsEmpty(t *testing.T) {
 	c, _ := pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
+		"pfctl -a halostat -s rules": {Code: 1, Stderr: "pfctl: No such file or directory\n"},
 	})
 	rules, err := pfp.anchorRules(c)
 	if err != nil {
@@ -384,7 +384,7 @@ func TestAnAnchorThatDoesNotExistYetIsEmpty(t *testing.T) {
 
 	// A failure that is not that one is still a failure.
 	c, _ = pfFixture(t, map[string]exec.Result{
-		"pfctl -a halite -s rules": {Code: 1, Stderr: "pfctl: /dev/pf: Permission denied\n"},
+		"pfctl -a halostat -s rules": {Code: 1, Stderr: "pfctl: /dev/pf: Permission denied\n"},
 	})
 	if _, err := pfp.anchorRules(c); err == nil {
 		t.Error("a permission failure read as an empty anchor")
@@ -459,7 +459,7 @@ func TestPFIsRegisteredAsAFirewallProvider(t *testing.T) {
 
 // A rule pf printed back is the rule that was loaded.
 //
-// The cases are what mail.edlitmus.info returned from `pfctl -a halite -s
+// The cases are what mail.edlitmus.info returned from `pfctl -a halostat -s
 // rules` for an anchor loaded with 9999/tcp denied and 9998/tcp allowed —
 // the first run of this provider against a real pf, and the first two
 // rules it failed to recognise as its own.

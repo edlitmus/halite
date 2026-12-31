@@ -357,5 +357,5 @@ func versionScheme(name, osFamily string) (string, error) {
 	case "freebsd", "pkgng", "pkg":
 		return "freebsd", nil
 	}
-	return "", fmt.Errorf("unknown version comparison scheme %q; halite compares debian, rpm, and freebsd versions", name)
+	return "", fmt.Errorf("unknown version comparison scheme %q; halostat compares debian, rpm, and freebsd versions", name)
 }

@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // twoChainHub is a listener serving a P-384 chain and an ML-DSA-87 one,
@@ -25,11 +25,11 @@ type twoChainHub struct {
 
 func newTwoChainHub(t *testing.T) *twoChainHub {
 	t.Helper()
-	ec, err := pki.NewCA(pki.ECDSAP384, "halite enrollment CA", time.Hour)
+	ec, err := pki.NewCA(pki.ECDSAP384, "halostat enrollment CA", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}
-	pq, err := pki.NewPQCA("halite enrollment CA (ML-DSA-87)", time.Hour)
+	pq, err := pki.NewPQCA("halostat enrollment CA (ML-DSA-87)", time.Hour)
 	if err != nil {
 		t.Fatal(err)
 	}

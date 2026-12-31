@@ -19,9 +19,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/edlitmus/halite/internal/certreload"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/tracing"
+	"github.com/halostat/halostat/internal/certreload"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/tracing"
 )
 
 // ErrPending is what a node gets while an operator has not yet decided.
@@ -55,7 +55,7 @@ type Client struct {
 	// life of the hub, and that is a worse defect on the client side
 	// than on a server's (DIVERGENCE 5.248, 5.250). The upstream
 	// revokes the old serial in the same breath as it issues the new
-	// one, so a relay renewed by `halite-node renew --pki-dir` went on
+	// one, so a relay renewed by `halostat-node renew --pki-dir` went on
 	// presenting a certificate that had just been revoked, and was
 	// refused until somebody restarted it. DIVERGENCE 5.254.
 	//
@@ -991,7 +991,7 @@ func (c *Client) get(ctx context.Context, path, etag string) (body []byte, diges
 	defer res.Body.Close()
 	status = res.StatusCode
 	if res.StatusCode == http.StatusNotModified {
-		return nil, res.Header.Get("X-Halite-Hash"), true, nil
+		return nil, res.Header.Get("X-Halostat-Hash"), true, nil
 	}
 	payload, err := io.ReadAll(io.LimitReader(res.Body, MaxRequestBody))
 	if err != nil {
@@ -1000,7 +1000,7 @@ func (c *Client) get(ctx context.Context, path, etag string) (body []byte, diges
 	if res.StatusCode >= 400 {
 		return nil, "", false, decodeError(path, payload, res.StatusCode)
 	}
-	return payload, res.Header.Get("X-Halite-Hash"), false, nil
+	return payload, res.Header.Get("X-Halostat-Hash"), false, nil
 }
 
 // Pillar asks the hub to compile this node's pillar.

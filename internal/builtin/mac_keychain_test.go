@@ -4,7 +4,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `security find-certificate -a -Z` output: a SHA-1 hash line before each
@@ -196,11 +196,11 @@ func TestMacKeychainUninstallToleratesAnAbsentCertificate(t *testing.T) {
 // said.
 func TestMacKeychainUninstallReportsARealFailure(t *testing.T) {
 	c, _ := macKeychainCtx(t, map[string]exec.Result{
-		"security delete-certificate -c halite-selftest /Library/Keychains/System.keychain": {
+		"security delete-certificate -c halostat-selftest /Library/Keychains/System.keychain": {
 			Code: 1, Stderr: "SecKeychainDeleteItem: User interaction is not allowed.\n",
 		},
 	})
-	err := macKeychainUninstall(c, "halite-selftest", "/Library/Keychains/System.keychain")
+	err := macKeychainUninstall(c, "halostat-selftest", "/Library/Keychains/System.keychain")
 	if err == nil {
 		t.Fatal("a delete that failed on permissions was reported as success")
 	}

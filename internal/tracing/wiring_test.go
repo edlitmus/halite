@@ -73,7 +73,7 @@ func TestTheHeaderIsWrittenOnlyWhenThereIsSomethingToPropagate(t *testing.T) {
 	}
 
 	// What Inject writes, Extract reads back unchanged. This is the
-	// whole contract between two halite processes, so it is checked
+	// whole contract between two halostat processes, so it is checked
 	// rather than assumed.
 	if back := Extract(h); back != span.Context {
 		t.Errorf("extracted %+v, injected %+v", back, span.Context)
@@ -149,14 +149,14 @@ func TestTheSettingsBuildATracerOrSayWhyNot(t *testing.T) {
 		}
 	}
 
-	tr, err := TracerFrom(Settings{Mode: "otlp", Service: "halite-hub", Version: "1"})
+	tr, err := TracerFrom(Settings{Mode: "otlp", Service: "halostat-hub", Version: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if tr == nil {
 		t.Fatal("otlp produced no tracer")
 	}
-	if tr.Service != "halite-hub" {
+	if tr.Service != "halostat-hub" {
 		t.Errorf("service = %q", tr.Service)
 	}
 	// An unset rate is the default rather than zero, because zero

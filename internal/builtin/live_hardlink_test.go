@@ -13,8 +13,8 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The hard-link defect of DIVERGENCE 5.560 as it actually happens: root
@@ -47,10 +47,10 @@ import (
 // # What it touches
 //
 // An account `halhl<pid>` with its home under /tmp, and a directory under
-// /tmp, both removed in a cleanup. Root and `HALITE_SYSTEM_LIVE=1`.
+// /tmp, both removed in a cleanup. Root and `HALOSTAT_SYSTEM_LIVE=1`.
 func TestLiveHardLinkIsRefusedForAnotherAccount(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if os.Geteuid() != 0 {
 		t.Skip("a second account's directory and a root-owned file need root; run it under sudo")
@@ -70,7 +70,7 @@ func TestLiveHardLinkIsRefusedForAnotherAccount(t *testing.T) {
 		os.RemoveAll(home)
 	})
 	res, err := r.States.Call(c, "user.present", value.MapOf("name", account, "home", home,
-		"createhome", true, "shell", "/bin/sh", "fullname", "halite hard link test"))
+		"createhome", true, "shell", "/bin/sh", "fullname", "halostat hard link test"))
 	if err != nil || !res.Succeeded() {
 		t.Fatalf("user.present: %v %+v", err, res)
 	}

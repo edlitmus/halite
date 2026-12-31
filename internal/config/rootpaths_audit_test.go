@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 
-	"github.com/edlitmus/halite/internal/repotree"
+	"github.com/halostat/halostat/internal/repotree"
 )
 
 // A setting documented as living under the configuration root resolves
@@ -25,11 +25,11 @@ import (
 // configuration file and its drop-in directory, and nothing that the
 // configuration file describes:
 //
-//	$ halite-hub policy show --root /tmp/staging
-//	policy /usr/local/etc/halite/policy.yaml
+//	$ halostat-hub policy show --root /tmp/staging
+//	policy /usr/local/etc/halostat/policy.yaml
 //
-//	$ halite-hub keys list --root /tmp/staging
-//	halite: there is no enrollment CA in /usr/local/etc/halite/pki
+//	$ halostat-hub keys list --root /tmp/staging
+//	halostat: there is no enrollment CA in /usr/local/etc/halostat/pki
 //
 // Both measured on a host this project manages, so the first one printed
 // the live estate's rules while being asked about a throwaway directory.

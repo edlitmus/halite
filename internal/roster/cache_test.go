@@ -3,7 +3,7 @@ package roster
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A node in the cache roster is reached at its node ID, which is the name

@@ -52,8 +52,8 @@ func TestAGeneratedSkeletonCompilesOutsideThisRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	gomod := "module example.invalid/ported\n\ngo " + goDirective(t, root) + "\n\n" +
-		"require github.com/edlitmus/halite v0.0.0\n\n" +
-		"replace github.com/edlitmus/halite => " + root + "\n"
+		"require github.com/halostat/halostat v0.0.0\n\n" +
+		"replace github.com/halostat/halostat => " + root + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte(gomod), 0o644); err != nil {
 		t.Fatal(err)
 	}

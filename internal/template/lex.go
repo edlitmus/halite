@@ -1,4 +1,4 @@
-// Package template is halite's Jinja2-compatible template engine.
+// Package template is halostat's Jinja2-compatible template engine.
 //
 // Existing SLS trees are full of Jinja, and requiring a rewrite to Go's
 // text/template would defeat the point of the project, so the engine is

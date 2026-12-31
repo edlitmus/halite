@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // writeFile is the fixture helper the editing tests share.
@@ -182,8 +182,8 @@ func TestFileBlockReplace(t *testing.T) {
 
 	args := value.MapOf(
 		"name", path,
-		"marker_start", "# HALITE START",
-		"marker_end", "# HALITE END",
+		"marker_start", "# HALOSTAT START",
+		"marker_end", "# HALOSTAT END",
 		"content", "managed line\n")
 
 	res := run(t, r, "file.blockreplace", args, false)
@@ -191,7 +191,7 @@ func TestFileBlockReplace(t *testing.T) {
 		t.Fatalf("result = %+v", res)
 	}
 	got := readFile(t, path)
-	if !strings.Contains(got, "# HALITE START\nmanaged line\n# HALITE END") {
+	if !strings.Contains(got, "# HALOSTAT START\nmanaged line\n# HALOSTAT END") {
 		t.Errorf("file:\n%s", got)
 	}
 	// Idempotent.
@@ -545,7 +545,7 @@ func TestArchiveExtractRefusesTraversal(t *testing.T) {
 	if !strings.Contains(err.Error(), "escapes the destination") {
 		t.Errorf("the error should say what happened: %v", err)
 	}
-	if _, err := os.Stat("/etc/passwd.halite-test"); err == nil {
+	if _, err := os.Stat("/etc/passwd.halostat-test"); err == nil {
 		t.Fatal("something escaped")
 	}
 }
@@ -1104,7 +1104,7 @@ func TestCmdDefaultShellIsHonoured(t *testing.T) {
 
 // `runas` reaches a command by two routes, and both have to work. From a
 // state file it is a per-state option of SPEC section 11.7, consumed by
-// the compiler and carried on the context. From `halite-node call` it is
+// the compiler and carried on the context. From `halostat-node call` it is
 // an ordinary argument to cmd.run, since there is no state layer there.
 func TestRunAsArrivesByBothRoutes(t *testing.T) {
 	r := New()
@@ -1213,7 +1213,7 @@ func TestArgvFormBeatsTheDefaultShell(t *testing.T) {
 
 // TestFileLineMatchIsARegexSearch is audit finding H-08. Salt's file.line
 // searches `match` against each line as a regular expression (and as a
-// plain fragment); halite compared it as a substring, so the anchored
+// plain fragment); halostat compared it as a substring, so the anchored
 // sshd_config idiom never matched. Measured before the fix: three runs
 // of this state each reported a change and appended another
 // `PermitRootLogin no`, and the `yes` line — the one sshd honours,

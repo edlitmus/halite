@@ -13,7 +13,7 @@ import (
 // pairing SPEC 7.1's table gives certificates and CNSA 1.0 requires
 // (P-384 with SHA-384).
 //
-// One function for every signature halite makes outside TLS and X.509 --
+// One function for every signature halostat makes outside TLS and X.509 --
 // jobs, tree manifests, anchor receipts, and the digest a bridged signer
 // extension is handed -- because those were all SHA-256 whatever the key,
 // and a P-384 key over SHA-256 is held to SHA-256's strength. They agreed
@@ -31,7 +31,7 @@ func SignatureHash(curve elliptic.Curve) (crypto.Hash, error) {
 	if curve != nil && curve.Params() != nil {
 		name = curve.Params().Name
 	}
-	return 0, fmt.Errorf("the key is on %s, and halite signs with %s (and still verifies P-256 records)", name, ECDSAP384)
+	return 0, fmt.Errorf("the key is on %s, and halostat signs with %s (and still verifies P-256 records)", name, ECDSAP384)
 }
 
 // SignatureDigest hashes parts, in order, with SignatureHash(curve).

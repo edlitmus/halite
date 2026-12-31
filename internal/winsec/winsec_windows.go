@@ -26,7 +26,7 @@ const fullControl = windows.GENERIC_ALL
 // nobody thought of is reported rather than missed.
 const harmless = windows.SYNCHRONIZE | windows.FILE_READ_ATTRIBUTES
 
-// wellKnown returns the SIDs that are allowed to reach any file halite
+// wellKnown returns the SIDs that are allowed to reach any file halostat
 // keeps private: the machine account services run as, and the group
 // that could take ownership of the file regardless of what the list
 // says. Excluding them would be theatre.
@@ -216,8 +216,8 @@ func trustedOwner(path string) (*windows.SID, error) {
 // Administrators, and the account this process runs as, last.
 //
 // Restrict granted full control to whoever owned the path, and Others
-// took the owner as allowed. %PROGRAMDATA%\Halite does not exist until
-// halite first runs, and a standard user may create it, so one that did
+// took the owner as allowed. %PROGRAMDATA%\Halostat does not exist until
+// halostat first runs, and a standard user may create it, so one that did
 // kept full control of the node's key, the CA and cached pillar through
 // every restriction (finding 93 of the 2026-12-10 audit, DIVERGENCE
 // 5.968).
@@ -260,7 +260,7 @@ func describe(sid *windows.SID) string {
 // administrator reads: `DOMAIN\account`, or the SID's string form for
 // one that does not resolve.
 //
-// A Windows file has an owner, and halite was reporting that it had
+// A Windows file has an owner, and halostat was reporting that it had
 // none: addOwnership did nothing off unix, so `file.stats` returned no
 // `user` field and `file.get_user` answered "has no owner this platform
 // reports" for every file on the platform.

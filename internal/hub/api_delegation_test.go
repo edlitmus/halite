@@ -9,16 +9,16 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/account"
-	"github.com/edlitmus/halite/internal/api"
-	"github.com/edlitmus/halite/internal/apitoken"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/metrics"
-	"github.com/edlitmus/halite/internal/policy"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/account"
+	"github.com/halostat/halostat/internal/api"
+	"github.com/halostat/halostat/internal/apitoken"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/metrics"
+	"github.com/halostat/halostat/internal/policy"
+	"github.com/halostat/halostat/internal/transport"
 )
 
-// Issue 618: halite-api calls every runner, and kill, with its own
+// Issue 618: halostat-api calls every runner, and kill, with its own
 // certificate, so the hub judged the API's role and not the operator's.
 // The four tests below are the four things the 2026-11-03 review showed an
 // operator narrowed to `web*` doing through the API, each driven through a
@@ -71,7 +71,7 @@ bindings:
 type apiLab struct {
 	*lab
 	api *httptest.Server
-	// hub is the API's own client of the hub, as cmd/halite-api builds
+	// hub is the API's own client of the hub, as cmd/halostat-api builds
 	// it, so that a test can shorten its per-request timeout.
 	hub *transport.Client
 }
@@ -90,7 +90,7 @@ func newAPILab(t *testing.T, files map[string]string) *apiLab {
 	}
 	l.enrolled(t, "db2.example")
 
-	// The API reads the same file, loaded again as halite-api would.
+	// The API reads the same file, loaded again as halostat-api would.
 	ap, _, err := policy.Load([]byte(delegationPolicySrc), "policy.yaml")
 	if err != nil {
 		t.Fatal(err)

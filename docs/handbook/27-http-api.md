@@ -1,12 +1,12 @@
 # The HTTP API
 
-<!-- abstract: Driving halite from other software: logging in, running functions and states, jobs, nodes, events as a stream, webhook ingress, and how the API is bounded by the policy. -->
+<!-- abstract: Driving halostat from other software: logging in, running functions and states, jobs, nodes, events as a stream, webhook ingress, and how the API is bounded by the policy. -->
 <!-- kind: guide -->
-<!-- index: HTTP API; halite-api; REST; /v1/login; /v1/run; /v1/jobs; /v1/nodes; /v1/events; server-sent events; websocket; /v1/hook; webhook ingress; /v1/token; /v1/schema; /v1/healthz; /v1/readyz; /v1/metrics; bearer token; client local; local_async; hooks; X-Halite-Signature; on_behalf_of; halite-api token; api.yaml -->
+<!-- index: HTTP API; halostat-api; REST; /v1/login; /v1/run; /v1/jobs; /v1/nodes; /v1/events; server-sent events; websocket; /v1/hook; webhook ingress; /v1/token; /v1/schema; /v1/healthz; /v1/readyz; /v1/metrics; bearer token; client local; local_async; hooks; X-Halostat-Signature; on_behalf_of; halostat-api token; api.yaml -->
 
-`halite-api` is the HTTP interface to the fleet: for dashboards, CI
+`halostat-api` is the HTTP interface to the fleet: for dashboards, CI
 pipelines, chat bots, anything that is not a person at a terminal. It does
-what `halite-hub run` and its siblings do, over HTTPS and JSON.
+what `halostat-hub run` and its siblings do, over HTTPS and JSON.
 
 It is a **separate program** and a separate identity. It is a *client of the
 hub*, not a component of it: it holds its own operator certificate, talks to
@@ -24,9 +24,9 @@ A minimal `api.yaml`:
 listen: 127.0.0.1:4511
 hub: hub.example:4510
 api_operator: api
-tls_cert: /etc/halite/pki/api.crt
-tls_key:  /etc/halite/pki/api.key
-accounts: /etc/halite/accounts.yaml
+tls_cert: /etc/halostat/pki/api.crt
+tls_key:  /etc/halostat/pki/api.key
+accounts: /etc/halostat/accounts.yaml
 token_lifetime: 12h
 token_idle: 4h
 ```
@@ -34,7 +34,7 @@ token_idle: 4h
 | Setting | Meaning |
 |---|---|
 | `listen` | Address and port (default `:4511`). Bind it to loopback and put a proxy in front, or to the interface you serve. |
-| `hub` | The hub, as `host:port` (note: a single setting, unlike `halite-node`'s `hub` plus `hub_port`). |
+| `hub` | The hub, as `host:port` (note: a single setting, unlike `halostat-node`'s `hub` plus `hub_port`). |
 | `api_operator` | Which operator certificate (from `keys operator create`) it presents to the hub. |
 | `tls_cert`, `tls_key` | The API's **serving** certificate. It does **not** come from the enrollment CA; use the CA your HTTPS clients already trust. |
 | `tls_cert_mldsa87`, `tls_key_mldsa87` | Optional: an ML-DSA-87 serving pair beside it, shown to a client that asks for that chain or can verify no other (one under `GODEBUG=tlsauth=pq`). Both or neither. See [operations](../operations.md#the-api-and-a-nodes-metrics-endpoint). |
@@ -44,19 +44,19 @@ token_idle: 4h
 | `hook_client_ca` | The CA bundle for the senders of `auth: mtls` hooks, below. |
 | `ldap_*`, `oidc_*` | Directory and identity-provider login ([chapter 26](26-authorization.md)). |
 
-Create the operator certificate the API presents (`halite-hub keys operator
+Create the operator certificate the API presents (`halostat-hub keys operator
 create api`), give `cert:CN=api` a role in the policy, make a serving
 certificate (a self-signed one is enough for a lab), and start it:
 
 ```sh
-halite-api serve
+halostat-api serve
 ```
 
 ```
 info: api listening accounts=1 address=127.0.0.1:4511 hooks=1 hub=https://127.0.0.1:4510 …
 ```
 
-`halite-api doctor` checks the three certificates it holds (the one it
+`halostat-api doctor` checks the three certificates it holds (the one it
 presents to callers, the operator certificate it presents to the hub, and
 the CA it verifies the hub with), that the hub answers, and FIPS
 consistency, and changes nothing. TLS 1.3 only; HTTP/2 and HTTP/1.1; security
@@ -131,7 +131,7 @@ Introspect it with `GET /v1/token`:
 ```
 
 and revoke it with `POST /v1/logout`. Operators can list, show, revoke and
-prune tokens from the host: `halite-api token list|show|revoke|prune`.
+prune tokens from the host: `halostat-api token list|show|revoke|prune`.
 
 ## Running functions
 
@@ -152,7 +152,7 @@ curl -s --cacert api.crt -H "$H" -H 'Content-Type: application/json' \
 The body fields are the same ideas as the command line: `client`, `tgt`,
 `tgt_type` (for the non-glob targets of [chapter 13](13-targeting.md)),
 `fun`, `arg`, `kwarg`. `"parallel": true` lets the job run beside others
-on a node instead of waiting its turn, as `halite-hub run --parallel` does; it
+on a node instead of waiting its turn, as `halostat-hub run --parallel` does; it
 is not Salt's `concurrent`. The client types are the predecessor's, kept:
 
 | `client` | Does |
@@ -162,7 +162,7 @@ is not Salt's `concurrent`. The client types are the predecessor's, kept:
 | `local_batch` | Run on nodes in batches. |
 | `runner`, `runner_async` | Run a hub runner. |
 | `wheel`, `wheel_async` | Run a hub management function (one namespace). |
-| `ssh` | **Not exposed by the API**; `halite-hub ssh` is built, the API has no route to it. |
+| `ssh` | **Not exposed by the API**; `halostat-hub ssh` is built, the API has no route to it. |
 
 An orchestration can run for longer than any one request to the hub.
 `POST /v1/orch`, and `state.orchestrate`, `state.orch` or
@@ -237,7 +237,7 @@ nothing from the request body.
 `GET /v1/nodes` returns a mapping keyed by node ID, each entry carrying the
 full grains the hub last received. `POST /v1/nodes/web1.lab/state` with
 `{"test":true}` returned the same per-state structure as
-`halite-hub run … state.apply --test`.
+`halostat-hub run … state.apply --test`.
 
 > To list nodes the policy has to let the caller (and the API's own
 > certificate) call the runners the endpoint uses internally (here
@@ -253,16 +253,16 @@ globs and `from=latest|earliest|<offset>`:
 
 ```sh
 curl -N --cacert api.crt -H "$H" \
-  'https://localhost:4511/v1/events?tag=halite/job/**&from=latest'
+  'https://localhost:4511/v1/events?tag=halostat/job/**&from=latest'
 ```
 
 ```
 id: 00000001:708536
-event: halite/job/20261011T192019753473/new
-data: {"_stamp":"2026-10-11T19:20:19.759216Z","_tag":"halite/job/…/new","data":{"arg":["sse-demo"],"fun":"test.echo","jid":"…","nodes":["web1.lab"],"submitter":"cert:CN=ed","tgt":"web1.lab", …},"_offset":"…"}
+event: halostat/job/20261011T192019753473/new
+data: {"_stamp":"2026-10-11T19:20:19.759216Z","_tag":"halostat/job/…/new","data":{"arg":["sse-demo"],"fun":"test.echo","jid":"…","nodes":["web1.lab"],"submitter":"cert:CN=ed","tgt":"web1.lab", …},"_offset":"…"}
 
 id: 00000001:708778
-event: halite/job/20261011T192019753473/ret/web1.lab
+event: halostat/job/20261011T192019753473/ret/web1.lab
 data: {…,"data":{"duration_ms":1,"fun":"test.echo","retcode":0,"success":true},…}
 ```
 
@@ -274,7 +274,7 @@ quiet stream.
 
 A stream lasts only as long as its token. Every five seconds it asks the
 token store, and once the token has been revoked (by `POST /v1/logout` or
-`halite-api token revoke`), has expired or is gone, the stream ends: an SSE
+`halostat-api token revoke`), has expired or is gone, the stream ends: an SSE
 stream with a last comment, `: this token was revoked; this stream has ended`,
 and a WebSocket with close code 1008 and the same reason. A client that
 reconnects gets the `401`. The token's idle limit does not end an open stream,
@@ -286,12 +286,12 @@ Events are filtered by policy. There are three classes.
   node.
 - **A job's creation, a job's kill, and a runner call or an orchestration run**
   carry arguments and name no node in the tag, so they are filtered by what
-  they are about. A job (`halite/job/<jid>/new`, and its `salt/...` copy when
+  they are about. A job (`halostat/job/<jid>/new`, and its `salt/...` copy when
   `event_tag_compat` is on) reaches a caller only when **every** node it
   reached is in the caller's scope. One node outside the scope hides the whole
   event, because the event carries the job's target and arguments. A job that
   reached no node reaches only a caller whose target is `*`. A runner call or
-  an orchestration run (`halite/run/<jid>/...`) reaches only the operator who
+  an orchestration run (`halostat/run/<jid>/...`) reaches only the operator who
   made it, and a caller whose target is `*`.
 - **Any other event about no node in particular** reaches any caller granted
   something. A principal bound to nothing sees nothing.
@@ -318,15 +318,15 @@ when the configuration loads.
 hooks:
   deploy:
     auth: hmac
-    secret_file: /etc/halite/hooks/deploy.secret
+    secret_file: /etc/halostat/hooks/deploy.secret
     principal: 'hook:deploy'
     content_types: ['application/json']
     replay_window: 5m
 ```
 
 The sender signs the **raw body**: an HMAC-SHA-256 over the timestamp, a `.`
-and the body, keyed with the shared secret, sent as `X-Halite-Signature`,
-with `X-Halite-Timestamp` (RFC 3339) and an `X-Halite-Nonce`. The API does not
+and the body, keyed with the shared secret, sent as `X-Halostat-Signature`,
+with `X-Halostat-Timestamp` (RFC 3339) and an `X-Halostat-Nonce`. The API does not
 check the nonce. This is
 the same construction as the webhook returner
 ([chapter 23](23-scheduler-and-returners.md)), so one verifier serves both.
@@ -338,19 +338,19 @@ TS=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 SIG=$(printf '%s.%s' "$TS" "$BODY" | openssl dgst -sha256 -hmac "$SECRET" -hex | awk '{print $NF}')
 curl -s --cacert api.crt -X POST https://localhost:4511/v1/hook/deploy \
   -H 'Content-Type: application/json' \
-  -H "X-Halite-Timestamp: $TS" -H "X-Halite-Signature: $SIG" \
-  -H "X-Halite-Nonce: $(openssl rand -hex 8)" -d "$BODY"
+  -H "X-Halostat-Timestamp: $TS" -H "X-Halostat-Signature: $SIG" \
+  -H "X-Halostat-Nonce: $(openssl rand -hex 8)" -d "$BODY"
 ```
 
 ```
 HTTP/2 202
-{"tag":"halite/hook/deploy"}
+{"tag":"halostat/hook/deploy"}
 ```
 
 and the delivery is an event on the bus:
 
 ```json
-{"_tag":"halite/hook/deploy","_schema":"halite.event/1",
+{"_tag":"halostat/hook/deploy","_schema":"halite.event/1",
  "data":{"_principal":"cert:CN=api","_remote":"127.0.0.1",
          "body":{"by":"ci","version":"1.4"}}}
 ```
@@ -359,7 +359,7 @@ The refusals, all of which were run:
 
 | Case | Response |
 |---|---|
-| The same signed delivery again (the key is the signature; `X-Halite-Nonce` is not checked) | `401 {"error":"this delivery has already been accepted"}` |
+| The same signed delivery again (the key is the signature; `X-Halostat-Nonce` is not checked) | `401 {"error":"this delivery has already been accepted"}` |
 | Wrong signature | `401 {"error":"the signature did not verify"}` |
 | A timestamp outside `replay_window` | `401 {"error":"the delivery is outside this hook's replay window of 5m0s"}` |
 | A content type the hook does not accept | `415 {"error":"this hook accepts application/json"}` |
@@ -369,7 +369,7 @@ The refusals, all of which were run:
 A delivery is remembered until its own timestamp leaves its hook's
 `replay_window`, which for a timestamp ahead of the API's clock is longer than
 the window. **The record is kept in memory, so a restart forgets it:** a
-signed delivery accepted before `halite-api` restarts is accepted once more
+signed delivery accepted before `halostat-api` restarts is accepted once more
 after it, if its timestamp is still inside the window. A receiver of these
 events that must not act twice should key on something in the body.
 
@@ -378,7 +378,7 @@ names the sender in `client`, which must be the common name, or one of the
 DNS or URI names, of a certificate issued by `hook_client_ca`:
 
 ```yaml
-hook_client_ca: /usr/local/etc/halite/hook-senders.pem
+hook_client_ca: /usr/local/etc/halostat/hook-senders.pem
 hooks:
   deploy:
     auth: mtls
@@ -401,7 +401,7 @@ still being delivered is refused with `409`. The hook's `rate_limit` counts
 only deliveries that authenticated, so requests without the secret cannot
 use up the sender's allowance.
 
-A reaction can now act on `halite/hook/deploy`
+A reaction can now act on `halostat/hook/deploy`
 ([chapter 20](20-reactors.md)): start an orchestration, apply a state, send
 a message. The payload is under `data['body']`, parsed if it was JSON.
 
@@ -411,7 +411,7 @@ a message. The payload is under `data['body']`, parsed if it was JSON.
 > principal of the **connection**, which is the API's certificate, so the
 > event says `cert:CN=api` and the hook's name is lost (the delivery's `tag`
 > still names the hook). Until this is closed (the ledger records it), key
-> your reactor on the hook's **tag** (`halite/hook/deploy`) and on the fact
+> your reactor on the hook's **tag** (`halostat/hook/deploy`) and on the fact
 > that only the API can put events there.
 
 ## Calling it well
@@ -430,7 +430,7 @@ a message. The payload is under `data['body']`, parsed if it was JSON.
 
 ## Key ideas
 
-- `halite-api` is a **client** of the hub with its own certificate; it
+- `halostat-api` is a **client** of the hub with its own certificate; it
   never exceeds what that certificate's policy allows, and authorizes twice.
 - Log in at `/v1/login` (local, LDAP, OIDC) and send the token as
   `Authorization: Bearer`.

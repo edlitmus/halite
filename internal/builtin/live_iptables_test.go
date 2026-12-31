@@ -4,8 +4,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // A rule this module adds is one `iptables` reports, the tool's own `-C`
@@ -70,16 +70,16 @@ func TestLiveIPTablesManagesARealFilterTable(t *testing.T) {
 
 	// append, built from parts, then idempotence.
 	add := call("iptables.append", "chain", "INPUT",
-		"protocol", "tcp", "dport", "22", "comment", "halite:ssh", "jump", "ACCEPT")
+		"protocol", "tcp", "dport", "22", "comment", "halostat:ssh", "jump", "ACCEPT")
 	if changed, _ := add.GetString("changed"); changed != true {
 		t.Fatalf("append reported no change: %v", add)
 	}
 	got := rulesIn("filter", "INPUT")
-	if len(got) != 1 || !strings.Contains(got[0], "--dport 22") || !strings.Contains(got[0], "halite:ssh") {
+	if len(got) != 1 || !strings.Contains(got[0], "--dport 22") || !strings.Contains(got[0], "halostat:ssh") {
 		t.Fatalf("INPUT after append: %v", got)
 	}
 	again := call("iptables.append", "chain", "INPUT",
-		"protocol", "tcp", "dport", "22", "comment", "halite:ssh", "jump", "ACCEPT")
+		"protocol", "tcp", "dport", "22", "comment", "halostat:ssh", "jump", "ACCEPT")
 	if changed, _ := again.GetString("changed"); changed != false {
 		t.Errorf("a second append reported a change: %v", again)
 	}
@@ -89,7 +89,7 @@ func TestLiveIPTablesManagesARealFilterTable(t *testing.T) {
 
 	// check agrees.
 	chk, err := r.Exec.Call(c, "iptables.check", value.MapOf(
-		"chain", "INPUT", "protocol", "tcp", "dport", "22", "comment", "halite:ssh", "jump", "ACCEPT"))
+		"chain", "INPUT", "protocol", "tcp", "dport", "22", "comment", "halostat:ssh", "jump", "ACCEPT"))
 	if err != nil || chk != true {
 		t.Errorf("iptables.check on the present rule returned %v, %v", chk, err)
 	}
@@ -106,17 +106,17 @@ func TestLiveIPTablesManagesARealFilterTable(t *testing.T) {
 	}
 
 	// a user chain, and a jump to it.
-	nc := call("iptables.new_chain", "chain", "halite-in")
+	nc := call("iptables.new_chain", "chain", "halostat-in")
 	if changed, _ := nc.GetString("changed"); changed != true {
 		t.Errorf("new_chain reported no change: %v", nc)
 	}
-	if changed, _ := call("iptables.new_chain", "chain", "halite-in").GetString("changed"); changed != false {
+	if changed, _ := call("iptables.new_chain", "chain", "halostat-in").GetString("changed"); changed != false {
 		t.Error("a second new_chain reported a change")
 	}
-	call("iptables.append", "chain", "INPUT", "jump", "halite-in")
-	call("iptables.append", "chain", "halite-in", "source", "10.0.0.0/8", "jump", "DROP")
-	if got := rulesIn("filter", "halite-in"); len(got) != 1 || !strings.Contains(got[0], "10.0.0.0/8") {
-		t.Errorf("halite-in after append: %v", got)
+	call("iptables.append", "chain", "INPUT", "jump", "halostat-in")
+	call("iptables.append", "chain", "halostat-in", "source", "10.0.0.0/8", "jump", "DROP")
+	if got := rulesIn("filter", "halostat-in"); len(got) != 1 || !strings.Contains(got[0], "10.0.0.0/8") {
+		t.Errorf("halostat-in after append: %v", got)
 	}
 
 	// policy on a built-in chain.
@@ -133,12 +133,12 @@ func TestLiveIPTablesManagesARealFilterTable(t *testing.T) {
 	}
 
 	// flush the user chain (allowed), then remove the jump and the chain.
-	call("iptables.flush", "chain", "halite-in")
-	if got := rulesIn("filter", "halite-in"); len(got) != 0 {
-		t.Errorf("halite-in not empty after flush: %v", got)
+	call("iptables.flush", "chain", "halostat-in")
+	if got := rulesIn("filter", "halostat-in"); len(got) != 0 {
+		t.Errorf("halostat-in not empty after flush: %v", got)
 	}
-	call("iptables.delete", "chain", "INPUT", "jump", "halite-in")
-	dc := call("iptables.delete_chain", "chain", "halite-in")
+	call("iptables.delete", "chain", "INPUT", "jump", "halostat-in")
+	dc := call("iptables.delete_chain", "chain", "halostat-in")
 	if changed, _ := dc.GetString("changed"); changed != true {
 		t.Errorf("delete_chain reported no change: %v", dc)
 	}

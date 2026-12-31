@@ -17,7 +17,7 @@ import (
 // listener's, not the set's.
 func TestThePQCAIsMadeOnceAndSentButKeptOutOfTrusted(t *testing.T) {
 	f := Files{Dir: t.TempDir()}
-	if _, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour); err != nil {
+	if _, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	before := mustSet(t, f)
@@ -65,7 +65,7 @@ func TestThePQCAIsMadeOnceAndSentButKeptOutOfTrusted(t *testing.T) {
 // the P-384 CAs, and every phase leaves the ML-DSA files as they were.
 func TestARotationLeavesThePQCAAlone(t *testing.T) {
 	f := Files{Dir: t.TempDir()}
-	if _, err := f.CreateCA(ECDSAP384, "halite enrollment CA", time.Hour); err != nil {
+	if _, err := f.CreateCA(ECDSAP384, "halostat enrollment CA", time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	pq, _, err := f.EnsurePQCA("pq CA", time.Hour)
@@ -73,7 +73,7 @@ func TestARotationLeavesThePQCAAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	now := time.Now()
-	if _, _, err := f.BeginRotation(ECDSAP384, "halite enrollment CA 2", time.Hour, now); err != nil {
+	if _, _, err := f.BeginRotation(ECDSAP384, "halostat enrollment CA 2", time.Hour, now); err != nil {
 		t.Fatalf("begin with an ML-DSA CA present: %v", err)
 	}
 	if _, err := f.SwitchRotation(now); err != nil {

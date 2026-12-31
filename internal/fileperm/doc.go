@@ -7,7 +7,7 @@
 // form `mode&0o077 != 0` therefore answered "the world can read it" and
 // every chmod to 0600 did nothing.
 //
-// That is not cosmetic. halite writes a shared signing secret, an
+// That is not cosmetic. halostat writes a shared signing secret, an
 // enrollment key, a job cache, a return log carrying whatever a job
 // returned, and a temporary script carrying whatever a state passed to
 // it. On unix each is kept from other accounts by its mode. On Windows

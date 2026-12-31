@@ -29,7 +29,7 @@ func TestWriteAtomicKeepsExtendedAttributes(t *testing.T) {
 	if err := os.WriteFile(path, []byte("old\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	want := map[string]string{"user.halite-test-label": "kept", "user.halite-test-other": "also kept"}
+	want := map[string]string{"user.halostat-test-label": "kept", "user.halostat-test-other": "also kept"}
 	for attr, val := range want {
 		if err := syscall.Setxattr(path, attr, []byte(val), 0); err != nil {
 			if errors.Is(err, syscall.ENOTSUP) || errors.Is(err, syscall.EPERM) {

@@ -22,7 +22,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // `mac_defaults`, driven as root against the two paths the unprivileged
@@ -56,9 +56,9 @@ import (
 //
 // # Why they skip without root
 //
-// `HALITE_SYSTEM_LIVE=1` as well, and then `sudo`. Run them with
+// `HALOSTAT_SYSTEM_LIVE=1` as well, and then `sudo`. Run them with
 //
-//	sudo HALITE_SYSTEM_LIVE=1 go test -run TestLiveMacDefaults -v ./internal/builtin/
+//	sudo HALOSTAT_SYSTEM_LIVE=1 go test -run TestLiveMacDefaults -v ./internal/builtin/
 //
 // `SUDO_USER` names the account to become, so the test does not have to
 // be told twice who is running it, and refuses rather than guessing when
@@ -66,8 +66,8 @@ import (
 
 func macDefaultsLiveRoot(t *testing.T) (*exec.Context, *user.User) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run mac_defaults against the real `defaults`")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run mac_defaults against the real `defaults`")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_defaults is macOS's, and this is %s", runtime.GOOS)
@@ -85,7 +85,7 @@ func macDefaultsLiveRoot(t *testing.T) (*exec.Context, *user.User) {
 	}
 	c := realCtx(t)
 	if c.Which("defaults") == "" {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and there is no `defaults`; this is not a Mac")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and there is no `defaults`; this is not a Mac")
 	}
 	return c, target
 }
@@ -166,7 +166,7 @@ func TestLiveMacDefaultsWritesASystemDomain(t *testing.T) {
 		_ = os.Remove(domain + ".plist")
 	})
 
-	if err := macDefaultsWrite(c, domain, "PolicyBanner", "string", "halite selftest", ""); err != nil {
+	if err := macDefaultsWrite(c, domain, "PolicyBanner", "string", "halostat selftest", ""); err != nil {
 		t.Fatalf("write %s: %v", domain, err)
 	}
 
@@ -178,8 +178,8 @@ func TestLiveMacDefaultsWritesASystemDomain(t *testing.T) {
 	if !ok {
 		t.Fatalf("%s has no PolicyBanner after writing one", domain)
 	}
-	if !macDefaultsEqual(got, "halite selftest") {
-		t.Errorf("read back %#v, want %q", got, "halite selftest")
+	if !macDefaultsEqual(got, "halostat selftest") {
+		t.Errorf("read back %#v, want %q", got, "halostat selftest")
 	}
 
 	// A system domain is a real file, and this one is root's.

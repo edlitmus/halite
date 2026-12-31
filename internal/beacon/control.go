@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The runtime management of SPEC section 16.1: `beacons.add`,

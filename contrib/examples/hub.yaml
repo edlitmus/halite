@@ -1,6 +1,6 @@
-# halite-hub.
+# halostat-hub.
 #
-# `halite-hub serve` runs the control plane: enrollment, the key
+# `halostat-hub serve` runs the control plane: enrollment, the key
 # lifecycle, the subscribe stream, remote execution, the file server,
 # pillar, RBAC, batching, the event bus, runners, orchestration, the
 # reactor, the mine, and metrics. `files` (the push in the other
@@ -18,17 +18,17 @@ hub_alive_interval: 30s
 # creates the CA on first run and says so.
 #
 # These two and `policy` below are left to their defaults, which are
-# the platform's: /etc/halite/pki and /var/lib/halite on Linux,
-# /usr/local/etc/halite/pki and /var/db/halite on FreeBSD. This file goes
+# the platform's: /etc/halostat/pki and /var/lib/halostat on Linux,
+# /usr/local/etc/halostat/pki and /var/db/halostat on FreeBSD. This file goes
 # into every release archive, so a path set here is wrong on one of them.
 # Set one only to move it.
-# pki_dir: /usr/local/etc/halite/pki
+# pki_dir: /usr/local/etc/halostat/pki
 # The key store lives under here, in keys/. Losing it means the fleet
 # enrols again, so it is durable state and not cache.
-# state_dir: /var/db/halite
+# state_dir: /var/db/halostat
 
 # manual, token, or attested. There is deliberately no auto_accept:
-# `halite-hub keys token create --ttl 1h` is the automatic path, and
+# `halostat-hub keys token create --ttl 1h` is the automatic path, and
 # unlike auto_accept it expires, is scoped, and records what it let in.
 # SPEC section 7.3.
 enrollment_mode: manual
@@ -49,10 +49,10 @@ key_algorithm: ecdsa-p384
 # job cache serves every return in the estate to every node.
 file_roots:
   base:
-    - /srv/halite/states
+    - /srv/halostat/states
 pillar_roots:
   base:
-    - /srv/halite/pillar
+    - /srv/halostat/pillar
 
 # Which grains a pillar top file may target on. SPEC section 12.4: a node
 # controls its own grains, so an unlisted one is refused by name rather
@@ -67,10 +67,10 @@ pillar_source_merging_strategy: smart
 # Deny by default. Every rule is an explicit grant, and an absent file
 # authorizes nothing rather than everything. SPEC section 23.5.
 #
-# `halite-hub keys operator create <name> --admin` writes a starting
-# one. `halite-hub policy test` evaluates a request against it, which
+# `halostat-hub keys operator create <name> --admin` writes a starting
+# one. `halostat-hub policy test` evaluates a request against it, which
 # belongs in CI. The default is policy.yaml beside this file.
-# policy: /usr/local/etc/halite/policy.yaml
+# policy: /usr/local/etc/halostat/policy.yaml
 
 # How long a job and its returns are kept, and the ceiling on the whole
 # store. Whichever binds first wins, and the hub enforces both.
@@ -95,7 +95,7 @@ event_max_size: 4294967296
 event_tag_compat: false
 
 # Prometheus exposition at /v1/metrics, behind an operator certificate
-# and the runner grant `metrics.show`. `halite-hub metrics` reads it.
+# and the runner grant `metrics.show`. `halostat-hub metrics` reads it.
 # SPEC 26.2.
 metrics: true
 
@@ -119,7 +119,7 @@ metrics: true
 # gitfs_base: main
 # gitfs_update_interval: 5m
 # gitfs_verify_signatures: true
-# gitfs_keyring: /usr/local/etc/halite/gitfs-keyring
+# gitfs_keyring: /usr/local/etc/halostat/gitfs-keyring
 
 # The S3 file server, SPEC 13.4. SigV4 is signed in-house; there is no
 # AWS SDK.
@@ -135,7 +135,7 @@ metrics: true
 #   - name: estate
 #     prefix: states/
 # s3_region: eu-west-1
-# s3_role_arn: arn:aws:iam::123456789012:role/halite
+# s3_role_arn: arn:aws:iam::123456789012:role/halostat
 # s3_update_interval: 5m
 
 # Ship the whole event stream to a returner, which SPEC 20.3 calls the
@@ -144,7 +144,7 @@ metrics: true
 # leaving an hour-shaped hole in the audit trail.
 #
 # event_return: syslog
-# event_return_tags: 'halite/job/**,halite/state/**'
+# event_return_tags: 'halostat/job/**,halostat/state/**'
 # returner_syslog_address: siem.example:6514
 # returner_syslog_tls: true
 
@@ -163,12 +163,12 @@ metrics: true
 #
 # relay: true
 # relay_upstream: hub.example
-# relay_pki_dir: /var/db/halite/relay-pki
-# relay_spool_dir: /var/db/halite/relay-spool
+# relay_pki_dir: /var/db/halostat/relay-pki
+# relay_spool_dir: /var/db/halostat/relay-spool
 # relay_spool_max_size: 536870912
 # Forwarded events are chosen by tag glob; empty forwards nothing.
 # relay_event_tags:
-#   - halite/job/**
+#   - halostat/job/**
 
 # On the hub the relays report to, rather than on the relay itself:
 #
@@ -193,7 +193,7 @@ metrics: true
 #
 # `secret` says whether what a source returns is masked: in state
 # comments and changes, in the hub's and nodes' logs, and in
-# `halite-node pillar items`. It is true unless a source says
+# `halostat-node pillar items`. It is true unless a source says
 # `secret: false`, which is for a source of ordinary data -- an
 # inventory, a CMDB -- whose host names and addresses should print.
 # `aws_secrets_manager` returns credentials and nothing else, so it is
@@ -249,21 +249,21 @@ metrics: true
 # same on both, because an extension trusted differently depending on
 # which program loads it is an extension whose trust nobody can state.
 #
-# The two lines `halite-hub extensions key create` prints. Trusting the
+# The two lines `halostat-hub extensions key create` prints. Trusting the
 # ML-DSA-87 one requires both signatures on every bundle.
 #
 # extension_trust_keys:
 #   - 'release MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAE...'   # P-384
 #   - 'release MIIKMjALBglghkgBZQMEAxMDggohA...'      # ML-DSA-87
 # Pin what runs, so that a tree change cannot swap an extension. The
-# root is printed by `halite-hub extensions sync`.
+# root is printed by `halostat-hub extensions sync`.
 # extension_pins:
 #   aws_secrets_manager:
 #     version: 1.2.0
 #     root: 9f2c...
 # The unprivileged account an extension drops to. It needs nothing but
 # its own working directory.
-# extension_user: halite-ext
+# extension_user: halostat-ext
 # extension_timeout: 60s
 
 log_level: info

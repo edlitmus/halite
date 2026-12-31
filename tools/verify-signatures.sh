@@ -23,20 +23,20 @@
 # The signatures are ECDSA P-384 over SHA-384 and the public key must be
 # P-384: relsign refuses a P-256 key by name. So a release signed before
 # the P-384 flag day, with the P-256 key, does not verify here; check one
-# with `openssl dgst -sha256` and contrib/keys/halite-release-p256.pub
+# with `openssl dgst -sha256` and contrib/keys/halostat-release-p256.pub
 # (docs/releasing.md). internal/awskms says why there is no transition.
 #
 # And every signature has an ML-DSA-87 half, <name>.mldsa87.sig, checked
-# against contrib/keys/halite-release-mldsa87.pub and required: a release
+# against contrib/keys/halostat-release-mldsa87.pub and required: a release
 # missing either half is not published (DIVERGENCE 5.807). So a release
 # signed before 5.807, with no ML-DSA half, does not verify here either.
 #
 # Needs `gh` (signed in, or GH_TOKEN) and Go; reads no AWS credentials.
 set -u
 tag=${1:?usage: verify-signatures.sh TAG [REPO]}
-repo=${2:-edlitmus/halite}
-pub=${RELEASE_PUB:-contrib/keys/halite-release.pub}
-pqpub=${RELEASE_PQ_PUB:-contrib/keys/halite-release-mldsa87.pub}
+repo=${2:-halostat/halostat}
+pub=${RELEASE_PUB:-contrib/keys/halostat-release.pub}
+pqpub=${RELEASE_PQ_PUB:-contrib/keys/halostat-release-mldsa87.pub}
 
 dir=$(mktemp -d) || exit 1
 trap 'rm -rf "$dir"' EXIT INT TERM

@@ -21,7 +21,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/roster"
+	"github.com/halostat/halostat/internal/roster"
 )
 
 // The staging directory of SPEC 21.1, and the question `mkdir -p` does
@@ -60,7 +60,7 @@ func runScript(t *testing.T, script string) (string, int) {
 }
 
 func TestThePrepareScriptMakesTheDirectoryAndProvesItRuns(t *testing.T) {
-	dir := filepath.Join(privateTempDir(t), "halite-thin")
+	dir := filepath.Join(privateTempDir(t), "halostat-thin")
 
 	out, code := runScript(t, prepareScript(dir))
 	if code != 0 {
@@ -152,14 +152,14 @@ func fakeSSH(t *testing.T, status int, stderr string) string {
 func TestATargetThatWillNotExecuteIsToldWhy(t *testing.T) {
 	// 126 is what a shell reports for a file it found and could not
 	// execute, which is what a `noexec` mount produces.
-	o := &Options{SSH: fakeSSH(t, 126, "/var/tmp/halite-thin/.halite-probe: Permission denied")}
-	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halite-thin"}
+	o := &Options{SSH: fakeSSH(t, 126, "/var/tmp/halostat-thin/.halostat-probe: Permission denied")}
+	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halostat-thin"}
 
 	_, err := o.prepare(context.Background(), target, target.ThinDir)
 	if err == nil {
 		t.Fatal("a target that refused to run the probe was accepted")
 	}
-	for _, want := range []string{"web1.example", "/var/tmp/halite-thin", "noexec", "thin_dir"} {
+	for _, want := range []string{"web1.example", "/var/tmp/halostat-thin", "noexec", "thin_dir"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the refusal does not mention %q:\n%v", want, err)
 		}
@@ -171,7 +171,7 @@ func TestATargetThatWillNotExecuteIsToldWhy(t *testing.T) {
 // never ran, and saying `noexec` there is the mistake CI found.
 func TestATargetThatCouldNotBeReachedIsNotDiagnosed(t *testing.T) {
 	o := &Options{SSH: filepath.Join(privateTempDir(t), "no-such-ssh")}
-	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halite-thin"}
+	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halostat-thin"}
 
 	_, err := o.prepare(context.Background(), target, target.ThinDir)
 	if err == nil {
@@ -180,7 +180,7 @@ func TestATargetThatCouldNotBeReachedIsNotDiagnosed(t *testing.T) {
 	if strings.Contains(err.Error(), "noexec") {
 		t.Errorf("an ssh that never ran was diagnosed as a filesystem: %v", err)
 	}
-	if !strings.Contains(err.Error(), "preparing /var/tmp/halite-thin") {
+	if !strings.Contains(err.Error(), "preparing /var/tmp/halostat-thin") {
 		t.Errorf("the error does not say what was being attempted: %v", err)
 	}
 }
@@ -188,7 +188,7 @@ func TestATargetThatCouldNotBeReachedIsNotDiagnosed(t *testing.T) {
 // The two earlier statuses keep their own messages, so an operator is
 // not told about `noexec` when the directory could not be made at all.
 func TestTheEarlierFailuresKeepTheirOwnMessages(t *testing.T) {
-	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halite-thin"}
+	target := roster.Target{ID: "web1.example", Host: "web1.example", ThinDir: "/var/tmp/halostat-thin"}
 
 	for _, tc := range []struct {
 		status  int

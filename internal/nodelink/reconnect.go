@@ -1,7 +1,7 @@
 // Package nodelink is how a node holds its link to the hub: the pace of
 // its reconnects, and how it retries a return the hub did not take.
 //
-// It is shared by halite-node and simfleet, which simulates thousands of
+// It is shared by halostat-node and simfleet, which simulates thousands of
 // nodes against one hub to measure SPEC 30's rows. The two used to have
 // their own copies: simfleet reconnected every second where a node backs
 // off to a minute with jitter, and gave up on a return at its first

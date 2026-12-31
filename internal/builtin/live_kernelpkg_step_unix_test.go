@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
+	hexec "github.com/halostat/halostat/internal/exec"
 )
 
 // kpStep is what bounds the module's own apt in the Debian kernel tests

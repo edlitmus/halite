@@ -24,7 +24,7 @@ a minute ago may not have reached the hub yet.
 
 ## The target types
 
-Each type has a flag on `halite-hub run`, and a `match:` name in top files.
+Each type has a flag on `halostat-hub run`, and a `match:` name in top files.
 
 | Type | Flag | Example | Matches |
 |---|---|---|---|
@@ -58,27 +58,27 @@ Each of these was run against a real hub with one enrolled node, and
 matched or did not as expected. For example:
 
 ```sh
-halite-hub run web1.lab test.ping            # a literal ID is a glob
-halite-hub run 'web*' test.ping
-halite-hub run -L web1.lab,web9.lab test.ping
-halite-hub run -E '^web[0-9]\.lab$' test.ping
-halite-hub run -G 'os:Ubuntu' test.ping
-halite-hub run -P 'osrelease:^24\.' test.ping
-halite-hub run -I 'webserver:port:8080' test.ping
-halite-hub run -S 192.168.1.0/24 test.ping
+halostat-hub run web1.lab test.ping            # a literal ID is a glob
+halostat-hub run 'web*' test.ping
+halostat-hub run -L web1.lab,web9.lab test.ping
+halostat-hub run -E '^web[0-9]\.lab$' test.ping
+halostat-hub run -G 'os:Ubuntu' test.ping
+halostat-hub run -P 'osrelease:^24\.' test.ping
+halostat-hub run -I 'webserver:port:8080' test.ping
+halostat-hub run -S 192.168.1.0/24 test.ping
 ```
 
 All answered `web1.lab: True`. A target that matches nothing is not an
 error in the protocol, but the command says so and exits non-zero:
 
 ```
-$ halite-hub run -S 10.99.0.0/16 test.ping
+$ halostat-hub run -S 10.99.0.0/16 test.ping
 no node matched "10.99.0.0/16"
 $ echo $?
 1
 ```
 
-That makes `if halite-hub run ... ; then` safe in a script: it does not
+That makes `if halostat-hub run ... ; then` safe in a script: it does not
 silently do nothing.
 
 > **Not built:** `--require-match`, `--fresh` (force a grain refresh before
@@ -104,9 +104,9 @@ is a glob on the ID:
 | (none) | glob on the ID | `web*` |
 
 ```sh
-halite-hub run -C 'G@os:Ubuntu and web*' test.ping
-halite-hub run -C '(G@os:Ubuntu or db*) and not L@web9.lab' test.ping
-halite-hub run -C 'G@os_family:RedHat and not G@virtual:physical' pkg.list_upgrades
+halostat-hub run -C 'G@os:Ubuntu and web*' test.ping
+halostat-hub run -C '(G@os:Ubuntu or db*) and not L@web9.lab' test.ping
+halostat-hub run -C 'G@os_family:RedHat and not G@virtual:physical' pkg.list_upgrades
 ```
 
 **Precedence** is fixed and written down: `not` binds tightest, then
@@ -125,7 +125,7 @@ target expression "(G@os:Ubuntu": column 1: this `(` is never closed
 
 One trap remains: a **mis-typed prefix** is not an error but an ordinary
 glob that matches nothing, so `X@foo` simply reports `no node matched`.
-`halite-hub runner nodegroups.expand` (below) and a `test.ping` before a
+`halostat-hub runner nodegroups.expand` (below) and a `test.ping` before a
 real run catch it.
 
 ### Quoting
@@ -134,9 +134,9 @@ The shell sees your target first. Quote any expression that contains a
 space, `*`, `?`, `(`, `)`, `!`, `&` or `|`:
 
 ```sh
-halite-hub run 'web*' test.ping           # right
-halite-hub run web* test.ping             # the shell may expand it to file names
-halite-hub run -C 'G@os:Ubuntu and web*' test.ping
+halostat-hub run 'web*' test.ping           # right
+halostat-hub run web* test.ping             # the shell may expand it to file names
+halostat-hub run -C 'G@os:Ubuntu and web*' test.ping
 ```
 
 ## Nodegroups
@@ -156,10 +156,10 @@ exist, is a configuration error you see when the hub starts, not a
 surprise when someone runs a job at 3 a.m.
 
 ```sh
-halite-hub run -N prod_web test.ping
-halite-hub runner nodegroups.list
-halite-hub runner nodegroups.show prod_web
-halite-hub runner nodegroups.expand prod_web
+halostat-hub run -N prod_web test.ping
+halostat-hub runner nodegroups.list
+halostat-hub runner nodegroups.show prod_web
+halostat-hub runner nodegroups.expand prod_web
 ```
 
 ```
@@ -187,7 +187,7 @@ a week says so. Grains are refreshed:
 
 - when a node starts;
 - every `grains_refresh_interval` (default 30 minutes);
-- on demand: `halite-hub run <target> saltutil.refresh_grains`.
+- on demand: `halostat-hub run <target> saltutil.refresh_grains`.
 
 If a decision depends on a grain you have just changed, refresh first, then
 target.
@@ -198,7 +198,7 @@ The same expression syntax is used wherever a set of nodes is chosen:
 
 | Where | Written as |
 |---|---|
-| A command | `halite-hub run -C '…' fun` |
+| A command | `halostat-hub run -C '…' fun` |
 | The state top file | `'G@os_family:FreeBSD and web*':` with `- match: compound` ([chapter 10](10-top-and-files.md)) |
 | The pillar top file | The same, but only trusted grains and the node ID may be used ([chapter 9](09-pillar.md)) |
 | An orchestration step | `tgt: 'web*.prod'` with `tgt_type: compound` |
@@ -216,7 +216,7 @@ that may run `service.restart` against `web*.prod` cannot run it against
   the node ID is the one thing a node cannot lie about.
 - **Use grains for what is true of the platform, and IDs or nodegroups for
   what is a decision.** "Debian" is a grain. "The canary" is a nodegroup.
-- **Always test a target first.** `halite-hub run -C '…' test.ping`
+- **Always test a target first.** `halostat-hub run -C '…' test.ping`
   lists exactly who answers. For anything destructive, run
   `nodegroups.expand` or `test.ping` and read the list before you run the
   real thing.

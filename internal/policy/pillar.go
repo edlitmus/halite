@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/target"
+	"github.com/halostat/halostat/internal/target"
 )
 
 // The functions that hand a node's compiled pillar to whoever asked.
@@ -19,7 +19,7 @@ import (
 // It is the function's property and not the caller's. It used to be a
 // flag on Request that `GET /v1/pillar/{id}` set and nothing else did, so
 // the same `pillar.show_pillar` reached through `POST /v1/run`, the hub's
-// own runner endpoint, `halite-hub runner`, a reactor or an orchestration
+// own runner endpoint, `halostat-hub runner`, a reactor or an orchestration
 // was granted by `runners: ['*']`; and `pillar.items` sent to the node,
 // which returns the same secrets in clear (5.268), was granted by
 // `functions: ['*']` on every route. A flag each caller must remember to
@@ -107,7 +107,7 @@ func PillarReaders() (functions, runners []string) {
 // themselves.
 //
 // A target that does not compile -- most often one naming a nodegroup
-// on halite-api, which has none -- is not refused here: dispatch
+// on halostat-api, which has none -- is not refused here: dispatch
 // compiles it again with the hub's table, refuses what is malformed,
 // and the hub's own check of the same request, which has the table,
 // decides one that reads pillar.

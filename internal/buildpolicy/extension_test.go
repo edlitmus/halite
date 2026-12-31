@@ -30,7 +30,7 @@ import (
 // arrangement — so it is checked here, where the source is.
 func TestEveryShippedExtensionAppliesTheLimits(t *testing.T) {
 	root := repoRoot(t)
-	commands, err := filepath.Glob(filepath.Join(root, "cmd", "halite-ext-*"))
+	commands, err := filepath.Glob(filepath.Join(root, "cmd", "halostat-ext-*"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -5,9 +5,9 @@ import (
 	"os"
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The rest of the package-management states: the two `pkg` functions that
@@ -70,7 +70,7 @@ import (
 // It is not a guess that debconf tolerates this:
 // `TestLiveDebconfShowOnAnUnknownPackageIsEmptyRatherThanAnError` measured it
 // on real Debian, and `TestLiveDebconfSetsAnAnswerAndDebconfAgrees` has been
-// pre-seeding `halite-fleet-probe` for months.
+// pre-seeding `halostat-fleet-probe` for months.
 //
 // DIVERGENCE 5.157.
 

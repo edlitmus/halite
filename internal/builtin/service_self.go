@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // serviceSelfIdentifier is an extra interface a provider implements when
@@ -26,14 +26,14 @@ type serviceSelfIdentifier interface {
 	// stopping the service takes this process with it.
 	//
 	// The ancestors matter as much as this process: a `cmd.run` that
-	// shells out to `halite-node call service.restart halite_node` is a
+	// shells out to `halostat-node call service.restart halostat_node` is a
 	// grandchild of the agent, and the stop kills the agent above it,
 	// which cancels the command.
 	RunsThisProcess(c *exec.Context, name string) (bool, error)
 
 	// DetachedRestart is a command line that restarts the service from
 	// outside this process tree, for the refusal to name. It is the
-	// recipe `contrib/examples/tree/states/halite/node.sls` ships, which
+	// recipe `contrib/examples/tree/states/halostat/node.sls` ships, which
 	// was measured end to end in DIVERGENCE 5.482.
 	DetachedRestart(name string) string
 
@@ -76,7 +76,7 @@ func serviceSelfActionRefusal(p serviceProvider, c *exec.Context, name, gerund s
 	self, err := id.RunsThisProcess(c, name)
 	if err != nil {
 		// A detection that failed must not block a restart: the common
-		// case is a one-shot `halite-node state apply --local`, where
+		// case is a one-shot `halostat-node state apply --local`, where
 		// nothing is at risk and the answer was going to be "no". Say so
 		// rather than deciding either way in silence.
 		c.Logf("warn", "whether %s is the service running this process could not be read, so the self-%s guard did not run: %v", name, gerund, err)
@@ -116,7 +116,7 @@ func (systemdProvider) RunsThisProcess(c *exec.Context, name string) (bool, erro
 
 // Measured on system76-pc (Ubuntu 24.04, systemd 255, kernel 6.18.7) on
 // 2026-11-15: a hub-dispatched `watch` against a guard-free build left
-// `halite-hub run` with no answer at all until it was killed at 100 s,
+// `halostat-hub run` with no answer at all until it was killed at 100 s,
 // while the unit went from pid 258282 to 258314, stayed `active`, and
 // recorded `NRestarts: 0` -- the start was part of the restart job, not a
 // recovery from failure.
@@ -136,7 +136,7 @@ func (systemdProvider) DetachedRestart(name string) string {
 // Measured on system76-pc (issue 728) and on this project's Linux leg:
 // /proc/self/cgroup under cgroup v2 is a single line,
 //
-//	0::/system.slice/halite-node.service
+//	0::/system.slice/halostat-node.service
 //
 // and under v1 one line per controller, `4:pids:/system.slice/....`. Both
 // are "hierarchy:controllers:path", so the path is what is after the
@@ -201,7 +201,7 @@ func (freebsdRCProvider) RunsThisProcess(c *exec.Context, name string) (bool, er
 
 // Measured on beastie (FreeBSD 15.1-RELEASE-p6) on 2026-11-15, and on
 // r720 before that (5.663): the restart script is a child of this
-// process, so halite's own command confinement kills it when the agent
+// process, so halostat's own command confinement kills it when the agent
 // shuts down, and the start never happens.
 func (freebsdRCProvider) SelfActionConsequence() string {
 	return "this job would never return and the service would stay down, because the restart " +

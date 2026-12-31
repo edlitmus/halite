@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# A receiver for halite's webhook returner, in forty lines of the standard
+# A receiver for halostat's webhook returner, in forty lines of the standard
 # library, that checks the signature the way any receiver must.
 #
 #     python3 webhook-receiver.py SECRET_FILE CERT.pem KEY.pem
@@ -7,13 +7,13 @@
 # The returner (or `event_return: webhook` on a hub) POSTs JSON over HTTPS
 # with these headers:
 #
-#     X-Halite-Timestamp   when it was signed
-#     X-Halite-Signature   hex HMAC, keyed with the shared secret, of the
+#     X-Halostat-Timestamp   when it was signed
+#     X-Halostat-Signature   hex HMAC, keyed with the shared secret, of the
 #                          timestamp, a ".", and the raw body: bare hex for
 #                          SHA-256 (returner_webhook_hash, the default), or
 #                          sha384=<hex> for SHA-384
-#     X-Halite-Nonce       a digest of the timestamp and body, not random
-#     X-Halite-Node, X-Halite-Kind   which node, and what kind of record
+#     X-Halostat-Nonce       a digest of the timestamp and body, not random
+#     X-Halostat-Node, X-Halostat-Kind   which node, and what kind of record
 #
 # Verify BEFORE parsing the body, with a constant-time comparison, and refuse
 # a timestamp that is too old. This receiver does the first two; a real one
@@ -35,15 +35,15 @@ HASHES = {"": hashlib.sha256, "sha384": hashlib.sha384}
 class Handler(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
-        stamp = self.headers.get("X-Halite-Timestamp", "")
-        algorithm, _, got = self.headers.get("X-Halite-Signature", "").rpartition("=")
+        stamp = self.headers.get("X-Halostat-Timestamp", "")
+        algorithm, _, got = self.headers.get("X-Halostat-Signature", "").rpartition("=")
         digest = HASHES.get(algorithm)
         want = digest and hmac.new(secret, stamp.encode() + b"." + body, digest).hexdigest()
         if not want or not hmac.compare_digest(got, want):
             self.send_response(401)
             self.end_headers()
             return
-        print(json.dumps({"path": self.path, "node": self.headers.get("X-Halite-Node"),
+        print(json.dumps({"path": self.path, "node": self.headers.get("X-Halostat-Node"),
                           "record": json.loads(body)}), flush=True)
         self.send_response(204)
         self.end_headers()

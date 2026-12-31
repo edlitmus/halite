@@ -19,20 +19,20 @@ fi
 # handed to the guest as a read-only ISO so that nothing has to be
 # mounted on the host.
 rm -rf payload && mkdir -p payload
-( cd /src && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /vm/payload/halite-node ./cmd/halite-node )
+( cd /src && GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o /vm/payload/halostat-node ./cmd/halostat-node )
 cp /src/contrib/vm/zfs/probe.sh payload/probe.sh
-genisoimage -quiet -o payload.iso -V HALITE -J -r payload/
+genisoimage -quiet -o payload.iso -V HALOSTAT -J -r payload/
 
 # A fresh instance-id each run, so cloud-init treats a reused disk as a
 # new node and runs the probe again rather than skipping it.
-printf 'instance-id: halite-zfs-%s\nlocal-hostname: zfsprobe\n' "$(date +%s)" > meta-data
+printf 'instance-id: halostat-zfs-%s\nlocal-hostname: zfsprobe\n' "$(date +%s)" > meta-data
 cat > user-data <<'UD'
 #cloud-config
 package_update: true
 packages:
   - zfsutils-linux
 runcmd:
-  - [ sh, -c, "mkdir -p /payload && mount -L HALITE /payload" ]
+  - [ sh, -c, "mkdir -p /payload && mount -L HALOSTAT /payload" ]
   - [ sh, -c, "bash /payload/probe.sh > /dev/ttyS0 2>&1" ]
   - [ sh, -c, "poweroff" ]
 UD
@@ -53,8 +53,8 @@ timeout "${ZFSCHECK_TIMEOUT:-1800}" qemu-system-x86_64 \
 	-netdev user,id=n0 -device virtio-net-pci,netdev=n0 \
 	-nographic -serial file:/vm/console.log -monitor none -display none || true
 
-sed -n '/HALITE-PROBE-START/,/HALITE-PROBE-END/p' console.log | tr -d '\r'
-if ! grep -q 'HALITE-PROBE-END' console.log; then
+sed -n '/HALOSTAT-PROBE-START/,/HALOSTAT-PROBE-END/p' console.log | tr -d '\r'
+if ! grep -q 'HALOSTAT-PROBE-END' console.log; then
 	echo "zfscheck: the probe did not finish; the whole console is in /vm/console.log" >&2
 	exit 1
 fi

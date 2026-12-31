@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/fileserver"
+	"github.com/halostat/halostat/internal/fileserver"
 )
 
 // A run against a real hub fetches the tree, checks every body, and

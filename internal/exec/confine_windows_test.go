@@ -22,7 +22,7 @@ import (
 
 // spawnAtOnceMode is read from the environment rather than from argv,
 // because init runs before the testing package has parsed anything.
-const spawnAtOnceEnv = "HALITE_TEST_SPAWN_AT_ONCE"
+const spawnAtOnceEnv = "HALOSTAT_TEST_SPAWN_AT_ONCE"
 
 func init() {
 	marker := os.Getenv(spawnAtOnceEnv)

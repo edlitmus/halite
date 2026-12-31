@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // writeTree lays out a small but realistic Salt tree: the constructs that
@@ -670,7 +670,7 @@ converted:
 }
 
 // A Salt estate that keeps one repository puts its pillar in `pillar/`
-// beside its states, and `halite-hub migrate <repo>` is the first thing
+// beside its states, and `halostat-hub migrate <repo>` is the first thing
 // anyone runs.
 //
 // The state walk used to recurse into it and read every pillar file as
@@ -1044,7 +1044,7 @@ func TestAReplacedCustomModuleIsNotReportedAsAPort(t *testing.T) {
 // renderings of the report, and the finding says what is true and what
 // the operator has to do instead.
 //
-// The six keys are every entry in config's rename table whose halite
+// The six keys are every entry in config's rename table whose halostat
 // name is `policy`; a seventh added there without a finding here fails
 // the "unexpected ACL finding" branch rather than passing unseen.
 func TestACLKeysAreReportedWithoutClaimingATranslation(t *testing.T) {

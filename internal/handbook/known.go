@@ -9,10 +9,10 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/beacon"
-	"github.com/edlitmus/halite/internal/builtin"
-	"github.com/edlitmus/halite/internal/config"
-	"github.com/edlitmus/halite/internal/hub"
+	"github.com/halostat/halostat/internal/beacon"
+	"github.com/halostat/halostat/internal/builtin"
+	"github.com/halostat/halostat/internal/config"
+	"github.com/halostat/halostat/internal/hub"
 )
 
 // The kinds of identifier the index recognises.
@@ -33,12 +33,12 @@ const (
 // index only, so a stale entry costs an index entry for a word nobody types
 // and not a wrong sentence; the coverage audits read the dispatch switches.
 var commandTree = map[string][]string{
-	"halite-node": {"call", "state", "grains", "pillar", "lint", "version", "enroll", "renew", "connect",
+	"halostat-node": {"call", "state", "grains", "pillar", "lint", "version", "enroll", "renew", "connect",
 		"event send", "doctor", "verify-evidence",
 		"state apply", "state highstate", "state sls", "state show_top", "state show_highstate",
 		"state show_lowstate", "state show_sls", "state show_states",
 		"grains items", "grains item", "grains get", "grains ls", "pillar items", "pillar get"},
-	"halite-hub": {"serve", "keys", "run", "runner", "orch", "jobs", "policy", "event", "evidence", "metrics",
+	"halostat-hub": {"serve", "keys", "run", "runner", "orch", "jobs", "policy", "event", "evidence", "metrics",
 		"ssh", "doctor", "extensions", "tree", "migrate", "lint", "version",
 		"keys list", "keys show", "keys fingerprint", "keys accept", "keys reject", "keys revoke",
 		"keys delete", "keys export-crl", "keys token create", "keys token list", "keys token revoke",
@@ -48,7 +48,7 @@ var commandTree = map[string][]string{
 		"orch run", "orch lint", "orch show", "orch list", "orch resume", "evidence anchors",
 		"extensions list", "extensions sync", "extensions run", "extensions verify",
 		"extensions key create", "extensions sign", "tree", "tree manifest", "tree sign", "tree verify"},
-	"halite-api": {"serve", "token", "account", "doctor", "version",
+	"halostat-api": {"serve", "token", "account", "doctor", "version",
 		"token list", "token show", "token revoke", "token prune", "account hash", "account list"},
 }
 
@@ -65,10 +65,10 @@ var requisiteNames = []string{
 // beacons.
 var ambiguousBeacons = map[string]bool{"status": true, "service": true, "load": true, "log": true, "ps": true, "sh": true, "pkg": true}
 
-// EventTags runs `halite-hub event tags` and returns the tag patterns it
+// EventTags runs `halostat-hub event tags` and returns the tag patterns it
 // prints, the namespace this build fires.
 func EventTags(root string) ([]string, error) {
-	cmd := exec.Command("go", "run", "./cmd/halite-hub", "event", "tags")
+	cmd := exec.Command("go", "run", "./cmd/halostat-hub", "event", "tags")
 	cmd.Dir = root
 	cmd.Env = append(os.Environ(), "GOFLAGS=-mod=vendor", "GOPROXY=off")
 	var out, errb bytes.Buffer
@@ -78,14 +78,14 @@ func EventTags(root string) ([]string, error) {
 	}
 	var tags []string
 	for _, line := range strings.Split(out.String(), "\n") {
-		if f := strings.Fields(line); len(f) > 0 && strings.HasPrefix(f[0], "halite/") {
+		if f := strings.Fields(line); len(f) > 0 && strings.HasPrefix(f[0], "halostat/") {
 			tags = append(tags, f[0])
 		}
 	}
 	return tags, nil
 }
 
-var metricRe = regexp.MustCompile("`(halite_[a-z0-9_]+)`")
+var metricRe = regexp.MustCompile("`(halostat_[a-z0-9_]+)`")
 
 // KnownIdentifiers collects, from the build itself, the identifiers the
 // index recognises when a chapter puts one in a code span.

@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
+	"github.com/halostat/halostat/internal/atomicfile"
 )
 
 // CARetiredFile holds the enrollment CAs this node trusted once and its

@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/edlitmus/halite/internal/eventbus"
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/job"
-	"github.com/edlitmus/halite/internal/signature"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/eventbus"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/job"
+	"github.com/halostat/halostat/internal/signature"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // orchStates builds the step modules of SPEC 19.1 for one run.
@@ -63,7 +63,7 @@ func orchStates(o *orchRunner) *states.Registry {
 	// state run always runs alone on the node, so a step that asks for it
 	// to share one has asked for something it will not get.
 	runParallel := signature.Param{Name: "run_parallel", Type: signature.Bool,
-		Doc: "Let the job run beside other jobs on each node, as `halite-hub run --parallel` " +
+		Doc: "Let the job run beside other jobs on each node, as `halostat-hub run --parallel` " +
 			"does (SPEC section 9.6). Ignored by the node on a signed job."}
 	stateRunParallel := signature.Param{Name: "run_parallel", Type: signature.Bool,
 		Doc: "Refused when true: a state run always runs alone on a node (SPEC section 9.6)."}
@@ -365,7 +365,7 @@ func (o *orchRunner) dispatchAndWait(c *exec.Context, args *value.Map, sub Submi
 	// is still asked, in dispatchFor, as for any step: the signature is in
 	// addition to authorisation, not instead of it. `run_parallel` stays
 	// as the step set it and outside the signature, so a node that
-	// requires signatures ignores it (SPEC 9.6, cmd/halite-node's
+	// requires signatures ignores it (SPEC 9.6, cmd/halostat-node's
 	// schedulingOf): a plan never authorises a job to run beside another.
 	//
 	// The plan is consulted before the step is recorded as dispatching: a
@@ -428,7 +428,7 @@ func (o *orchRunner) dispatchAndWait(c *exec.Context, args *value.Map, sub Submi
 	if err != nil {
 		if c.Ctx.Err() != nil {
 			return states.False(fmt.Sprintf("The hub stopped while this waited for job %s, which the nodes "+
-				"may have finished; `halite-hub jobs show %s` says what came back.", j.JID, j.JID)), nil
+				"may have finished; `halostat-hub jobs show %s` says what came back.", j.JID, j.JID)), nil
 		}
 		return states.False(fmt.Sprintf("Waiting for %s: %v", j.JID, err)), nil
 	}
@@ -617,7 +617,7 @@ func tolerated(args *value.Map) []string {
 // OrchSignatures is the orchestration step set, for callers that need to
 // know what a step may be named without running one.
 //
-// `halite migrate` judged every declaration in a tree against the
+// `halostat migrate` judged every declaration in a tree against the
 // node-side state registry, which does not hold these: an orchestration
 // SLS using `salt.state` — correct, and what SPEC 19.1 keeps Salt's
 // syntax for — was reported as a blocking gap against a step this build

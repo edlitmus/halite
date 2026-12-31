@@ -5,9 +5,9 @@ import (
 	"os"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/render"
-	"github.com/edlitmus/halite/internal/rendersandbox"
-	"github.com/edlitmus/halite/internal/state"
+	"github.com/halostat/halostat/internal/render"
+	"github.com/halostat/halostat/internal/rendersandbox"
+	"github.com/halostat/halostat/internal/state"
 )
 
 // What SPEC 25.4's render sandbox costs, measured against the same tree
@@ -26,7 +26,7 @@ import (
 // recognised by the single environment variable the parent sets.
 
 func TestMain(m *testing.M) {
-	if os.Getenv("HALITE_RENDER_SANDBOX") == "1" {
+	if os.Getenv("HALOSTAT_RENDER_SANDBOX") == "1" {
 		if err := rendersandbox.Serve(os.Stdin, os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, err)
 			os.Exit(1)

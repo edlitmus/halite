@@ -6,8 +6,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `mac_defaults`, driven against the real `defaults(1)`.
@@ -23,7 +23,7 @@ import (
 //
 // # Why it skips without the gate
 //
-// `HALITE_SYSTEM_LIVE=1`, the same switch the hostname and sysctl live
+// `HALOSTAT_SYSTEM_LIVE=1`, the same switch the hostname and sysctl live
 // tests use. It writes to a real preferences store, even if a private
 // corner of one, and `go test ./...` on a Mac somebody is working on
 // should not do that without being asked.
@@ -37,15 +37,15 @@ import (
 
 func macDefaultsLive(t *testing.T) (*exec.Context, string) {
 	t.Helper()
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 to run mac_defaults against the real `defaults`")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 to run mac_defaults against the real `defaults`")
 	}
 	if runtime.GOOS != "darwin" {
 		t.Skipf("mac_defaults is macOS's, and this is %s", runtime.GOOS)
 	}
 	c := realCtx(t)
 	if c.Which("defaults") == "" {
-		t.Fatal("HALITE_SYSTEM_LIVE is set and there is no `defaults`; this is not a Mac")
+		t.Fatal("HALOSTAT_SYSTEM_LIVE is set and there is no `defaults`; this is not a Mac")
 	}
 	domain := fmt.Sprintf("com.halite.selftest.%d", os.Getpid())
 	t.Cleanup(func() {

@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // sudo.present and sudo.absent against recorded visudo answers. The
@@ -23,7 +23,7 @@ import (
 // error" and exit 1 for a bad one, and one "<path>: parsed OK" line per
 // file for `visudo -c`.
 
-const sudoRule = "nobody ALL=(root) NOPASSWD: /nonexistent/halite-unit\n"
+const sudoRule = "nobody ALL=(root) NOPASSWD: /nonexistent/halostat-unit\n"
 
 func sudoStateCall(t *testing.T, c *exec.Context, name string, args *value.Map) states.Result {
 	t.Helper()
@@ -67,7 +67,7 @@ func TestADropInNameSudoWouldSkipIsRefused(t *testing.T) {
 			t.Errorf("%q: %v", name, err)
 		}
 	}
-	if err := sudoCheckDropInName("halite-admins", true); err != nil {
+	if err := sudoCheckDropInName("halostat-admins", true); err != nil {
 		t.Errorf("a plain name was refused: %v", err)
 	}
 	// A name with a dot may still be removed: sudo ignores it, and
@@ -97,13 +97,13 @@ func TestTheIncludeDirIsReadFromBothHostsSudoers(t *testing.T) {
 
 func TestPresentInTestModeChecksTheTextAndWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	c := sudoContext(t, dir, "halite-unit", true)
+	c := sudoContext(t, dir, "halostat-unit", true)
 	c.Test = true
-	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", sudoRule, "dir", dir))
+	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", sudoRule, "dir", dir))
 	if res.Result != nil || !res.HasChanges() {
 		t.Fatalf("test mode = %+v", res)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "halite-unit")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "halostat-unit")); err == nil {
 		t.Error("test mode wrote the drop-in")
 	}
 	ran := c.Runner.(*exec.RecordingRunner).Ran
@@ -114,14 +114,14 @@ func TestPresentInTestModeChecksTheTextAndWritesNothing(t *testing.T) {
 
 func TestPresentRefusesTextVisudoRejectsAndWritesNothing(t *testing.T) {
 	dir := t.TempDir()
-	c := sudoContext(t, dir, "halite-unit", true)
+	c := sudoContext(t, dir, "halostat-unit", true)
 	c.Runner.(*exec.RecordingRunner).Responses["visudo -c -f -"] = exec.Result{
 		Code: 1, Stderr: "stdin:1:30: syntax error\nnobody ALL=(root) NOPASSWD /x\n                             ^\n"}
-	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", "nobody ALL=(root) NOPASSWD /x", "dir", dir))
+	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", "nobody ALL=(root) NOPASSWD /x", "dir", dir))
 	if !res.Failed() || !strings.Contains(res.Comment, "syntax error") {
 		t.Fatalf("result = %+v, want a refusal carrying visudo's words", res)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "halite-unit")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "halostat-unit")); err == nil {
 		t.Error("rejected text was written")
 	}
 }
@@ -138,9 +138,9 @@ func sudoNeedsRoot(t *testing.T) {
 func TestPresentWritesARootOwned0440DropInAndThenLeavesItAlone(t *testing.T) {
 	sudoNeedsRoot(t)
 	dir := t.TempDir()
-	path := filepath.Join(dir, "halite-unit")
-	c := sudoContext(t, dir, "halite-unit", true)
-	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", strings.TrimSuffix(sudoRule, "\n"), "dir", dir))
+	path := filepath.Join(dir, "halostat-unit")
+	c := sudoContext(t, dir, "halostat-unit", true)
+	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", strings.TrimSuffix(sudoRule, "\n"), "dir", dir))
 	if res.Failed() || res.Result == nil || !res.HasChanges() {
 		t.Fatalf("apply = %+v", res)
 	}
@@ -148,8 +148,8 @@ func TestPresentWritesARootOwned0440DropInAndThenLeavesItAlone(t *testing.T) {
 	if err != nil || !existed || string(data) != sudoRule || mode != "root:0:0440" {
 		t.Fatalf("drop-in = %q %s %v %v, want the rule with its newline, root:0:0440", data, mode, existed, err)
 	}
-	again := sudoStateCall(t, sudoContext(t, dir, "halite-unit", true), "sudo.present",
-		value.MapOf("name", "halite-unit", "contents", sudoRule, "dir", dir))
+	again := sudoStateCall(t, sudoContext(t, dir, "halostat-unit", true), "sudo.present",
+		value.MapOf("name", "halostat-unit", "contents", sudoRule, "dir", dir))
 	if again.Result == nil || !*again.Result || again.HasChanges() {
 		t.Errorf("a second run = %+v, want success with no change", again)
 	}
@@ -160,12 +160,12 @@ func TestPresentWritesARootOwned0440DropInAndThenLeavesItAlone(t *testing.T) {
 func TestPresentTakesTheDropInBackOutWhenVisudoDoesNotReadIt(t *testing.T) {
 	sudoNeedsRoot(t)
 	dir := t.TempDir()
-	c := sudoContext(t, dir, "halite-unit", false)
-	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", sudoRule, "dir", dir))
+	c := sudoContext(t, dir, "halostat-unit", false)
+	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", sudoRule, "dir", dir))
 	if !res.Failed() || !strings.Contains(res.Comment, "did not list it") {
 		t.Fatalf("result = %+v, want a failure saying sudo does not read it", res)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "halite-unit")); err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "halostat-unit")); err == nil {
 		t.Error("the drop-in was left behind")
 	}
 }
@@ -173,17 +173,17 @@ func TestPresentTakesTheDropInBackOutWhenVisudoDoesNotReadIt(t *testing.T) {
 func TestPresentPutsThePreviousTextBackWhenThePolicyFails(t *testing.T) {
 	sudoNeedsRoot(t)
 	dir := t.TempDir()
-	path := filepath.Join(dir, "halite-unit")
+	path := filepath.Join(dir, "halostat-unit")
 	if err := sudoWriteDropIn(path, []byte(sudoRule)); err != nil {
 		t.Fatal(err)
 	}
-	c := sudoContext(t, dir, "halite-unit", true)
+	c := sudoContext(t, dir, "halostat-unit", true)
 	rec := c.Runner.(*exec.RecordingRunner)
 	// The policy passes before the write and fails, about another file,
 	// after it. A recorder answers by command line alone, so the two
 	// `visudo -c` calls are told apart by order here.
 	calls := 0
-	listing := filepath.Join(dir, "halite-unit") + ": parsed OK\n"
+	listing := filepath.Join(dir, "halostat-unit") + ": parsed OK\n"
 	c.Runner = runnerFor(func(cmd exec.Command) (exec.Result, error) {
 		if cmd.String() == "visudo -c" {
 			calls++
@@ -193,7 +193,7 @@ func TestPresentPutsThePreviousTextBackWhenThePolicyFails(t *testing.T) {
 		}
 		return rec.Run(context.Background(), cmd)
 	})
-	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", "Defaults:nobody !lecture\n", "dir", dir))
+	res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", "Defaults:nobody !lecture\n", "dir", dir))
 	if !res.Failed() || !strings.Contains(res.Comment, "taken back out") {
 		t.Fatalf("result = %+v", res)
 	}
@@ -216,7 +216,7 @@ func TestPresentStandsWhenThePolicyFailsExactlyAsBeforeForAnotherFile(t *testing
 	runner := "/etc/sudoers.d/runner: bad permissions, should be mode 0440"
 	before := "/etc/sudoers: parsed OK\n/etc/sudoers.d/README: parsed OK\n" + runner
 	after := "/etc/sudoers: parsed OK\n/etc/sudoers.d/README: parsed OK\n" +
-		filepath.Join(dir, "halite-unit") + ": parsed OK\n" + runner
+		filepath.Join(dir, "halostat-unit") + ": parsed OK\n" + runner
 	worse := after + "\n/etc/sudoers.d/zz: bad permissions, should be mode 0440"
 	for label, tc := range map[string]struct {
 		afterSaid string
@@ -226,7 +226,7 @@ func TestPresentStandsWhenThePolicyFailsExactlyAsBeforeForAnotherFile(t *testing
 		"a new complaint as well":                 {worse, false},
 	} {
 		calls := 0
-		c := sudoContext(t, dir, "halite-unit", true)
+		c := sudoContext(t, dir, "halostat-unit", true)
 		rec := c.Runner.(*exec.RecordingRunner)
 		c.Runner = runnerFor(func(cmd exec.Command) (exec.Result, error) {
 			if cmd.String() == "visudo -c" {
@@ -238,8 +238,8 @@ func TestPresentStandsWhenThePolicyFailsExactlyAsBeforeForAnotherFile(t *testing
 			}
 			return rec.Run(context.Background(), cmd)
 		})
-		res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halite-unit", "contents", sudoRule, "dir", dir))
-		_, statErr := os.Stat(filepath.Join(dir, "halite-unit"))
+		res := sudoStateCall(t, c, "sudo.present", value.MapOf("name", "halostat-unit", "contents", sudoRule, "dir", dir))
+		_, statErr := os.Stat(filepath.Join(dir, "halostat-unit"))
 		if tc.stands {
 			if res.Failed() || !res.HasChanges() || len(res.Warnings) == 0 || statErr != nil {
 				t.Errorf("%s: %+v (file: %v), want the write to stand with a warning", label, res, statErr)
@@ -247,19 +247,19 @@ func TestPresentStandsWhenThePolicyFailsExactlyAsBeforeForAnotherFile(t *testing
 		} else if !res.Failed() || statErr == nil {
 			t.Errorf("%s: %+v (file: %v), want it taken back out", label, res, statErr)
 		}
-		_ = os.Remove(filepath.Join(dir, "halite-unit"))
+		_ = os.Remove(filepath.Join(dir, "halostat-unit"))
 	}
 }
 
 func TestAbsentRemovesTheDropInAndIsThenSatisfied(t *testing.T) {
 	dir := t.TempDir()
-	path := filepath.Join(dir, "halite-unit")
+	path := filepath.Join(dir, "halostat-unit")
 	if err := os.WriteFile(path, []byte(sudoRule), 0o440); err != nil {
 		t.Fatal(err)
 	}
-	c := sudoContext(t, dir, "halite-unit", true)
+	c := sudoContext(t, dir, "halostat-unit", true)
 	c.Test = true
-	res := sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halite-unit", "dir", dir))
+	res := sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halostat-unit", "dir", dir))
 	if res.Result != nil || !res.HasChanges() {
 		t.Fatalf("test mode = %+v", res)
 	}
@@ -267,13 +267,13 @@ func TestAbsentRemovesTheDropInAndIsThenSatisfied(t *testing.T) {
 		t.Fatal("test mode removed the drop-in")
 	}
 	c.Test = false
-	if res = sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halite-unit", "dir", dir)); !res.HasChanges() || res.Failed() {
+	if res = sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halostat-unit", "dir", dir)); !res.HasChanges() || res.Failed() {
 		t.Fatalf("apply = %+v", res)
 	}
 	if _, err := os.Stat(path); err == nil {
 		t.Fatal("the drop-in is still there")
 	}
-	if res = sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halite-unit", "dir", dir)); res.HasChanges() || res.Failed() {
+	if res = sudoStateCall(t, c, "sudo.absent", value.MapOf("name", "halostat-unit", "dir", dir)); res.HasChanges() || res.Failed() {
 		t.Errorf("a second run = %+v", res)
 	}
 }

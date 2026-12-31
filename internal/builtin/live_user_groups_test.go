@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `user.present`'s `groups`, on a real machine, on every platform that
@@ -41,11 +41,11 @@ import (
 // # What it touches
 //
 // An account `halug<pid>` and three groups `halug<pid>a`..`c`, removed in
-// a cleanup whether the body passed or not. Root and `HALITE_SYSTEM_LIVE=1`.
+// a cleanup whether the body passed or not. Root and `HALOSTAT_SYSTEM_LIVE=1`.
 
 func TestLiveUserGroupsAreKeptOrRemovedAsAsked(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates an account")
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("`user.present` groups here are the unix ones")
@@ -94,7 +94,7 @@ func TestLiveUserGroupsAreKeptOrRemovedAsAsked(t *testing.T) {
 			gs[i] = g
 		}
 		return value.MapOf("name", account, "shell", shell, "groups", gs,
-			"home", "/tmp/"+account, "createhome", false, "fullname", "halite groups test")
+			"home", "/tmp/"+account, "createhome", false, "fullname", "halostat groups test")
 	}
 
 	for _, g := range []string{ga, gb, gc} {

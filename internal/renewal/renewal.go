@@ -3,8 +3,8 @@
 // old key kept aside, and the loop that decides when.
 //
 // Two programs hold such an identity. A node renews its own from
-// `halite-node connect`; a relay holds one for its upstream, in
-// `relay_pki_dir`, and runs `halite-hub serve`, which renewed nothing, so
+// `halostat-node connect`; a relay holds one for its upstream, in
+// `relay_pki_dir`, and runs `halostat-hub serve`, which renewed nothing, so
 // every relay stopped authenticating upstream 90 days after it enrolled
 // (DIVERGENCE 5.263). The sequence lives here rather than in either
 // command so that the two cannot drift apart: the order of the writes,
@@ -22,9 +22,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/edlitmus/halite/internal/atomicfile"
-	"github.com/edlitmus/halite/internal/pki"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/pki"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // Renewed is what a successful renewal produced.
@@ -328,7 +328,7 @@ func Loop(ctx context.Context, whose string,
 					// what only a wrong clock can deliver.
 					warn(fmt.Sprintf("%s certificate has expired, and renewal presents the certificate it renews, "+
 						"so it will keep failing unless a wrong clock is the cause; "+
-						"it is replaced by enrolling again (`halite-hub keys delete` on the hub, then `enroll --force`)", whose),
+						"it is replaced by enrolling again (`halostat-hub keys delete` on the hub, then `enroll --force`)", whose),
 						"component", "pki", "expired", cert.NotAfter.UTC().Format(time.RFC3339),
 						"next_check", every.String(), "error", err.Error())
 				} else {

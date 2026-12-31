@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/chaos"
+	"github.com/halostat/halostat/internal/chaos"
 )
 
 // SPEC 31's chaos layer: the event bus at its retention limit.
@@ -43,7 +43,7 @@ func TestChaosEventBusAtRetentionLimit(t *testing.T) {
 	var first, last string
 	for i := 0; i < appends; i++ {
 		offset, err := bus.Append(&Event{
-			Tag:  "halite/chaos/full",
+			Tag:  "halostat/chaos/full",
 			Data: map[string]any{"n": i, "pad": strings.Repeat("x", 64)},
 		})
 		if err != nil {
@@ -174,7 +174,7 @@ func TestChaosEventBusRetentionKeepsTheSegmentInHand(t *testing.T) {
 
 	for i := 0; i < 200; i++ {
 		if _, err := bus.Append(&Event{
-			Tag:  "halite/chaos/old",
+			Tag:  "halostat/chaos/old",
 			Data: map[string]any{"n": i, "pad": strings.Repeat("y", 64)},
 		}); err != nil {
 			t.Fatal(err)
@@ -194,17 +194,17 @@ func TestChaosEventBusRetentionKeepsTheSegmentInHand(t *testing.T) {
 		t.Errorf("retention left %d segments, want the one being written; removed %d",
 			len(segments), removed)
 	}
-	if _, err := bus.Append(&Event{Tag: "halite/chaos/after", Data: map[string]any{"n": -1}}); err != nil {
+	if _, err := bus.Append(&Event{Tag: "halostat/chaos/after", Data: map[string]any{"n": -1}}); err != nil {
 		t.Errorf("appending after retention removed everything failed: %v", err)
 	}
-	got, _, err := bus.Read(Earliest, []string{"halite/chaos/after"}, 10)
+	got, _, err := bus.Read(Earliest, []string{"halostat/chaos/after"}, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(got) != 1 {
 		t.Errorf("%d events after a full prune, want the one just appended", len(got))
 	}
-	if len(got) == 1 && fmt.Sprint(got[0].Tag) != "halite/chaos/after" {
+	if len(got) == 1 && fmt.Sprint(got[0].Tag) != "halostat/chaos/after" {
 		t.Errorf("read back %q", got[0].Tag)
 	}
 }

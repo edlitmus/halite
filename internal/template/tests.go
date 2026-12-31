@@ -10,8 +10,8 @@ import (
 	"context"
 	"time"
 
-	"github.com/edlitmus/halite/internal/regexcompat"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/regexcompat"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // TestFunc is one `is` test. SPEC section 10.2.5 lists the set.

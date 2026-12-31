@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/ext"
+	"github.com/halostat/halostat/ext"
 )
 
 // fakeCaller scripts a signer extension's answers, the way

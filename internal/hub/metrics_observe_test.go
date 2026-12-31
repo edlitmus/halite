@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/edlitmus/halite/internal/keystore"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/keystore"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // A node's beacon queue is bounded, and SPEC 16.3 has it report what it
@@ -37,15 +37,15 @@ func TestBeaconOverflowIsCountedByHowMuchWasLost(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `halite_beacon_dropped_total{beacon="diskusage"} 40`) {
+	if !strings.Contains(out, `halostat_beacon_dropped_total{beacon="diskusage"} 40`) {
 		t.Errorf("the overflow was not counted by what it lost:\n%s",
-			section(out, "halite_beacon"))
+			section(out, "halostat_beacon"))
 	}
 	// And the event itself is still counted as an event, because it is
 	// one: the counters answer different questions.
-	if !strings.Contains(out, `halite_beacon_events_total{beacon="diskusage"} 1`) {
+	if !strings.Contains(out, `halostat_beacon_events_total{beacon="diskusage"} 1`) {
 		t.Errorf("the overflow event was not counted as an event:\n%s",
-			section(out, "halite_beacon"))
+			section(out, "halostat_beacon"))
 	}
 }
 
@@ -64,9 +64,9 @@ func TestAnOverflowWithNoCountIsStillOne(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(out, `halite_beacon_dropped_total{beacon="inotify"} 1`) {
+	if !strings.Contains(out, `halostat_beacon_dropped_total{beacon="inotify"} 1`) {
 		t.Errorf("an overflow with no count was not counted:\n%s",
-			section(out, "halite_beacon_dropped"))
+			section(out, "halostat_beacon_dropped"))
 	}
 }
 
@@ -86,8 +86,8 @@ func TestAnOrdinaryBeaconEventIsNotADrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out, `halite_beacon_dropped_total{beacon="diskusage"}`) {
-		t.Errorf("a reading was counted as a drop:\n%s", section(out, "halite_beacon"))
+	if strings.Contains(out, `halostat_beacon_dropped_total{beacon="diskusage"}`) {
+		t.Errorf("a reading was counted as a drop:\n%s", section(out, "halostat_beacon"))
 	}
 }
 
@@ -102,13 +102,13 @@ func TestTheHubTimesItsOwnRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`halite_hub_requests_total{route="/v1/enroll",code="200"}`,
-		`halite_hub_request_duration_seconds_count{route="/v1/enroll"}`,
-		`halite_hub_enrollments_total{result="issued"} 1`,
+		`halostat_hub_requests_total{route="/v1/enroll",code="200"}`,
+		`halostat_hub_request_duration_seconds_count{route="/v1/enroll"}`,
+		`halostat_hub_enrollments_total{result="issued"} 1`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the exposition is missing %q:\n%s", want,
-				section(out, "halite_hub_request")+"\n"+section(out, "halite_hub_enrollments"))
+				section(out, "halostat_hub_request")+"\n"+section(out, "halostat_hub_enrollments"))
 		}
 	}
 }
@@ -187,13 +187,13 @@ func TestTheFileServerStillCountsEveryByteItSends(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "halite_fileserver_bytes_total " + strconv.Itoa(len(body))
+	want := "halostat_fileserver_bytes_total " + strconv.Itoa(len(body))
 	if !strings.Contains(out, want) {
-		t.Errorf("the byte total is not %d:\n%s", len(body), section(out, "halite_fileserver"))
+		t.Errorf("the byte total is not %d:\n%s", len(body), section(out, "halostat_fileserver"))
 	}
 	// And the outer wrapper counted the same request as a request.
-	if !strings.Contains(out, `halite_hub_requests_total{route="/v1/files/{path}",code="200"} 1`) {
-		t.Errorf("the fetch was not counted by route:\n%s", section(out, "halite_hub_requests_total"))
+	if !strings.Contains(out, `halostat_hub_requests_total{route="/v1/files/{path}",code="200"} 1`) {
+		t.Errorf("the fetch was not counted by route:\n%s", section(out, "halostat_hub_requests_total"))
 	}
 }
 

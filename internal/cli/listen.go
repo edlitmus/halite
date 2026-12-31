@@ -20,7 +20,7 @@ import (
 // does not parse -- is what the operator wrote, and stays wrong however
 // often it is retried.
 //
-// Shared by `halite-hub serve` and `halite-api serve`, whose units stop
+// Shared by `halostat-hub serve` and `halostat-api serve`, whose units stop
 // on ExitConfig and restart on 1. It was the hub's own until the API was
 // found exiting 1 for the same three failures under a unit that stopped
 // on 1, so that an API whose address came up late stayed down

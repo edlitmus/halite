@@ -173,7 +173,7 @@ locals {
     # root filesystem of Vultr's image is not chosen by anything here,
     # and nothing had recorded what it is, so the UFS is a block volume
     # of its own: newfs'd at first boot, with soft updates, and mounted
-    # at /var/db/halite, which is where a hub keeps its job cache and
+    # at /var/db/halostat, which is where a hub keeps its job cache and
     # node files. That is also the layout the AWS runs had, a data volume
     # separate from the image. `ufs_journal` adds soft-updates
     # journaling, the variant issue 1054 lists as never run.

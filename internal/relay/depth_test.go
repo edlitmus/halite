@@ -3,8 +3,8 @@ package relay
 import (
 	"testing"
 
-	"github.com/edlitmus/halite/internal/hub"
-	"github.com/edlitmus/halite/internal/transport"
+	"github.com/halostat/halostat/internal/hub"
+	"github.com/halostat/halostat/internal/transport"
 )
 
 // What the upstream says about a relay's depth reaches the relay's own

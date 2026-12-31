@@ -11,8 +11,8 @@ import (
 // Every file docs/metrics.md tells Prometheus to read is one the page
 // also tells the operator how to make.
 //
-// The `halite-nodes` scrape job named `ca_file:
-// /usr/local/etc/prometheus/halite-nodes-ca.crt`, and `cert_file` and
+// The `halostat-nodes` scrape job named `ca_file:
+// /usr/local/etc/prometheus/halostat-nodes-ca.crt`, and `cert_file` and
 // `key_file` beside it, and nothing on the page produced any of the
 // three. An operator copying the job got a scrape pool that would not
 // build, which this page itself says registers no target and silences

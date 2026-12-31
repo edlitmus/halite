@@ -3,9 +3,9 @@ package builtin
 import (
 	"strings"
 
-	hexec "github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/states"
-	"github.com/edlitmus/halite/internal/value"
+	hexec "github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/states"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // The four `firewall` states, driven against a real `ufw`.
@@ -104,7 +104,7 @@ func firewallCases() []liveCase {
 
 	ruleArgs := func(extra ...any) *value.Map {
 		base := []any{
-			"name", "halite conformance " + conformanceFirewallPort,
+			"name", "halostat conformance " + conformanceFirewallPort,
 			"port", conformanceFirewallPort,
 			"protocol", "tcp",
 		}
@@ -208,7 +208,7 @@ func firewallCases() []liveCase {
 		// everything: the state sets the defaults before it enables, so
 		// nothing is ever blocked, not even briefly.
 		Name: "firewall.enabled",
-		Args: value.MapOf("name", "halite conformance", "enabled", true,
+		Args: value.MapOf("name", "halostat conformance", "enabled", true,
 			"incoming", "allow", "outgoing", "allow"),
 		Probe: statusProbe,
 		Setup: func() error {

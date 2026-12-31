@@ -9,7 +9,7 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/edlitmus/halite/internal/exec"
+	"github.com/halostat/halostat/internal/exec"
 )
 
 // The inotify beacon: file notification from the Linux kernel (issue

@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // `group.present`'s `gid`, on a real machine, on every platform with a
@@ -38,11 +38,11 @@ import (
 // # What it touches
 //
 // Two groups `halgid<pid>a` and `b` with gids from an unused block,
-// removed in a cleanup. Root and `HALITE_SYSTEM_LIVE=1`.
+// removed in a cleanup. Root and `HALOSTAT_SYSTEM_LIVE=1`.
 
 func TestLiveGroupGidIsSetAndNeverRenumbered(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" {
-		t.Skip("set HALITE_SYSTEM_LIVE=1 on a machine you can throw away; this creates groups")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" {
+		t.Skip("set HALOSTAT_SYSTEM_LIVE=1 on a machine you can throw away; this creates groups")
 	}
 	if runtime.GOOS == "windows" {
 		t.Skip("a gid is a unix idea")
@@ -139,8 +139,8 @@ func TestLiveGroupGidIsSetAndNeverRenumbered(t *testing.T) {
 // now removes it) so that its shape is on the record for the unit
 // fixture, and then removed.
 func TestLiveMacGroupCreateWithATakenGidLeavesARecord(t *testing.T) {
-	if os.Getenv("HALITE_SYSTEM_LIVE") != "1" || runtime.GOOS != "darwin" || os.Geteuid() != 0 {
-		t.Skip("macOS, root and HALITE_SYSTEM_LIVE=1")
+	if os.Getenv("HALOSTAT_SYSTEM_LIVE") != "1" || runtime.GOOS != "darwin" || os.Geteuid() != 0 {
+		t.Skip("macOS, root and HALOSTAT_SYSTEM_LIVE=1")
 	}
 	c := realCtx(t)
 	name := fmt.Sprintf("halgidrec%d", os.Getpid())

@@ -6,8 +6,8 @@ import (
 	"os/user"
 	"strings"
 
-	"github.com/edlitmus/halite/internal/exec"
-	"github.com/edlitmus/halite/internal/value"
+	"github.com/halostat/halostat/internal/exec"
+	"github.com/halostat/halostat/internal/value"
 )
 
 // Each provider speaks to its package manager through the manager's own
@@ -151,7 +151,7 @@ func (aptProvider) RefreshDB(c *exec.Context) error {
 }
 
 // dnfProvider covers both dnf and yum, whose command surfaces are the same
-// for what halite needs.
+// for what halostat needs.
 type dnfProvider struct{ binary string }
 
 func (p dnfProvider) Name() string { return p.binary + "pkg" }
@@ -470,7 +470,7 @@ var (
 // **Homebrew refuses to run as root**, and the node runs as root. Every
 // command, reading ones included, ends at "Error: Running Homebrew as
 // root is extremely dangerous and no longer supported." -- measured with
-// `sudo halite-node call pkg.list_pkgs` on a Mac with Homebrew 7.0.7
+// `sudo halostat-node call pkg.list_pkgs` on a Mac with Homebrew 7.0.7
 // under /opt/homebrew. Before this, the provider ran brew as whoever ran
 // the node, so on a real node every `pkg` function on macOS failed, and
 // nothing said so: `pkg`'s evidence was earned by apt, pkgng and
