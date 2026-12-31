@@ -46,7 +46,7 @@ name. In outline:
 | **Scale** | The thirteen performance rows of SPEC 30. `make perf` repeats two of them. The simulated-fleet harness `tools/simfleet` has met several hub rows at 20,000 nodes on AWS, and the ledger records each run. The other rows wait on a harness, a soak or the integration matrix | `internal/perf`, `tools/simfleet`, `make perf`, `make simfleet` |
 | **Security** | The dependency graph assertion; `make vuln` | `internal/buildpolicy` |
 | **Reproducibility** | Every binary built twice from different paths; digests compared; the release workflow compares two builders | `make repro`, `release.yml` |
-| **Integration** | A hub-and-nodes matrix across the tier-1 platforms. **Absent**: the last layer with nothing behind it | |
+| **Integration** | One scripted scenario: a hub, the API, three nodes and a real `sshd` as separate processes on one host, through enrollment, pillar and highstate, a beacon to a reactor, orchestration, agentless mode and the API. **Partial**: no containers and no tier-1 matrix yet | `internal/integration`, `internal/specaudit` |
 | **Live** | Tests that drive the real tools as root on real machines | below |
 
 The ledger also states honestly what each layer does *not* establish, such as that
@@ -125,9 +125,8 @@ At the time of writing it passes. The handbook's chapter on
 
 - Tests exist to find out how the code could be wrong; **break the fix on
   purpose** and **capture fixtures from the real tool**.
-- Fourteen layers; the ledger states each one's real state, including the one
-  that is absent (integration) and the ones that are partial (scale,
-  reproducibility).
+- Fourteen layers; the ledger states each one's real state, including the ones
+  that are partial (integration, scale, reproducibility).
 - `TestLive*` need the real tool and skip loudly otherwise; the fleet workflow
   and the lab are where they run.
 - Evidence levels are per module, public, generated, and gate the release.

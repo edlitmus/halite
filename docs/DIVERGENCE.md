@@ -1927,8 +1927,8 @@ section 4.1. What is still uncovered is what needs a hub.
 ### 5.2 The fourteen test layers
 
 Every layer SPEC 31 requires beyond the unit layer of 5.1, and where each
-stands. Nine are present, one of them stronger than specified, three are
-partial, and one is absent. Nothing is unverified any more: the
+stands. Nine are present, one of them stronger than specified, and four are
+partial. None is absent: integration was, until 5.1010. Nothing is unverified any more: the
 reproducibility layer was, and two builders have now agreed on both
 published tags, with the limits stated rather than the question left
 open.
@@ -1936,7 +1936,7 @@ open.
 Six rows have moved since this table was first written, and only two of
 the six moved because something was built. Four said "blocked on phase 2"
 long after phase 2 landed: chaos and upgrade are built, scale is partial,
-and integration is the one that is still absent. The fifth is
+and integration was absent until a one-host scenario was built on 2026-12-31 (5.1010). The fifth is
 reproducibility, which went on saying a second builder had never been
 tried for a month after two of them agreed on a published release
 (5.632). The sixth is the version-comparison differential, which named a
@@ -1953,7 +1953,7 @@ one.
 | Conformance, state modules | **present** and stronger than specified — see 1.4. **150 of the build's 152 state functions have a conformance case**, 97 of them only on a live machine, 2 excused by name and 6 covered only because the harness can express a state that changes nothing. This row said "6 of the 46 state functions", which was stale and also the wrong denominator: 46 is SPEC 15.5's count of core state *modules*. The numbers here are logged by the accounting subtest of `TestFileStatesConformToTestMode`, which fails if a function has neither a case nor an entry in `unconformed` (5.633). |
 | Property | **present** for all five named properties, each checked over generated input rather than a fixed corpus: path containment never escapes a root (`internal/fileserver/property_test.go`, 23000 generated paths plus the symlink cases), the topological sort is stable, requisite resolution terminates, and a requisite genuinely orders its target (`internal/state/property_test.go`, over random requisite graphs including cycles), the YAML parser never panics (`internal/yaml/property_test.go`, 50000 generated documents), and targeting is monotonic under grain addition (`internal/target/property_test.go`, 20000 expression and node pairs). Negation is asserted as the documented exception to monotonicity rather than left implicit. |
 | Fuzz | **present** for three of the eight named targets: the YAML parser and its encoder, the template lexer and parser, and the compound target parser. `make fuzz` runs all seven functions; `make fuzz FUZZTIME=30m` is a campaign. The first run found four defects, listed in 5.3 below. An eighth function, `FuzzCodec` over the render sandbox's value codec, is in the suite but not in `make fuzz`. Still absent: the wire message decoder, the cron parser, the roster parser, and the bridge protocol decoder. This row said those four "belong to phases that have not started". All four of those subsystems ship now, so the gap is a gap rather than a schedule (5.632). |
-| Integration | **absent.** No containerised hub-plus-nodes harness across the tier 1 matrix. The repository has two containers and a virtual machine — the Salt differential image, the Debian container of 5.35, and the ZFS machine of 6.1 — and each is a correctness harness for one subsystem rather than a matrix. This is the last layer with nothing behind it. |
+| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. What it is not is the row: one host, loopback, no containers, no tier 1 matrix, no Windows node. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
 | Scale | **partial.** `internal/perf` carries all thirteen rows of SPEC 30 with what measures each, held to SPEC's own table in both directions. The two rows SPEC measures with a benchmark are measured: the highstate compile of 500 states over 50 SLS files, and the cold pillar compile of 200 pillar SLS. `make perf` runs them and fails if either is over its target; `make perf-bench` is the raw measurement. The eleven rows that need the simulated node harness, a soak, or the integration matrix are still unmeasured, and so is the *cached* half of the pillar row, because no pillar cache exists to measure. See 5.57. |
 | Upgrade | **present.** All three clauses of SPEC 31's row have tests and `internal/specaudit` holds the row to them in both directions, so a fourth clause cannot sit there uncovered. Writing them found a job record that silently dropped every field an older build did not know; the record now carries a schema marker. What is not established is two halite versions actually running against each other. This row said that was because "there has never been a second version"; there have been two since `v0.1.1` on 2026-10-12, and nothing recorded here has run one against the other (5.632). See 4.13. |
 | Chaos | **present.** All eight of SPEC's scenarios are registered in `internal/chaos` with a defined behaviour and a stated limit, each with a test that names it, and a ninth is registered that SPEC does not name: the concurrent-writer shape that three defects in a fortnight all had. `make chaos` runs the layer with `-v`, which is the point of it. Its first run found a reader resuming from a pruned event-bus offset being silently skipped forward. See 5.29. |
@@ -71666,6 +71666,195 @@ configuration directory.
 - The estate's Grafana dashboard still queries `halite_*` names. It was
   being edited during the move and was left alone.
 - The node CPU soak of 5.994.1 restarts from these restarts.
+
+### 5.1009 An agentless target rendered states as itself and pillar as its roster name (2026-12-31)
+
+`halostat-hub ssh` compiles a target's pillar on the hub for the roster
+name, with the roster's grains, and sends the name as the job's node ID.
+The target set its node ID from that, but its `id` grain was the one it
+had collected at startup under the ID it resolved for itself: its
+hostname, on a machine with no configuration. The roster's grains are
+merged *under* the target's own (so a roster saying `os: Debian` cannot
+override a FreeBSD machine's), and so a roster's `id` lost too.
+
+So one state run saw two nodes. A state writing to a path built from
+`grains['id']`, with contents from a pillar compiled from the same grain,
+wrote `agentless1`'s contents to `beastie.edlitmus.info`'s path. Any
+state that used the grain to choose a path, a name or a branch chose for
+the hostname while its pillar was the roster entry's. An enrolled node
+has never had this: its `id` grain is its node ID (`internal/grains`).
+Salt's own agentless mode gives the roster ID too.
+
+**How it was found.** The integration scenario of plan.md item 36 applies the
+same `motd` state to its enrolled nodes and to the agentless target, and
+reads the file back. On beastie the agentless run reported success and
+the read found nothing at `out/agentless1/motd`. The return named the
+path it had written instead, under `out/beastie.edlitmus.info/`.
+
+**The fix.** `runOneshot` sets the `id` grain to the node ID the request
+carries, at the point where it sets the node ID. The roster's other
+grains still merge under the target's as before.
+
+**The test.** `TestAnAgentlessTargetsIDGrainIsTheNodeIDTheHubSent` in
+`cmd/halostat-node` runs a oneshot request in-process for `agentless1`
+on a target whose own ID is `oneshot-test`, with a state that writes a
+file named by `grains['id']` holding a pillar value and a roster grain.
+Before the fix it failed: "the state rendered grains['id'] as the
+target's own ID, oneshot-test, not the node ID agentless1 the hub sent
+and compiled the pillar for". After it, the file is `agentless1` and
+holds the pillar's value and the roster's `role`. The scenario's
+agentless step passed on beastie (FreeBSD 15.2, OpenSSH 10.6p2) and on
+system76-pc (Ubuntu 24.04, OpenSSH 9.6p1) with the fixed binary.
+
+**Not fixed, and not verified.**
+- A roster entry whose `id` grain differs from its name. The hub still
+  compiles pillar with the roster's grains, so `grains['id']` in pillar
+  is the grain and in a state it is now the name. Nothing found such a
+  roster; it is recorded so it is not assumed to agree.
+- A target on another platform than the hub, a jump host, `sudo`. The
+  scenario's target is the hub's own machine, as the current account.
+
+### 5.1010 SPEC 31's integration layer has one scenario behind it (plan.md item 36, step 1, 2026-12-31)
+
+SPEC 31's Integration row asks for a containerised hub and nodes across
+every tier 1 platform, exercising enrollment, highstate, pillar, beacons,
+reactors, orchestration, agentless mode and the API. Until now nothing
+did any of it together, and 5.2 called the layer absent. Step 1, approved
+by the owner on 2026-12-31, is one scripted scenario that runs wherever
+`go test` does.
+
+**What runs.** `TestTheFleetRunsEndToEndAsSeparateProcesses` in
+`internal/integration` builds the three binaries, then starts a hub, the
+API, three nodes and a throwaway `sshd` as separate processes over real
+mTLS on loopback, every port chosen by the kernel and every path under
+one temporary root. Six steps, each a subtest, each asserting the effect
+and not only the call:
+
+1. **Enrollment.** The three nodes enroll at once, the requests are
+   accepted, and each answers `test.ping` and `test.version`.
+2. **Pillar and highstate.** A highstate writes a file whose contents
+   come only from pillar, per node. It is read back *through the node*
+   (`file.read`), and `pillar.get` is checked on one node.
+3. **Beacon to reactor.** The file is changed by hand on n1. The
+   `filechanges` beacon reports it, and a reactor applies the one SLS that
+   owns the file to n1, as `reactor:heal`, a principal the policy allows
+   that SLS and nothing else. The assertion is the file put back, and a
+   `state.apply` job in the cache submitted by `reactor:heal`. It is the
+   self-repairing file of handbook chapter 24.
+4. **Orchestration.** Two steps on two nodes, the second requiring the
+   first and written first in the file. Both must succeed, each on its own
+   node with a state return, in the requisite's order, with the second
+   job's JID after the first's.
+5. **Agentless.** `halostat-hub ssh` against a real `sshd -D` started as
+   the current account on a loopback port, with its own host key,
+   `authorized_keys`, `known_hosts` and configuration, and `ssh_options`
+   pointing ssh at those rather than the account's own. A ping by grain,
+   a `state.apply` whose pillar the hub compiled from the roster's grains,
+   and the file read back over ssh. Without an `sshd` this step alone
+   skips, and both the skip message and the summary at the end of the test
+   say it did not run.
+6. **The API.** `halostat-api serve` with a local account and a
+   self-signed P-384 serving certificate: login, a wrong password refused,
+   `POST /v1/run`, a function outside the account's role refused with
+   403, `GET /v1/jobs` and `GET /v1/jobs/{jid}` with `on_behalf_of`, and
+   the SSE stream, opened first with `from=latest`, delivering the return
+   event of the job this step ran.
+
+It does not rely on the checkout beyond `go build`, and
+`HALOSTAT_INTEGRATION_BIN` names prebuilt binaries instead, so the later
+steps can run it unchanged in an image. The system76-pc run below used
+that path.
+
+**Cold start to first highstate** (SPEC 30: under 15 s including
+enrollment). The test logs the time from the hub process starting to the
+first highstate returning from all three nodes, enrollment included:
+**6.7 s on beastie** (FreeBSD 15.2, amd64; 6.66 to 6.93 s over the nine
+runs that reached it) and **6.3 s on system76-pc** (Ubuntu 24.04, amd64; 6.29 and
+6.31 s). That is one host on loopback with three nodes enrolled
+concurrently and accepted by a polling operator command. It is a figure,
+not SPEC's method, and `internal/perf` keeps the row as waiting on the
+matrix. It is logged, never asserted, because a shared runner's clock
+measures the runner.
+
+**Held to SPEC mechanically.** `TestEveryIntegrationCapabilityHasAStep`
+in `internal/specaudit` reads the list after "exercising" in SPEC 31's
+row and requires, for each capability, a function carrying its
+`integration:` marker on a line of its comment, referenced from a Test
+function in the same file, whose body parses to at least 80 nodes (the
+real steps are 376 to 1,698). Substance is measured per step rather than
+per file as `upgrade_test.go` does, because one file holds every step.
+Broken on purpose, three ways, each failing with the reason:
+- "relays" added to SPEC's row: `SPEC 31's Integration row names
+  "relays" and this audit has no marker for it.`
+- `stepOrchestration`'s body replaced by one `t.Log`: `stepOrchestration
+  claims "orchestration" ... its body parses to 18 node(s), under 80.`
+- `stepAgentless` dropped from the test's step table: `stepAgentless
+  claims "agentless mode" ... no Test function in that file refers to it,
+  so it never runs.`
+
+**The reactor step, broken on purpose.** With the heal role's
+`allow_sls` changed to `other`, the step failed after 60 s: `the reactor
+did not put n1's motd back within 60s of it changing: it holds "changed
+by hand"`, followed by the hub's own lines: the beacon event arrived, and
+`a reaction did not dispatch ... reactor:heal may ask for this but not
+state.apply against "n1": motd is not in the SLS names this role may apply
+(other)`. The first cut printed the hub's last 30 lines there instead, and
+they were a minute of the step's own `file.read` polling, so the refusal
+was invisible. It prints the hub's lines about the beacon and the reactor
+now.
+
+**Gating.** In plain `make test`, as the other binary labs are, not
+behind a variable: a full pass took 30.5 s on beastie, the three builds from a warm cache
+included, and 19.5 s on system76-pc with prebuilt binaries; and a gate that runs
+only when somebody sets something is the gate this project keeps finding
+skipped. So it runs on the Linux, macOS and FreeBSD legs and skips on
+Windows, where there is no hub (SPEC 27.1). No leg runs `go test -v`, so
+a skipped agentless step would read as green. The Linux leg therefore
+installs an `sshd` if the image lacks one and runs the test again
+verbose, failing on any `--- SKIP` and on fewer than seven passes, the
+pattern of the GPG pillar step (5.241). That costs the Linux leg the
+scenario's time a second time.
+
+**What building it found.**
+- 5.1009: an agentless target's `id` grain was its own hostname while the
+  hub compiled its pillar for the roster name. Fixed in the same change,
+  in a commit of its own.
+- `filechanges` with `disable_during_state_run` reported the node's first
+  highstate, which arrived before the beacon's first poll. Chapter 19 says
+  a hub-sent run's own change is not reported. Not diagnosed; issue 1314.
+  The scenario waits two beacon intervals before changing the file, so
+  that this does not decide whether its step passes.
+- Two things about the lab, not the product: `scp` speaks SFTP, so the
+  throwaway `sshd` needs `Subsystem sftp internal-sftp` as every packaged
+  configuration has; and on Ubuntu's umask 002 `t.TempDir` is
+  group-writable, which agentless mode rightly refuses to keep its binary
+  under, so the lab root is made 0700.
+- Two things the policy enforces that the first draft did not expect:
+  `pillar.get` and `file.write` are never granted by a wildcard, and a
+  good login straight after a bad one is answered 429. Both are documented
+  and correct.
+
+**Where it ran.** All six steps passed on beastie (FreeBSD 15.2, OpenSSH
+10.6p2, from source) and on system76-pc (Ubuntu 24.04, kernel 6.18,
+OpenSSH 9.6p1, the account's login shell fish, binaries cross-built on
+beastie). Nothing was left running on either; every process is stopped
+by its handle, never by a name, because beastie runs the real services.
+
+**Not covered, or not verified.**
+- The row itself: no containers, no tier 1 matrix, one host, loopback
+  only, nodes all on the hub's machine. Linux distributions other than
+  Ubuntu, arm64 and FreeBSD 14 are the later steps.
+- Windows nodes are not involved at all.
+- Relays, the WebSocket transport, webhooks, LDAP, OIDC and TOTP, signed
+  jobs and trees, extensions, returners, the scheduler and mine. The API
+  step covers SSE only.
+- Agentless against a target on another machine or platform, through a
+  jump host, or with `sudo`. ssh still reads the account's own
+  `~/.ssh/config`; `ssh_options` overrides only known hosts and the agent.
+- macOS and the FreeBSD virtual machine in CI: they run the scenario
+  inside `make test`, which prints nothing for a test that passes, so
+  only an overall pass is visible there, and whether the agentless step
+  ran on them is not shown.
 
 ## 6. Everything else not started
 

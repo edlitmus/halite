@@ -140,7 +140,7 @@ the module registry) and fails when two things that must agree do not. They are
 the reason a claim in this handbook is a checked claim.`,
 		Packages: []string{
 			"internal/buildpolicy", "internal/specaudit", "internal/docsaudit",
-			"internal/handbook", "internal/chaos", "internal/perf", "internal/saltdiff",
+			"internal/handbook", "internal/chaos", "internal/perf", "internal/integration", "internal/saltdiff",
 		},
 	},
 }
