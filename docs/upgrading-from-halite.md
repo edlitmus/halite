@@ -69,13 +69,24 @@ sed -i 's#/halite#/halostat#g' /etc/halostat/*.yaml
 On FreeBSD the directories are `/usr/local/etc/halite`, `/var/db/halite`,
 `/var/db/halite-node`, `/var/cache/halite`, `/var/cache/halite-node` and
 `/var/log/halite`. The account is renamed with
-`pw usermod halite -l halostat` and `pw groupmod halite -n halostat`, and
+`pw usermod halite -l halostat` and `pw groupmod halite -l halostat`, and
 `sed` takes `-i ''`. Each `halite_*` line of `sysrc -a` has to be set again
 under its `halostat_*` name, and removed:
 
 ```sh
 sysrc -a | grep '^halite_'
 ```
+
+`pw groupmod` takes the new name with `-l`, as `pw usermod` does. With `-n`
+it names the group to change, so `pw groupmod halite -n halostat` looks for
+a group called `halostat` and fails with "unknown group".
+
+**Files that are not YAML.** The `sed` above reads only the `*.yaml` files.
+A `gpg-agent.conf` under the gpg home, a token file named after halite, or
+anything else that holds a path keeps the old one: on the hub the agent's
+`log-file` still named `/var/log/halite/gpg-agent.log`, a directory that
+no longer existed. `grep -rn halite` the whole configuration directory, not
+only its YAML.
 
 **Managed crontabs.** Do this before the first highstate, for each account
 that has one. A job with an `identifier` is found by its marker, and with
@@ -147,6 +158,17 @@ certificate, applied a highstate from both hubs, opened the pillar it had
 cached under the old build with the hub down, and its evidence log verified.
 The crontab edit was run against a stand-in for `crontab`.
 
-**Not run:** FreeBSD, any of section 3 (the pf steps are from reading the
-code and pf's documentation), the API, a relay, a signed tree, an extension
-across the rename, `at`, and more than one node.
+The same evening this guide moved the estate it was written for: a FreeBSD
+15.2 hub with its API and node, two more FreeBSD nodes and the Ubuntu 24.04
+one. Each host kept its directories and its account under the new names.
+The hub kept its CA: its `pki/hub` files hashed the same before and after,
+and its log never said it made a new one. `keys list` showed the same four
+nodes, and every node answered `test.version` from the new hub while the
+other three were still halite. Each then took `state.apply test=True` with
+nothing failed, and `verify-evidence` passed on all four. On the one host
+with pf the old anchor held no rules, so section 3 was a reload with both
+anchors and then with one. That host's managed crontab marker was rewritten
+with the real `crontab`. DIVERGENCE 5.1008.1.
+
+**Not run:** section 3 with rules in the old anchor, a relay, a signed
+tree, an extension across the rename, and `at`.
