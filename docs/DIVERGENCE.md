@@ -71552,7 +71552,7 @@ true".
 - Which earlier merges ran with code legs skipped. Nothing was searched
   for that.
 
-### 5.1007 The project is halostat, and its formats still say halite (2026-12-30)
+### 5.1008 The project is halostat, and its formats still say halite (2026-12-30)
 
 SPEC 33 left the name provisional (question 1) until it was searched for. The
 search found Halite registered in the United States for software
@@ -72540,7 +72540,7 @@ excavation.
 
 | # | Question | Taken as | Where it bites |
 |---|---|---|---|
-| 1 | Project name | **halostat, decided 2026-12-30** (5.1007); until then Halite, unchanged | module path, binary names, `HALITE=1` in the child environment, the `#HALITE_CRON_IDENTIFIER:` marker in managed crontabs |
+| 1 | Project name | **halostat, decided 2026-12-30** (5.1008); until then Halite, unchanged | module path, binary names, `HALITE=1` in the child environment, the `#HALITE_CRON_IDENTIFIER:` marker in managed crontabs |
 | 2 | Compatibility horizon | no date set | the config shim has no removal path |
 | 3 | `cmd.run` default | **follow Salt, decided 2026-09-14**; `cmd_default_shell: false` is the hardened opt-out | the estate had already set the old setting fleet-wide on 2026-09-12 to carry the 54 call sites the migration report flagged, which is a default being overridden by every estate that meets it. The security argument is unchanged and now attaches to the opt-out: a command run through a shell is re-interpreted by it, so converting call sites to `name` plus `args` is what lets an estate take `false`. 5.81 |
 | 4 | Strict undefined | strict, per 10.2.6 | `--permissive` exists as the transition |

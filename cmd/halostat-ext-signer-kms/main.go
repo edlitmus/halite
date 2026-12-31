@@ -91,7 +91,7 @@ import (
 //
 // 3.0.0: renamed from halite-ext-signer-kms. The host names its sandbox limits in
 // HALOSTAT_EXT_* and this build reads only those, so a build from before
-// the rename applies none of them (DIVERGENCE 5.1007).
+// the rename applies none of them (DIVERGENCE 5.1008).
 const Version = "3.0.0"
 
 // callTimeout bounds one call to KMS. A `run` waits on it, so a service

@@ -13,7 +13,7 @@ import (
 // rather than a name: bytes that are signed, hashed, negotiated, or
 // written into something that already exists.
 //
-// They look like leftovers of the rename in DIVERGENCE 5.1007, and
+// They look like leftovers of the rename in DIVERGENCE 5.1008, and
 // "finishing" it here breaks what a build cannot see: every issued
 // certificate loses its identity, every signature stops verifying, and
 // peers of two builds refuse each other at the handshake. Changing one is
@@ -50,7 +50,7 @@ func TestTheFormatIdentifiersKeepTheOldName(t *testing.T) {
 		}
 		if !strings.Contains(string(b), f.literal) {
 			t.Errorf("%s no longer holds %s. It is a format identifier, not the project's name, "+
-				"and changing it breaks %s. See DIVERGENCE 5.1007.", f.file, f.literal, f.breaks)
+				"and changing it breaks %s. See DIVERGENCE 5.1008.", f.file, f.literal, f.breaks)
 		}
 	}
 }

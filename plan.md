@@ -2229,7 +2229,7 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
 
 39. **Decisions that need the owner, not a commit.**
     - ~~**The name** (SPEC 33.1)~~: decided 2026-12-30, Halostat
-      (DIVERGENCE 5.1007).
+      (DIVERGENCE 5.1008).
     - **The compatibility horizon** (SPEC 33.2): the config shim has no
       removal date.
     - **The scope of 1.0:** whether packages, the Windows set (SPEC

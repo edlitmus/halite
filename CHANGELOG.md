@@ -27,7 +27,7 @@ is a pre-release in `release.yml`, so it is marked as one.
   new name, with no fallback. Go code imports `github.com/halostat/halostat`. **Move each host's
   directories before starting the new binaries:** a hub that finds none makes a new CA. Follow
   [Upgrading from halite](docs/upgrading-from-halite.md). Certificates, signatures, stored jobs and
-  evidence keep working, because the identifiers inside them did not change. DIVERGENCE 5.1007.
+  evidence keep working, because the identifiers inside them did not change. DIVERGENCE 5.1008.
 - **The shipped extensions are `halostat-ext-*`, with new major versions.** Rebuild, sign and pin them.
   An extension built before the rename does not see the limits or the denied network that halostat
   sends it.

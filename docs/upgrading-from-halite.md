@@ -1,6 +1,6 @@
 # Upgrading from halite
 
-halostat is halite under its new name (DIVERGENCE 5.1007). The first
+halostat is halite under its new name (DIVERGENCE 5.1008). The first
 halostat release does not read any of the old names: not the paths, the
 service names, the `HALITE_*` variables, the event tags, the metrics, or
 `halite://`. This page moves a host from one to the other. Use it once per
