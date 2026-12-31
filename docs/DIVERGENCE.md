@@ -71482,6 +71482,47 @@ The log line said 763 closed. Both processes were stopped by pid.
   is not found.
 - That this was what held beastie's 250. See above.
 
+### 5.1007 A change too big for a pipe read as documentation and skipped every code leg (2026-12-30)
+
+The "what changed" job in `ci.yml` decides with one line whether a change
+is documentation only: `if echo "$files" | grep -qvE '<pattern>'; then`,
+inside a step that runs under `set -euo pipefail`. 5.706 fixed the
+pattern. The line around it was wrong too.
+
+`grep -q` exits at the first path that is not documentation. When the
+list is longer than a pipe holds, `echo` is still writing, dies of
+SIGPIPE and exits 141, and `pipefail` makes the whole pipeline, and so
+the `if`, false. The step wrote `code=false`, and `build all targets`,
+`race`, `test (freebsd)`, `fips-test`, `reproducible build` and the Salt
+differential were skipped as for a change to the handbook.
+
+**How it was found.** The rename to halostat (PR 1306) changes 1,778
+files. Its checks showed those six jobs as skipping while `test
+(ubuntu-24.04)` ran. The line was run locally under `bash` with `set
+-euo pipefail` on that PR's own file list, 61,589 bytes: `code=false`.
+The first 50 of those paths gave `code=true`. Whether a given list loses
+depends on its size and on timing, so a change of a few dozen files never
+showed it, and nothing recorded how many earlier large changes ran with
+half their legs.
+
+**The fix** gives grep a here-string, `grep -qvE '<pattern>' <<<"$files"`,
+so no writer can be killed by grep leaving early. The same PR 1306 list
+then gives `code=true`.
+
+**The test.** `TestALargeChangeIsStillCode` in `internal/buildpolicy`
+reads the condition line out of `ci.yml` and runs it in `bash` under the
+step's options, on 880,021 bytes of paths whose first is a Go file, and on
+the same paths without it. With the line put back to the pipe it failed
+three times in three runs on beastie: "the step says code=false; want
+true".
+
+**Not verified.**
+- The fix in a GitHub runner. The test runs the line under the local
+  `bash`; the runner's `bash` is GNU bash on Ubuntu as well, but the first
+  proof on a runner is this PR's own run and PR 1306's after a rebase.
+- Which earlier merges ran with code legs skipped. Nothing was searched
+  for that.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

@@ -136,7 +136,13 @@ jobs:
           # so a change to the handbook or a proposal ran all twenty legs
           # (DIVERGENCE 5.706). TestADocumentationChangeRunsOnlyTheDocLegs
           # holds this line.
-          if echo "$files" | grep -qvE '^[^/]*\.md$|^docs/.*\.md$'; then
+          #
+          # A here-string, not `echo "$files" | grep -q`: grep -q exits at
+          # its first match, and when the list is bigger than a pipe holds
+          # echo dies of SIGPIPE, which pipefail turns into a false test.
+          # A 1,778-file change read as documentation and skipped every
+          # code leg that way (DIVERGENCE 5.1007).
+          if grep -qvE '^[^/]*\.md$|^docs/.*\.md$' <<<"$files"; then
             code=true
           else
             code=false
