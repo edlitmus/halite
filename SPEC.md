@@ -3361,7 +3361,9 @@ Recorded rather than resolved, because each needs a decision from someone other 
    knockout search of the USPTO and TMview registers and the package registries was done for the
    new name the same day; it is not legal clearance.
 2. **Compatibility horizon.** How long does the section 28.3 shim live? A date is needed, because a
-   shim without a removal date is permanent.
+   shim without a removal date is permanent. **Partly answered 2026-12-31:** the date is set once
+   post-quantum TLS is available across the tier 1 platforms, and not before. The trigger is decided;
+   the date is still open.
 3. ~~**The `cmd.run` default.**~~ **Answered 2026-09-14: follow Salt.** Section 15.2 inverted
    Salt's shell default, and the inversion broke existing states in a way a migration could not
    absorb — an estate's `cmd.run` call sites are all shell lines, and reading them as program names
@@ -3380,8 +3382,8 @@ Recorded rather than resolved, because each needs a decision from someone other 
 7. **`golang.org/x/sys`.** Section 4.2 admits two modules, `golang.org/x/sys` and
    `golang.org/x/term`. Confirm the `x/sys` exception, or accept
    hand-written syscall bindings per platform and the maintenance that implies.
-8. **The regex gap.** Section 10.4 defers the backtracking engine to phase 6. If the migration report
-   shows a large count, it moves earlier, and that is a scheduling decision informed by data the
-   report produces.
-9. **Windows scope.** Tier 1 includes Windows nodes. Confirm that the Windows module set in section
-   15.3 is the required set, since Windows parity is a substantial fraction of the module work.
+8. ~~**The regex gap.**~~ **Answered 2026-12-31: a 1.0 requirement.** Section 10.4 defers the
+   backtracking engine to phase 6, and it stays there: it is not moved after 1.0, whatever the
+   migration report counts.
+9. ~~**Windows scope.**~~ **Answered 2026-12-31: the section 15.3 Windows set is required for 1.0**,
+   as are the section 27.2 packages.
