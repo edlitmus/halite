@@ -303,7 +303,12 @@ func (c *Config) Int(path string, def int64) int64 {
 	case float64:
 		return int64(t)
 	case string:
-		if n, err := strconv.ParseInt(t, 10, 64); err == nil {
+		// Bit size 0, the width of int, which int64.go holds at 64, so the
+		// value is the same as with 64. What changes is that code scanning
+		// can see int(cfg.Int(...)) at the call sites is exact, and stops
+		// raising go/incorrect-integer-conversion each time a caller moves
+		// (DIVERGENCE 5.690.1).
+		if n, err := strconv.ParseInt(t, 10, 0); err == nil {
 			return n
 		}
 	}
@@ -495,7 +500,7 @@ func typedDefault(s string) any {
 	case "false":
 		return false
 	}
-	if n, err := strconv.ParseInt(s, 10, 64); err == nil {
+	if n, err := strconv.ParseInt(s, 10, 0); err == nil { // bit size 0: see Int
 		return n
 	}
 	if strings.Contains(s, ".") {

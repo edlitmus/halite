@@ -48597,6 +48597,35 @@ architecture.
 a negative value, or with a float `Config.Int` converts out of range. That
 is a question of bounds on configuration, and not of the bit width.
 
+#### 5.690.1 The dismissals were tied to a path, so moving a caller raised them again (2026-12-30)
+
+A dismissed code scanning alert stays dismissed only at its file and line.
+When the debug socket moved from `cmd/halite-hub/debugsock.go` to
+`internal/debugsock` (PR 1299), its two `int(...)` conversions of
+`Config.Int` came back as open alerts 69 and 70. The rename to halostat
+(PR 1306) moves every file under `cmd/`, and its CodeQL check failed on 19
+"new" high alerts. All 19 were this rule, at the `Config.Int` call sites
+this entry already explains.
+
+Dismissing them again would hold only until the next move. The source
+CodeQL traces is `Config.Int`'s `strconv.ParseInt(t, 10, 64)`, a 64-bit
+value narrowed to `int`. `Config.Int`, and `typedDefault` beside it, now
+parse with bit size 0, the width of `int`. That gives the same value on
+every target, because `internal/config` will not compile where `int` is
+not 64 bits. Nothing else changed: `Config.Int` still returns an int64,
+and every caller still converts.
+
+**Shown.** `TestAnIntegerWrittenAsAStringKeepsAll64Bits` reads both ends of
+int64 from quoted strings in a node file. With the bit size set to 32 it
+fails on both, with the default in place of the value.
+
+**Not verified.** That CodeQL closes alerts 69 and 70 and stops raising
+these at the call sites. Its model reads `ParseInt`'s bit size argument
+when it can, but CodeQL was not run here. This PR's own analysis is the
+first evidence, and PR 1306's after a rebase is the second. The five
+template conversions and the YAML one, which do not come from `Config.Int`,
+are unchanged and stay dismissed at paths that do not move.
+
 ### 5.691 `simfleet events` blamed its own pauses on busy posters (2026-11-21)
 
 `TestEventsReachTheReactorAndAreCounted` failed twice more after 5.673:

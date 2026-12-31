@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -464,5 +465,23 @@ gitfs_remotes:
 	remotes, _ := cfg.Get("gitfs_remotes")
 	if list, _ := remotes.([]any); len(list) == 0 || list[0] != "https://deploy:ghp_secret@git.example/tree.git" {
 		t.Errorf("Redacted mutated the configuration: %#v", remotes)
+	}
+}
+
+// Int parses a string with bit size 0, the width of int (5.690.1). That is
+// the same as 64 only because int64.go refuses a 32-bit build; this holds
+// both ends of int64 to it, so a narrower int would show here as a default.
+func TestAnIntegerWrittenAsAStringKeepsAll64Bits(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "node.yaml")
+	write(t, path, "job_queue_depth: \"9223372036854775807\"\nhub_port: \"-9223372036854775808\"\n")
+	cfg, err := Load(Node, LoadOptions{Path: path})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := cfg.Int("job_queue_depth", 1); got != math.MaxInt64 {
+		t.Errorf("job_queue_depth = %d, want %d", got, int64(math.MaxInt64))
+	}
+	if got := cfg.Int("hub_port", 1); got != math.MinInt64 {
+		t.Errorf("hub_port = %d, want %d", got, int64(math.MinInt64))
 	}
 }
