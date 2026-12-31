@@ -105,6 +105,16 @@ func runOneshot(args *cli.Args) int {
 	n := setup(args)
 	if req.NodeID != "" {
 		n.nodeID = req.NodeID
+		// The grains were collected by setup under the ID this machine
+		// resolved for itself, its hostname here. The hub compiled the
+		// pillar for req.NodeID, so a state reading `grains['id']` and
+		// `pillar` saw two different nodes. The `id` grain is the node
+		// ID, as it is on an enrolled node (internal/grains), and the
+		// roster's grains, merged under the target's in
+		// applyOneshotContent, cannot change it. DIVERGENCE 5.1009.
+		if g := n.grainsNow(); g != nil {
+			g.Set("id", req.NodeID)
+		}
 	}
 	if req.Env != "" {
 		n.env, n.pillarEnv = req.Env, req.Env

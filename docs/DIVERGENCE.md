@@ -71667,6 +71667,53 @@ configuration directory.
   being edited during the move and was left alone.
 - The node CPU soak of 5.994.1 restarts from these restarts.
 
+### 5.1009 An agentless target rendered states as itself and pillar as its roster name (2026-12-31)
+
+`halostat-hub ssh` compiles a target's pillar on the hub for the roster
+name, with the roster's grains, and sends the name as the job's node ID.
+The target set its node ID from that, but its `id` grain was the one it
+had collected at startup under the ID it resolved for itself: its
+hostname, on a machine with no configuration. The roster's grains are
+merged *under* the target's own (so a roster saying `os: Debian` cannot
+override a FreeBSD machine's), and so a roster's `id` lost too.
+
+So one state run saw two nodes. A state writing to a path built from
+`grains['id']`, with contents from a pillar compiled from the same grain,
+wrote `agentless1`'s contents to `beastie.edlitmus.info`'s path. Any
+state that used the grain to choose a path, a name or a branch chose for
+the hostname while its pillar was the roster entry's. An enrolled node
+has never had this: its `id` grain is its node ID (`internal/grains`).
+Salt's own agentless mode gives the roster ID too.
+
+**How it was found.** The integration scenario of plan.md item 36 applies the
+same `motd` state to its enrolled nodes and to the agentless target, and
+reads the file back. On beastie the agentless run reported success and
+the read found nothing at `out/agentless1/motd`. The return named the
+path it had written instead, under `out/beastie.edlitmus.info/`.
+
+**The fix.** `runOneshot` sets the `id` grain to the node ID the request
+carries, at the point where it sets the node ID. The roster's other
+grains still merge under the target's as before.
+
+**The test.** `TestAnAgentlessTargetsIDGrainIsTheNodeIDTheHubSent` in
+`cmd/halostat-node` runs a oneshot request in-process for `agentless1`
+on a target whose own ID is `oneshot-test`, with a state that writes a
+file named by `grains['id']` holding a pillar value and a roster grain.
+Before the fix it failed: "the state rendered grains['id'] as the
+target's own ID, oneshot-test, not the node ID agentless1 the hub sent
+and compiled the pillar for". After it, the file is `agentless1` and
+holds the pillar's value and the roster's `role`. The scenario's
+agentless step passed on beastie (FreeBSD 15.2, OpenSSH 10.6p2) and on
+system76-pc (Ubuntu 24.04, OpenSSH 9.6p1) with the fixed binary.
+
+**Not fixed, and not verified.**
+- A roster entry whose `id` grain differs from its name. The hub still
+  compiles pillar with the roster's grains, so `grains['id']` in pillar
+  is the grain and in a state it is now the name. Nothing found such a
+  roster; it is recorded so it is not assumed to agree.
+- A target on another platform than the hub, a jump host, `sudo`. The
+  scenario's target is the hub's own machine, as the current account.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

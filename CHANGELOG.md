@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **An agentless target's `id` grain is its roster name.** `halostat-hub ssh` compiled the target's pillar for the roster name and sent that name as the node ID, but the target kept the `id` grain of its own hostname, and a roster's `id` grain did not override it. A state that built a path, a name or a branch from `grains['id']` acted for the hostname while its pillar was the roster entry's. It is now the node ID, as on an enrolled node; the roster's other grains still merge under what the target reports about itself. DIVERGENCE 5.1009.
 - **halite is now halostat, and nothing reads the old names.** The binaries, services, `rc.conf`
   variables, directories, account, `HALITE_*` variables, event tags, metrics, `X-Halite-*` headers,
   `haliteversion` grains, `halite://` sources, crontab and `at` markers, and the pf anchor all take the
