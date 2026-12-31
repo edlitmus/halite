@@ -2171,6 +2171,13 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       across builds that each ran up to about 125 hours. It kept no node CPU,
       so idle CPU is still measured for hours only. A node that exports
       its own CPU counter and start time records both by running.
+    - **The CPU soak is running, not done (DIVERGENCE 5.1005, 5.1008.1):**
+      every daemon has exported `process_cpu_seconds_total` and
+      `process_start_time_seconds` since 5.1005. The estate's Prometheus
+      began recording them for all four nodes on 2026-12-30, and they
+      restarted again that evening when the fleet moved to halostat
+      e29d5054, so the soak counts from 2026-12-31 04:36 UTC. Nothing has
+      been read from it yet; 5.994.1's 15 days is the comparison.
     - **Never measured:** cold start to first highstate, which needs
       SPEC 31's integration matrix.
     - **The pillar row's cached half:** under 5 ms cached cannot be
@@ -2229,7 +2236,12 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
 
 39. **Decisions that need the owner, not a commit.**
     - ~~**The name** (SPEC 33.1)~~: decided 2026-12-30, Halostat
-      (DIVERGENCE 5.1008).
+      (DIVERGENCE 5.1008). The repository is `halostat/halostat`, and the
+      whole estate (hub, API and four nodes) moved to it the same day by
+      `docs/upgrading-from-halite.md`, its first FreeBSD run (5.1008.1).
+      Left for the next release: the `alias/halostat-release` and
+      `alias/halostat-release-mldsa87` KMS aliases `make release-sign`
+      now asks for.
     - **The compatibility horizon** (SPEC 33.2): the config shim has no
       removal date.
     - **The scope of 1.0:** whether packages, the Windows set (SPEC
@@ -2254,6 +2266,11 @@ Amended 2026-12-30: item 33 is done, and so is the memory half of item
 35's soak (5.994.1). What is left of that order is item 39's decisions,
 then the CPU half of the soak, which needs the node to export a CPU
 counter first.
+
+Amended again the same evening: the counter exists (5.1005) and the CPU
+soak is recording, counted from the fleet's move to halostat (5.1008.1).
+What is left is item 39's four remaining decisions, and reading the soak
+once it has run for days.
 
 **What is left, 2026-11-17.** Every block below this one is done,
 demoted, or waiting on something it names, so this block is the ranked
