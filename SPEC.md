@@ -3015,6 +3015,12 @@ endpoint.
 
 The hub and the API are supported on tier 1 Linux and FreeBSD. Nodes are supported on everything.
 
+Windows stays node-only, decided by the owner on 2026-12-31. Both binaries build for Windows and
+their unit suites run there, but a hub on Windows would have no unprivileged account to own its
+files, no confinement for extensions, no lock on the job cache across processes, no clean stop
+under the service manager, and gpg, gitfs and agentless runs that were never tried there. Supporting
+it is a feature with its own work, not a matter of declaring it.
+
 FreeBSD is tier 1 because it is where this project is developed: it has both CI legs, the unit
 suite and the live suite, and `jail`, `pf`, UFS quotas, `sysrc` and the rc.d scripts are exercised
 against the real tools on a real machine, several of them on no other platform at all. Both legs run
