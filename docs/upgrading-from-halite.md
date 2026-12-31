@@ -146,8 +146,11 @@ change.
 They keep their names: `halite-<version>-<platform>.tar.gz`, attested by
 `edlitmus/halite`. The signing keys are the same keys. `make release-sign`
 now asks KMS for `alias/halostat-release` and
-`alias/halostat-release-mldsa87`, which have to be created beside the old
-aliases before the next release.
+`alias/halostat-release-mldsa87`. Both were created on 2026-12-31 beside
+the old aliases, on the same keys, with `alias/halostat-release-p256` for
+the retired P-256 key. Each public half read through its new alias is
+byte-for-byte the file in `contrib/keys`. The `halite` aliases are still
+there. No signature has been made through the new names yet.
 
 ## What was run, and what was not
 
