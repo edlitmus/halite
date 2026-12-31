@@ -71610,6 +71610,63 @@ target that exists.
 moved; the API; a relay; a signed tree; an extension across the rename;
 the live suites; and `gh attestation verify` after the repository moves.
 
+#### 5.1008.1 The estate moved, and the guide's FreeBSD half had a wrong command (2026-12-30)
+
+`docs/upgrading-from-halite.md` was written from one Linux rehearsal. The
+same evening it moved the estate: beastie (FreeBSD 15.2: hub, API, node),
+mail and r720 (FreeBSD nodes) and system76-pc (Ubuntu 24.04), all from
+halite 4a34a312 to halostat e29d5054, in the guide's order. The tree's
+halite states were taken out of the top file first, and put back renamed
+once every host was moved.
+
+**What failed.** The guide renamed the group on FreeBSD with `pw groupmod
+halite -n halostat`. For `pw`, `-n` names the group to change, and the new
+name is `-l`, as it is for `pw usermod`. So the command looked for a group
+called `halostat` and stopped with "pw: unknown group `halostat'". On
+beastie the user had already been renamed by the line before, which left
+the account `halostat` with its group still `halite` until `pw groupmod
+halite -l halostat` was run by hand. The corrected command then ran on mail
+and r720 unchanged. The guide now says `-l`. Nothing in the code renames a
+group; `internal/builtin/user.go` uses `pw groupmod <g> -m` and `-d`, which
+are right.
+
+**What the guide did not cover.** Its `sed` edits only `*.yaml`. The hub's
+`gpg-agent.conf` sits under the gpg home and named
+`/var/log/halite/gpg-agent.log` as its log file, so after the move the agent
+was started against a directory that no longer existed, until the estate
+tree's copy of the file was applied and the agent restarted. Pillar
+decryption worked throughout. Prometheus's bearer token file, named after
+halite by the operator, needed renaming before the new scrape config would
+load; `promtool check config` said so. The guide now says to grep the whole
+configuration directory.
+
+**What held.**
+- The hub's `pki/hub` (both CA pairs, the retired CA, both hub pairs)
+  hashed the same before and after. Its log never said "created a new
+  enrollment CA", and `keys list` showed the same four nodes with the same
+  fingerprints.
+- Every node answered `test.version` from the new hub while the other three
+  were still halite. That is the mixed-version state the guide claims and
+  had seen with one node.
+- `state.apply test=True` failed nothing on any host (62, 13, 65 and 45
+  states), and `verify-evidence` passed on all four.
+- The estate tree's config copies took the same `/halite` edit as the hosts.
+  `cmp` against each host's live file was identical for all seven files, and
+  the first real highstate after the move changed no node, hub, API, policy
+  or accounts file.
+- On mail, the one host with pf, the `halite` anchor held no rules. Section 3
+  was therefore one reload with both anchors and one with only `halostat`.
+  `firewall.enabled` passed and pf stayed enabled.
+- mail's managed crontab marker was rewritten with the real `crontab`.
+
+**Not verified.**
+- Section 3 with rules in the old anchor.
+- A relay, a signed tree, an extension across the rename, and `at`.
+- The rollback the guide describes.
+- The estate's Grafana dashboard still queries `halite_*` names. It was
+  being edited during the move and was left alone.
+- The node CPU soak of 5.994.1 restarts from these restarts.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
