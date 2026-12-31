@@ -2239,9 +2239,11 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       (DIVERGENCE 5.1008). The repository is `halostat/halostat`, and the
       whole estate (hub, API and four nodes) moved to it the same day by
       `docs/upgrading-from-halite.md`, its first FreeBSD run (5.1008.1).
-      Left for the next release: the `alias/halostat-release` and
-      `alias/halostat-release-mldsa87` KMS aliases `make release-sign`
-      now asks for.
+      The `alias/halostat-release` and `alias/halostat-release-mldsa87`
+      KMS aliases `make release-sign` now asks for were created on
+      2026-12-31, on the same keys as the `halite` ones. Their public
+      halves match `contrib/keys`; the first signature through them is
+      the next release.
     - **The compatibility horizon** (SPEC 33.2): the config shim has no
       removal date.
     - **The scope of 1.0:** whether packages, the Windows set (SPEC
