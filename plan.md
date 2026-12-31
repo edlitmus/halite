@@ -2178,8 +2178,12 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       restarted again that evening when the fleet moved to halostat
       e29d5054, so the soak counts from 2026-12-31 04:36 UTC. Nothing has
       been read from it yet; 5.994.1's 15 days is the comparison.
-    - **Never measured:** cold start to first highstate, which needs
-      SPEC 31's integration matrix.
+    - **A figure, not the row:** cold start to first highstate. The
+      integration scenario logs it on every run, from the hub starting to
+      the first highstate back from three enrolled nodes: 6.7 s on beastie
+      and 6.3 s on system76-pc, against 15 s (DIVERGENCE 5.1010). One
+      host on loopback is not SPEC's method, which is the integration
+      matrix of item 36.
     - **The pillar row's cached half:** under 5 ms cached cannot be
       measured, because no compiled-pillar cache exists. That is a
       feature, and it would also give `halostat_pillar_cache_hits_total`
@@ -2194,8 +2198,16 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
 
 36. **SPEC 31's integration matrix.** A containerized hub and nodes on
     every tier 1 platform, exercising enrollment, highstate, pillar,
-    beacons, reactors, orchestration, agentless mode and the API. It
-    does not exist, and item 35's cold-start row waits on it. Chaos and
+    beacons, reactors, orchestration, agentless mode and the API.
+    **Step 1 is done** (approved 2026-12-31, DIVERGENCE 5.1010):
+    `internal/integration` runs one scenario of a hub, the API, three
+    nodes and a real `sshd` as separate processes on loopback, through
+    every capability the row names, in `make test` on Linux, macOS and
+    FreeBSD; `internal/specaudit` fails if the row names a capability no
+    step exercises. Still to come: the same scenario in containers,
+    across the Linux distributions, arm64 and FreeBSD 14, with Windows
+    nodes on other hosts. Until then item 35's cold-start row has a
+    one-host figure and not a measurement by SPEC's method. Chaos and
     upgrade testing are built. Reproducibility is met by two builders
     from one provider, and nobody outside the project has reproduced a
     digest.

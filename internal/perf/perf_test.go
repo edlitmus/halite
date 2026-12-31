@@ -115,8 +115,13 @@ var targets = []target{
 		Waiting: "a node left running and watched"},
 	{Metric: "Node CPU, idle", Method: bySoak,
 		Waiting: "a node left running and watched"},
+	// internal/integration logs this figure on every run, from the hub
+	// process starting to the first highstate returning from three
+	// enrolled nodes: 6.7 s on beastie and 6.3 s on system76-pc
+	// (DIVERGENCE 5.1010). That is one host on loopback, so it is a
+	// figure and not the row: SPEC's method is the integration matrix.
 	{Metric: "Cold start to first highstate", Method: byIntegration,
-		Waiting: "the integration matrix of SPEC 31, which does not exist"},
+		Waiting: "the containerised matrix of SPEC 31; internal/integration logs a one-host loopback figure"},
 }
 
 // ---- the guards ----

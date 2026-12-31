@@ -147,6 +147,18 @@ runs the benchmarks and checks the two measured rows against their targets. It i
 
 **Files:** ; with tests.
 
+## `internal/integration`
+
+Import path `github.com/halostat/halostat/internal/integration`.
+
+Package integration is step 1 of SPEC 31's Integration layer: one scripted scenario in which a hub, its API, three nodes and a real sshd run as separate processes over real mTLS on loopback, and every capability SPEC 31's Integration row names is driven once and its effect asserted.
+
+What it is not, yet, is the row. SPEC asks for a containerised hub and nodes "across every tier 1 platform"; this is one host, loopback, no containers and no Windows node, and it runs wherever \`go test\` does. The later steps of plan.md item 36 run this same scenario in images and across hosts, which is why nothing here reads the checkout but the build (and HALOSTAT\_INTEGRATION\_BIN skips even that), every port is one the kernel chose, and every path is under one temporary root.
+
+internal/specaudit holds the scenario to SPEC's row: each capability the row names has a step function here carrying an \`integration:\` marker on a line of its comment, the test refers to the step so that it runs, and it is not trivially small. A capability added to the row with no step fails there, and so does a step emptied down to its marker.
+
+**Files:** ; with tests.
+
 ## `internal/saltdiff`
 
 Import path `github.com/halostat/halostat/internal/saltdiff`.
