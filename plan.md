@@ -2157,8 +2157,8 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     and `internal/regexcompat` refuses the constructs by name. This
     estate's migration is finished, so its report may already have no
     blocking items. But the engine is still a deliverable of the row,
-    and other estates need it. SPEC can change instead, and that is a
-    decision for the owner.
+    and other estates need it. The owner decided on 2026-12-31 that it
+    stays a 1.0 requirement (SPEC 33.8), so SPEC does not change instead.
 
 35. **The SPEC 30 rows that are not met.**
     - **Measured for minutes to hours, not soaked (DIVERGENCE 5.993,
@@ -2244,15 +2244,20 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       2026-12-31, on the same keys as the `halite` ones. Their public
       halves match `contrib/keys`; the first signature through them is
       the next release.
-    - **The compatibility horizon** (SPEC 33.2): the config shim has no
-      removal date.
-    - **The scope of 1.0:** whether packages, the Windows set (SPEC
-      33.9) and the regex engine (item 34) stay 1.0 requirements, or
-      SPEC moves them after 1.0.
-    - **`tlsauth=no256ecc`** (#1209): a date for refusing P-256 and
-      Ed25519 keys in TLS.
-    - **Who may publish a release** (#311): a written decision, beside
-      the first release signed through SSO or an assumed role.
+    - ~~**The scope of 1.0**~~: decided 2026-12-31. Packages (SPEC
+      27.2), the Windows set (SPEC 33.9) and the regex engine (item 34)
+      all stay 1.0 requirements. So items 34, 36 and 38 are 1.0 work, not
+      candidates to move.
+    - **The compatibility horizon** (SPEC 33.2), decided 2026-12-31 to be
+      undated for now: the shim's removal date is set once post-quantum
+      TLS is available across the tier 1 platforms. The trigger is
+      decided; the date is not.
+    - **`tlsauth=no256ecc`** (#1209), the same: no date for refusing P-256
+      and Ed25519 keys in TLS until post-quantum TLS is available across
+      the platforms.
+    - ~~**Who may publish a release**~~ (#311): decided 2026-12-31. The
+      owner is the only releaser for now, because the halostat
+      organization has no other members. Revisit when it gains one.
 
 40. **The documents.** The handbook and the generated pages are held to
     the code by audits. This file is not, as its own note says, and its
