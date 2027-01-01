@@ -139,7 +139,8 @@ check)
 	echo "iam roles:";       aws iam list-roles --query 'Roles[?contains(RoleName, `windows-lab`)].RoleName' --output text
 	echo "instance profiles:"; aws iam list-instance-profiles --query 'InstanceProfiles[?contains(InstanceProfileName, `windows-lab`)].InstanceProfileName' --output text
 	echo "buckets:";         aws s3api list-buckets --query 'Buckets[?starts_with(Name, `halostat-windows-lab-`)].Name' --output text
-	echo "tagged (any type):"; aws resourcegroupstaggingapi get-resources --region "$r" --tag-filters Key=Project,Values=halostat-windows-lab --query 'ResourceTagMappingList[].ResourceARN' --output text
+	echo "tagged (any type):"; aws resourcegroupstaggingapi get-resources --region "$r" --tag-filters Key=Project,Values=halostat-windows-lab --query 'ResourceTagMappingList[].ResourceARN' --output text \
+		|| echo "  (this profile may not call tag:GetResources; the lists above are the check)"
 	;;
 *)
 	sed -n '2,13p' "$0" >&2
