@@ -391,6 +391,10 @@ func (e *Engine) poll(in *Instance) {
 		if !e.held(in, ev, now) {
 			continue
 		}
+		if in.OnChangeOnly && first && in.QuietAtStartup {
+			e.remember(in, ev)
+			continue
+		}
 		if in.OnChangeOnly && !e.changed(in, ev) && !(first && in.EmitAtStartup) {
 			continue
 		}

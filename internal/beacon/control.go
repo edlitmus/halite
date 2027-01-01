@@ -42,6 +42,9 @@ func (e *Engine) List() *value.Map {
 		if in.OnChangeOnly {
 			entry.Set("onchangeonly", true)
 		}
+		if in.EmitAtStartup || in.QuietAtStartup {
+			entry.Set("emitatstartup", in.EmitAtStartup)
+		}
 		if in.DisableDuringStateRun {
 			entry.Set("disable_during_state_run", true)
 		}
@@ -213,6 +216,9 @@ func (e *Engine) Snapshot() *value.Map {
 		}
 		if in.OnChangeOnly {
 			items = append(items, value.MapOf("onchangeonly", true))
+		}
+		if in.EmitAtStartup || in.QuietAtStartup {
+			items = append(items, value.MapOf("emitatstartup", in.EmitAtStartup))
 		}
 		if in.DisableDuringStateRun {
 			items = append(items, value.MapOf("disable_during_state_run", true))
