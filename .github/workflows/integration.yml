@@ -1,0 +1,225 @@
+# SPEC 31's integration scenario in every Linux tier 1 distribution, on
+# amd64 and on arm64 (plan.md item 36, step 2; DIVERGENCE 5.1011).
+#
+# ci.yml runs the scenario on the runner's own Ubuntu, amd64. This runs
+# the same test, unchanged, in a container of each distribution SPEC 27.1
+# names for Linux tier 1, on both architectures: twenty-four cells. The
+# programs are built once per architecture with the release's flags, so
+# what differs between cells is the distribution's userland -- its sshd,
+# its ssh and scp, its coreutils and os-release -- and the architecture.
+#
+# The arm64 cells run on GitHub's hosted `ubuntu-24.04-arm` runners. They
+# are the first Linux arm64 jobs this repository has had; ci.yml's macOS
+# leg has run the suite on darwin/arm64 since it was added, and ref-salt1
+# ran a hub by hand, but nothing had run Linux arm64 on every change.
+#
+# # What it does not cover
+#
+# FreeBSD (step 3 of item 36), Windows nodes across hosts (step 4), and
+# anything across a network: every process of a cell is on one
+# container's loopback, and the container runs `--network none` to say
+# so. A container is not a machine either: there is no init system, so no
+# unit file, rc script or service manager is exercised here, and the
+# kernel is the runner's Ubuntu kernel in every cell.
+#
+# # When it runs, and why not on every pull request
+#
+# Measured on its first run (DIVERGENCE 5.1011): the cells took 29 to 66 s
+# each and the two builds 45 and 36 s, about 18 minutes of runner time,
+# 27 job-minutes as they are rounded, and 3 minutes of wall clock. The
+# time is small; the width is not. The organization is on GitHub's free
+# plan, which runs 20 hosted jobs at once, so twenty-six jobs on every
+# pull request would queue ci.yml's own legs behind them. ci.yml already runs
+# this scenario on every pull request, on Ubuntu amd64, and refuses a
+# skip there; what a
+# matrix adds is the answer to "does it behave the same on another
+# distribution or on arm64", and that changes with a much smaller part of
+# the tree than "any code". So, as fleet.yml does for its legs:
+#
+#   - on a push or pull request that touches what differs by distribution
+#     or architecture: the scenario and this harness, agentless mode
+#     (which drives the distribution's ssh, scp and shell), the roster,
+#     grains (which read os-release and the machine), and the toolchain
+#     and vendored module (which change what an arm64 build is);
+#   - nightly, for every other change, which lands on main and is caught
+#     within a day;
+#   - and by hand, with workflow_dispatch, after anything else a person
+#     suspects.
+name: Integration
+
+on:
+  schedule:
+    # 04:30 UTC, half an hour after fleet.yml, so the two do not contend
+    # for the same runners at the same minute.
+    - cron: "30 4 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "internal/integration/**"
+      - "contrib/docker/integration/**"
+      - ".github/workflows/integration.yml"
+      - "internal/sshexec/**"
+      - "internal/roster/**"
+      - "internal/grains/**"
+      - "cmd/halostat-hub/ssh*.go"
+      - "go.mod"
+      - "vendor/**"
+  # The same list: each trigger reads its own.
+  pull_request:
+    paths:
+      - "internal/integration/**"
+      - "contrib/docker/integration/**"
+      - ".github/workflows/integration.yml"
+      - "internal/sshexec/**"
+      - "internal/roster/**"
+      - "internal/grains/**"
+      - "cmd/halostat-hub/ssh*.go"
+      - "go.mod"
+      - "vendor/**"
+
+# As ci.yml, and for its reasons (DIVERGENCE 5.423): a superseded pull
+# request push is cancelled, a push to main never is.
+concurrency:
+  group: integration-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  GOTOOLCHAIN: auto
+
+jobs:
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          # The pin, not go.mod's floor; internal/buildpolicy holds the two equal.
+          go-version: "1.27.5"
+          cache: true
+
+      # `make release` is the release's own build: vendored, offline, cgo
+      # off, -trimpath, stamped. The test binary gets the same
+      # environment; it is the one thing here the release does not ship.
+      - name: the three programs and the test, as the release builds them
+        run: |
+          set -eu
+          make release
+          env CGO_ENABLED=0 GOFLAGS=-mod=vendor GOPROXY=off \
+            go test -c -trimpath -o bin/integration.test ./internal/integration
+          cp contrib/docker/integration/prove.sh bin/
+          file bin/halostat-hub bin/integration.test
+          ls -l bin
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: integration-bin-${{ matrix.arch }}
+          path: bin/
+          retention-days: 1
+          if-no-files-found: error
+
+  scenario:
+    name: scenario (${{ matrix.distro }}, ${{ matrix.arch }})
+    needs: build
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 25
+    strategy:
+      # One distribution failing says nothing about the others, and
+      # cancelling them would throw away the comparison the matrix is for.
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        distro:
+          - ubuntu-22.04
+          - ubuntu-24.04
+          - ubuntu-26.04
+          - debian-12
+          - debian-13
+          - rocky-8
+          - rocky-9
+          - alma-8
+          - alma-9
+          - rhel-8
+          - rhel-9
+          - amazonlinux-2023
+        # Each base is its multi-arch index digest, so the same line serves
+        # both architectures; internal/buildpolicy refuses one that is
+        # not pinned. RHEL is Red Hat's Universal Base Image, which is
+        # freely redistributable and installs from Red Hat's own UBI
+        # repositories, a subset of RHEL's.
+        include:
+          - distro: ubuntu-22.04
+            base: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+          - distro: ubuntu-24.04
+            base: ubuntu:24.04@sha256:541f4bc68ba6724c7bbf055e3f8e9fd1be134f690a5521a22e7904249ed82f09
+          - distro: ubuntu-26.04
+            base: ubuntu:26.04@sha256:a8417def3fc37c2d8cf513fe69ef871d415a45a27847779fae461c5047710edd
+          - distro: debian-12
+            base: debian:12@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
+          - distro: debian-13
+            base: debian:13@sha256:db311a288aef4e4e0a3c2c1de9a948150774c7a16ac449fc117c899faff8902c
+          - distro: rocky-8
+            base: rockylinux/rockylinux:8@sha256:e8a49c5403b687db05d4d67333fa45808fbe74f36e683cec7abb1f7d0f2338c6
+          - distro: rocky-9
+            base: rockylinux/rockylinux:9@sha256:bb5755f96bec05ff26165e779ec843d7167544be9e50770508f307019a6d05c4
+          - distro: alma-8
+            base: almalinux:8@sha256:768bedc30fe0a536adb0a65d2eddb7caad364e514fbddd0ae9e026975f590342
+          - distro: alma-9
+            base: almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047
+          - distro: rhel-8
+            base: registry.access.redhat.com/ubi8/ubi:latest@sha256:4d3ec8c2caa9f3ae0fb31926c6d8791158ffb2ff80adb953ab558d6e1405bf0d
+          - distro: rhel-9
+            base: registry.access.redhat.com/ubi9/ubi:latest@sha256:2d21cd0f4df65ece0483d3c4469887d09070077ebef20efb9f3da67016718096
+          - distro: amazonlinux-2023
+            base: amazonlinux:2023@sha256:e07470f44106801bb05869f234fb902712e1aaf5dc6c55d57bfe0c098caab92c
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: integration-bin-${{ matrix.arch }}
+          path: ${{ runner.temp }}/bin
+
+      # An artifact does not keep the mode bits, and the container's
+      # account is not the runner's, so the programs must be readable and
+      # executable by anybody.
+      - name: the image for ${{ matrix.distro }}
+        env:
+          BASE: ${{ matrix.base }}
+          BIN: ${{ runner.temp }}/bin
+        run: |
+          set -eu
+          chmod 0755 "$BIN"/*
+          docker build --build-arg "BASE=$BASE" -t halostat-integration:cell contrib/docker/integration
+
+      # `--network none`: the scenario is loopback only, and this proves
+      # it rather than assuming it. prove.sh fails the cell on a skip or
+      # on fewer than seven passes, exactly as ci.yml's Linux leg does.
+      - name: the scenario ran, every step, and passed
+        env:
+          BIN: ${{ runner.temp }}/bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=0
+          docker run --rm --network none \
+            -v "$BIN:/opt/halostat:ro" -e HALOSTAT_INTEGRATION_BIN=/opt/halostat \
+            halostat-integration:cell \
+            prove.sh /opt/halostat/integration.test -test.count=1 -test.v -test.timeout=15m \
+              -test.run '^TestTheFleetRunsEndToEndAsSeparateProcesses$' \
+            2>&1 | tee "$RUNNER_TEMP/scenario.txt" || status=$?
+          figure=$(grep -o 'cold start to first highstate: [^ ]*' "$RUNNER_TEMP/scenario.txt" | tail -1 || true)
+          echo "${{ matrix.distro }} ${{ matrix.arch }}: ${figure:-cold start not measured}" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"

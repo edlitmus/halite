@@ -84,6 +84,32 @@ func TestContainerBasesArePinnedByDigest(t *testing.T) {
 			t.Errorf("Makefile: --build-arg BASE=%s is not pinned by digest", m[1])
 		}
 	}
+	// integration.yml gives contrib/docker/integration's BASE from its
+	// matrix, one `base:` per distribution, so those are where the check
+	// above has to look for that file (DIVERGENCE 5.1011).
+	workflows, err := filepath.Glob(filepath.Join(root, ".github", "workflows", "*.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	matrixBases := 0
+	for _, path := range workflows {
+		body, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rel, _ := filepath.Rel(root, path)
+		for _, m := range regexp.MustCompile(`(?m)^\s*base:\s*(\S+)\s*$`).FindAllStringSubmatch(string(body), -1) {
+			refs++
+			matrixBases++
+			if !digest.MatchString(m[1]) {
+				t.Errorf("%s: matrix base %s is not pinned by digest", rel, m[1])
+			}
+		}
+	}
+	if matrixBases < 12 {
+		t.Errorf("found %d matrix `base:` images in the workflows, want integration.yml's twelve; "+
+			"this guard has stopped seeing them", matrixBases)
+	}
 	if refs < 10 {
 		t.Errorf("checked %d image references, expected at least 10; this guard has stopped seeing them", refs)
 	}
