@@ -485,10 +485,17 @@ jobs:
   # platform whose alternative is no coverage at all, it is still the
   # better of the two.
   freebsd:
-    name: test (freebsd)
+    name: ${{ matrix.target }} (freebsd)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
+    # Two VMs side by side rather than one running both: the suite and
+    # the race detector are independent, and in sequence the leg would
+    # be the longest in the file by the sum of the two.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [test, race]
     # Emulation makes the wall time hard to predict, and the default job
     # timeout is six hours. This bounds a hang without pretending to
     # know what a healthy run costs; the number moves once there is a
@@ -587,12 +594,14 @@ jobs:
       # for -- `!=` is native there rather than a 4.0 feature Apple's
       # make predates. This is the one platform where CI runs the target
       # rather than a copy of what it expands to.
-      - name: test
+      # `make race` sets CGO_ENABLED=1 and the Makefile's RACE_TIMEOUT.
+      # Base FreeBSD ships cc, so the detector needs nothing installed.
+      - name: ${{ matrix.target }}
         shell: cpa.sh {0}
         run: |
           set -e
           export PATH="$HOME/toolchain/go/bin:$PATH"
-          make test
+          make ${{ matrix.target }}
 
       # As the Linux leg does, and for its reason (DIVERGENCE 5.1010):
       # `make test` ran the integration scenario, but not verbosely, so a
@@ -601,6 +610,7 @@ jobs:
       # nightly; this is the leg that runs on every change to the code,
       # on the platform that carries most of the estate. 5.1012.
       - name: the integration scenario ran rather than skipped
+        if: matrix.target == 'test'
         shell: cpa.sh {0}
         run: |
           set -e
