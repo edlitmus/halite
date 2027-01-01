@@ -2216,7 +2216,7 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     5.1012): four more cells run it in a virtual machine of FreeBSD 14.5
     and 15.1, on amd64 under KVM and on arm64 translated, and ci.yml's
     FreeBSD leg now fails on a skipped step too. **Step 4 is done**
-    (approved 2027-01-01, DIVERGENCE 5.1015): `contrib/tofu/windows-lab`
+    (approved 2027-01-01, DIVERGENCE 5.1016): `contrib/tofu/windows-lab`
     (`make winlab-up` ... `winlab-down`) raises a Linux hub host and a
     node each on Windows Server 2019, 2022 and 2025, plus a Linux control
     node, on AWS, and every step but agentless passed on all three
@@ -2261,14 +2261,14 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       and Windows Server 2019 and 2025 have no CI at all. They have a lab
       instead: Windows Server 2019, 2022 and 2025 nodes ran the
       integration scenario against a hub on another host on 2027-01-01
-      (5.1015), by hand, and that is still not CI. The unit suite
+      (5.1016), by hand, and that is still not CI. The unit suite
       and the live legs are amd64 only; Linux and FreeBSD arm64 run the
       scenario and nothing more, FreeBSD's translated by QEMU. No Windows
       arm64 host has run anything: Amazon publishes no Windows image for
       arm64.
     - **Windows service:** the node has no SCM service wrapper, so on
       Windows it runs as a foreground process or a scheduled task, which
-      is how the lab runs it (5.1015).
+      is how the lab runs it (5.1016).
     - **Windows parity:** 13 of the 17 pending platform modules are
       Windows. Eleven are to be built; `win_dsc` and `win_lgpo` are
       meant as extensions. The `win_wua` state is missing too. The

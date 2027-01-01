@@ -1,7 +1,7 @@
 # windows-lab: Windows Server nodes joining a hub on another host
 
 The Windows rows of SPEC 31's integration matrix (plan.md item 36, step 4;
-DIVERGENCE 5.1015). The hub and the API are Linux and FreeBSD only (SPEC
+DIVERGENCE 5.1016). The hub and the API are Linux and FreeBSD only (SPEC
 27.1), so a Windows row is real Windows Server nodes joining a hub on a
 separate host over a real network. GitHub's hosted runners cannot reach
 each other, so this is a lab, scripted and repeatable, run by hand once per
@@ -103,6 +103,6 @@ members, and the bucket's grant limited to the endpoint.
 - No Windows service. Both the node and the agent run as scheduled tasks.
 - Agentless mode against Windows. `internal/sshexec` drives its target with
   POSIX `sh`, requires absolute `/` paths, and pushes one binary for every
-  target, so it cannot target a Windows host (DIVERGENCE 5.1015).
+  target, so it cannot target a Windows host (DIVERGENCE 5.1016).
 - amd64 only, one availability zone, no relay, no WebSocket transport.
 - Run by hand, not in CI.

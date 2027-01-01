@@ -7,7 +7,7 @@
 # The step was designed around SSM Run Command, with an instance profile
 # made here. The profile this lab was first run with can do neither: on
 # 2027-01-01 its role was refused ssm:SendCommand, ssm:GetParameter and
-# iam:CreateRole and iam:PassRole (DIVERGENCE 5.1015). So every instance
+# iam:CreateRole and iam:PassRole (DIVERGENCE 5.1016). So every instance
 # runs a small agent from its user data instead. It polls this lab's
 # bucket for `cmd/<name>/<n>`, runs it, and writes `out/<name>/<n>`. The bucket is
 # reached only through the VPC's S3 gateway endpoint, and its policy

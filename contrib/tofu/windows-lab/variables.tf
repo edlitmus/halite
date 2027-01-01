@@ -1,5 +1,5 @@
 variable "region" {
-  description = "The AWS region. The first run (DIVERGENCE 5.1015) was in us-west-2."
+  description = "The AWS region. The first run (DIVERGENCE 5.1016) was in us-west-2."
   type        = string
   default     = "us-west-2"
 }

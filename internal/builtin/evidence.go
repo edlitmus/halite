@@ -198,7 +198,7 @@ var moduleEvidence = map[string]exec.Evidence{
 		"were never passed to chcon. On Windows, on 2027-01-01, a hub on another host drove `file.managed` " +
 		"with `makedirs` and `file.write` under `C:\\` on Windows Server 2019 (10.0.17763), 2022 " +
 		"(10.0.20348) and 2025 (10.0.26100) Datacenter, EC2 t3.medium, as SYSTEM, each file read back " +
-		"by a separate agent on the node (DIVERGENCE 5.1015); ownership, ACLs and `patch` were not " +
+		"by a separate agent on the node (DIVERGENCE 5.1016); ownership, ACLs and `patch` were not " +
 		"exercised there"},
 	"ps": {Level: exec.Hardware, Note: "read and signalled against the real process table " +
 		"on every platform the suite runs, and there are **three** readers rather than " +

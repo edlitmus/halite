@@ -4,7 +4,7 @@
 # IMDSv2, terminated by its own halt, tagged with its volume; the security
 # group open to its own members only; the bucket reachable only through the
 # lab's endpoint. They do not show that AWS accepts the result; the first
-# run did (DIVERGENCE 5.1015).
+# run did (DIVERGENCE 5.1016).
 
 mock_provider "aws" {
   mock_data "aws_ami" {
