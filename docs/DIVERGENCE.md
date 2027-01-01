@@ -72175,6 +72175,45 @@ pull request. ci.yml's `freebsd` leg gains one scenario run, 22 s.
 - Jails. Nothing runs in one.
 - The scenario's own limits from 5.1010 stand.
 
+### 5.1013 CI's FreeBSD VM runs under KVM, and ci.yml said it was emulated (2027-01-01)
+
+ci.yml's `freebsd` job said, in bold, **"It is emulated, not
+accelerated."** GitHub's hosted runners, it went on, expose no
+`/dev/kvm`, so QEMU translates; and that was the reason given for running
+the suite there without the race detector. SPEC 27.1 repeated it as "an
+emulated virtual machine".
+
+It is not true, and was not true on the oldest run checked. The step 3
+cells of 5.1012 listed `/dev/kvm` on the amd64 runner (`crw-rw---- 1
+root kvm`), and `cross-platform-actions`, which asks QEMU for `hvf`,
+then `kvm`, then `tcg`, logged `qemu: invalid accelerator hvf` and
+`qemu: falling back to KVM`; the guest's dmesg says `Hypervisor: Origin
+= "KVMKVMKVM"` and it uses `kvmclock`. ci.yml's own `freebsd` job logs
+the same lines on main on 2026-12-31 (run 53058298647) and on 2026-12-23
+(run 51401960910), the oldest run checked. When the runners gained KVM,
+or whether the sentence was ever measured, is not known.
+
+**The shape.** A prose claim about the environment, written once and
+then used as a reason, that nothing checks. It is the exculpatory kind:
+"it is emulated" explained why the job was slow and why the detector
+was left out, and so closed the question.
+
+**What changed.** The comment in ci.yml now says what the log says, and
+that the detector's reason is weaker than it read; SPEC 27.1 says
+"under KVM"; integration.yml's new FreeBSD job says its amd64 guests run
+under KVM and its arm64 guests are translated, which they are (`qemu:
+invalid accelerator kvm`, on an amd64 host). Nothing else was changed.
+
+**Not done.**
+- Whether the race detector now fits in the FreeBSD leg's time was not
+  measured; the leg still runs the suite without it.
+- The other places that call the FreeBSD VM "emulated" were not swept:
+  fleet.yml's `freebsd` leg (same action, so probably the same, but its
+  log was not read), the handbook's chapter 59, `CLAUDE.md`,
+  `contrib/tofu/README.md`, comments in `internal/job`,
+  `internal/builtin` and `tools/simfleet`, and CHANGELOG entries, which
+  are history.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

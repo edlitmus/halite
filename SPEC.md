@@ -3030,7 +3030,7 @@ reading was checked on FreeBSD, and its writing has been run only on Linux. The 
 about what is tested, not about how many people run it.
 
 Three honest qualifications. **CI covers part of tier 1, not all of it.** The unit suite runs on
-Ubuntu 24.04, on Windows Server 2022 and on FreeBSD 15.1 in an emulated virtual machine, and the
+Ubuntu 24.04, on Windows Server 2022 and on FreeBSD 15.1 in a virtual machine under KVM, and the
 live legs drive the modules on Debian 12, Rocky 9 and Alma 8 in containers, which run on the Ubuntu
 runner's kernel. Every Linux tier 1 distribution, RHEL through its Universal Base Image, runs one
 thing in a container: the integration scenario of section 31, on amd64 and on arm64. That is a
