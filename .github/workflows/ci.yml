@@ -472,18 +472,17 @@ jobs:
   # wrong at least from 2026-12-23: the runner has /dev/kvm, QEMU's log
   # in the VM step says `falling back to KVM` after refusing hvf, and
   # the guest's dmesg says `Hypervisor: Origin = "KVMKVMKVM"` (5.1013).
-  # Only the suite runs here and not the race detector, and the reason
-  # given was the product of emulation and the detector's slowdown. With
-  # the first factor gone that reason is weaker than it read; whether the
-  # detector fits here has not been measured. FreeBSD is also the
-  # platform where the detector *has* been run by hand for a long time.
+  # The race detector runs here too, beside the suite. It was left out
+  # because of emulation and the detector's slowdown; with the first
+  # gone it was measured on 2027-01-01 (5.1016): `make race` took 24.5
+  # minutes against the suite's 13, its slowest package 716s against
+  # RACE_TIMEOUT's 20 minutes, in a VM of its own, so the leg's wall
+  # time is the longer of the two rather than their sum.
   #
-  # If this proves too slow to sit in front of every pull request, the
-  # honest change is to move it to a schedule and say so — a nightly
-  # gate is a compromise, and this project's position is that a gate
-  # which runs sometimes is not the same as a gate that runs. For a
-  # platform whose alternative is no coverage at all, it is still the
-  # better of the two.
+  # If it grows too slow to sit in front of every pull request, the
+  # honest change is to move it to a schedule and say so: a nightly
+  # gate is a compromise, and a gate which runs sometimes is not the
+  # same as a gate that runs.
   freebsd:
     name: ${{ matrix.target }} (freebsd)
     needs: changes
@@ -496,10 +495,9 @@ jobs:
       fail-fast: false
       matrix:
         target: [test, race]
-    # Emulation makes the wall time hard to predict, and the default job
-    # timeout is six hours. This bounds a hang without pretending to
-    # know what a healthy run costs; the number moves once there is a
-    # measurement behind it.
+    # The default job timeout is six hours. This bounds a hang: the
+    # suite takes about 13 minutes here and the race detector about 25
+    # (5.1016).
     timeout-minutes: 60
     steps:
       # Without the token. checkout v7 keeps it by default, in
