@@ -22,6 +22,11 @@ func TestWhatCountsAsNoHubAnswering(t *testing.T) {
 		{"hub failing to compile", &StatusError{Status: 500}, false},
 		{"rate limited", &StatusError{Status: 429}, false},
 		{"balancer with no hub", &StatusError{Status: 503}, true},
+		// The hub's own 503s: stopping and full are outages a node waits
+		// out from its cache; serving no files is an answer (issue 1297).
+		{"hub stopping", &StatusError{Status: 503, Code: CodeInternal}, true},
+		{"hub full", &StatusError{Status: 503, Code: CodeHubFull}, true},
+		{"hub serves no files", &StatusError{Status: 503, Code: CodeNoFiles}, false},
 		{"cancelled job", fmt.Errorf("x: %w", context.Canceled), false},
 		{"timed out", fmt.Errorf("x: %w", context.DeadlineExceeded), true},
 		{"no such host", &net.DNSError{Err: "no such host", IsNotFound: true}, true},

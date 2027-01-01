@@ -108,6 +108,12 @@ func Unreachable(err error) bool {
 	}
 	var status *StatusError
 	if errors.As(err, &status) {
+		// The hub itself, saying it has no file_roots. Not every 503 with
+		// a code is an answer: a hub stopping or full says 503 too, and
+		// the node is right to carry on from its cache through those.
+		if status.Code == CodeNoFiles {
+			return false
+		}
 		// What a load balancer in front of a stopped hub says. A 500 is
 		// not here: that is the hub, up, failing to compile something,
 		// and an operator needs to see it rather than a stale success.
