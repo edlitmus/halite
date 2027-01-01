@@ -2215,11 +2215,20 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     on a skipped step. **Step 3 is done** (approved 2027-01-01, DIVERGENCE
     5.1012): four more cells run it in a virtual machine of FreeBSD 14.5
     and 15.1, on amd64 under KVM and on arm64 translated, and ci.yml's
-    FreeBSD leg now fails on a skipped step too. Still to come: Windows
-    nodes on other hosts (step 4); nothing yet crosses a host boundary,
-    a container has no init system, and no cell starts a service through
-    rc.d or runs in a jail. Until then item 35's cold-start row has a
-    one-host figure and not a measurement by SPEC's method. Chaos and
+    FreeBSD leg now fails on a skipped step too. **Step 4 is done**
+    (approved 2027-01-01, DIVERGENCE 5.1016): `contrib/tofu/windows-lab`
+    (`make winlab-up` ... `winlab-down`) raises a Linux hub host and a
+    node each on Windows Server 2019, 2022 and 2025, plus a Linux control
+    node, on AWS, and every step but agentless passed on all three
+    Windows releases across the network; a Windows node's cold start to
+    first highstate was 9.0 to 11.5 s. It is a lab run by hand per
+    release, not CI, and it is driven through its own mailbox because the
+    profile may not use SSM. Agentless mode cannot target Windows (issue
+    1321), and the node still has no Windows service. Still open: no
+    cell starts a service through rc.d or runs in a jail, a container
+    has no init system, and the hub in the cross-host run is Linux, not
+    FreeBSD. Item 35's cold-start row has these figures, one network and
+    four nodes, and not a measurement by SPEC's method. Chaos and
     upgrade testing are built. Reproducibility is met by two builders
     from one provider, and nobody outside the project has reproduced a
     digest.
@@ -2249,9 +2258,17 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       22.04 and 26.04, Debian 13, RHEL, Rocky 8, Alma 9 and Amazon Linux
       2023 run nothing else: no unit suite and no live leg. FreeBSD 14
       runs the scenario in a virtual machine (5.1012) and nothing else,
-      and Windows Server 2019 and 2025 have no CI at all. The unit suite
+      and Windows Server 2019 and 2025 have no CI at all. They have a lab
+      instead: Windows Server 2019, 2022 and 2025 nodes ran the
+      integration scenario against a hub on another host on 2027-01-01
+      (5.1016), by hand, and that is still not CI. The unit suite
       and the live legs are amd64 only; Linux and FreeBSD arm64 run the
-      scenario and nothing more, FreeBSD's translated by QEMU.
+      scenario and nothing more, FreeBSD's translated by QEMU. No Windows
+      arm64 host has run anything: Amazon publishes no Windows image for
+      arm64.
+    - **Windows service:** the node has no SCM service wrapper, so on
+      Windows it runs as a foreground process or a scheduled task, which
+      is how the lab runs it (5.1016).
     - **Windows parity:** 13 of the 17 pending platform modules are
       Windows. Eleven are to be built; `win_dsc` and `win_lgpo` are
       meant as extensions. The `win_wua` state is missing too. The

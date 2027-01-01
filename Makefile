@@ -137,6 +137,7 @@ TARGETS = $(TIER12_TARGETS) $(TIER3_TARGETS)
 	fleetcheck fleetcheck-image fleetcheck-rocky9 fleetcheck-alma8 fleetcheck-leap16 dist \
 	release-sign release-verify release-verify-archives release-pubkey release-pubkey-pq release-publish \
 	lab-up lab-down lab-test lab-hosts lab-facts lab-wait lab-ssh lab-distros lab-plan lab-cidr lab-repair \
+	winlab-up winlab-build winlab-wait winlab-run winlab-break winlab-down winlab-check \
 	hooks hooks-off
 
 all: build
@@ -1573,3 +1574,39 @@ lab-test:
 lab-ssh:
 	@test -n "$(DISTRO)" || { echo "usage: make lab-ssh DISTRO=<name>; 'make lab-distros' lists them" >&2; exit 1; }
 	@$(LAB) ssh $(DISTRO)
+
+# The Windows rows of SPEC 31's integration matrix: a Linux hub host, one
+# node each on Windows Server 2019, 2022 and 2025, and a Linux control
+# node, on AWS, driven through the lab's own mailbox rather than SSM or
+# SSH (contrib/tofu/windows-lab/README.md says why). Run by hand once per
+# release, in this order, and always as far as winlab-down: the lab bills
+# until then. Credentials come from AWS_PROFILE.
+#
+#	make winlab-up winlab-build winlab-wait winlab-run winlab-break
+#	make winlab-down winlab-check
+WINLAB = sh contrib/tofu/windows-lab/lab.sh
+
+winlab-up:
+	@$(WINLAB) up
+
+winlab-build: make-supports-bang
+	@$(WINLAB) build
+
+winlab-wait:
+	@$(WINLAB) wait
+
+winlab-run:
+	@$(WINLAB) run
+
+# The scenario with the reaction refused by the hub's policy. It has to
+# fail, and this target fails if it does not.
+winlab-break:
+	@if $(WINLAB) run reactor; then \
+		echo "the run with the reaction refused passed, so the scenario cannot see a refused reaction" >&2; exit 1; \
+	else echo "the broken run failed, as it must; its reason is above"; fi
+
+winlab-down:
+	@$(WINLAB) down
+
+winlab-check:
+	@$(WINLAB) check

@@ -1,0 +1,51 @@
+<powershell>
+# User data for the lab's Windows nodes. It writes the mailbox agent main.tf
+# describes and registers it as a scheduled task that runs as SYSTEM at
+# every start, then starts it. A task rather than this script looping:
+# EC2Launch waits for user data to finish, and a reboot would end it.
+#
+# The dead man's switch is in the agent, against a deadline written once
+# here, rather than `shutdown /t`: a pending shutdown does not survive a
+# reboot, and user data does not run again after one.
+$ErrorActionPreference = 'Stop'
+New-Item -ItemType Directory -Force C:\halostat-lab\agent | Out-Null
+if (-not (Test-Path C:\halostat-lab\agent\deadline.txt)) {
+  (Get-Date).ToUniversalTime().AddMinutes(${ttl_minutes}).ToString('o') | Set-Content C:\halostat-lab\agent\deadline.txt
+}
+$agent = @'
+$ErrorActionPreference = 'Continue'
+$ProgressPreference = 'SilentlyContinue'
+# PowerShell 5.1 on Server 2019 offers TLS 1.0 first, which S3 refuses.
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$base = '${mailbox}'
+$name = '${name}'
+$dir = 'C:\halostat-lab\agent'
+$deadline = [DateTime]::Parse((Get-Content "$dir\deadline.txt"), $null, 'RoundtripKind')
+function Send($key, $file) {
+  Invoke-WebRequest -UseBasicParsing -Method Put -InFile $file -Uri "$base/$key" | Out-Null
+}
+$os = Get-CimInstance Win32_OperatingSystem
+$alive = "booted=$((Get-Date).ToUniversalTime().ToString('o'))`ncaption=$($os.Caption)`nversion=$($os.Version)`nbuild=$($os.BuildNumber)`n"
+[IO.File]::WriteAllText("$dir\alive.txt", $alive)
+while ($true) { try { Send "alive/$name.txt" "$dir\alive.txt"; break } catch { Start-Sleep -Seconds 2 } }
+$n = 1
+if (Test-Path "$dir\seq.txt") { $n = [int](Get-Content "$dir\seq.txt") }
+while ($true) {
+  if ((Get-Date).ToUniversalTime() -gt $deadline) { Stop-Computer -Force }
+  try { Invoke-WebRequest -UseBasicParsing -Uri "$base/cmd/$name/$n.ps1" -OutFile "$dir\$n.ps1" }
+  catch { Start-Sleep -Seconds 1; continue }
+  $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$dir\$n.ps1" 2>&1 | Out-String
+  [IO.File]::WriteAllText("$dir\$n.txt", "exit=$LASTEXITCODE`n$out")
+  for ($try = 0; $try -lt 30; $try++) { try { Send "out/$name/$n.txt" "$dir\$n.txt"; break } catch { Start-Sleep -Seconds 2 } }
+  $n++
+  Set-Content "$dir\seq.txt" $n
+}
+'@
+[IO.File]::WriteAllText('C:\halostat-lab\agent\agent.ps1', $agent)
+$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument '-NoProfile -ExecutionPolicy Bypass -File C:\halostat-lab\agent\agent.ps1'
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$settings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName 'halostat-lab-agent' -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+Start-ScheduledTask -TaskName 'halostat-lab-agent'
+</powershell>
+<persist>false</persist>
