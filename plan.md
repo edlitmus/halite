@@ -2176,8 +2176,12 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       `process_start_time_seconds` since 5.1005. The estate's Prometheus
       began recording them for all four nodes on 2026-12-30, and they
       restarted again that evening when the fleet moved to halostat
-      e29d5054, so the soak counts from 2026-12-31 04:36 UTC. Nothing has
-      been read from it yet; 5.994.1's 15 days is the comparison.
+      e29d5054, so the soak counts from 2026-12-31 04:36 UTC. First read
+      on 2027-01-01 after 37.8 hours (5.1005.1): no restarts, no gaps, and
+      every node's worst hour under 0.11% of one core against 0.5%, flat
+      from the first six hours to the last. The owner chose to read it
+      again at seven days, about 2027-01-07, before calling the row met;
+      5.994.1's 15 days is the comparison.
     - **A figure, not the row:** cold start to first highstate. The
       integration scenario logs it on every run, from the hub starting to
       the first highstate back from three enrolled nodes: 6.7 s on beastie
