@@ -78,6 +78,11 @@ func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 		}
 	}
 
+	settle := pairSettle
+	pairSettle = 30 * time.Second
+	t.Cleanup(func() { pairSettle = settle })
+	var longest time.Duration
+
 	const reissues = 60
 	var done atomic.Bool
 	failed := make(chan string, 1)
@@ -111,7 +116,12 @@ func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 				}
 			}
 		}
-		if _, err := loadPair(certPath, keyPath); err != nil {
+		began := time.Now()
+		_, err := loadPair(certPath, keyPath)
+		if took := time.Since(began); took > longest {
+			longest = took
+		}
+		if err != nil {
 			unloadable++
 			if firstUnloadable == "" {
 				firstUnloadable = err.Error()
@@ -124,6 +134,8 @@ func TestOperatorReissueIsNeverSeenHalfDone(t *testing.T) {
 	default:
 	}
 	t.Logf("%d loads during %d re-issues", loads, reissues)
+	t.Logf("MEASURE longest loadPair: %s", longest)
+	t.Errorf("MEASURE longest loadPair: %s (failing on purpose so the line is printed)", longest)
 	if torn > 0 {
 		t.Errorf("%d reads found a file that was not one whole PEM block, the first %s", torn, firstTorn)
 	}
