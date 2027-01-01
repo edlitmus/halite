@@ -13,22 +13,31 @@
 # leg has run the suite on darwin/arm64 since it was added, and ref-salt1
 # ran a hub by hand, but nothing had run Linux arm64 on every change.
 #
+# FreeBSD 14 and 15 run the same test in a QEMU virtual machine, on
+# amd64 and on arm64: four more cells (step 3, DIVERGENCE 5.1012). The
+# programs for them are cross-compiled with the same flags.
+#
 # # What it does not cover
 #
-# FreeBSD (step 3 of item 36), Windows nodes across hosts (step 4), and
-# anything across a network: every process of a cell is on one
-# container's loopback, and the container runs `--network none` to say
-# so. A container is not a machine either: there is no init system, so no
-# unit file, rc script or service manager is exercised here, and the
-# kernel is the runner's Ubuntu kernel in every cell.
+# Windows nodes across hosts (step 4), and anything across a network:
+# every process of a cell is on one container's or one VM's loopback,
+# and the container runs `--network none` to say so. A container is not
+# a machine either: there is no init system, so no unit file, rc script
+# or service manager is exercised here, and the kernel is the runner's
+# Ubuntu kernel in every Linux cell. The FreeBSD VMs have their own
+# kernel, but the scenario starts its processes itself, so rc.d is not
+# exercised there either, nor is a jail.
 #
 # # When it runs, and why not on every pull request
 #
 # Measured on its first run (DIVERGENCE 5.1011): the cells took 29 to 66 s
 # each and the two builds 45 and 36 s, about 18 minutes of runner time,
 # 27 job-minutes as they are rounded, and 3 minutes of wall clock. The
+# FreeBSD cells added 42 s for each amd64 cell, about 2 minutes for each
+# arm64 one and 45 and 41 s for their builds, 10 job-minutes, and the
+# whole run still took 3 minutes 22 s (5.1012). The
 # time is small; the width is not. The organization is on GitHub's free
-# plan, which runs 20 hosted jobs at once, so twenty-six jobs on every
+# plan, which runs 20 hosted jobs at once, so thirty-two jobs on every
 # pull request would queue ci.yml's own legs behind them. ci.yml already runs
 # this scenario on every pull request, on Ubuntu amd64, and refuses a
 # skip there; what a
@@ -92,17 +101,32 @@ env:
 
 jobs:
   build:
-    name: build (${{ matrix.arch }})
+    name: build (${{ matrix.goos }}, ${{ matrix.arch }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
+        # FreeBSD is cross-compiled on the amd64 runner, with the same
+        # flags: the VM cells then run exactly the bytes a release would
+        # ship for that platform, and no toolchain is installed in a
+        # virtual machine to build them there.
         include:
-          - arch: amd64
+          - goos: linux
+            arch: amd64
             runner: ubuntu-24.04
-          - arch: arm64
+          - goos: linux
+            arch: arm64
             runner: ubuntu-24.04-arm
+          - goos: freebsd
+            arch: amd64
+            runner: ubuntu-24.04
+          - goos: freebsd
+            arch: arm64
+            runner: ubuntu-24.04
+    env:
+      GOOS: ${{ matrix.goos }}
+      GOARCH: ${{ matrix.arch }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
@@ -126,7 +150,7 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: integration-bin-${{ matrix.arch }}
+          name: integration-bin-${{ matrix.goos }}-${{ matrix.arch }}
           path: bin/
           retention-days: 1
           if-no-files-found: error
@@ -189,7 +213,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: integration-bin-${{ matrix.arch }}
+          name: integration-bin-linux-${{ matrix.arch }}
           path: ${{ runner.temp }}/bin
 
       # An artifact does not keep the mode bits, and the container's
@@ -222,4 +246,75 @@ jobs:
             2>&1 | tee "$RUNNER_TEMP/scenario.txt" || status=$?
           figure=$(grep -o 'cold start to first highstate: [^ ]*' "$RUNNER_TEMP/scenario.txt" | tail -1 || true)
           echo "${{ matrix.distro }} ${{ matrix.arch }}: ${figure:-cold start not measured}" | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+
+  # FreeBSD 14 and 15, SPEC 27.1's tier 1 rows for the platform that
+  # carries about 80% of the estate (plan.md item 36, step 3; DIVERGENCE
+  # 5.1012). The newest minor of each that cross-platform-actions v1.6.0
+  # offers, which is what ci.yml's freebsd leg pins for 15.
+  #
+  # In a QEMU virtual machine on the amd64 runner, because there is no
+  # hosted FreeBSD runner; ci.yml's freebsd job says why at more length.
+  # The amd64 guests run under KVM: the runner has /dev/kvm, and QEMU's
+  # log in the VM step says `falling back to KVM` (5.1013). The arm64
+  # guests cannot, on an amd64 host, so they are translated, and on the
+  # first run the test took 70 to 78 s there against 18 s; that is why their cold
+  # start figure is far over SPEC 30's, and it measures QEMU, not
+  # halostat.
+  #
+  # A VM is a whole FreeBSD, kernel included, which a container of a
+  # Linux distribution is not: so this is the one place in the matrix
+  # where the kernel differs by cell. It is still one machine's loopback,
+  # and the account is the image's unprivileged one, so no jail, no rc.d
+  # script and nothing across a network is exercised.
+  freebsd:
+    name: scenario (freebsd-${{ matrix.version }}, ${{ matrix.arch }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ["14.5", "15.1"]
+        arch: [amd64, arm64]
+    steps:
+      # No checkout: the artifact holds the programs, the test and
+      # prove.sh, which is all a cell runs, and the action copies the
+      # work directory into the VM.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: integration-bin-freebsd-${{ matrix.arch }}
+          path: bin
+
+      - name: Start the virtual machine
+        uses: cross-platform-actions/action@e0b9770014ba65d5e0815f15b74031c3a635f641 # v1.6.0
+        with:
+          operating_system: freebsd
+          version: ${{ matrix.version }}
+          architecture: ${{ matrix.arch == 'arm64' && 'arm64' || 'x86-64' }}
+          # The runner's four, rather than the default two: the scenario
+          # is a dozen processes at once, and on the translated arm64
+          # guests every one of them is slow.
+          cpu_count: 4
+          sync_files: runner-to-vm
+
+      # Inside the VM, as its unprivileged account. sshd, ssh, scp and
+      # ssh-keygen are FreeBSD's base system, at /usr/sbin and /usr/bin,
+      # where the lab's findSSHD looks; nothing is installed. The same
+      # prove.sh as the Linux cells: a skip or fewer than seven passes
+      # fails the cell.
+      - name: the scenario ran, every step, and passed
+        shell: cpa.sh {0}
+        run: |
+          set -eu
+          chmod 0755 bin/*
+          freebsd-version -ku
+          status=0
+          env HALOSTAT_INTEGRATION_BIN="$PWD/bin" \
+            sh bin/prove.sh bin/integration.test -test.count=1 -test.v -test.timeout=30m \
+              -test.run '^TestTheFleetRunsEndToEndAsSeparateProcesses$' \
+            >scenario.txt 2>&1 || status=$?
+          cat scenario.txt
+          figure=$(grep -o 'cold start to first highstate: [^ ]*' scenario.txt | tail -1 || true)
+          echo "freebsd-${{ matrix.version }} ${{ matrix.arch }}: ${figure:-cold start not measured}"
           exit "$status"

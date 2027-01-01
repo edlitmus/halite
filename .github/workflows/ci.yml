@@ -592,6 +592,20 @@ jobs:
           export PATH="$HOME/toolchain/go/bin:$PATH"
           make test
 
+      # As the Linux leg does, and for its reason (DIVERGENCE 5.1010):
+      # `make test` ran the integration scenario, but not verbosely, so a
+      # step that skipped would have read as green. integration.yml runs
+      # it on FreeBSD 14 and 15 too, but only when its paths change and
+      # nightly; this is the leg that runs on every change to the code,
+      # on the platform that carries most of the estate. 5.1012.
+      - name: the integration scenario ran rather than skipped
+        shell: cpa.sh {0}
+        run: |
+          set -e
+          export PATH="$HOME/toolchain/go/bin:$PATH"
+          CGO_ENABLED=0 sh contrib/docker/integration/prove.sh go test -count=1 -v -timeout 30m \
+            -run '^TestTheFleetRunsEndToEndAsSeparateProcesses$' ./internal/integration
+
   # The FIPS artifact set is a shipped deliverable, and a restriction
   # that only holds in the build nobody runs locally is a restriction
   # that breaks on the tag. The whole suite, with all cryptography
