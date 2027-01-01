@@ -1953,7 +1953,7 @@ one.
 | Conformance, state modules | **present** and stronger than specified — see 1.4. **150 of the build's 152 state functions have a conformance case**, 97 of them only on a live machine, 2 excused by name and 6 covered only because the harness can express a state that changes nothing. This row said "6 of the 46 state functions", which was stale and also the wrong denominator: 46 is SPEC 15.5's count of core state *modules*. The numbers here are logged by the accounting subtest of `TestFileStatesConformToTestMode`, which fails if a function has neither a case nor an entry in `unconformed` (5.633). |
 | Property | **present** for all five named properties, each checked over generated input rather than a fixed corpus: path containment never escapes a root (`internal/fileserver/property_test.go`, 23000 generated paths plus the symlink cases), the topological sort is stable, requisite resolution terminates, and a requisite genuinely orders its target (`internal/state/property_test.go`, over random requisite graphs including cycles), the YAML parser never panics (`internal/yaml/property_test.go`, 50000 generated documents), and targeting is monotonic under grain addition (`internal/target/property_test.go`, 20000 expression and node pairs). Negation is asserted as the documented exception to monotonicity rather than left implicit. |
 | Fuzz | **present** for three of the eight named targets: the YAML parser and its encoder, the template lexer and parser, and the compound target parser. `make fuzz` runs all seven functions; `make fuzz FUZZTIME=30m` is a campaign. The first run found four defects, listed in 5.3 below. An eighth function, `FuzzCodec` over the render sandbox's value codec, is in the suite but not in `make fuzz`. Still absent: the wire message decoder, the cron parser, the roster parser, and the bridge protocol decoder. This row said those four "belong to phases that have not started". All four of those subsystems ship now, so the gap is a gap rather than a schedule (5.632). |
-| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. What it is not is the row: one host, loopback, no containers, no tier 1 matrix, no Windows node. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
+| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. `integration.yml` runs the same scenario in a container of each of the twelve Linux tier 1 distributions on amd64 and arm64, and every cell fails on a skipped step (5.1011). What it is not is the row: no FreeBSD in the matrix, no Windows node, every process of a run on one loopback, and a container has no init system. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
 | Scale | **partial.** `internal/perf` carries all thirteen rows of SPEC 30 with what measures each, held to SPEC's own table in both directions. The two rows SPEC measures with a benchmark are measured: the highstate compile of 500 states over 50 SLS files, and the cold pillar compile of 200 pillar SLS. `make perf` runs them and fails if either is over its target; `make perf-bench` is the raw measurement. The eleven rows that need the simulated node harness, a soak, or the integration matrix are still unmeasured, and so is the *cached* half of the pillar row, because no pillar cache exists to measure. See 5.57. |
 | Upgrade | **present.** All three clauses of SPEC 31's row have tests and `internal/specaudit` holds the row to them in both directions, so a fourth clause cannot sit there uncovered. Writing them found a job record that silently dropped every field an older build did not know; the record now carries a schema marker. What is not established is two halite versions actually running against each other. This row said that was because "there has never been a second version"; there have been two since `v0.1.1` on 2026-10-12, and nothing recorded here has run one against the other (5.632). See 4.13. |
 | Chaos | **present.** All eight of SPEC's scenarios are registered in `internal/chaos` with a defined behaviour and a stated limit, each with a test that names it, and a ninth is registered that SPEC does not name: the concurrent-writer shape that three defects in a fortnight all had. `make chaos` runs the layer with `-v`, which is the point of it. Its first run found a reader resuming from a pruned event-bus offset being silently skipped forward. See 5.29. |
@@ -71855,6 +71855,154 @@ by its handle, never by a name, because beastie runs the real services.
   inside `make test`, which prints nothing for a test that passes, so
   only an overall pass is visible there, and whether the agentless step
   ran on them is not shown.
+
+### 5.1011 The integration scenario runs in every Linux tier 1 distribution, on amd64 and arm64 (plan.md item 36, step 2, 2027-01-01)
+
+Step 2 of item 36, approved by the owner on 2027-01-01: the scenario of
+5.1010, unchanged, in a container of each Linux distribution SPEC 27.1
+names for tier 1, on both architectures.
+
+**What runs.** `.github/workflows/integration.yml`. A `build` job per
+architecture runs `make release` (vendored, offline, cgo off,
+`-trimpath`, stamped) and `go test -c` of `internal/integration` in the
+same environment, and hands the four files on as an artifact. Each
+`scenario` cell builds `contrib/docker/integration/Dockerfile` on its
+distribution's base, pinned by its multi-arch index digest, and runs
+the test binary in it with `HALOSTAT_INTEGRATION_BIN` pointing at the
+read-only mount. So the programs in every cell of one architecture are
+the same bytes, and what varies is the distribution's userland and the
+architecture.
+
+The image carries what the scenario runs, read from the code rather than
+guessed: `sshd`, `ssh-keygen`, the `ssh` and `scp` that `internal/sshexec`
+executes, the shell and coreutils the agentless target is driven with
+(`mkdir`, `chmod`, `mv`, `cut`, `sha256sum`: every base has them), and an
+ordinary account with a passwd entry, because the agentless step reads
+the account with `os/user` and names it in `sshd`'s `AllowUsers`, and
+`ssh` will not run for a uid with no entry. The scenario needs no root,
+so the container runs as that account. It runs with `--network none`: the
+scenario is loopback only, and a cell that reached the network would
+fail rather than pass.
+
+Twelve distributions, two architectures, twenty-four cells: Ubuntu
+22.04, 24.04 and 26.04; Debian 12 and 13; Rocky 8 and 9; Alma 8 and 9;
+RHEL 8 and 9 through Red Hat's Universal Base Images; Amazon Linux 2023.
+Every tag was checked against its registry on 2027-01-01 before it was
+pinned, `ubuntu:26.04` included, and each index carries both `amd64` and
+`arm64`. The UBI repositories carry `openssh-server` and
+`openssh-clients` for both architectures; checked in their `primary.xml`,
+because UBI is a subset of RHEL and that is not a given.
+
+The arm64 cells run on GitHub's hosted `ubuntu-24.04-arm` runners, the
+first Linux arm64 jobs in this repository's CI. The macOS leg of ci.yml
+has run the suite on darwin/arm64 since it was added, and `ref-salt1`
+ran a hub by hand (5.83, 5.84), so "the first arm64 CI" would be wrong;
+"the first Linux arm64 CI" is right.
+
+**Proving each cell ran.** ci.yml's check from 5.1010 (fail on any
+`--- SKIP`, and on other than seven passes) moved into
+`contrib/docker/integration/prove.sh`, and both ci.yml's Linux leg and
+every cell call it, so the two cannot come to mean different things by
+"ran". Each cell writes its cold start figure to the job summary.
+`TestContainerBasesArePinnedByDigest` in `internal/buildpolicy` now also
+reads every `base:` in the workflows and wants at least twelve; with
+Debian 13's digest removed it failed with `.github/workflows/integration.yml:
+matrix base debian:13 is not pinned by digest`.
+
+**When it runs.** On a push to main or a pull request that touches what
+can differ by distribution or architecture: the scenario and this
+harness, `internal/sshexec`, `internal/roster`, `internal/grains`,
+`cmd/halostat-hub/ssh*.go`, `go.mod` and `vendor/`. Nightly at 04:30 UTC
+for everything else, and by `workflow_dispatch`. ci.yml still runs the
+scenario on every pull request on Ubuntu amd64, so a change that breaks
+the scenario everywhere is caught there; what the matrix adds is the
+distribution and the architecture, and those change with a small part
+of the tree.
+
+**Where it ran.** Every cell passed on its first run, with all seven
+passes and no skip, on 2027-01-01 (Actions run 53114268335, at a
+commit whose workflow, image and test are the ones merged). Cold start to first highstate, from the hub process starting
+to the first highstate returning from all three nodes, enrollment
+included (SPEC 30: under 15 s):
+
+| Distribution | OpenSSH | amd64 | arm64 |
+|---|---|---|---|
+| Ubuntu 22.04.5 | 8.9p1 | 6.087 s | 6.094 s |
+| Ubuntu 24.04.5 | 9.6p1 | 6.087 s | 6.109 s |
+| Ubuntu 26.04.1 | 10.2p1 | 6.144 s | 6.106 s |
+| Debian 12 | 9.2p1 | 6.091 s | 6.112 s |
+| Debian 13 | 10.0p2 | 6.139 s | 6.095 s |
+| Rocky 8.10 | 8.0p1 | 6.139 s | 6.092 s |
+| Rocky 9.9 | 9.9p1 | 6.130 s | 6.147 s |
+| Alma 8.10 | 8.0p1 | 6.095 s | 6.064 s |
+| Alma 9.9 | 9.9p1 | 6.140 s | 6.111 s |
+| RHEL 8.10 (UBI) | 8.0p1 | 6.109 s | 6.071 s |
+| RHEL 9.9 (UBI) | 9.9p1 | 6.085 s | 6.118 s |
+| Amazon Linux 2023.12 | 9.9p1 | 6.111 s | 6.109 s |
+
+The spread is 6.06 to 6.15 s across every distribution and both
+architectures; why it is so flat was not investigated. It is a figure on one loopback, not
+SPEC's method, and nothing here asserts it.
+
+No distribution needed a change to the scenario, and none exposed a
+product defect. OpenSSH from 8.0p1 (EL8) to 10.2p1 (Ubuntu 26.04) ran the
+throwaway `sshd` as an ordinary account with the lab's configuration
+unchanged, and every base had the coreutils the agentless target is
+driven with. No cell could not run.
+
+**Broken on purpose, in CI** (run 53119167842, a temporary commit since
+dropped from the branch). Two cells were narrowed to:
+- Debian 12 with `/usr/sbin/sshd` removed from the image. Both
+  architectures failed: `agentless mode needs a real sshd and this machine
+  has none ... THIS STEP DID NOT RUN`, then from `prove.sh`: `a step of
+  the integration scenario skipped; the reason is above, and a skipped
+  step is not a step that ran` and `the integration scenario reported 6
+  passes and 7 were expected`.
+- Ubuntu 22.04 with `/usr/bin/scp` removed. Both architectures failed in
+  the agentless step: `copying the binary: exec: "scp": executable file
+  not found in $PATH`, then `the integration scenario failed (exit 1)` and
+  `reported 4 passes and 7 were expected`: the four steps before it
+  passed, the test and the step failed, and the API step never started.
+
+That run also showed a property of the matrix worth knowing before
+anybody narrows it: with the `distro` list cut to two, the `include`
+entries for the other ten did not match a row and became cells of their
+own, with no `arch`, and failed. The full list names every distribution
+the `include` does, so this does not arise in the workflow as merged.
+
+The same `prove.sh` was also run by hand on system76-pc (Ubuntu 24.04,
+amd64, not in a container) against binaries cross-built on beastie with
+the release's flags: seven passes, cold start 6.284 s, and with
+`-test.short` it failed with `reported 0 passes and 7 were expected`.
+ci.yml's Linux leg ran the script on this branch and passed, seven
+passes, cold start 6.087 s.
+
+**What it costs.** The first run: cells of 29 to 66 s, builds of 45 and
+36 s, about 18 runner-minutes, 27 job-minutes as GitHub rounds them, and
+3 minutes 14 s of wall clock. The repository is public, and GitHub does
+not bill hosted runners, arm64 included, for public repositories (its
+terms; not checked against an invoice); the constraint is width, 26
+jobs against the free plan's 20 at once, which is why this is not run on
+every pull request.
+
+**Not covered.**
+- FreeBSD 14 and 15 (step 3 of item 36) and Windows nodes on other hosts
+  (step 4).
+- Anything across a network. Every process of a cell is on the
+  container's loopback, so the hub and its nodes never cross a host
+  boundary, and nothing about NAT, DNS, MTU or a firewall between them is
+  exercised.
+- A container is not a machine. There is no init system, so no systemd
+  unit, rc script or service manager is started, and the kernel in every
+  cell is the runner's Ubuntu kernel, not the distribution's. What a cell
+  shows is the distribution's userland running the programs: its sshd,
+  ssh, scp, coreutils and os-release.
+- The programs are built on the runner, not in the distribution, which
+  is how the release builds them; a build inside each distribution is not
+  tried and would not be what anybody runs.
+- The scenario's own limits from 5.1010 stand: no relays, WebSocket,
+  webhooks, LDAP, OIDC, TOTP, signed jobs, extensions, returners,
+  scheduler or mine, and agentless only against the same host.
 
 ## 6. Everything else not started
 

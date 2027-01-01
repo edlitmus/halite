@@ -2204,9 +2204,13 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     nodes and a real `sshd` as separate processes on loopback, through
     every capability the row names, in `make test` on Linux, macOS and
     FreeBSD; `internal/specaudit` fails if the row names a capability no
-    step exercises. Still to come: the same scenario in containers,
-    across the Linux distributions, arm64 and FreeBSD 14, with Windows
-    nodes on other hosts. Until then item 35's cold-start row has a
+    step exercises. **Step 2 is done** (approved 2027-01-01, DIVERGENCE
+    5.1011): `.github/workflows/integration.yml` runs the same scenario,
+    unchanged, in a container of each of the twelve Linux tier 1
+    distributions on amd64 and arm64, twenty-four cells, each failing
+    on a skipped step. Still to come: FreeBSD 14 and 15 (step 3) and
+    Windows nodes on other hosts (step 4); nothing yet crosses a host
+    boundary, and a container has no init system. Until then item 35's cold-start row has a
     one-host figure and not a measurement by SPEC's method. Chaos and
     upgrade testing are built. Reproducibility is met by two builders
     from one provider, and nobody outside the project has reproduced a
@@ -2232,9 +2236,13 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     - **Packages:** none is built for any tier 1 platform (`.deb`,
       `.rpm`, `.msi`, the FreeBSD package), and no container image is
       built. Tarballs, SBOMs, provenance and signatures ship.
-    - **CI:** none on Ubuntu 22.04 or 26.04, Debian 13, RHEL, Rocky 8,
-      Alma 9, Amazon Linux 2023, FreeBSD 14, or Windows Server 2019 or
-      2025. Every tier 1 leg is amd64.
+    - **CI:** every Linux tier 1 distribution now runs the integration
+      scenario in a container, on amd64 and arm64 (5.1011), but Ubuntu
+      22.04 and 26.04, Debian 13, RHEL, Rocky 8, Alma 9 and Amazon Linux
+      2023 run nothing else: no unit suite and no live leg. FreeBSD 14
+      and Windows Server 2019 and 2025 have no CI at all. The unit suite
+      and the live legs are amd64 only; Linux arm64 runs the scenario
+      and nothing more.
     - **Windows parity:** 13 of the 17 pending platform modules are
       Windows. Eleven are to be built; `win_dsc` and `win_lgpo` are
       meant as extensions. The `win_wua` state is missing too. The

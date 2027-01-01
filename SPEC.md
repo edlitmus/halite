@@ -3028,12 +3028,16 @@ FreeBSD 15.1 only; FreeBSD 14 has been run in the lab and has no CI. ZFS is not 
 reading was checked on FreeBSD, and its writing has been run only on Linux. The tier is a statement
 about what is tested, not about how many people run it.
 
-Three honest qualifications. **CI covers part of tier 1, not all of it.** It runs on Ubuntu 24.04,
-on Windows Server 2022, on FreeBSD 15.1 in an emulated virtual machine, and on Debian 12, Rocky 9 and
-Alma 8 in containers, which run on the Ubuntu runner's kernel. Ubuntu 22.04 and 26.04, Debian 13,
-RHEL, Rocky 8, Alma 9, Amazon Linux 2023, FreeBSD 14, and Windows Server 2019 and 2025 have no CI.
-**The architecture clause is a goal, not a description**: every tier 1 CI leg runs on amd64, and the
-only arm64 machine this project has for a tier 1 platform is a single Ubuntu host. **Packages are
+Three honest qualifications. **CI covers part of tier 1, not all of it.** The unit suite runs on
+Ubuntu 24.04, on Windows Server 2022 and on FreeBSD 15.1 in an emulated virtual machine, and the
+live legs drive the modules on Debian 12, Rocky 9 and Alma 8 in containers, which run on the Ubuntu
+runner's kernel. Every Linux tier 1 distribution, RHEL through its Universal Base Image, runs one
+thing in a container: the integration scenario of section 31, on amd64 and on arm64. That is a
+hub, its API, three nodes and an agentless target on one container's loopback, not the unit suite
+or the live legs, and no init system. FreeBSD 14 and Windows Server 2019 and 2025 have no CI.
+**The architecture clause is a goal, not a description**: the unit suite and the live legs run on
+amd64 only, arm64 runs the integration scenario on Linux and the unit suite on macOS, and the only
+arm64 machine this project has for a tier 1 platform is a single Ubuntu host. **Packages are
 unbuilt for every tier 1 platform**, FreeBSD included; section 27.2 describes what a release will
 carry. The release workflow verifies reproducibility and attests provenance for the binaries its two
 builders agreed on, and keeps them and the per-platform archives briefly as a workflow artifact. On a
