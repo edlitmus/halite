@@ -68,7 +68,7 @@ func TestEveryActionIsPinnedByCommit(t *testing.T) {
 func TestTheVMJobsCheckOutWithoutTheToken(t *testing.T) {
 	root := repoRoot(t)
 	n := 0
-	for _, name := range []string{"ci.yml", "fleet.yml"} {
+	for _, name := range []string{"ci.yml", "fleet.yml", "integration.yml"} {
 		rel := filepath.Join(".github", "workflows", name)
 		b, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
@@ -91,8 +91,8 @@ func TestTheVMJobsCheckOutWithoutTheToken(t *testing.T) {
 			}
 		}
 	}
-	if n < 2 {
-		t.Fatalf("found %d jobs using cross-platform-actions, want ci.yml's and fleet.yml's; "+
+	if n < 3 {
+		t.Fatalf("found %d jobs using cross-platform-actions, want ci.yml's, fleet.yml's and integration.yml's; "+
 			"this guard has stopped checking anything", n)
 	}
 }

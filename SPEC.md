@@ -3024,19 +3024,21 @@ it is a feature with its own work, not a matter of declaring it.
 FreeBSD is tier 1 because it is where this project is developed: it has both CI legs, the unit
 suite and the live suite, and `jail`, `pf`, UFS quotas, `sysrc` and the rc.d scripts are exercised
 against the real tools on a real machine, several of them on no other platform at all. Both legs run
-FreeBSD 15.1 only; FreeBSD 14 has been run in the lab and has no CI. ZFS is not in that list: its
+FreeBSD 15.1 only; FreeBSD 14 has been run in the lab, and in CI it runs the integration scenario
+and nothing else. ZFS is not in that list: its
 reading was checked on FreeBSD, and its writing has been run only on Linux. The tier is a statement
 about what is tested, not about how many people run it.
 
 Three honest qualifications. **CI covers part of tier 1, not all of it.** The unit suite runs on
-Ubuntu 24.04, on Windows Server 2022 and on FreeBSD 15.1 in an emulated virtual machine, and the
+Ubuntu 24.04, on Windows Server 2022 and on FreeBSD 15.1 in a virtual machine under KVM, and the
 live legs drive the modules on Debian 12, Rocky 9 and Alma 8 in containers, which run on the Ubuntu
 runner's kernel. Every Linux tier 1 distribution, RHEL through its Universal Base Image, runs one
 thing in a container: the integration scenario of section 31, on amd64 and on arm64. That is a
 hub, its API, three nodes and an agentless target on one container's loopback, not the unit suite
-or the live legs, and no init system. FreeBSD 14 and Windows Server 2019 and 2025 have no CI.
+or the live legs, and no init system. FreeBSD 14.5 and 15.1 run the same scenario in a virtual machine,
+on amd64 under KVM and on arm64 translated by QEMU. Windows Server 2019 and 2025 have no CI.
 **The architecture clause is a goal, not a description**: the unit suite and the live legs run on
-amd64 only, arm64 runs the integration scenario on Linux and the unit suite on macOS, and the only
+amd64 only, arm64 runs the integration scenario on Linux and FreeBSD and the unit suite on macOS, and the only
 arm64 machine this project has for a tier 1 platform is a single Ubuntu host. **Packages are
 unbuilt for every tier 1 platform**, FreeBSD included; section 27.2 describes what a release will
 carry. The release workflow verifies reproducibility and attests provenance for the binaries its two

@@ -467,14 +467,16 @@ jobs:
   # FreeBSD and was what most projects used — stopped running jobs in
   # June 2026.
   #
-  # **It is emulated, not accelerated.** GitHub's hosted runners expose
-  # no /dev/kvm, so QEMU falls back to software translation. That is the
-  # reason only the suite runs here and not the race detector: the
-  # detector is already several times slower than a plain run, and the
-  # product of the two multipliers is not a gate anybody would wait for.
-  # FreeBSD is also the platform where the detector *has* been run by
-  # hand for a long time, so it is the least severe of the three gaps to
-  # leave open.
+  # **It is accelerated, not emulated.** This said the opposite -- that
+  # the runner exposes no /dev/kvm and QEMU translates -- and it was
+  # wrong at least from 2026-12-23: the runner has /dev/kvm, QEMU's log
+  # in the VM step says `falling back to KVM` after refusing hvf, and
+  # the guest's dmesg says `Hypervisor: Origin = "KVMKVMKVM"` (5.1013).
+  # Only the suite runs here and not the race detector, and the reason
+  # given was the product of emulation and the detector's slowdown. With
+  # the first factor gone that reason is weaker than it read; whether the
+  # detector fits here has not been measured. FreeBSD is also the
+  # platform where the detector *has* been run by hand for a long time.
   #
   # If this proves too slow to sit in front of every pull request, the
   # honest change is to move it to a schedule and say so — a nightly
@@ -508,7 +510,7 @@ jobs:
           operating_system: freebsd
           version: '15.1'
           # The suite writes nothing the runner needs afterwards, and
-          # syncing a Go build tree back out of an emulated VM is not
+          # syncing a Go build tree back out of a VM is not
           # free.
           sync_files: runner-to-vm
 
@@ -522,7 +524,7 @@ jobs:
       # `TestTheGitBinaryIsPresentSoTheGitTestsRun` is what turned it into
       # a failure anybody could see. git-lite rather than git: it provides
       # the same /usr/local/bin/git without the Perl and Python a full
-      # install pulls into an emulated VM.
+      # install pulls into a VM.
       - name: Install git, which the git tests need
         shell: cpa.sh {0}
         run: |
@@ -591,6 +593,20 @@ jobs:
           set -e
           export PATH="$HOME/toolchain/go/bin:$PATH"
           make test
+
+      # As the Linux leg does, and for its reason (DIVERGENCE 5.1010):
+      # `make test` ran the integration scenario, but not verbosely, so a
+      # step that skipped would have read as green. integration.yml runs
+      # it on FreeBSD 14 and 15 too, but only when its paths change and
+      # nightly; this is the leg that runs on every change to the code,
+      # on the platform that carries most of the estate. 5.1012.
+      - name: the integration scenario ran rather than skipped
+        shell: cpa.sh {0}
+        run: |
+          set -e
+          export PATH="$HOME/toolchain/go/bin:$PATH"
+          CGO_ENABLED=0 sh contrib/docker/integration/prove.sh go test -count=1 -v -timeout 30m \
+            -run '^TestTheFleetRunsEndToEndAsSeparateProcesses$' ./internal/integration
 
   # The FIPS artifact set is a shipped deliverable, and a restriction
   # that only holds in the build nobody runs locally is a restriction

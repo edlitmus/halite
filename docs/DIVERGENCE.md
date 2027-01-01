@@ -1953,7 +1953,7 @@ one.
 | Conformance, state modules | **present** and stronger than specified — see 1.4. **150 of the build's 152 state functions have a conformance case**, 97 of them only on a live machine, 2 excused by name and 6 covered only because the harness can express a state that changes nothing. This row said "6 of the 46 state functions", which was stale and also the wrong denominator: 46 is SPEC 15.5's count of core state *modules*. The numbers here are logged by the accounting subtest of `TestFileStatesConformToTestMode`, which fails if a function has neither a case nor an entry in `unconformed` (5.633). |
 | Property | **present** for all five named properties, each checked over generated input rather than a fixed corpus: path containment never escapes a root (`internal/fileserver/property_test.go`, 23000 generated paths plus the symlink cases), the topological sort is stable, requisite resolution terminates, and a requisite genuinely orders its target (`internal/state/property_test.go`, over random requisite graphs including cycles), the YAML parser never panics (`internal/yaml/property_test.go`, 50000 generated documents), and targeting is monotonic under grain addition (`internal/target/property_test.go`, 20000 expression and node pairs). Negation is asserted as the documented exception to monotonicity rather than left implicit. |
 | Fuzz | **present** for three of the eight named targets: the YAML parser and its encoder, the template lexer and parser, and the compound target parser. `make fuzz` runs all seven functions; `make fuzz FUZZTIME=30m` is a campaign. The first run found four defects, listed in 5.3 below. An eighth function, `FuzzCodec` over the render sandbox's value codec, is in the suite but not in `make fuzz`. Still absent: the wire message decoder, the cron parser, the roster parser, and the bridge protocol decoder. This row said those four "belong to phases that have not started". All four of those subsystems ship now, so the gap is a gap rather than a schedule (5.632). |
-| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. `integration.yml` runs the same scenario in a container of each of the twelve Linux tier 1 distributions on amd64 and arm64, and every cell fails on a skipped step (5.1011). What it is not is the row: no FreeBSD in the matrix, no Windows node, every process of a run on one loopback, and a container has no init system. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
+| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. `integration.yml` runs the same scenario in a container of each of the twelve Linux tier 1 distributions on amd64 and arm64, and every cell fails on a skipped step (5.1011); and in a virtual machine of FreeBSD 14.5 and 15.1, on amd64 under KVM and on arm64 translated (5.1012). What it is not is the row: no Windows node, every process of a run on one loopback, and a container has no init system. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
 | Scale | **partial.** `internal/perf` carries all thirteen rows of SPEC 30 with what measures each, held to SPEC's own table in both directions. The two rows SPEC measures with a benchmark are measured: the highstate compile of 500 states over 50 SLS files, and the cold pillar compile of 200 pillar SLS. `make perf` runs them and fails if either is over its target; `make perf-bench` is the raw measurement. The eleven rows that need the simulated node harness, a soak, or the integration matrix are still unmeasured, and so is the *cached* half of the pillar row, because no pillar cache exists to measure. See 5.57. |
 | Upgrade | **present.** All three clauses of SPEC 31's row have tests and `internal/specaudit` holds the row to them in both directions, so a fourth clause cannot sit there uncovered. Writing them found a job record that silently dropped every field an older build did not know; the record now carries a schema marker. What is not established is two halite versions actually running against each other. This row said that was because "there has never been a second version"; there have been two since `v0.1.1` on 2026-10-12, and nothing recorded here has run one against the other (5.632). See 4.13. |
 | Chaos | **present.** All eight of SPEC's scenarios are registered in `internal/chaos` with a defined behaviour and a stated limit, each with a test that names it, and a ninth is registered that SPEC does not name: the concurrent-writer shape that three defects in a fortnight all had. `make chaos` runs the layer with `-v`, which is the point of it. Its first run found a reader resuming from a pruned event-bus offset being silently skipped forward. See 5.29. |
@@ -72055,6 +72055,164 @@ every pull request.
 - The scenario's own limits from 5.1010 stand: no relays, WebSocket,
   webhooks, LDAP, OIDC, TOTP, signed jobs, extensions, returners,
   scheduler or mine, and agentless only against the same host.
+
+### 5.1012 The integration scenario runs on FreeBSD 14 and 15, amd64 and arm64 (plan.md item 36, step 3, 2027-01-01)
+
+Step 3 of item 36, approved by the owner on 2027-01-01: the scenario of
+5.1010, unchanged, on SPEC 27.1's FreeBSD tier 1 rows.
+
+**What runs.** Four more cells in `.github/workflows/integration.yml`:
+FreeBSD 14.5 and 15.1, each on amd64 and arm64, the newest minor of each
+major that `cross-platform-actions/action` v1.6.0 offers (its table lists
+14.0 to 14.5 and 15.0 and 15.1, every one on both architectures). 15.1 is
+what ci.yml's `freebsd` leg already pinned. The `build` job gained two
+rows, `freebsd/amd64` and `freebsd/arm64`, both on the amd64 runner:
+`make release` and `go test -c` with `GOOS=freebsd` and the same
+vendored, offline, cgo-off, `-trimpath` environment as the Linux rows. A
+cell downloads that artifact, boots the VM with four CPUs, and runs
+`prove.sh` on the test binary as the image's unprivileged account. Go is
+not installed in the VM: the cell runs the bytes a release would ship.
+
+Nothing is installed in the VM at all. `sshd`, `ssh`, `scp` and
+`ssh-keygen` are FreeBSD's base system, at `/usr/sbin/sshd` and
+`/usr/bin`, and `findSSHD` in `internal/integration/lab_test.go` tries
+`/usr/sbin/sshd` first. The scenario already starts `sshd` as the
+current account with `UsePAM no` and no privilege separation, which is
+how it ran on beastie in step 1.
+
+ci.yml's `freebsd` leg ran the scenario inside `make test`, not
+verbosely, so a skipped step there read as green: the gap 5.1010 closed
+for the Linux leg. It now runs it a second time through `prove.sh`. The
+new cells do not make that redundant: they run when their paths change
+and nightly, and the ci.yml leg runs on every change to the code.
+
+`TestTheVMJobsCheckOutWithoutTheToken` in `internal/buildpolicy` reads
+integration.yml as well now, and wants three VM jobs. The new job has
+no checkout at all, since the artifact carries everything a cell runs.
+
+**beastie, native.** The same recipe, `GOOS=freebsd GOARCH=amd64 make
+release` and the `go test -c` line, at `49d18da9`, then `prove.sh` run
+from outside the checkout as `ed`: seven passes, no skip, cold start
+6.831 s, the test 23.31 s. FreeBSD 15.2-RELEASE, amd64, OpenSSH 10.6p2.
+That is the one real FreeBSD machine in this entry.
+
+**Where it ran.** Every cell passed on its first run, seven passes and no
+skip, on 2027-01-01 (Actions run 53177711247). The VMs' account is
+`runner`, uid 1001, not root; `prove.sh` found `/usr/sbin/sshd`.
+
+| Cell | OpenSSH, OpenSSL | QEMU | Cold start | Test | Job |
+|---|---|---|---|---|---|
+| FreeBSD 14.5, amd64 | 10.0p2, 3.0.21 | KVM | 6.336 s | 17.87 s | 42 s |
+| FreeBSD 15.1, amd64 | 10.0p2, 3.5.6 | KVM | 6.260 s | 17.85 s | 42 s |
+| FreeBSD 14.5, arm64 | 10.0p2, 3.0.21 | translated | 42.669 s | 77.50 s | 124 s |
+| FreeBSD 15.1, arm64 | 10.0p2, 3.5.6 | translated | 32.127 s | 70.34 s | 130 s |
+
+Cold start is the scenario's figure: from the hub process starting to the
+first highstate returning from all three nodes, enrollment included (SPEC
+30: under 15 s). The two builds took 45 and 41 s. The whole run, Linux
+cells included, took 3 minutes 22 s of wall clock, as before.
+
+The amd64 guests ran under KVM, not emulated: QEMU's log says `falling
+back to KVM` after refusing `hvf`, and the guest's dmesg says
+`Hypervisor: Origin = "KVMKVMKVM"`. That contradicted ci.yml's own
+account of its freebsd leg, and is 5.1013. Their figures are within 0.6 s
+of beastie's native 6.831 s. The arm64 guests cannot use the amd64
+host's KVM (`qemu: invalid accelerator kvm`) and are translated, and
+their figures, two and three times SPEC 30's bound, measure that and not
+halostat: enrollment alone took 31 and 42 s of them. Nothing asserts the
+figure, so the cells pass.
+
+So arm64 is possible, at about two minutes a cell, translated. Running
+the arm64 guests on the `ubuntu-24.04-arm` runner, where KVM could in
+principle take them, was tried in the break-it run below and fails before
+the VM starts: v1.6.0 fetches an amd64 `qemu-img` on that runner too, and
+the step dies with `qemu-img: 1: Syntax error: "(" unexpected`. So they
+stay on the amd64 runner.
+
+No cell needed a change to the scenario or to `prove.sh`, and none
+exposed a product defect.
+
+ci.yml's `freebsd` leg ran the new step on this branch (run 53177711211):
+seven passes, no skip, cold start 6.537 s, FreeBSD 15.1 under KVM, the
+step 22 s.
+
+**Broken on purpose, in CI** (run 53180822672, a temporary commit since
+dropped from the branch). In both amd64 cells `/usr/sbin/sshd` was moved
+aside with `sudo` before the test and put back after it. Both went red:
+`agentless mode needs a real sshd and this machine has none (no sshd
+binary in PATH or at /usr/sbin, /usr/local/sbin or /opt/homebrew/sbin);
+THIS STEP DID NOT RUN`, then from `prove.sh`: `a step of the integration
+scenario skipped; the reason is above, and a skipped step is not a step
+that ran` and `the integration scenario reported 6 passes and 7 were
+expected`. The same commit moved the arm64 cells to the arm64 runner,
+which is the failure above, so the break was not shown on an arm64 cell;
+those cells run the same `prove.sh` on the same output. ci.yml's
+`freebsd` leg (run 53180822668, the same commit) had sshd hidden the same way in its new step only, and went
+red with the same two lines. Before them, `go test` itself printed
+`ok github.com/halostat/halostat/internal/integration 17.774s` with the
+step skipped, which is what the leg's `make test` would have shown.
+
+**What it costs.** Six jobs more: 424 runner-seconds, 10 job-minutes as
+GitHub rounds them, and no more wall clock, because the FreeBSD cells
+finish inside the Linux cells' time. The width is the constraint: the
+workflow is now thirty-two jobs against the free plan's twenty at once,
+which is still why it runs on its paths and nightly rather than on every
+pull request. ci.yml's `freebsd` leg gains one scenario run, 22 s.
+
+**Not covered.**
+- A VM is not a machine. The amd64 cells run under KVM, so the code runs
+  on the runner's real CPU, but with a virtual disk, a user-mode network
+  and the image's configuration; the arm64 cells are translated, so they
+  say nothing about arm64 timing. beastie is the only real FreeBSD host
+  in the evidence, and it is 15.2 on amd64. No FreeBSD 14 machine and no
+  FreeBSD arm64 machine has run the scenario.
+- Windows nodes on other hosts (step 4).
+- Anything across a network: every process of a cell is on the VM's
+  loopback.
+- rc.d. The scenario starts its processes itself, so
+  `contrib/rc.d` and `sysrc` are not exercised, and no process runs as a
+  service account.
+- Jails. Nothing runs in one.
+- The scenario's own limits from 5.1010 stand.
+
+### 5.1013 CI's FreeBSD VM runs under KVM, and ci.yml said it was emulated (2027-01-01)
+
+ci.yml's `freebsd` job said, in bold, **"It is emulated, not
+accelerated."** GitHub's hosted runners, it went on, expose no
+`/dev/kvm`, so QEMU translates; and that was the reason given for running
+the suite there without the race detector. SPEC 27.1 repeated it as "an
+emulated virtual machine".
+
+It is not true, and was not true on the oldest run checked. The step 3
+cells of 5.1012 listed `/dev/kvm` on the amd64 runner (`crw-rw---- 1
+root kvm`), and `cross-platform-actions`, which asks QEMU for `hvf`,
+then `kvm`, then `tcg`, logged `qemu: invalid accelerator hvf` and
+`qemu: falling back to KVM`; the guest's dmesg says `Hypervisor: Origin
+= "KVMKVMKVM"` and it uses `kvmclock`. ci.yml's own `freebsd` job logs
+the same lines on main on 2026-12-31 (run 53058298647) and on 2026-12-23
+(run 51401960910), the oldest run checked. When the runners gained KVM,
+or whether the sentence was ever measured, is not known.
+
+**The shape.** A prose claim about the environment, written once and
+then used as a reason, that nothing checks. It is the exculpatory kind:
+"it is emulated" explained why the job was slow and why the detector
+was left out, and so closed the question.
+
+**What changed.** The comment in ci.yml now says what the log says, and
+that the detector's reason is weaker than it read; SPEC 27.1 says
+"under KVM"; integration.yml's new FreeBSD job says its amd64 guests run
+under KVM and its arm64 guests are translated, which they are (`qemu:
+invalid accelerator kvm`, on an amd64 host). Nothing else was changed.
+
+**Not done.**
+- Whether the race detector now fits in the FreeBSD leg's time was not
+  measured; the leg still runs the suite without it.
+- The other places that call the FreeBSD VM "emulated" were not swept:
+  fleet.yml's `freebsd` leg (same action, so probably the same, but its
+  log was not read), the handbook's chapter 59, `CLAUDE.md`,
+  `contrib/tofu/README.md`, comments in `internal/job`,
+  `internal/builtin` and `tools/simfleet`, and CHANGELOG entries, which
+  are history.
 
 ## 6. Everything else not started
 
