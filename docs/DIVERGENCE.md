@@ -72338,6 +72338,53 @@ hub into a failed job on every node. Only this reply changes.
   `Unreachable`. The issue asked for that, and it is still open.
 - Not rerun against a relay or on a real node; the test is the hub lab.
 
+### 5.1016 The race detector runs on FreeBSD in CI, and its first run failed a test on time, not on a race (2027-01-01)
+
+**Why it was not there.** ci.yml's FreeBSD leg ran the suite and not the
+detector, because the VM was said to be emulated and the detector slows
+code several times. 5.1013 found the VM runs under KVM, which left the
+reason standing on a factor that was no longer there and a cost nobody
+had measured.
+
+**The change.** The leg is a matrix of `make test` and `make race`, each in
+a VM of its own, so the wall time is the longer of the two. `make race`
+brings `CGO_ENABLED=1` and `RACE_TIMEOUT`, which
+`TestEveryRaceRunPassesTheSameTimeout` holds, and base FreeBSD's `cc` is
+the compiler cgo needs, so nothing is installed for it. The integration
+scenario's proof runs on the `test` half only.
+
+**Measured** (run 53196314698, FreeBSD 15.1 under KVM on ubuntu-24.04):
+`make race` took 24.5 minutes against `make test`'s 13; 93 packages; the
+slowest were `cmd/halostat-node` at 716s, `cmd/halostat-hub` at 408s and
+`internal/hub` at 258s, against a 20-minute per-package limit and the
+job's 60 minutes.
+
+**What it found.** No data race. One failure:
+`TestTheAPIWaitsForAnOrchestrationLongerThanItsHubClientsTimeout`, the
+`/v1/run` runner-client case, answered 502 after 1.47s. The test cuts the
+API's hub client to one second to show that the API's wait for an
+orchestration is not bounded by that client (issue 822). The error was
+the generic `calling the runner failed at the hub`, not the wait's own
+error, which names the run, so it was the submission that ran out: the
+hub renders the orchestration before answering the submit, and under
+the detector in the VM that took longer than one second. The test's
+premise held and its calibration did not. The client is now three
+seconds and the run six, and with the API's wait disabled the test still
+fails, at 3.0s: `POST /v1/orch answered 502 after 3.004s`.
+
+**An exculpatory conclusion, checked.** "Calibration, not a defect" is the
+kind of finding that ends an investigation, so it was read against the
+code rather than the timing: `callRunner` returns the submit's error
+directly and wraps only the wait's, and the 502's text is the unwrapped
+one. What is left is a real edge that the test does not hold: a submit
+whose rendering takes longer than the API's hub client (thirty seconds
+in `cmd/halostat-api`) fails the same way. Nothing here measured how long
+a large orchestration renders.
+
+**Not covered.** One run. The detector finds only races that happen in the
+run it watches, and the ones 4.8 records were intermittent, so a green run says less
+than it looks. The rerun on this branch is the second.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

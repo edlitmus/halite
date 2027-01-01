@@ -472,27 +472,32 @@ jobs:
   # wrong at least from 2026-12-23: the runner has /dev/kvm, QEMU's log
   # in the VM step says `falling back to KVM` after refusing hvf, and
   # the guest's dmesg says `Hypervisor: Origin = "KVMKVMKVM"` (5.1013).
-  # Only the suite runs here and not the race detector, and the reason
-  # given was the product of emulation and the detector's slowdown. With
-  # the first factor gone that reason is weaker than it read; whether the
-  # detector fits here has not been measured. FreeBSD is also the
-  # platform where the detector *has* been run by hand for a long time.
+  # The race detector runs here too, beside the suite. It was left out
+  # because of emulation and the detector's slowdown; with the first
+  # gone it was measured on 2027-01-01 (5.1016): `make race` took 24.5
+  # minutes against the suite's 13, its slowest package 716s against
+  # RACE_TIMEOUT's 20 minutes, in a VM of its own, so the leg's wall
+  # time is the longer of the two rather than their sum.
   #
-  # If this proves too slow to sit in front of every pull request, the
-  # honest change is to move it to a schedule and say so — a nightly
-  # gate is a compromise, and this project's position is that a gate
-  # which runs sometimes is not the same as a gate that runs. For a
-  # platform whose alternative is no coverage at all, it is still the
-  # better of the two.
+  # If it grows too slow to sit in front of every pull request, the
+  # honest change is to move it to a schedule and say so: a nightly
+  # gate is a compromise, and a gate which runs sometimes is not the
+  # same as a gate that runs.
   freebsd:
-    name: test (freebsd)
+    name: ${{ matrix.target }} (freebsd)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    # Emulation makes the wall time hard to predict, and the default job
-    # timeout is six hours. This bounds a hang without pretending to
-    # know what a healthy run costs; the number moves once there is a
-    # measurement behind it.
+    # Two VMs side by side rather than one running both: the suite and
+    # the race detector are independent, and in sequence the leg would
+    # be the longest in the file by the sum of the two.
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [test, race]
+    # The default job timeout is six hours. This bounds a hang: the
+    # suite takes about 13 minutes here and the race detector about 25
+    # (5.1016).
     timeout-minutes: 60
     steps:
       # Without the token. checkout v7 keeps it by default, in
@@ -587,12 +592,14 @@ jobs:
       # for -- `!=` is native there rather than a 4.0 feature Apple's
       # make predates. This is the one platform where CI runs the target
       # rather than a copy of what it expands to.
-      - name: test
+      # `make race` sets CGO_ENABLED=1 and the Makefile's RACE_TIMEOUT.
+      # Base FreeBSD ships cc, so the detector needs nothing installed.
+      - name: ${{ matrix.target }}
         shell: cpa.sh {0}
         run: |
           set -e
           export PATH="$HOME/toolchain/go/bin:$PATH"
-          make test
+          make ${{ matrix.target }}
 
       # As the Linux leg does, and for its reason (DIVERGENCE 5.1010):
       # `make test` ran the integration scenario, but not verbosely, so a
@@ -601,6 +608,7 @@ jobs:
       # nightly; this is the leg that runs on every change to the code,
       # on the platform that carries most of the estate. 5.1012.
       - name: the integration scenario ran rather than skipped
+        if: matrix.target == 'test'
         shell: cpa.sh {0}
         run: |
           set -e
