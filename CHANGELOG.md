@@ -21,6 +21,7 @@ is a pre-release in `release.yml`, so it is marked as one.
 
 ## Unreleased
 
+- **A node whose hub serves no files no longer logs that the hub cannot be reached.** A hub with no `file_roots` now answers `/v1/files` with code `no_files`, and the node takes that as an answer rather than an outage, so the warn line on every job is gone and no 30 s hold-off starts. Both sides need this release for the line to go. DIVERGENCE 5.1015, issue 1297.
 - **`emitatstartup: False` now works.** It was accepted and ignored, so a beacon with `onchangeonly` always reported its first reading after the node started, as a change from nothing. With it set, that first reading is the baseline and nothing is sent. Left out or `True`, the first reading is reported as before, which is Salt's default. `beacons.save` now writes the setting, and `beacons.list` shows it. DIVERGENCE 5.1014, issue 1314.
 - **An agentless target's `id` grain is its roster name.** `halostat-hub ssh` compiled the target's pillar for the roster name and sent that name as the node ID, but the target kept the `id` grain of its own hostname, and a roster's `id` grain did not override it. A state that built a path, a name or a branch from `grains['id']` acted for the hostname while its pillar was the roster entry's. It is now the node ID, as on an enrolled node; the roster's other grains still merge under what the target reports about itself. DIVERGENCE 5.1009.
 - **halite is now halostat, and nothing reads the old names.** The binaries, services, `rc.conf`

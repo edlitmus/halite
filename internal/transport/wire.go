@@ -716,7 +716,11 @@ const (
 	// CodeNoPillar is a hub saying it compiles no pillar at all, as
 	// distinct from one whose pillar failed to compile. A node may fall
 	// back to its own roots for the first and must not for the second.
-	CodeNoPillar  = "no_pillar"
+	CodeNoPillar = "no_pillar"
+	// CodeNoFiles is a hub saying it serves no files at all: it has no
+	// file_roots. It comes with a 503, and it is an answer, not the
+	// outage a bare 503 from a load balancer means (issue 1297).
+	CodeNoFiles   = "no_files"
 	CodeRefused   = "refused"
 	CodeMalformed = "malformed"
 	CodeInternal  = "internal"

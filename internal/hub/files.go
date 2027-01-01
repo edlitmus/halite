@@ -31,7 +31,7 @@ func (s *Server) files(w http.ResponseWriter, r *http.Request, nodeID string) {
 	w = counted
 
 	if s.Files == nil {
-		transport.WriteError(w, http.StatusServiceUnavailable, transport.CodeInternal,
+		transport.WriteError(w, http.StatusServiceUnavailable, transport.CodeNoFiles,
 			errors.New("this hub serves no files; set file_roots"))
 		return
 	}

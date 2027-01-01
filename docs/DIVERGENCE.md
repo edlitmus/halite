@@ -72288,6 +72288,56 @@ then quietly stop working at the node's next start.
 - Without `onchangeonly` the setting still does nothing: every check is
   reported anyway, and silencing only the first would mean nothing.
 
+### 5.1015 A hub with no file_roots was logged as unreachable on every job (issue 1297, 2027-01-01)
+
+**What was seen.** Running real nodes against a relay on 2026-12-28, each
+node whose hub had no `file_roots` logged, at warn and on every job and
+reconnect, `the hub cannot be reached; serving the tree from this node's
+cache`, followed at once by the correct `the hub is not serving files; this
+node will apply its own tree`. The hub had answered.
+
+**Two paths that must agree.** The hub said "no files" as HTTP 503 with
+code `internal` (`internal/hub/files.go`). `transport.Unreachable` counts a
+503 as a load balancer in front of a stopped hub, so `fileserver.Remote`
+took the answer for an outage and logged it, and started its 30 s
+hold-off. Pillar already had this pair right: the hub says `no_pillar`,
+and the node checks for that code first.
+
+**Why not the broader fix.** The issue suggested treating every 503 that
+carries a halostat code as an answer. The hub's other 503s are mostly
+`hub_full` and the "stopping" reply, which are outages a node is right to
+wait out from its cache, so that rule would have turned a restart of the
+hub into a failed job on every node. Only this reply changes.
+
+**The change.**
+- `transport.CodeNoFiles` (`no_files`), sent by the hub when it has no
+  `file_roots`, still with a 503.
+- `transport.Unreachable` returns false for a status error with that
+  code, before its 503 rule.
+
+**The tests, and how each half was broken.**
+- `TestAHubServingNoFilesIsAnAnswerNotAnOutage` goes through a real hub
+  (the `internal/hub` lab, over TLS) and the node's own `fileserver.Remote`,
+  and wants the code, a false `Unreachable`, and no "cannot be reached"
+  line. Before the change it failed on all three. With only the hub's code
+  put back, the same three. With only the classifier's new branch disabled,
+  the last two (`a hub saying it serves no files was taken for an outage`,
+  and the log line).
+- `TestWhatCountsAsNoHubAnswering` gains three rows: the hub stopping
+  (503, `internal`) and full (503, `hub_full`) stay outages, and serving no
+  files does not.
+
+**Not covered.**
+- Mixed versions. A node from before this change still reads a new hub's
+  503 as an outage, as before; a new node against an old hub gets
+  `internal` and does the same. The log line goes only once both sides
+  have the change.
+- The other 503s that mean "not configured" rather than "not now"
+  (`anchors.go`, `grains.go`, `mine.go`, `metrics_endpoint.go` and the
+  `jobs.go` ones) were not each traced to a node-side caller of
+  `Unreachable`. The issue asked for that, and it is still open.
+- Not rerun against a relay or on a real node; the test is the hub lab.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
