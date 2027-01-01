@@ -167,6 +167,10 @@ type Instance struct {
 	OnChangeOnly bool
 	// EmitAtStartup fires on the first poll even with nothing changed.
 	EmitAtStartup bool
+	// QuietAtStartup is `emitatstartup: False`: with OnChangeOnly the
+	// first reading is the baseline, not a change from nothing. Salt's
+	// default is True, which is why the zero value reports it.
+	QuietAtStartup bool
 	// DisableDuringStateRun suppresses the beacon while a state run is
 	// in progress, which is what prevents a state run from triggering
 	// itself. SPEC 16.3.
@@ -519,6 +523,7 @@ func applyControl(in *Instance, key string, v any) error {
 		in.OnChangeOnly = value.Truthy(v)
 	case "emitatstartup":
 		in.EmitAtStartup = value.Truthy(v)
+		in.QuietAtStartup = !in.EmitAtStartup
 	case "disable_during_state_run":
 		in.DisableDuringStateRun = value.Truthy(v)
 	case "disabled":

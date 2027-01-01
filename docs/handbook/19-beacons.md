@@ -68,7 +68,8 @@ settings (`/: 85%`, `files:`, `processes:`) mixed with common ones:
 | `interval` | Seconds between checks. |
 | `onchangeonly` | Fire only when the observation differs from the last one, not every interval. |
 | `disable_during_state_run` | Do not fire while a state run is in progress on this node. With `filechanges`, also do not report afterwards what the run changed ([below](#what-disable_during_state_run-covers)). |
-| `delay`, `emitatstartup` | Delay the first check; fire once at start. |
+| `delay` | How long a condition must hold before it is reported. |
+| `emitatstartup` | With `onchangeonly`, whether the first check after the node starts is reported. It is, by default, as in Salt: it is a change from nothing. `emitatstartup: False` makes it the baseline instead. |
 | `rate_limit`, `coalesce_window`, `queue_depth` | The backpressure controls, below. |
 
 Four beacons are told of a change by the kernel instead of reading a
@@ -554,6 +555,11 @@ happens *after* the run depends on the beacon:
   the run changed. The node reads the files just before the run, which
   reports any edit made since the last check, and again just after it without
   reporting anything. Later checks compare with that second reading.
+  The first check after the node starts is still reported unless
+  `emitatstartup: False` is set, and a run in the node's first second can
+  land right after it. That event says what the file was *before* the run
+  (`exists: false` for a file the run creates), not what the run did
+  (DIVERGENCE 5.1014).
 - **`service`, `diskusage` and the other beacons that read a condition**
   report what they find at the next check. A service that a run left stopped,
   or a disk it filled, is news whoever did it.

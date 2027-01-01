@@ -72214,6 +72214,80 @@ invalid accelerator kvm`, on an amd64 host). Nothing else was changed.
   `internal/builtin` and `tools/simfleet`, and CHANGELOG entries, which
   are history.
 
+### 5.1014 `emitatstartup: False` was accepted and ignored, and issue 1314's event was the first reading, not the run's edit (issue 1314, 2027-01-01)
+
+**What was reported.** Building the integration scenario (5.1010), a
+`filechanges` beacon with `onchangeonly` and `disable_during_state_run`
+sent an event about 230 ms after the node's first highstate had created the
+file it watched. Handbook chapter 19 says such a beacon does not report what
+a run changed, so issue 1314 asked whether a run that comes before the
+beacon's first poll escapes the bracket.
+
+**What it was.** Neither of the issue's guesses. The engine's first poll is
+at once, when the loop starts (`untilDue` is 0 for a beacon never polled),
+so the beacon had read the file before the run, and the run was bracketed
+as chapter 19 says. The event was that first reading, `exists: false`,
+reported because under `onchangeonly` it is compared with nothing. It
+reached the hub about a second after it was read, which put it after the
+run; why the send waited that long was not looked into. Reproduced with the real engine loop and the real `filechanges`
+module on the issue's timeline (run at +0.8 s, 1 s interval): one event,
+`map[exists:false path:.../motd]`, at +1.013 s, and none for the file the
+run wrote.
+
+**Salt does the same by default.** In Salt 3008.x's `service` and `load`
+beacons `emitatstartup` defaults to True, and with `onchangeonly` the first
+reading is emitted unless it is False (`salt/beacons/service.py`, lines
+159-167, in the fork at 221495872f). So the event is Salt's behaviour, and
+chapter 19 was right about the run.
+
+**The defect underneath.** `emitatstartup: False` did nothing. The parser set
+`EmitAtStartup` to false, which is the zero value, and the engine only used
+the field to *force* a first event that would otherwise be suppressed. A
+first reading is never suppressed, since there is nothing to match it, so
+no setting could stop it. An operator who wrote Salt's documented way of
+silencing the startup event was accepted and then ignored.
+
+**Two paths that must agree.** The setting was also dropped by
+`beacons.save` and by both `beacons.list` views, which write only the
+controls the engine has a field for and skipped this one. Fixing the engine
+alone would have made the setting work until the first `beacons.save`, and
+then quietly stop working at the node's next start.
+
+**The change.**
+- `Instance.QuietAtStartup`, set by `emitatstartup: False`. With
+  `onchangeonly`, the first reading is remembered as the baseline and not
+  offered. The zero value reports it, which is Salt's default, so a
+  configuration without the setting behaves exactly as before.
+- `beacons.save`, `beacons.list` (the engine's) and the `beacons.list`
+  builtin write `emitatstartup` whenever it was set either way.
+- Handbook chapter 19's settings table had `delay` and `emitatstartup` on
+  one row as "Delay the first check; fire once at start", which described
+  neither. Each has its own row now, and the `filechanges` bullet of "What
+  `disable_during_state_run` covers" says what a startup event next to a
+  first run means.
+
+**The tests, and how each was broken.**
+- `TestEmitAtStartupFalseMakesTheFirstReadingTheBaseline` parses
+  `emitatstartup: False` and requires no event for the first reading and one
+  for a later edit. With the engine's new branch removed: `the first
+  reading: 1 events, want 0`.
+- `TestEmitAtStartupUnsetOrTrueReportsTheFirstReading` holds the default.
+- `TestASnapshotRoundTripsThroughTheParser` now adds the beacon with
+  `emitatstartup: false` and requires it back from the snapshot. With the
+  save line removed it failed with `QuietAtStartup:false` in the
+  round-tripped instance.
+
+**Not covered.**
+- The fix was run through unit tests of the engine, not on a node; the
+  integration scenario's beacon does not set `emitatstartup`, so it is
+  unchanged by this.
+- Salt applies `emitatstartup` per beacon, and only some have it. Here it
+  is one engine setting for every beacon that reads, which is broader than
+  Salt; a beacon the kernel notifies (`kqueue`, `inotify`, `fanotify`)
+  offers every event it is given, and the setting does not touch it.
+- Without `onchangeonly` the setting still does nothing: every check is
+  reported anyway, and silencing only the first would mean nothing.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases

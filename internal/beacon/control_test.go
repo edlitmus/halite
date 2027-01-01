@@ -253,6 +253,7 @@ func TestASnapshotRoundTripsThroughTheParser(t *testing.T) {
 		value.MapOf("/var", "90%"),
 		value.MapOf("interval", int64(60)),
 		value.MapOf("onchangeonly", true),
+		value.MapOf("emitatstartup", false),
 		value.MapOf("disable_during_state_run", true),
 	}))
 	if err != nil {
@@ -273,7 +274,7 @@ func TestASnapshotRoundTripsThroughTheParser(t *testing.T) {
 	if in.Name != "diskusage" || in.Interval != time.Minute {
 		t.Errorf("round-tripped as %+v", in)
 	}
-	if !in.OnChangeOnly || !in.DisableDuringStateRun || !in.Disabled {
+	if !in.OnChangeOnly || !in.DisableDuringStateRun || !in.Disabled || !in.QuietAtStartup {
 		t.Errorf("the controls did not survive: %+v", in)
 	}
 	if got := in.StringArg("/var", ""); got != "90%" {
