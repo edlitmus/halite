@@ -71406,6 +71406,58 @@ the test binary passed there too.
 - The dashboard was checked by the shape and query tests, not loaded into
   Grafana.
 
+#### 5.1005.1 The first reading of the CPU soak: 38 hours, every node under a fifth of the target, and not yet a soak (2027-01-01)
+
+5.1005 made the soak possible, and this is the first time anybody read it
+back. Prometheus on beastie was asked on 2027-01-01 at about 18:25 UTC. The
+window starts at 2026-12-31 04:36 UTC, a scrape after the last of the six
+daemons started on halostat e29d5054 (r720's node, 04:35:41), and it was
+37.8 hours long.
+
+**Nothing restarted, and nothing is missing.**
+`changes(process_start_time_seconds[...])` over the window was 0 for all
+six. `count_over_time` gave 4,526 or 4,527 samples each, which is the whole
+window at the 30 s scrape, so there is no gap to hide a spike in.
+
+**The reading**, as a percentage of one core. The mean is `rate()` over the
+whole window; the p95 and the worst hour are taken over 5-minute and 1-hour
+rates, evaluated every 5 minutes:
+
+| Daemon | Platform | Mean | p95 of 5 min | Worst hour |
+|---|---|---|---|---|
+| beastie node | FreeBSD 15.2 | 0.092 | 0.110 | 0.105 |
+| mail node | FreeBSD | 0.039 | 0.047 | 0.045 |
+| r720 node | FreeBSD | 0.044 | 0.052 | 0.048 |
+| system76-pc node | Ubuntu 24.04 | 0.069 | 0.083 | 0.076 |
+| beastie hub | FreeBSD 15.2 | 0.376 | 0.399 | 0.399 |
+| beastie API | FreeBSD 15.2 | 0.039 | 0.045 | 0.041 |
+
+SPEC 30's row is node CPU idle, under 0.5% of one core. The hub and the API
+are not in it; they are here because the same query returned them.
+
+**It is flat.** The rate over the first six hours (`offset 31h`) and over
+the last six differ by at most 0.01 percentage points on every daemon. A
+leak of work, such as a timer that multiplies or a beacon that rescans more
+each pass, would show as a rise over 38 hours, and there is none.
+
+**Why the row is not marked met.** SPEC says "soak" and names no length.
+The comparison the plan chose is 5.994.1's 15 days of memory, and 38 hours
+holds one nightly highstate per node. The margin is wide (the worst node's
+worst hour is a fifth of the target), but a wide margin over a short window
+is a different claim from a soak. The owner decided on 2027-01-01 to record
+this and read it again at seven days, about 2027-01-07, before the row is
+called met.
+
+**Not covered.**
+- "Idle" is not strictly what was measured. The nodes ran their beacons
+  (nine on beastie, 5.994) and the nightly highstate inside the window, so
+  the figures are above true idle, which is the safe direction. The beacon
+  count on mail, r720 and system76-pc was not counted, and SPEC's
+  "10 beacons" is on the memory row, not this one.
+- No macOS or Windows node; none runs in the estate.
+- The numbers come from reading Prometheus, not from a test, and the
+  query text is what this entry holds; nothing re-runs it.
+
 ### 5.1006 The daemons held every descriptor of the shell that restarted them (issue 1303, 2026-12-30)
 
 5.994.1 recorded beastie's three daemons sitting at about 250 open
