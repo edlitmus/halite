@@ -46,7 +46,7 @@ name. In outline:
 | **Scale** | The thirteen performance rows of SPEC 30. `make perf` repeats two of them. The simulated-fleet harness `tools/simfleet` has met several hub rows at 20,000 nodes on AWS, and the ledger records each run. The other rows wait on a harness, a soak or the integration matrix | `internal/perf`, `tools/simfleet`, `make perf`, `make simfleet` |
 | **Security** | The dependency graph assertion; `make vuln` | `internal/buildpolicy` |
 | **Reproducibility** | Every binary built twice from different paths; digests compared; the release workflow compares two builders | `make repro`, `release.yml` |
-| **Integration** | One scripted scenario: a hub, the API, three nodes and a real `sshd` as separate processes on one host, through enrollment, pillar and highstate, a beacon to a reactor, orchestration, agentless mode and the API. `integration.yml` runs it in a container of every Linux tier-1 distribution, on amd64 and arm64. **Partial**: no FreeBSD matrix, no Windows node, nothing across hosts | `internal/integration`, `internal/specaudit`, `.github/workflows/integration.yml` |
+| **Integration** | One scripted scenario: a hub, the API, three nodes and a real `sshd` as separate processes on one host, through enrollment, pillar and highstate, a beacon to a reactor, orchestration, agentless mode and the API. `integration.yml` runs it in a container of every Linux tier-1 distribution, on amd64 and arm64, and in a virtual machine of FreeBSD 14 and 15 on both. **Partial**: no Windows node, nothing across hosts | `internal/integration`, `internal/specaudit`, `.github/workflows/integration.yml` |
 | **Live** | Tests that drive the real tools as root on real machines | below |
 
 The ledger also states honestly what each layer does *not* establish, such as that
@@ -69,10 +69,11 @@ and a module that mutates the machine needs a machine.
   containers, a Linux host, an emulated **FreeBSD** machine, macOS and Windows. If you add a live test, add
   it to the leg's `-run` filter and the trigger paths, or it will never run again.
 - `.github/workflows/integration.yml` runs the integration scenario in a
-  container of each Linux tier-1 distribution, on amd64 and on arm64, nightly,
+  container of each Linux tier-1 distribution and in a virtual machine of
+  FreeBSD 14 and 15, on amd64 and on arm64, nightly,
   on dispatch, and on changes to what differs by distribution (agentless mode,
   grains, the roster, the toolchain). Every cell fails on a skipped step, through
-  `contrib/docker/integration/prove.sh`, the same check ci.yml's Linux leg uses.
+  `contrib/docker/integration/prove.sh`, the same check ci.yml's Linux and FreeBSD legs use.
 - `contrib/tofu` raises throwaway cloud instances (seven Linux distributions and
   FreeBSD 14 and 15): `make lab-up`, `lab-wait`, `lab-facts`, `lab-test`,
   `lab-down`. **They bill until `make lab-down`**; tear them down in the same

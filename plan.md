@@ -2212,9 +2212,13 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
     5.1011): `.github/workflows/integration.yml` runs the same scenario,
     unchanged, in a container of each of the twelve Linux tier 1
     distributions on amd64 and arm64, twenty-four cells, each failing
-    on a skipped step. Still to come: FreeBSD 14 and 15 (step 3) and
-    Windows nodes on other hosts (step 4); nothing yet crosses a host
-    boundary, and a container has no init system. Until then item 35's cold-start row has a
+    on a skipped step. **Step 3 is done** (approved 2027-01-01, DIVERGENCE
+    5.1012): four more cells run it in a virtual machine of FreeBSD 14.5
+    and 15.1, on amd64 under KVM and on arm64 translated, and ci.yml's
+    FreeBSD leg now fails on a skipped step too. Still to come: Windows
+    nodes on other hosts (step 4); nothing yet crosses a host boundary,
+    a container has no init system, and no cell starts a service through
+    rc.d or runs in a jail. Until then item 35's cold-start row has a
     one-host figure and not a measurement by SPEC's method. Chaos and
     upgrade testing are built. Reproducibility is met by two builders
     from one provider, and nobody outside the project has reproduced a
@@ -2244,9 +2248,10 @@ open issues on 2026-12-21 are #1215, #1209, #1055, #1054, #1053, #995,
       scenario in a container, on amd64 and arm64 (5.1011), but Ubuntu
       22.04 and 26.04, Debian 13, RHEL, Rocky 8, Alma 9 and Amazon Linux
       2023 run nothing else: no unit suite and no live leg. FreeBSD 14
+      runs the scenario in a virtual machine (5.1012) and nothing else,
       and Windows Server 2019 and 2025 have no CI at all. The unit suite
-      and the live legs are amd64 only; Linux arm64 runs the scenario
-      and nothing more.
+      and the live legs are amd64 only; Linux and FreeBSD arm64 run the
+      scenario and nothing more, FreeBSD's translated by QEMU.
     - **Windows parity:** 13 of the 17 pending platform modules are
       Windows. Eleven are to be built; `win_dsc` and `win_lgpo` are
       meant as extensions. The `win_wua` state is missing too. The
