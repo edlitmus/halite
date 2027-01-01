@@ -46,7 +46,7 @@ name. In outline:
 | **Scale** | The thirteen performance rows of SPEC 30. `make perf` repeats two of them. The simulated-fleet harness `tools/simfleet` has met several hub rows at 20,000 nodes on AWS, and the ledger records each run. The other rows wait on a harness, a soak or the integration matrix | `internal/perf`, `tools/simfleet`, `make perf`, `make simfleet` |
 | **Security** | The dependency graph assertion; `make vuln` | `internal/buildpolicy` |
 | **Reproducibility** | Every binary built twice from different paths; digests compared; the release workflow compares two builders | `make repro`, `release.yml` |
-| **Integration** | One scripted scenario: a hub, the API, three nodes and a real `sshd` as separate processes on one host, through enrollment, pillar and highstate, a beacon to a reactor, orchestration, agentless mode and the API. `integration.yml` runs it in a container of every Linux tier-1 distribution, on amd64 and arm64, and in a virtual machine of FreeBSD 14 and 15 on both. **Partial**: no Windows node, nothing across hosts | `internal/integration`, `internal/specaudit`, `.github/workflows/integration.yml` |
+| **Integration** | One scripted scenario: a hub, the API, three nodes and a real `sshd` as separate processes on one host, through enrollment, pillar and highstate, a beacon to a reactor, orchestration, agentless mode and the API. `integration.yml` runs it in a container of every Linux tier-1 distribution, on amd64 and arm64, and in a virtual machine of FreeBSD 14 and 15 on both. `contrib/tofu/windows-lab` runs it with Windows Server 2019, 2022 and 2025 nodes against a hub on another host, by hand per release. **Partial**: the Windows run is a lab and not CI, agentless mode cannot target Windows, and only the Windows run crosses hosts | `contrib/tofu/windows-lab`,  `internal/integration`, `internal/specaudit`, `.github/workflows/integration.yml` |
 | **Live** | Tests that drive the real tools as root on real machines | below |
 
 The ledger also states honestly what each layer does *not* establish, such as that
@@ -78,6 +78,12 @@ and a module that mutates the machine needs a machine.
   FreeBSD 14 and 15): `make lab-up`, `lab-wait`, `lab-facts`, `lab-test`,
   `lab-down`. **They bill until `make lab-down`**; tear them down in the same
   session you raised them.
+- `contrib/tofu/windows-lab` raises a Linux hub host and a node each on
+  Windows Server 2019, 2022 and 2025, plus a Linux node, on AWS, and runs the
+  integration scenario across them: `make winlab-up`, `winlab-build`,
+  `winlab-wait`, `winlab-run`, `winlab-break`, `winlab-down` and
+  `winlab-check`. It is run by hand once per release, not in CI, and it
+  **bills until `make winlab-down`**.
 
 FreeBSD carries most of production and so comes first, which has a trap in it. The
 development host is FreeBSD, but an agent's shell there may be a Linux

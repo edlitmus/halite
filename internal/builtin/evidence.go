@@ -195,7 +195,11 @@ var moduleEvidence = map[string]exec.Evidence{
 		"`chcon -u` and `-t` predicted, applied and converged, `persist` adding the fcontext rule that " +
 		"survived a `restorecon -F`, and a symlink refused; on Debian 13, with no SELinux, the read " +
 		"fails with stat's own reason rather than answering (DIVERGENCE 5.183). `role` and `range` " +
-		"were never passed to chcon"},
+		"were never passed to chcon. On Windows, on 2027-01-01, a hub on another host drove `file.managed` " +
+		"with `makedirs` and `file.write` under `C:\\` on Windows Server 2019 (10.0.17763), 2022 " +
+		"(10.0.20348) and 2025 (10.0.26100) Datacenter, EC2 t3.medium, as SYSTEM, each file read back " +
+		"by a separate agent on the node (DIVERGENCE 5.1015); ownership, ACLs and `patch` were not " +
+		"exercised there"},
 	"ps": {Level: exec.Hardware, Note: "read and signalled against the real process table " +
 		"on every platform the suite runs, and there are **three** readers rather than " +
 		"two: FreeBSD's libxo JSON, procps' columns, and BusyBox's, which is neither a " +

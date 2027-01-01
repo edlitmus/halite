@@ -1953,7 +1953,7 @@ one.
 | Conformance, state modules | **present** and stronger than specified — see 1.4. **150 of the build's 152 state functions have a conformance case**, 97 of them only on a live machine, 2 excused by name and 6 covered only because the harness can express a state that changes nothing. This row said "6 of the 46 state functions", which was stale and also the wrong denominator: 46 is SPEC 15.5's count of core state *modules*. The numbers here are logged by the accounting subtest of `TestFileStatesConformToTestMode`, which fails if a function has neither a case nor an entry in `unconformed` (5.633). |
 | Property | **present** for all five named properties, each checked over generated input rather than a fixed corpus: path containment never escapes a root (`internal/fileserver/property_test.go`, 23000 generated paths plus the symlink cases), the topological sort is stable, requisite resolution terminates, and a requisite genuinely orders its target (`internal/state/property_test.go`, over random requisite graphs including cycles), the YAML parser never panics (`internal/yaml/property_test.go`, 50000 generated documents), and targeting is monotonic under grain addition (`internal/target/property_test.go`, 20000 expression and node pairs). Negation is asserted as the documented exception to monotonicity rather than left implicit. |
 | Fuzz | **present** for three of the eight named targets: the YAML parser and its encoder, the template lexer and parser, and the compound target parser. `make fuzz` runs all seven functions; `make fuzz FUZZTIME=30m` is a campaign. The first run found four defects, listed in 5.3 below. An eighth function, `FuzzCodec` over the render sandbox's value codec, is in the suite but not in `make fuzz`. Still absent: the wire message decoder, the cron parser, the roster parser, and the bridge protocol decoder. This row said those four "belong to phases that have not started". All four of those subsystems ship now, so the gap is a gap rather than a schedule (5.632). |
-| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. `integration.yml` runs the same scenario in a container of each of the twelve Linux tier 1 distributions on amd64 and arm64, and every cell fails on a skipped step (5.1011); and in a virtual machine of FreeBSD 14.5 and 15.1, on amd64 under KVM and on arm64 translated (5.1012). What it is not is the row: no Windows node, every process of a run on one loopback, and a container has no init system. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
+| Integration | **partial.** One scripted scenario, `internal/integration`, runs a hub, the API, three nodes and a real `sshd` as separate processes over mTLS on loopback, and drives every capability the row names: enrollment, a highstate whose result comes from pillar, a beacon whose event a reactor turns into a state run, an ordered orchestration across two nodes, `halostat-hub ssh` against the real `sshd`, and the API's login, execution, job and event-stream endpoints. It runs in `make test` on Linux, macOS and FreeBSD, and `TestEveryIntegrationCapabilityHasAStep` in `internal/specaudit` fails if the row names a capability with no step that runs, or a step is emptied. `integration.yml` runs the same scenario in a container of each of the twelve Linux tier 1 distributions on amd64 and arm64, and every cell fails on a skipped step (5.1011); and in a virtual machine of FreeBSD 14.5 and 15.1, on amd64 under KVM and on arm64 translated (5.1012). Windows Server 2019, 2022 and 2025 nodes ran every step but agentless against a Linux hub on another host, over a real network, in the lab of `contrib/tofu/windows-lab`, run by hand per release and not in CI (5.1015); agentless mode cannot target Windows (issue 1321). What it is not is the row: the Linux and FreeBSD cells run every process on one loopback, the Windows run is hosts and not containers, and a container has no init system. The repository's other containers and the virtual machine (the Salt differential image, the Debian container of 5.35, the ZFS machine of 6.1) are still each a harness for one subsystem. See 5.1010. |
 | Scale | **partial.** `internal/perf` carries all thirteen rows of SPEC 30 with what measures each, held to SPEC's own table in both directions. The two rows SPEC measures with a benchmark are measured: the highstate compile of 500 states over 50 SLS files, and the cold pillar compile of 200 pillar SLS. `make perf` runs them and fails if either is over its target; `make perf-bench` is the raw measurement. The eleven rows that need the simulated node harness, a soak, or the integration matrix are still unmeasured, and so is the *cached* half of the pillar row, because no pillar cache exists to measure. See 5.57. |
 | Upgrade | **present.** All three clauses of SPEC 31's row have tests and `internal/specaudit` holds the row to them in both directions, so a fourth clause cannot sit there uncovered. Writing them found a job record that silently dropped every field an older build did not know; the record now carries a schema marker. What is not established is two halite versions actually running against each other. This row said that was because "there has never been a second version"; there have been two since `v0.1.1` on 2026-10-12, and nothing recorded here has run one against the other (5.632). See 4.13. |
 | Chaos | **present.** All eight of SPEC's scenarios are registered in `internal/chaos` with a defined behaviour and a stated limit, each with a test that names it, and a ninth is registered that SPEC does not name: the concurrent-writer shape that three defects in a fortnight all had. `make chaos` runs the layer with `-v`, which is the point of it. Its first run found a reader resuming from a pruned event-bus offset being silently skipped forward. See 5.29. |
@@ -72337,6 +72337,179 @@ hub into a failed job on every node. Only this reply changes.
   `jobs.go` ones) were not each traced to a node-side caller of
   `Unreachable`. The issue asked for that, and it is still open.
 - Not rerun against a relay or on a real node; the test is the hub lab.
+
+### 5.1015 Windows Server 2019, 2022 and 2025 nodes join a hub on another host (plan.md item 36, step 4, 2027-01-01)
+
+Step 4 of item 36, approved by the owner on 2027-01-01: the Windows rows
+of SPEC 31's integration matrix. The hub and the API are Linux and FreeBSD
+only (SPEC 27.1, reaffirmed 2026-12-31), so a Windows row is real Windows
+Server nodes joining a hub on a separate host over a real network. Hosted
+runners cannot reach each other, so it is a lab, scripted and run by hand
+once per release, and not CI.
+
+**What runs.** `contrib/tofu/windows-lab` raises, in a VPC of its own
+with no internet gateway and no NAT, one Amazon Linux 2023 hub host, one
+node each on Windows Server 2019, 2022 and 2025, and one Amazon Linux 2023
+node as a control, to split "Windows" from "crossing hosts". The security
+group admits only its own members. `lab.sh` and the `winlab-*` make
+targets build the hub, API and node with `make cross` for `linux/amd64`
+and `windows/amd64` (vendored, offline, cgo off, `-trimpath`, stamped),
+and the scenario's test binary as integration.yml builds it. They stage
+the binaries in the lab's bucket and run
+`TestWindowsNodesJoinAHubOnAnotherHost` (`internal/integration`) as root
+on the hub host. Elsewhere that test skips, and says that it did not run.
+It reuses the loopback scenario's helpers and not its steps, because those
+read the nodes' files off the hub's own disk.
+
+**Not through SSM.** The step was designed around SSM Run Command and an
+instance profile made by the lab's own tofu. The `halite` profile's role
+(`AWSReservedSSO_SystemAdministrator`) was refused `ssm:SendCommand`,
+`ssm:GetCommandInvocation`, `ssm:DescribeInstanceInformation`,
+`ssm:GetParameter`, `iam:CreateRole`, `iam:PassRole` and
+`iam:CreateInstanceProfile` on 2027-01-01. These were checked with
+`iam simulate-principal-policy` and by calling each one. So no SSM, and no
+instance profile. Each instance's user data starts a small agent instead
+(a systemd unit on Linux, a SYSTEM scheduled task on Windows). The agent
+polls the lab's S3 bucket for `cmd/<name>/<n>` and writes `out/<name>/<n>`,
+whose first line is the exit status. The bucket's only grant is to
+requests through the VPC's gateway endpoint, so S3 accepts it with the
+public access block on. The design's intent holds: no RDP, no SSH, no port
+open outside the VPC, and no credentials on any instance. Two more
+frictions: the profile has no `sso_role_name`, which the aws CLI accepts
+and tofu's SDK refuses (`RoleName must be supplied`), so `lab.sh` passes
+the CLI's temporary credentials to tofu in its own environment; and the
+AMIs are found with `DescribeImages`, because the public SSM parameters
+could not be read.
+
+**The topology, 2027-01-01, us-west-2a**, all at `d32436af`
+(`0.3.0-151-gd32436af3d7e`):
+
+| Host | Type | AMI | Image | Build |
+|---|---|---|---|---|
+| hub | t3.small | ami-013b861a9a786347f | al2023-ami-2023.12.20261219.0-kernel-6.18-x86_64 | kernel 6.18.65 |
+| lnx1 | t3.micro | ami-013b861a9a786347f | the same | the same |
+| win2019 | t3.medium | ami-02f9524371d2bf183 | Windows_Server-2019-English-Full-Base-2026.12.10 | 10.0.17763 Datacenter |
+| win2022 | t3.medium | ami-0d26c1da6f8036179 | Windows_Server-2022-English-Full-Base-2026.12.10 | 10.0.20348 Datacenter |
+| win2025 | t3.medium | ami-026d6911dc0e98cfa | Windows_Server-2025-English-Full-Base-2026.12.10 | 10.0.26100 Datacenter |
+
+Every release had an image, so no version is missing. Every agent
+reported in within four minutes of the apply, the 2019 node last.
+
+**What the run drives, and what it found.** The recorded run (hub
+command 2) passed every step on its first attempt, in 64.7 s. So did the
+run before it, on a build from the same tree before it was committed.
+
+| Step | win2019 | win2022 | win2025 | lnx1 |
+|---|---|---|---|---|
+| Enrollment: `enroll --wait`, accepted, `test.ping`, `test.version` | pass | pass | pass | pass |
+| Highstate: `file.managed` from pillar to `C:\halostat-lab\out\motd.txt` (`/opt/...` on Linux), read by `file.read` and by the agent | pass | pass | pass | pass |
+| Beacon to reactor: `watchdirs` sees a file the hub wrote, the reactor applies `reacted` as `reactor:react`, the file it writes read on the node | pass, 1.8 s | pass, 1.8 s | pass, 1.8 s | not run: no Windows beacon |
+| Orchestration: one requisite chain, written last step first | step 0 | step 2 | step 3 | step 1 |
+| API: `POST /v1/run` of `test.version` on `win*`, `GET /v1/jobs/{jid}`, `GET /v1/jobs` | pass | pass | pass | not targeted |
+| Agentless (`halostat-hub ssh`) | not possible | not possible | refused, below | not run |
+
+The orchestration ran `step0@win2019 -> step1@lnx1 -> step2@win2022 ->
+step3@win2025`. Each step succeeded on its own node only, each job was
+dispatched after the one before it, and each node's stamp file was read
+by the agent. The beacon is `watchdirs`, which the registry marks
+`Platforms: windows`, with mask `create` and `modify`. The event the
+reactor matched was for `.trigger-<n>.txt.<random>`, not `trigger-<n>.txt`:
+`file.write` writes a temporary file and renames it into place, and a
+rename is `moved`, which the mask left out. The reaction is keyed on the
+node, not the file name, so this does not change the result. A reactor
+written for the file's own name would need `move` in the mask.
+
+**Cold start to first highstate** (SPEC 30: under 15 s including
+enrollment), from the hub process starting to each node's first highstate
+returning. It includes the mailbox delivering the start command to every
+node, about 1.2 to 2.3 s, which stands in for an operator running
+`enroll`. Staging the binary was done before the hub started:
+
+| Node | Start delivered | Accepted | `test.ping` | First highstate |
+|---|---|---|---|---|
+| lnx1 | 1.208 s | 0.391 s | 5.961 s | **6.234 s** |
+| win2019 | 1.242 s | 2.432 s | 8.718 s | **8.999 s** |
+| win2022 | 2.230 s | 2.444 s | 8.979 s | **9.253 s** |
+| win2025 | 2.252 s | 3.084 s | 11.021 s | **11.542 s** |
+
+(lnx1 was accepted before its start command's output was back: the agent
+uploads the output after the command has run.) The earlier run, at the
+uncommitted tree, gave 7.147, 9.459, 9.800 and 9.934 s, and the broken
+run below gave 6.678, 9.643, 9.565 and 10.780 s. So a Windows node is
+about 2.7 to 5 s behind the Linux one, and every figure is inside SPEC
+30's bound. Most of the gap is between acceptance and the first
+`test.ping`; why was not looked into. One network, four nodes, one
+availability zone: a figure, not SPEC's method, and nothing asserts it.
+
+**Broken on purpose, on the real Windows hosts** (`make winlab-break`,
+hub command 3). It sets the reacting role's `allow_sls` to `other`. The
+first two steps passed, then:
+
+```
+the reactor did not write C:\halostat-lab\out\reacted.txt on win2019 within 90s of the beacon's directory changing; it holds "".
+what the hub said about the beacon and the reactor:
+{"component":"hub","level":"info","msg":"event from a node","node_id":"win2019","tag":"halostat/beacon/win2019/watchdirs/C:/halostat-lab/watch/.trigger-1798837307066644054.txt.1971710186",...}
+{"component":"hub","error":"reactor:react may ask for this but not state.apply against \"win2019\": reacted is not in the SLS names this role may apply (other)","level":"warn","msg":"a reaction did not dispatch",...}
+```
+
+The summary said `beacon-to-reactor FAILED` and `orchestration` and
+`api` `not run: an earlier step failed`. The test exited 1 and the make
+target reported `the broken run failed, as it must`. `tofu test` in the
+module was broken too: with the hub's `associate_public_ip_address` set
+to true it failed `Test assertion failed`.
+
+**Agentless to Windows: not possible.** `internal/sshexec` drives its
+target with POSIX `sh` (`mkdir -p`, `chmod 700`, `mv -f`, `sha256sum`),
+requires `thin_dir` to begin with `/`, and pushes one `--thin` binary for
+every target. This was checked, not only read. The 2025 image ships
+OpenSSH for Windows 9.5p2, installed and stopped, and the 2019 and 2022
+images do not (`OpenSSH.Server: NotPresent`, and the lab has no route to
+install it). With `sshd` started on win2025, the hub host's key in
+`administrators_authorized_keys`, and the firewall rule widened from
+Private to Any, plain `ssh Administrator@win2025 ver` answered. Then
+`halostat-hub ssh win2025 test.ping` with the Windows binary as `--thin`
+answered `exit status 1: The system cannot find the path specified.`,
+which is `cmd.exe` failing on the script. With `thin_dir:
+'C:\halostat-thin'` it answered `thin_dir ... is not an absolute path`.
+The gap is recorded, not built. The message that names nothing is issue
+1321.
+
+**Evidence.** `file`'s note now records `file.managed` with `makedirs`
+and `file.write` writing under `C:\` on the three Windows releases,
+through a hub on another host. Its level was already `hardware`. No other
+level or note changed: `test`, `pillar.get` and `file.read` do not mutate
+anything, and no Windows-only module (`win_*`) ran.
+
+**Cost.** Applied at 20:46:26 UTC, destroyed by 21:10:33: about 0.4
+hours for each of five instances, 2.0 instance-hours, of which 1.2 were
+Windows t3.medium. At on-demand prices with the Windows licence included,
+that is about $0.10, with storage and S3 requests at under a cent.
+Teardown was checked with `make winlab-check`: no instance, volume,
+security group, VPC endpoint, VPC, key pair, IAM role, instance profile
+or bucket with the tag or the lab's names. The five instances were listed
+as `terminated`. The tagging API's cross-type search was refused to the
+profile, so the per-type lists are the check.
+
+**Not covered, or not verified.**
+- No Windows service. The node runs as a SYSTEM scheduled task, because
+  there is no SCM wrapper and nothing in the repository installs one.
+- Agentless mode against Windows, above.
+- Run by hand, not in CI, and run once per release only if somebody runs
+  it. Nothing fails when it goes stale.
+- One network hop inside one availability zone. There is no relay, no
+  WebSocket transport and no added latency. No hub is on
+  FreeBSD: the hub host is Linux, and whether a FreeBSD hub changes
+  anything for a Windows node was not run.
+- amd64 only. SPEC 27.1's tier 1 row names arm64 for Windows Server
+  too, and no Windows arm64 host ran: Amazon publishes no Windows image
+  for arm64 (`describe-images` with `platform=windows`,
+  `architecture=arm64` found none in us-west-2 on 2027-01-01).
+- Server Core, domain-joined hosts, Defender policies and
+  non-`C:` drives were not run. Nor were any `win_*` states (the
+  registry, ACLs, services and scheduled tasks), because the scenario's
+  one tree runs on both platforms.
+- The SPEC 31 row still asks for containers. On Windows this is hosts,
+  not containers.
 
 ## 6. Everything else not started
 
