@@ -1,0 +1,36 @@
+#!/bin/sh
+# User data for the lab's Linux hosts: the dead man's switch, then the
+# mailbox agent main.tf describes, as a transient systemd unit so that it
+# outlives cloud-init. Amazon Linux 2023 has curl and systemd-run in the
+# image, and the host has no route to fetch anything else.
+shutdown -h +${ttl_minutes} "halostat-windows-lab dead man's switch"
+
+mkdir -p /opt/halostat-lab/agent
+cat > /opt/halostat-lab/agent/agent.sh <<'AGENT'
+#!/bin/sh
+# Polls cmd/NAME/N.sh, runs it as root, writes out/NAME/N.txt whose first
+# line is `exit=<status>`. N is kept on disk so a reboot does not run a
+# command twice.
+base='${mailbox}'
+name='${name}'
+dir=/opt/halostat-lab/agent
+n=$(cat "$dir/seq" 2>/dev/null || echo 1)
+{ echo "booted=$(date -u +%Y-%m-%dT%H:%M:%SZ)"; cat /etc/os-release; uname -r; } > "$dir/alive.txt"
+until curl -sf -T "$dir/alive.txt" "$base/alive/$name.txt"; do sleep 2; done
+while :; do
+	if curl -sf -o "$dir/$n.sh" "$base/cmd/$name/$n.sh"; then
+		sh "$dir/$n.sh" > "$dir/$n.log" 2>&1
+		code=$?
+		{ echo "exit=$code"; cat "$dir/$n.log"; } > "$dir/$n.txt"
+		tries=0
+		until curl -sf -T "$dir/$n.txt" "$base/out/$name/$n.txt" || [ $tries -ge 30 ]; do
+			tries=$((tries + 1)); sleep 2
+		done
+		n=$((n + 1))
+		echo "$n" > "$dir/seq"
+	else
+		sleep 1
+	fi
+done
+AGENT
+systemd-run --unit halostat-lab-agent sh /opt/halostat-lab/agent/agent.sh
