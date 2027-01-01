@@ -19,9 +19,14 @@ import (
 // on on the hub, which is issue 815 one service further out.
 //
 // A real api.Server in front of this package's hub, with the API's hub
-// client cut to one second, and an orchestration held for three by an
+// client cut to three seconds, and an orchestration held for six by an
 // event the test sends. The caller's own request has no timeout here, so
 // what bounds the wait is the caller, as it is in an estate.
+//
+// Three and six, not one and three: submitting the run is one request on
+// that client, and the hub renders the orchestration before it answers.
+// Under -race in CI's FreeBSD VM that took 1.47s, and the submission, not
+// the wait, ran out of a one-second client (run 53196314698).
 const apiGateSLS = `
 wait_for_go:
   salt.wait_for_event:
@@ -33,13 +38,13 @@ const apiTimesoutSLS = `
 never:
   salt.wait_for_event:
     - name: halostat/test/never
-    - timeout: 3
+    - timeout: 6
 `
 
 func newAPIOrchWaitLab(t *testing.T) *apiLab {
 	t.Helper()
 	a := newAPILab(t, map[string]string{"gate.sls": apiGateSLS, "timesout.sls": apiTimesoutSLS})
-	a.hub.Timeout = time.Second
+	a.hub.Timeout = 3 * time.Second
 	return a
 }
 
@@ -87,7 +92,7 @@ func TestTheAPIWaitsForAnOrchestrationLongerThanItsHubClientsTimeout(t *testing.
 			a := newAPIOrchWaitLab(t)
 			token := a.login(t, "bob")
 
-			stop := a.releaseAfter(t, 3*time.Second)
+			stop := a.releaseAfter(t, 6*time.Second)
 			started := time.Now()
 			code, body := a.call(t, http.MethodPost, tc.path, token, tc.body)
 			took := time.Since(started)
@@ -95,10 +100,10 @@ func TestTheAPIWaitsForAnOrchestrationLongerThanItsHubClientsTimeout(t *testing.
 			t.Logf("%s answered %d after %s: %s", tc.name, code, took.Round(time.Millisecond), body)
 
 			if code != http.StatusOK {
-				t.Fatalf("%s answered %d for a run that succeeded after %s; the API's hub client has 1s:\n%s",
+				t.Fatalf("%s answered %d for a run that succeeded after %s; the API's hub client has 3s:\n%s",
 					tc.name, code, took.Round(time.Millisecond), body)
 			}
-			if took < 2500*time.Millisecond {
+			if took < 5500*time.Millisecond {
 				t.Fatalf("%s answered after %s, before the run could have finished", tc.name, took)
 			}
 			if !strings.Contains(body, `"state":"complete"`) {
@@ -121,7 +126,7 @@ func TestTheAPIReportsALongOrchestrationsFailure(t *testing.T) {
 		`{"client":"runner","fun":"state.orchestrate","kwarg":{"sls":"timesout"}}`)
 	t.Logf("answered %d: %s", code, body)
 	if code != http.StatusUnprocessableEntity {
-		t.Fatalf("a run whose step failed after 3s answered %d, want 422:\n%s", code, body)
+		t.Fatalf("a run whose step failed after 6s answered %d, want 422:\n%s", code, body)
 	}
 	var out struct {
 		Success bool `json:"success"`
