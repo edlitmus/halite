@@ -72629,6 +72629,43 @@ the answer was that it is "not an absolute path". Neither names Windows.
   down, and the stand-in's text is from the run before it.
 - Supporting Windows targets is not decided.
 
+### 5.1018 The mTLS hook test read a refusal from the client's error text, and Windows sometimes resets before the alert (2027-01-02)
+
+**What was seen.** On main, `test (windows-2022)` in CI run 53190775940
+(2027-01-01) failed
+`TestAnMTLSHookAdmitsOnlyTheSenderItNames/a_CA_nobody_configured`. The
+client was refused, as it should be, but its error was `wsarecv: An
+existing connection was forcibly closed by the remote host`, and the test
+wanted the word "certificate" in it. Found by reading every failed CI run
+since 2026-12-28 while checking issue 1244. Nothing tracked it.
+
+**Why.** Under TLS 1.3 a client finishes its half of the handshake before
+the server has checked the client's certificate. It hears of a refusal
+only at its first read, as the server's alert. On Windows the server's
+close can arrive as a reset that overtakes the alert. So the client's
+wording is not something the platform promises, and the listener was
+right.
+
+**The change.**
+- The lab gives its `http.Server` an error log.
+- The subtest requires that the client was refused, then waits up to 5 s
+  for the server's own `TLS handshake error` line naming the certificate.
+- The client's error is logged but no longer matched.
+
+**How it was broken, on beastie.**
+- With `clientAuthFor` answering `RequestClientCert` (no verification), the
+  subtest failed with `got 401 {"error":"this hook needs a client
+  certificate issued by the API's hook_client_ca"}`: the handler ran.
+- With the lab's log discarded, it failed with `the server did not refuse
+  the handshake over the certificate; it logged: ""`. So the new half is
+  not vacuous.
+
+**Not covered.**
+- Not run on Windows. The reset has not been reproduced: nothing here runs
+  Windows, and the CI legs passed the old test on most runs.
+- Whether the reset comes from Go's close or Windows' TCP stack was not
+  established.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
