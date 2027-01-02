@@ -72338,6 +72338,48 @@ hub into a failed job on every node. Only this reply changes.
   `Unreachable`. The issue asked for that, and it is still open.
 - Not rerun against a relay or on a real node; the test is the hub lab.
 
+#### 5.1015.1 Every other 503 a node could misread is now listed, and a new one fails (2027-01-01)
+
+**What was open.** 5.1015 gave "this hub serves no files" a code of its
+own, because `transport.Unreachable` reads a 503 carrying `CodeInternal`
+as "the hub is away". Nothing stopped the next "this hub does not do X"
+answer from being written the old way.
+
+**The trace.** Every other such 503 in `internal/hub` was read against who
+can receive it and whether a running hub can send it (the comment on issue
+1297):
+- Five sit on node-facing routes: return, grains, event, mine publish and
+  the evidence anchor. Each guards a store that `serve` opens or exits
+  through `cli.Fatalf`, so none is sent by a running hub. The anchor's
+  second 503, "no enrollment CA", comes only before `serve`'s first start,
+  and the node's `anchorFailed` never asks `Unreachable`.
+- The sixth is the hub stopping, which really is transient.
+- Five sit behind `s.operator`, where no node can reach them: the event
+  stream, job status, kill, resume and metrics.
+
+**The audit.** `TestEveryInternal503IsOneNoNodeReadsAsAnOutage` walks the
+package's source with `go/ast`, counts
+`transport.WriteError(_, http.StatusServiceUnavailable,
+transport.CodeInternal, _)` per file and function, and holds the count to a
+list that carries each site's reason. A site that is not listed fails with
+the advice to give the answer a code of its own, as `CodeNoFiles` and
+`CodeNoPillar` have. A second 503 beside a listed one fails on the count,
+and a listed site that has gone fails too.
+
+**How it was broken.**
+- Putting 5.1015's bug back (files answering `CodeInternal`) failed with
+  `files.go files answers 503 with CodeInternal, which a node reads as the
+  hub being away`.
+- Adding a second 503 to `minePublish` failed with `answers 503 with
+  CodeInternal 2 times, and 1 are listed`.
+
+**Not covered.**
+- Only that literal call shape is found. A 503 written through a variable
+  status, a helper other than `transport.WriteError`, or outside
+  `internal/hub` escapes it.
+- The reasons were traced by reading the code, not by running a hub
+  without each store.
+
 ### 5.1016 Windows Server 2019, 2022 and 2025 nodes join a hub on another host (plan.md item 36, step 4, 2027-01-01)
 
 Step 4 of item 36, approved by the owner on 2027-01-01: the Windows rows
