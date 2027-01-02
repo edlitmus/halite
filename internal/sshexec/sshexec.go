@@ -24,6 +24,7 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -241,6 +242,12 @@ func (o *Options) Run(ctx context.Context, t roster.Target, request []byte) Resu
 	// path whose meaning depends on where the login shell starts.
 	dir := path.Clean(t.ThinDir)
 	if !path.IsAbs(dir) {
+		if windowsPath.MatchString(t.ThinDir) {
+			result.Err = fmt.Errorf("%s: thin_dir is %q, a Windows path; agentless mode "+
+				"needs a POSIX shell (/bin/sh) on the target and cannot run a Windows host",
+				t.ID, t.ThinDir)
+			return result
+		}
 		result.Err = fmt.Errorf("%s: thin_dir is %q, which is not an absolute path; "+
 			"a cached binary that runs as root has to be somewhere whose every "+
 			"directory can be checked", t.ID, t.ThinDir)
@@ -492,6 +499,15 @@ func (o *Options) cached(ctx context.Context, t roster.Target, dir, remote, dige
 		if exitStatus(err) == untrusted {
 			return false, refusal(t, dir, stderr)
 		}
+		// The first thing sent to a target, so the one place to say what
+		// a Windows host is, rather than pass on what cmd.exe says about
+		// `/bin/sh` (issue 1321). Only after a failure, so a working
+		// target pays nothing for it.
+		if exitStatus(err) != noStatus && o.windowsShell(ctx, t) {
+			return false, fmt.Errorf("%s: this target's login shell is Windows' cmd.exe; "+
+				"agentless mode needs a POSIX shell (/bin/sh) on the target and cannot "+
+				"run a Windows host. Enroll it as a node instead", t.ID)
+		}
 		return false, fmt.Errorf("%s: %w", t.ID, enrich(err, stderr))
 	}
 	fields := strings.Fields(lastLine(stdout))
@@ -508,6 +524,21 @@ func (o *Options) cached(ctx context.Context, t roster.Target, dir, remote, dige
 	}
 	return true, nil
 }
+
+// windowsShell reports whether the target's login shell is cmd.exe, by
+// asking it for `ver`. The banner was read from a real Windows Server 2025
+// host through OpenSSH for Windows 9.5p2: `Microsoft Windows [Version
+// 10.0.26100.34034]`. The product name is not translated, so the match does
+// not depend on the target's language, which cmd.exe's error text does. A
+// target whose default shell has been set to PowerShell does not run `ver`
+// and is not recognised; that case was not available to capture.
+func (o *Options) windowsShell(ctx context.Context, t roster.Target) bool {
+	stdout, _, err := o.exec(ctx, t, "ver", nil)
+	return err == nil && strings.Contains(stdout, "Microsoft Windows")
+}
+
+// windowsPath is a thin_dir written as a drive-letter path.
+var windowsPath = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 
 // refusal is what an operator is told when the cache cannot be trusted.
 func refusal(t roster.Target, dir, stderr string) error {
