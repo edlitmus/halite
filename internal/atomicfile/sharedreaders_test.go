@@ -778,7 +778,37 @@ func (tree *auditTree) findWrappers() {
 func (tree *auditTree) pathUses() []pathUse {
 	var uses []pathUse
 	tree.eachFunc(func(s *funcScope) {
+		add := func(role sinkRole, path ast.Expr, at token.Pos) {
+			var keys []string
+			for _, k := range s.origins(path, map[string]bool{}) {
+				if !strings.HasPrefix(k, "param:") {
+					keys = append(keys, k)
+				}
+			}
+			if len(keys) == 0 {
+				return
+			}
+			uses = append(uses, pathUse{
+				role: role,
+				keys: keys,
+				pos:  s.file.fset.Position(at),
+				rel:  s.file.rel,
+				pkg:  s.pkg.importPath,
+				fn:   s.decl.Name.Name,
+			})
+		}
 		ast.Inspect(s.decl.Body, func(n ast.Node) bool {
+			// A WriteAll's paths are the Path fields of its File
+			// literals, not arguments of a call. Missing them lost every
+			// write `keys operator create` makes, and was noticed only
+			// because the two exemptions that matched nothing but those
+			// writes went unused (5.866.1).
+			if lit, ok := n.(*ast.CompositeLit); ok {
+				for _, path := range s.filePaths(lit) {
+					add(write, path, path.Pos())
+				}
+				return true
+			}
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
 				return true
@@ -787,25 +817,46 @@ func (tree *auditTree) pathUses() []pathUse {
 			if !ok || i >= len(call.Args) {
 				return true
 			}
-			var keys []string
-			for _, k := range s.origins(call.Args[i], map[string]bool{}) {
-				if !strings.HasPrefix(k, "param:") {
-					keys = append(keys, k)
-				}
-			}
-			if len(keys) == 0 {
-				return true
-			}
-			uses = append(uses, pathUse{
-				role: role,
-				keys: keys,
-				pos:  s.file.fset.Position(call.Pos()),
-				rel:  s.file.rel,
-				pkg:  s.pkg.importPath,
-				fn:   s.decl.Name.Name,
-			})
+			add(role, call.Args[i], call.Pos())
 			return true
 		})
 	})
 	return uses
+}
+
+// filePaths is the Path of an atomicfile.File literal, or of each element of
+// a slice or array literal of them whose elements leave the type out.
+func (s *funcScope) filePaths(lit *ast.CompositeLit) []ast.Expr {
+	isFile := func(e ast.Expr) bool {
+		sel, ok := e.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "File" {
+			return false
+		}
+		p, ok := s.isImport(sel.X)
+		return ok && p == atomicfileImport
+	}
+	pathOf := func(l *ast.CompositeLit) []ast.Expr {
+		for _, el := range l.Elts {
+			if kv, ok := el.(*ast.KeyValueExpr); ok {
+				if k, ok := kv.Key.(*ast.Ident); ok && k.Name == "Path" {
+					return []ast.Expr{kv.Value}
+				}
+			}
+		}
+		return nil
+	}
+	if isFile(lit.Type) {
+		return pathOf(lit)
+	}
+	arr, ok := lit.Type.(*ast.ArrayType)
+	if !ok || !isFile(arr.Elt) {
+		return nil
+	}
+	var out []ast.Expr
+	for _, el := range lit.Elts {
+		if inner, ok := el.(*ast.CompositeLit); ok && inner.Type == nil {
+			out = append(out, pathOf(inner)...)
+		}
+	}
+	return out
 }
