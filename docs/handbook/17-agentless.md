@@ -225,6 +225,12 @@ build:
 - **A tree larger than 4 MiB is refused**, rather than being sent on every
   run to every machine. (The reverse tunnel that would avoid this is not
   built.)
+- **No Windows target.** Every step runs `/bin/sh` on the machine, so a
+  target needs a POSIX shell. A Windows host reached through OpenSSH for
+  Windows answers in `cmd.exe`, and the run is refused with a sentence
+  saying so; a `thin_dir` written as `C:\...` is refused the same way.
+  Enroll a Windows machine as a node instead. (This is a gap, not inherent:
+  Salt's own agentless client reaches some Windows hosts.)
 
 ## A natural use: preparing a machine for enrolment
 

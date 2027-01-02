@@ -72513,6 +72513,51 @@ profile, so the per-type lists are the check.
 - The SPEC 31 row still asks for containers. On Windows this is hosts,
   not containers.
 
+### 5.1017 Agentless mode told an operator pointing it at Windows only that "the system cannot find the path specified" (issue 1321, 2027-01-01)
+
+**What was seen.** The Windows lab of item 36 (5.1016) started OpenSSH's
+server on its Windows Server 2025 host and ran `halostat-hub ssh` against
+it. The answer was `exit status 1: The system cannot find the path
+specified.`: cmd.exe, the login shell OpenSSH for Windows gives, failing to
+find `/bin/sh`, which every step sends. With `thin_dir: 'C:\halostat-thin'`
+the answer was that it is "not an absolute path". Neither names Windows.
+
+**The change.** Refusal by name, not support.
+- The first step sent to a target, the cache check, runs `ver` if it fails,
+  and a banner containing `Microsoft Windows` turns the failure into: this
+  target's login shell is Windows' cmd.exe, agentless mode needs a POSIX
+  shell on the target, enroll it as a node instead. `ver` was chosen because
+  its answer was captured from the real host (`Microsoft Windows [Version
+  10.0.26100.34034]`) and the product name is not translated, where
+  cmd.exe's error text is. It runs only after a failure, so a working target
+  pays nothing.
+- A `thin_dir` that starts with a drive letter is refused with the same
+  sentence, before anything reaches the target.
+- Handbook chapter 17's "What agentless mode cannot do" gains the Windows
+  line, and says it is a gap: Salt 3008's agentless client does reach some
+  Windows hosts, through WinRM and a PowerShell probe
+  (`salt/client/ssh/__init__.py` in the fork at 221495872f).
+
+**The tests, and how each was broken.**
+- `TestAWindowsTargetIsRefusedByName` drives a whole `Run` through a
+  stand-in `ssh` that answers as the 2025 host did: the stderr line for
+  `/bin/sh -s` and `ver`'s banner, copied from that run. With the probe made
+  to answer false, it failed with the old message, `exit status 1: The
+  system cannot find the path specified.`
+- `TestAFailingPOSIXTargetIsNotCalledWindows` holds the other direction: a
+  POSIX target whose script fails keeps its own error.
+- `TestAWindowsThinDirSaysAgentlessNeedsAPOSIXTarget`.
+
+**Not covered.**
+- A Windows target whose default OpenSSH shell is PowerShell: `ver` is not
+  a PowerShell command, so it is not recognised and keeps the old message.
+  No such host was available to capture from.
+- Cygwin or MSYS2 as the login shell, where `/bin/sh` may exist and the run
+  may get further.
+- Not run against a real Windows host after the change; the lab was torn
+  down, and the stand-in's text is from the run before it.
+- Supporting Windows targets is not decided.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
