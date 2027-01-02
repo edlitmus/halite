@@ -207,6 +207,13 @@ func startOnThisPlatform() bool {
 // The spend is a loop of system calls (getppid), so it is mostly system
 // time: a reader that returned only the user half would see it barely
 // move, which is the defect this is here to catch.
+//
+// 200 ms of CPU, not of wall clock. The spin used to stop at 200 ms of
+// wall time and expect 150 ms of CPU, which is three quarters of a core:
+// a shared macOS runner under -race gave the process 69 ms of it (PR
+// 1327's race leg, 2027-01-02). The test's own getrusage or
+// GetProcessTimes decides when enough is spent, adding the two halves
+// itself, so a reader that drops one still falls short.
 func TestCPUSecondsFollowTheCPUBurned(t *testing.T) {
 	r := NewRegistry()
 	r.Process("t")
@@ -230,19 +237,23 @@ func TestCPUSecondsFollowTheCPUBurned(t *testing.T) {
 		t.Errorf("process_cpu_seconds_total is not exposed as a counter:\n%s", text.String())
 	}
 
-	spinUntil := time.Now().Add(200 * time.Millisecond)
-	for time.Now().Before(spinUntil) {
+	start, began := spentCPU(t), time.Now()
+	for spentCPU(t)-start < 0.2 {
+		if time.Since(began) > 30*time.Second {
+			t.Fatalf("200 ms of CPU could not be spent in 30 s of spinning")
+		}
 		for i := 0; i < 1000; i++ {
 			os.Getppid()
 		}
 	}
+	t.Logf("200 ms of CPU took %s of wall time", time.Since(began).Round(time.Millisecond))
 
 	after := scrape(t, r)[key]
 	if after < before {
 		t.Fatalf("process_cpu_seconds_total went down, from %v to %v", before, after)
 	}
 	if after-before < 0.15 {
-		t.Fatalf("process_cpu_seconds_total rose by %v after 200 ms of spinning", after-before)
+		t.Fatalf("process_cpu_seconds_total rose by %v after 200 ms of CPU was spent", after-before)
 	}
 }
 

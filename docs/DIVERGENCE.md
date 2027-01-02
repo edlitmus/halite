@@ -71458,6 +71458,35 @@ called met.
 - The numbers come from reading Prometheus, not from a test, and the
   query text is what this entry holds; nothing re-runs it.
 
+#### 5.1005.2 The CPU counter's test spent wall time and expected CPU, and a busy runner gave it less (2027-01-02)
+
+**What was seen.** `TestCPUSecondsFollowTheCPUBurned` failed on PR 1327's
+`race (macos-15)` job: `process_cpu_seconds_total rose by
+0.06886000000000003 after 200 ms of spinning`. The PR does not touch
+`internal/metrics`.
+
+**Why.** The test spun until 200 ms of wall clock had passed and wanted
+150 ms of CPU, which is three quarters of a core. A process that is
+descheduled for that long is not spending the CPU the assertion counts.
+So it was the test that was wrong. The counter was right.
+
+**The change.** The spin stops when the test's own `getrusage` (unix) or
+`GetProcessTimes` (Windows) says 200 ms of CPU has been spent, with a 30 s
+bound, and logs the wall time it took. The test adds user and system time
+itself, so a reader that drops one half still falls short of 0.15.
+
+**How it was checked, on beastie.**
+- The test process was frozen with SIGSTOP and SIGCONT for half of every
+  100 ms. The old test failed with `rose by 0.098494 after 200 ms of
+  spinning`. The new one passed, taking 355 ms of wall time.
+- With the reader changed to return only user time, the new test failed
+  with `rose by 0.114184`.
+
+**Not covered.**
+- The Windows helper was only cross-vetted here, not run. CI's Windows
+  legs run it.
+- The macOS run that failed has not been repeated with the fix.
+
 ### 5.1006 The daemons held every descriptor of the shell that restarted them (issue 1303, 2026-12-30)
 
 5.994.1 recorded beastie's three daemons sitting at about 250 open
