@@ -24,9 +24,17 @@ import (
 // got the result.
 //
 // A real hub, and the real command, with the operator client's timeout
-// cut to one second (operatorTimeoutEnv, read only by this test binary's
-// TestMain) so that a run held for three seconds by an event it waits for
+// cut to three seconds (operatorTimeoutEnv, read only by this test binary's
+// TestMain) so that a run held for six seconds by an event it waits for
 // outlasts every request the command makes.
+//
+// Three and six, not one and three. Submitting the run is one request on
+// that client, and the hub renders the orchestration before it answers:
+// on a macOS runner `orch resume`'s submit ran out of the one-second
+// client (`context deadline exceeded` on /v1/runners, CI run 53213117689,
+// 2027-01-01), which is the failure issue 815 was about and not the one
+// tested here. The same submit took 1.47s under -race in CI's FreeBSD VM
+// (run 53196314698, in internal/hub's own copy of this lab).
 func TestOrchRunWaitsForARunLongerThanTheClientsTimeout(t *testing.T) {
 	if testing.Short() {
 		t.Skip("starts a hub and waits several seconds for an orchestration")
@@ -36,7 +44,7 @@ func TestOrchRunWaitsForARunLongerThanTheClientsTimeout(t *testing.T) {
 	}
 	lab := newOrchWaitLab(t)
 
-	released := lab.releaseAfter(3 * time.Second)
+	released := lab.releaseAfter(6 * time.Second)
 	started := time.Now()
 	got := lab.hub("orch", "run", "gate")
 	took := time.Since(started)
@@ -44,10 +52,10 @@ func TestOrchRunWaitsForARunLongerThanTheClientsTimeout(t *testing.T) {
 	t.Logf("orch run took %s and exited %d:\n%s%s", took.Round(time.Millisecond), got.code, got.stdout, got.stderr)
 
 	if got.code != 0 {
-		t.Fatalf("orch run exited %d for a run that succeeded after %s; the client's timeout is 1s:\n%s%s",
+		t.Fatalf("orch run exited %d for a run that succeeded after %s; the client's timeout is 3s:\n%s%s",
 			got.code, took.Round(time.Millisecond), got.stdout, got.stderr)
 	}
-	if took < 2500*time.Millisecond {
+	if took < 5500*time.Millisecond {
 		t.Fatalf("orch run returned after %s, before the run could have finished", took)
 	}
 	for _, want := range []string{"complete", "ok   wait_for_go", "ok   announce"} {
@@ -75,7 +83,7 @@ func TestOrchRunReportsALongRunsFailure(t *testing.T) {
 	got := lab.hub("orch", "run", "timesout")
 	t.Logf("orch run exited %d:\n%s%s", got.code, got.stdout, got.stderr)
 	if got.code != 1 {
-		t.Fatalf("orch run exited %d for a run whose step failed after 3s, want 1:\n%s%s", got.code, got.stdout, got.stderr)
+		t.Fatalf("orch run exited %d for a run whose step failed after 6s, want 1:\n%s%s", got.code, got.stdout, got.stderr)
 	}
 	jid := runningJID(t, got.stderr)
 	if !strings.Contains(got.stdout, "FAIL never") {
@@ -86,11 +94,11 @@ func TestOrchRunReportsALongRunsFailure(t *testing.T) {
 	}
 
 	// `orch resume` waits the same way: the resumed step fails again,
-	// three seconds in, and that is what it reports.
+	// six seconds in, and that is what it reports.
 	resumed := lab.hub("orch", "resume", jid, "--from", "never")
 	t.Logf("orch resume exited %d:\n%s%s", resumed.code, resumed.stdout, resumed.stderr)
 	if resumed.code != 1 {
-		t.Fatalf("orch resume exited %d for a resumed step that failed after 3s, want 1:\n%s%s",
+		t.Fatalf("orch resume exited %d for a resumed step that failed after 6s, want 1:\n%s%s",
 			resumed.code, resumed.stdout, resumed.stderr)
 	}
 	again := runningJID(t, resumed.stderr)
@@ -132,7 +140,7 @@ func TestARoleThatMayOnlyOrchestrateSeesALongRunsOutcome(t *testing.T) {
 	}
 	lab := newOrchWaitLab(t)
 
-	released := lab.releaseAfter(3 * time.Second)
+	released := lab.releaseAfter(6 * time.Second)
 	got := lab.hub("orch", "run", "gateonly", "--as", "pipeline")
 	<-released
 	t.Logf("orch run --as pipeline exited %d:\n%s%s", got.code, got.stdout, got.stderr)
@@ -295,7 +303,7 @@ const gateOnlySLS = `wait_for_go:
 const timesoutSLS = `never:
   salt.wait_for_event:
     - name: halostat/test/never
-    - timeout: 3
+    - timeout: 6
 `
 
 type orchWaitLab struct {
@@ -431,7 +439,7 @@ func (l *orchWaitLab) command(args ...string) *exec.Cmd {
 		args = append(args, "--as", "ed")
 	}
 	cmd := exec.Command(os.Args[0], append(args, l.hubArgs...)...)
-	cmd.Env = append(os.Environ(), reexec+"=1", operatorTimeoutEnv+"=1s")
+	cmd.Env = append(os.Environ(), reexec+"=1", operatorTimeoutEnv+"=3s")
 	return cmd
 }
 
@@ -502,7 +510,7 @@ func (b *syncBuffer) String() string {
 // Issue 822: `halostat-hub runner state.orchestrate` is the same call as
 // `orch run` through the generic runner command, and it still waited for
 // the outcome on one request after `orch run` had stopped doing so (815).
-// The same lab and the same one-second client: a run held three seconds
+// The same lab and the same three-second client: a run held six seconds
 // must be waited for, its outcome printed, and the exit status its own.
 func TestRunnerStateOrchestrateWaitsForARunLongerThanTheClientsTimeout(t *testing.T) {
 	if testing.Short() {
@@ -515,17 +523,17 @@ func TestRunnerStateOrchestrateWaitsForARunLongerThanTheClientsTimeout(t *testin
 
 	for _, fun := range []string{"state.orchestrate", "state.orch"} {
 		t.Run(fun, func(t *testing.T) {
-			released := lab.releaseAfter(3 * time.Second)
+			released := lab.releaseAfter(6 * time.Second)
 			started := time.Now()
 			got := lab.hub("runner", fun, "sls=gate", "--out", "json")
 			took := time.Since(started)
 			<-released
 			t.Logf("runner %s took %s and exited %d:\n%s%s", fun, took.Round(time.Millisecond), got.code, got.stdout, got.stderr)
 			if got.code != 0 {
-				t.Fatalf("runner %s exited %d for a run that succeeded after %s; the client's timeout is 1s:\n%s%s",
+				t.Fatalf("runner %s exited %d for a run that succeeded after %s; the client's timeout is 3s:\n%s%s",
 					fun, got.code, took.Round(time.Millisecond), got.stdout, got.stderr)
 			}
-			if took < 2500*time.Millisecond {
+			if took < 5500*time.Millisecond {
 				t.Fatalf("runner %s returned after %s, before the run could have finished", fun, took)
 			}
 			jid := runningJID(t, got.stderr)
@@ -552,7 +560,7 @@ func TestRunnerStateOrchestrateReportsALongRunsFailure(t *testing.T) {
 	got := lab.hub("runner", "state.orchestrate", "sls=timesout")
 	t.Logf("runner state.orchestrate exited %d:\n%s%s", got.code, got.stdout, got.stderr)
 	if got.code != 1 {
-		t.Fatalf("runner state.orchestrate exited %d for a run whose step failed after 3s, want 1:\n%s%s",
+		t.Fatalf("runner state.orchestrate exited %d for a run whose step failed after 6s, want 1:\n%s%s",
 			got.code, got.stdout, got.stderr)
 	}
 	jid := runningJID(t, got.stderr)
