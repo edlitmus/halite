@@ -72666,6 +72666,41 @@ right.
 - Whether the reset comes from Go's close or Windows' TCP stack was not
   established.
 
+### 5.1019 `orch run`'s wait tests gave the submit one second, and a macOS runner needed more (2027-01-02)
+
+**What was seen.** On main, `test (macos-15)` in CI run 53213117689
+(2027-01-01) failed `TestOrchRunReportsALongRunsFailure`. The first
+`orch run` behaved. The `orch resume` after it exited 1 with `/v1/runners:
+... context deadline exceeded` before naming the run, so the test never got
+to the wait it tests. Found by reading every failed CI run since
+2026-12-28. Nothing tracked it.
+
+**Why.** `cmd/halostat-hub/orch_wait_test.go` cuts the operator client to
+one second, so that a step held three seconds outlasts every request (issue
+815). Submitting the run is itself one of those requests, and the hub
+renders the orchestration before it answers. On a busy runner that took
+longer than a second. The copy of this lab in `internal/hub` failed the
+same way under `-race` in CI's FreeBSD VM, at 1.47 s (run 53196314698, PR
+1320). The command was right; the test's margin was not.
+
+**The change.** The client gets three seconds and the held steps six: the
+released gates, the `timesout` step's `salt.wait_for_event` timeout, and
+the `took` floors (2500 ms → 5500 ms). The lab's five tests take about 3 s
+longer each.
+
+**How it was checked, on beastie.**
+- All five pass, with `orch run` waiting 6.5 s through the three-second
+  client.
+- With issue 815's bug put back (the wait bounded by `operatorTimeout`),
+  `TestOrchRunWaitsForARunLongerThanTheClientsTimeout` and the runner
+  variant fail: `exited 3 for a run that succeeded after 3.054s; the
+  client's timeout is 3s`.
+
+**Not covered.**
+- The submit's time on the macOS runner was not measured. Three seconds is
+  margin, not a measured figure.
+- The render-before-answer design itself is not changed.
+
 ## 6. Everything else not started
 
 ### 6.1 Delivery phases
