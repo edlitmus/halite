@@ -1,11 +1,14 @@
 package api
 
 import (
+	"bytes"
 	"crypto/tls"
 	"crypto/x509"
 	"io"
+	"log"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -21,6 +24,28 @@ type mtlsLab struct {
 	servers *x509.CertPool
 	stub    *stubHub
 	server  *Server
+	// serverLog is what net/http said about connections it refused, which
+	// is where a handshake refusal is recorded in the server's own words.
+	serverLog *lockedBuffer
+}
+
+// lockedBuffer is a bytes.Buffer that the server's connection goroutines
+// and the test can use at once.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
 }
 
 func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
@@ -48,12 +73,14 @@ func newMTLSLab(t *testing.T, senders *pki.CA) *mtlsLab {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &http.Server{Handler: l.server.Handler(), ErrorLog: nil}
+	serverLog := &lockedBuffer{}
+	srv := &http.Server{Handler: l.server.Handler(), ErrorLog: log.New(serverLog, "", 0)}
 	go srv.Serve(ln)
 	t.Cleanup(func() { srv.Close() })
 	servers := x509.NewCertPool()
 	servers.AddCert(serverCA.Cert)
-	return &mtlsLab{url: "https://" + ln.Addr().String(), servers: servers, stub: hub, server: l.server}
+	return &mtlsLab{url: "https://" + ln.Addr().String(), servers: servers, stub: hub, server: l.server,
+		serverLog: serverLog}
 }
 
 // sender is a certificate a sender would present: issued by ca to name.
@@ -136,11 +163,29 @@ func TestAnMTLSHookAdmitsOnlyTheSenderItNames(t *testing.T) {
 		// Refused at the handshake, before any handler runs: the
 		// listener verifies an offered certificate against
 		// hook_client_ca, and this one does not chain to it.
+		//
+		// The reason is read from the server, not from the client's
+		// error. Under TLS 1.3 the client hears of the refusal only at
+		// its first read, as the server's alert, and on windows-2022 the
+		// connection was reset before that alert was read: `wsarecv: An
+		// existing connection was forcibly closed by the remote host`,
+		// which says nothing about certificates (CI run 53190775940,
+		// 2027-01-01). The server's handshake error names the
+		// certificate on every platform.
 		status, body, err := lab.deliverAs(t, sender(t, newSenderCA(t, "somebody else"), "ci.example"))
-		if err == nil || !strings.Contains(err.Error(), "certificate") {
-			t.Errorf("got %d %s %v, want the handshake refused over the certificate", status, body, err)
+		if err == nil {
+			t.Fatalf("got %d %s, want the connection refused", status, body)
 		}
-		t.Logf("refused with: %v", err)
+		t.Logf("the client was refused with: %v", err)
+		// The server writes its log from the connection's goroutine,
+		// which may finish after the client has its error.
+		deadline := time.Now().Add(5 * time.Second)
+		for !handshakeRefusedOverCertificate(lab.serverLog.String()) && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if said := lab.serverLog.String(); !handshakeRefusedOverCertificate(said) {
+			t.Errorf("the server did not refuse the handshake over the certificate; it logged: %q", said)
+		}
 	})
 	t.Run("no certificate", func(t *testing.T) {
 		status, body, err := lab.deliverAs(t)
@@ -148,6 +193,17 @@ func TestAnMTLSHookAdmitsOnlyTheSenderItNames(t *testing.T) {
 			t.Errorf("got %d %s %v, want 401 asking for a certificate", status, body, err)
 		}
 	})
+}
+
+// handshakeRefusedOverCertificate is whether net/http logged a handshake
+// it refused because the client's certificate did not verify.
+func handshakeRefusedOverCertificate(serverLog string) bool {
+	for _, line := range strings.Split(serverLog, "\n") {
+		if strings.Contains(line, "TLS handshake error") && strings.Contains(line, "certificate") {
+			return true
+		}
+	}
+	return false
 }
 
 // The listener asks for a certificate and does not require one, so an
