@@ -685,33 +685,49 @@ func runKeysOperator(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	// The key first and 0600, because a certificate written beside a
-	// key that failed to write is a credential nobody can use and
-	// everybody can see.
-	//
-	// Each by rename, because a re-issue is a renewal and the pair it
-	// replaces may be in use: written in place, a reader could find
-	// either file empty or half written (DIVERGENCE 5.866). Two renames
-	// still leave a moment with the new key beside the old certificate;
-	// loadPair reads a pair that does not match again, which is the
-	// other half of the fix. A destination that is a symbolic link is
-	// now replaced by a file rather than written through.
-	if err := atomicfile.Write(base+".key", keyPEM, 0o600); err != nil {
-		cli.Fatalf("%v", err)
-	}
-	if err := atomicfile.Write(base+".crt", pki.EncodeCert(der), 0o644); err != nil {
-		cli.Fatalf("%v", err)
-	}
 	cert, err := pki.DecodeCert(pki.EncodeCert(der))
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
+	// Every file by rename, because a re-issue is a renewal and the pair
+	// it replaces may be in use: written in place, a reader could find
+	// either file empty or half written (DIVERGENCE 5.866). A destination
+	// that is a symbolic link is replaced by a file rather than written
+	// through.
+	//
+	// And all of them in one WriteAll, both pairs, so that every file is
+	// written and synced before any is renamed, and the renames come back
+	// to back. Two Writes put a directory fsync and a whole synced write
+	// between the key's rename and the certificate's, and on a loaded VM
+	// that outlasted the second loadPair waits for a pair to settle
+	// (5.866.1). The ML-DSA-87 certificate is issued before anything is
+	// written, so a failure to issue it leaves the old pairs as they were
+	// rather than a new P-384 pair beside an old ML-DSA-87 one.
+	//
+	// The key before its certificate, deliberately. A rename that fails
+	// between the two leaves the new key, 0600, beside the old
+	// certificate, which mayReplaceOperatorPair lets the re-run replace;
+	// the other order would leave a new certificate, readable by
+	// everybody, for a key nobody holds. A failure to *write* the key no
+	// longer decides it, as it did when each file was written and renamed
+	// in turn: now nothing is renamed until every file is written. And
+	// either order shows loadPair a mismatch between the two renames, so
+	// the order does not change what a reader has to wait out.
+	files := []atomicfile.File{
+		{Path: base + ".key", Data: keyPEM, Mode: 0o600},
+		{Path: base + ".crt", Data: pki.EncodeCert(der), Mode: 0o644},
+	}
 	pqBase := ""
 	if pq != nil {
 		pqBase = pki.OperatorPQBase(base)
-		if err := writeOperatorPQ(pq, name, lifetime, pqBase); err != nil {
-			cli.Fatalf("the P-384 pair is written, and the ML-DSA-87 one is not: %v", err)
+		pqFiles, err := operatorPQFiles(pq, name, lifetime, pqBase)
+		if err != nil {
+			cli.Fatalf("issuing the ML-DSA-87 certificate: %v; nothing was written", err)
 		}
+		files = append(files, pqFiles...)
+	}
+	if err := replaceOperatorFiles(files...); err != nil {
+		cli.Fatalf("%v", err)
 	}
 	if args.Bool("admin", false) {
 		path, err := bootstrapAdmin(h.cfg, name)
@@ -742,29 +758,36 @@ func (h *hubContext) pqCA() *pki.CA {
 	return nil
 }
 
-// writeOperatorPQ issues name an ML-DSA-87 certificate from pq and writes
-// the pair at pqBase, the key first, each by rename, as the P-384 pair is.
-// An operator holding both presents the ML-DSA-87 one where the hub shows
-// its ML-DSA-87 chain (transport.Client.PQCert), which is what lets it
-// reach a hub run under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.6).
-func writeOperatorPQ(pq *pki.CA, name string, lifetime time.Duration, pqBase string) error {
+// operatorPQFiles issues name an ML-DSA-87 certificate from pq under a new
+// key, and returns that pair at pqBase, key first, for the caller to write
+// in the same WriteAll as whatever else it replaces. An operator holding
+// both pairs presents the ML-DSA-87 one where the hub shows its ML-DSA-87
+// chain (transport.Client.PQCert), which is what lets it reach a hub run
+// under GODEBUG=tlsauth=pq (DIVERGENCE 5.804.6).
+func operatorPQFiles(pq *pki.CA, name string, lifetime time.Duration, pqBase string) ([]atomicfile.File, error) {
 	key, err := pki.GeneratePQKey()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	der, err := pq.IssueOperatorPQ(key, name, lifetime)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	keyPEM, err := pki.EncodeKey(key)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := atomicfile.Write(pqBase+".key", keyPEM, 0o600); err != nil {
-		return err
-	}
-	return atomicfile.Write(pqBase+".crt", pki.EncodeCert(der), 0o644)
+	return []atomicfile.File{
+		{Path: pqBase + ".key", Data: keyPEM, Mode: 0o600},
+		{Path: pqBase + ".crt", Data: pki.EncodeCert(der), Mode: 0o644},
+	}, nil
 }
+
+// replaceOperatorFiles writes every file of an operator create or renewal,
+// in one call. A variable so that a test can see they arrive together: put
+// back to a Write per file, the reissue race is only sampled, and a test
+// that relied on sampling it would pass on the broken code most runs.
+var replaceOperatorFiles = atomicfile.WriteAll
 
 // mayReplaceOperatorPair reports whether `keys operator create` may write
 // base.key and base.crt, which it does by replacing whatever is there.

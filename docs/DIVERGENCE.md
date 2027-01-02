@@ -65665,6 +65665,154 @@ sampled torn-read count is the only check of the writer. A reader that is
 not `loadPair` -- a script or another tool reading the two files -- still
 sees the moment between the renames.
 
+### 5.866.1 The moment between the renames was a whole synced write long (2027-01-01)
+
+5.866 said "a renewal's two renames are milliseconds apart; a second is
+generous on a loaded machine", and sized `loadPair`'s wait by it. Nobody
+measured what was between the two renames. It was everything
+`atomicfile.Write` does after a rename and before the next one: the
+directory fsync of the key, then the certificate's temporary file created,
+written, fsynced and closed. CI's new FreeBSD race leg (FreeBSD 15.1 in a
+VM under KVM, `make race`, PR 1320) found it:
+`TestOperatorReissueIsNeverSeenHalfDone` failed with `1 of 26312 loads
+failed ... operator-ed.crt and operator-ed.key do not go together: tls:
+private key does not match public key`. One load saw the new key beside the
+old certificate for more than a second.
+
+**Fix, at the writer.** `atomicfile.WriteAll` replaces several files in
+two phases. Every file is prepared first, exactly as `Write` prepares one
+(a temporary file in its directory, the mode through `internal/fileperm`,
+the data, the replaced file's extended attributes, `prepare` on the open
+file, fsync, close). Only then are the files renamed, one after the other
+with nothing between the renames, and each distinct directory is fsynced
+once at the end. `Write` and `WritePrepared` are now `WriteAll` of one
+file, so there is one preparation and one commit, not a second copy to
+drift (5.144). The whole call holds one `MaxConcurrentWrites` slot, so it
+cannot wait on itself for a second.
+
+`keys operator create` issues both certificates first and then writes the
+P-384 pair and the ML-DSA-87 pair in one `WriteAll`, key before certificate.
+`keys operator renew` writes what it renews in one call too. A failure to
+issue the ML-DSA-87 certificate now writes nothing. Before, it left a new
+P-384 pair beside the old ML-DSA-87 one.
+
+**The reader keeps its retry.** Two renames are still two, so `loadPair`
+still reads a mismatched pair again for up to a second. Its comment now
+says what the gap holds: the renames and nothing else on unix. On Windows
+each rename is `atomicfile.Rename`, which can wait up to two seconds for a
+reader that holds that file, and a second does not cover that. It has not
+been seen. `certreload` keeps the previous pair on a mismatch, as before.
+
+**When a rename fails partway.** The files renamed before it stay
+replaced. The error is a `*atomicfile.PartialReplaceError` that lists the
+files that were replaced and those that were not. There is no rollback: a
+rename unlinks the old file, and a rollback would be another rename that
+can fail in the same way. A failed preparation, or a failed first rename,
+replaces nothing and removes every temporary file. So any other error means
+that no file changed.
+
+**Durability changed, and one caller depends on it.** `Write` once per file
+made each rename durable before the next file was started, so the renames
+reached the disk in order. `WriteAll` fsyncs the directories only after
+the last rename, and POSIX does not promise the order in which renames in
+one directory reach the disk. A crash in that window can keep any subset
+of the renames. For an operator pair that is no worse: a new key beside an
+old certificate was already a possible crash result, and the re-run
+replaces it (5.745). `treesign.Store.Save` is different. Its record is the
+commit point and must not be on disk before the manifest it names. So the
+manifest and its signature, which `Saved` reads as a pair, go in one
+`WriteAll`, and the record follows by `Write`, after the directory fsync.
+
+**The rename order stays key then certificate**, for a new reason. The old
+comment said a certificate written beside a key that failed to write is a
+credential nobody can use and everybody can see. A failed write no longer
+decides anything, because nothing is renamed until every file is written.
+What decides it now is a rename that fails between the two. Key first
+leaves the new key, mode 0600, beside the old certificate, which
+`mayReplaceOperatorPair` lets the re-run replace. Certificate first would
+leave a new certificate, readable by everybody, for a key that nobody
+holds. Both orders show `loadPair` the same mismatch between the renames.
+
+**Measured.** Through a trace seam in atomicfile, not a clock:
+`TestAPairIsRenamedWithNoFsyncBetweenTheRenames` records every file fsync,
+rename and directory fsync of a three-file `WriteAll`, and finds nothing
+but renames between the first rename and the last.
+`TestTwoWritesLeaveFsyncsBetweenTheRenames` records the old sequence, two
+`Write`s, and finds `dirsync` and `sync op.crt` there.
+`TestOperatorCommandsReplaceEveryFileInOneCall` records the calls that
+`create` and `renew` make, in-process. To see the window itself, the reissue
+test was run with `pairSettle` set to 0, so that every mismatch is a
+failure, under `-race`, four at once beside the atomicfile tests, five
+rounds, on beastie (FreeBSD 15.2, 12 CPUs). On `main` at `2665d1e5`: 272
+of 183,432 loads found a mismatched pair. With this change: 28 of 164,279.
+That is 0.148% against 0.017%, about nine times fewer. The window is
+smaller and not gone, as expected. With the real one-second settle, the
+same load gave 0 failures in 182,036 loads before the change and 0 in
+164,031 after. **beastie did not reproduce CI's failure**, so the original
+failure is answered by the measurement of the window and not by a
+reproduction.
+
+**Broken on purpose.**
+
+- With a directory fsync put back after each rename inside `WriteAll`, the
+  gap test failed: `between the first rename and the last: [dirsync 001
+  dirsync 001]`.
+- With `keys operator create` put back to one `atomicfile.Write` for each
+  file, `TestOperatorCommandsReplaceEveryFileInOneCall` failed: the calls
+  recorded were only renew's `[[operator-ed.crt operator-ed-mldsa87.key
+  operator-ed-mldsa87.crt]]`.
+
+**An audit lost sight of the writes.** `TestNothingReadsAReplacedFileWithoutSharingDelete`
+finds a write by the path argument of `atomicfile.Write`. A `WriteAll`
+passes its paths as `File{Path: ...}` literals, so the audit saw none of
+the operator's writes. It found that itself: its exemptions for
+`runKeysSigner` and simfleet's `writePair` matched only those writes, and
+they became unused. The audit now reads the `Path` of every
+`atomicfile.File` literal.
+
+**Other pairs, searched and left.** Every cert-and-key, or other
+must-agree, write in the tree, by grep of `atomicfile.Write`,
+`WritePrepared`, `WriteNew`, `Rename`, `WriteKey` and `WriteCert`:
+
+- The hub's serving pairs, P-384 and ML-DSA-87 (`issueServingCertificate`,
+  `servingPQCertificate`). The key is written by `WriteKey`, which uses
+  `WriteNew` and refuses to replace a key. It is written only when there is
+  no key, or after a P-256 key is moved aside. The reader is the hub's own
+  `certreload`, which keeps the previous pair on a mismatch.
+- Node and relay renewal (`renewal.Identity`, through
+  `renewal.InstallIdentity`). The certificate is staged in `node.crt.new`,
+  the old key is moved aside, the new key is linked by `WriteKey`, and then
+  the certificate is renamed into place. Between the last two steps there is
+  one directory fsync. `enroll --force` does the same through
+  `installPendingKey`, which renames a staged key into place, so only
+  renames sit between its key and its certificate. The node holds
+  `identityMu` across the renewal, and a relay's `certreload` keeps the
+  previous pair. `Recover` depends on this order after a crash, so it was
+  not changed here. A separate process that reads the node's pair during a
+  renewal was not looked for.
+- The node's ML-DSA-87 pair (`writePQIdentity`): a key by `WriteKey`, then
+  the certificate. `NewClientPQ` takes a pair that is missing a file as no
+  pair.
+- CA creation (`CreateCA`, `EnsurePQCA`): new names, with no reader during
+  the write. CA rotation: `begin` writes new names. `switch` replaces
+  `ca.key` and then `ca.crt`, but `ca.crt` already holds both CAs, and
+  `LoadCASet` issues from the certificate that matches the key.
+- `halostat-api` does not write its TLS pair. It reads the files it is
+  given through `certreload`.
+- `keys signer create` writes `signer-<name>.key` and `.pub` in place, by
+  `fileperm.WriteFile` and `os.WriteFile`, and does not refuse an existing
+  signer. Nothing loads the two files together, but the in-place write of
+  a signing key is a separate defect, and it is not fixed here.
+
+**Not covered.** Windows was not run here. Only `GOOS=windows go vet` of
+atomicfile and `cmd/...`, and CI's windows-2022 legs, cover it. The
+partial-failure test uses a directory as the refused destination, and that
+failure has not been seen on Windows. Linux was not run here, so CI is the
+Linux run. A crash during the renames was reasoned about, not
+demonstrated. CI's FreeBSD race leg, where the failure was found, is the
+only place that can show the original failure gone. Its rate there was 1
+in 26,312, so one green run proves little.
+
 ### 5.867 A command that exited 0 failed when a process it started held the output pipe (2026-12-17)
 
 `service zerotier restart` failed in the nightly highstate on two FreeBSD
