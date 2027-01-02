@@ -106,28 +106,39 @@ func runKeysOperatorRenew(args *cli.Args) int {
 	if err != nil {
 		cli.Fatalf("%v", err)
 	}
-	if err := atomicfile.Write(base+".crt", pki.EncodeCert(der), 0o644); err != nil {
+	// Everything is issued before anything is written, and written in one
+	// WriteAll, as `create` does (5.866.1). Each renewed certificate keeps
+	// its key, so it agrees with the key beside it whenever a reader looks;
+	// what one call buys here is the new ML-DSA-87 pair's key and
+	// certificate renamed back to back, and no P-384 certificate renewed
+	// beside an ML-DSA-87 one that then failed to issue.
+	files := []atomicfile.File{{Path: base + ".crt", Data: pki.EncodeCert(der), Mode: 0o644}}
+	pqDone := ""
+	if pq != nil {
+		if mldsa == nil {
+			pqFiles, err := operatorPQFiles(pq, name, lifetime, pqBase)
+			if err != nil {
+				cli.Fatalf("issuing the ML-DSA-87 certificate: %v; nothing was written", err)
+			}
+			files = append(files, pqFiles...)
+			pqDone = "issued    " + pqBase + ".crt, new key"
+		} else {
+			pqDER, err := pq.IssueOperatorPQ(mldsa.key, name, lifetime)
+			if err != nil {
+				cli.Fatalf("issuing the ML-DSA-87 certificate: %v; nothing was written", err)
+			}
+			files = append(files, atomicfile.File{Path: pqBase + ".crt", Data: pki.EncodeCert(pqDER), Mode: 0o644})
+			pqDone = "renewed   " + pqBase + ".crt, same key"
+		}
+	}
+	if err := replaceOperatorFiles(files...); err != nil {
 		cli.Fatalf("%v", err)
 	}
 	fmt.Printf("operator  %s\n", name)
 	fmt.Printf("because   %s\n", why)
 	fmt.Printf("renewed   %s, same key\n", base+".crt")
-	if pq != nil {
-		if mldsa == nil {
-			if err := writeOperatorPQ(pq, name, lifetime, pqBase); err != nil {
-				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 pair is not written: %v", err)
-			}
-			fmt.Printf("issued    %s, new key\n", pqBase+".crt")
-		} else {
-			pqDER, err := pq.IssueOperatorPQ(mldsa.key, name, lifetime)
-			if err != nil {
-				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 one is not: %v", err)
-			}
-			if err := atomicfile.Write(pqBase+".crt", pki.EncodeCert(pqDER), 0o644); err != nil {
-				cli.Fatalf("the P-384 certificate is renewed, and the ML-DSA-87 one is not: %v", err)
-			}
-			fmt.Printf("renewed   %s, same key\n", pqBase+".crt")
-		}
+	if pqDone != "" {
+		fmt.Println(pqDone)
 	}
 	fmt.Printf("expires   %s\n", now.Add(lifetime).UTC().Format(time.RFC3339))
 	return 0

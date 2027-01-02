@@ -545,8 +545,10 @@ func decodeReturn(r *job.Return) any {
 // is beside the old certificate. An operator command started in that moment
 // failed with "do not go together" on a pair that was sound a few
 // milliseconds later: 195 of 5,187 loads through 200 re-issues (DIVERGENCE
-// 5.745, 5.866). Two files cannot be replaced together, so the reader is
-// where the moment has to be absorbed.
+// 5.745, 5.866). The writer now renames both files back to back, after both
+// are written and synced (atomicfile.WriteAll, 5.866.1), which makes the
+// moment as short as it can be and does not remove it: two files cannot be
+// replaced in one step, so the reader is still where it has to be absorbed.
 //
 // Only a pair that reads and does not load is retried. A file that is not
 // there is not a renewal in progress -- both are replaced by rename, so
@@ -577,9 +579,17 @@ func loadPair(certPath, keyPath string) (tls.Certificate, error) {
 }
 
 // pairSettle is how long loadPair waits for a renewal to finish, and
-// pairRetry how often it looks. A renewal's two renames are milliseconds
-// apart; a second is generous on a loaded machine and short for a person.
-// Variables so that a test can shorten them.
+// pairRetry how often it looks.
+//
+// This said a renewal's two renames were milliseconds apart and a second
+// generous. They were a directory fsync and a whole synced write apart, and
+// on CI's FreeBSD race leg, in a VM under load, that was more than a second
+// once in 26,312 loads (5.866.1). Now nothing but the renames themselves
+// sits between them, no fsync and no write; on Windows a rename can also
+// wait up to atomicfile's two-second retry window for a reader holding that
+// file, which a second does not cover and which has not been seen here.
+// A second is short for a person, and the wait is paid only by a pair
+// that does not load. Variables so that a test can shorten them.
 var (
 	pairSettle = time.Second
 	pairRetry  = 20 * time.Millisecond

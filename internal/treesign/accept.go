@@ -220,11 +220,19 @@ func (s Store) Save(r Record, manifest, sig []byte) error {
 			return err
 		}
 	}
-	if err := atomicfile.Write(mp, manifest, 0o600); err != nil {
-		return err
-	}
+	// The manifest and its signature must agree, and Saved may read them
+	// while this runs -- a run falling back to the last accepted revision
+	// during an outage, or the object store's collection -- so they are
+	// replaced together, renamed back to back (5.866.1). The record is not
+	// in the same call: WriteAll makes its renames durable only at the end,
+	// in no promised order, and the record is the commit point, so it must
+	// not reach the disk before the files it names. Its own Write after
+	// this one keeps that order.
 	sp, _ := s.path(r.Env, ".manifest.sig")
-	if err := atomicfile.Write(sp, sig, 0o600); err != nil {
+	if err := atomicfile.WriteAll(
+		atomicfile.File{Path: mp, Data: manifest, Mode: 0o600},
+		atomicfile.File{Path: sp, Data: sig, Mode: 0o600},
+	); err != nil {
 		return err
 	}
 	raw, err := json.MarshalIndent(r, "", "  ")

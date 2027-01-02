@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"sync/atomic"
@@ -12,6 +13,7 @@ import (
 	"time"
 
 	"github.com/halostat/halostat/internal/atomicfile"
+	"github.com/halostat/halostat/internal/cli"
 	"github.com/halostat/halostat/internal/pki"
 )
 
@@ -201,5 +203,72 @@ func TestLoadPairStillRefusesAPairThatNeverMatches(t *testing.T) {
 	}
 	if took := time.Since(start); took >= pairSettle {
 		t.Errorf("a missing file took %v to report", took)
+	}
+}
+
+// Every file `keys operator create` and `keys operator renew` write arrives
+// in one atomicfile.WriteAll, both pairs, key before certificate, so that
+// the renames are back to back (DIVERGENCE 5.866.1). The reissue test above
+// samples the race; this holds the writer's half of the fix deterministically.
+func TestOperatorCommandsReplaceEveryFileInOneCall(t *testing.T) {
+	root := t.TempDir()
+	pkiDir := filepath.Join(root, "pki")
+	files := pki.RoleFiles(pkiDir, pki.RoleHub)
+	if _, err := files.CreateCA(pki.ECDSAP384, "test CA", 10*365*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := files.EnsurePQCA("test CA (ML-DSA-87)", 10*365*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	config := filepath.Join(root, "hub.yaml")
+	body := fmt.Sprintf("pki_dir: %s\nstate_dir: %s\ncache_dir: %s\n",
+		pkiDir, filepath.Join(root, "state"), filepath.Join(root, "cache"))
+	if err := os.WriteFile(config, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var calls [][]string
+	t.Cleanup(func(was func(...atomicfile.File) error) func() {
+		return func() { replaceOperatorFiles = was }
+	}(replaceOperatorFiles))
+	replaceOperatorFiles = func(fs ...atomicfile.File) error {
+		var names []string
+		for _, f := range fs {
+			names = append(names, filepath.Base(f.Path))
+		}
+		calls = append(calls, names)
+		return atomicfile.WriteAll(fs...)
+	}
+	operator := func(argv ...string) {
+		t.Helper()
+		args, err := cli.Parse(append(argv, "--config", config))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code := runKeysOperator(args); code != 0 {
+			t.Fatalf("%v exited %d", argv, code)
+		}
+	}
+	pq := "operator-ed" + pki.PQSuffix
+
+	operator("operator", "create", "ed")
+	operator("operator", "create", "ed")
+	if err := os.Remove(files.Path(pq + ".crt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(files.Path(pq + ".key")); err != nil {
+		t.Fatal(err)
+	}
+	operator("operator", "renew", "ed")
+
+	pair := []string{"operator-ed.key", "operator-ed.crt", pq + ".key", pq + ".crt"}
+	want := [][]string{pair, pair, {"operator-ed.crt", pq + ".key", pq + ".crt"}}
+	if !reflect.DeepEqual(calls, want) {
+		t.Errorf("the operator's files were written in these calls:\n\t%v\nwant\n\t%v", calls, want)
+	}
+	if _, err := loadPair(files.Path("operator-ed.crt"), files.Path("operator-ed.key")); err != nil {
+		t.Error(err)
+	}
+	if _, err := loadPair(files.Path(pq+".crt"), files.Path(pq+".key")); err != nil {
+		t.Error(err)
 	}
 }
