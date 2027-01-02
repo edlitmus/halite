@@ -275,10 +275,13 @@ which are the two sides of one race. MoveFileEx has to open the destination for 
 **Exports.**
 
 - `Bounded` (func): Bounded runs fn holding one of the MaxConcurrentWrites slots, for a caller outside this package that makes a write with an fsync and has nothing else bounding how many of them run at once.
+- `File` (type): File is one file of a WriteAll: what Write takes, and WritePrepared's prepare, which may be nil.
 - `Open` (func): Open is os.Open, for the same reason: a rename onto path after the open leaves the descriptor on the file that was there when it was opened.
+- `PartialReplaceError` (type): PartialReplaceError is a WriteAll whose renames stopped partway: Replaced hold the new contents, NotReplaced the old, in the order they were given.
 - `Read` (func): Read is os.ReadFile.
 - `Rename` (func): Rename is rename(2), which is atomic and does not care who has the destination open.
 - `Write` (func): Write replaces path with data, atomically as far as any reader is concerned: a reader sees either the old contents or the new, never a partial write and never an empty file.
+- `WriteAll` (func): WriteAll replaces several files that must agree -- a certificate and its key -- so that the moment a reader can see some replaced and others not is as short as this package can make it.
 - `WriteIn` (func): WriteIn is Write for a name inside an os.Root: every component of name is resolved by the root, so a symlink anywhere on the way -- one that was already on disk, or one an archive created a moment earlier -- is followed only while it stays inside the root, and refused when it leaves.
 - `WriteInFrom` (func): WriteInFrom is WriteIn for contents that are read as they are written, so that an archive entry of a gigabyte costs a buffer and not a gigabyte.
 - `WriteNew` (func): WriteNew creates path holding data, and refuses if path already exists: the error then satisfies errors.Is(err, fs.ErrExist).
